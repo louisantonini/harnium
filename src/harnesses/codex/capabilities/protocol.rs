@@ -20,7 +20,7 @@ pub const INVENTORY: &[Operation] = &[
     // Turn control and review
     Operation::discovered(
         "protocol.turn.start",
-        "Start a new conversational turn on a thread with user input and optional turn overrides.",
+        "Start a new conversational turn on a thread with user input and optional turn overrides (some turn overrides require experimentalApi).",
         "client->server turn/start · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnStart",
     ),
     Operation::discovered(
@@ -30,7 +30,7 @@ pub const INVENTORY: &[Operation] = &[
     ),
     Operation::discovered(
         "protocol.turn.steer",
-        "Append steering input to an in-flight turn without interrupting it.",
+        "Append steering input to an in-flight turn without interrupting it (context and client metadata require experimentalApi).",
         "client->server turn/steer · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnSteer",
     ),
     Operation::discovered(
@@ -47,12 +47,12 @@ pub const INVENTORY: &[Operation] = &[
     Operation::discovered(
         "protocol.approval.command",
         "Handle a server approval request for a command execution and return the client decision.",
-        "server->client item/commandExecution/requestApproval (deprecated v1 alias: execCommandApproval) · app-server-protocol/src/protocol/common.rs#ServerRequest::CommandExecutionRequestApproval",
+        "server->client item/commandExecution/requestApproval (deprecated v1 alias: execCommandApproval) · app-server-protocol/src/protocol/common.rs#ServerRequest::CommandExecutionRequestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::ExecCommandApproval",
     ),
     Operation::discovered(
         "protocol.approval.file_change",
         "Handle a server approval request for a file change or patch and return the client decision.",
-        "server->client item/fileChange/requestApproval (deprecated v1 alias: applyPatchApproval) · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval",
+        "server->client item/fileChange/requestApproval (deprecated v1 alias: applyPatchApproval) · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::ApplyPatchApproval",
     ),
     Operation::discovered(
         "protocol.approval.permissions",
@@ -86,13 +86,18 @@ pub const INVENTORY: &[Operation] = &[
     ),
     // Account, auth, gateway OAuth, cloud provider setup and account sessions
     Operation::discovered(
+        "protocol.account.auth_status",
+        "Read authentication method, optional token and authentication requirement (deprecated v1)",
+        "client->server getAuthStatus · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAuthStatus",
+    ),
+    Operation::discovered(
         "protocol.account.read",
         "Read current account and authentication status, optionally refreshing tokens.",
-        "client->server account/read (deprecated v1 alias: getAuthStatus) · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccount",
+        "client->server account/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccount",
     ),
     Operation::discovered(
         "protocol.account.login.start",
-        "Start an account login flow using API key, ChatGPT OAuth or external tokens.",
+        "Start an account login flow using an API key, ChatGPT OAuth or device code, or experimental external tokens or Bedrock credentials.",
         "client->server account/login/start · app-server-protocol/src/protocol/common.rs#ClientRequest::LoginAccount",
     ),
     Operation::discovered(
@@ -529,7 +534,7 @@ pub const INVENTORY: &[Operation] = &[
     // Sandboxed command execution and unsandboxed process control
     Operation::discovered(
         "protocol.command.exec",
-        "Execute a standalone command under the server sandbox, optionally with PTY streaming.",
+        "Execute a standalone command under the server sandbox, optionally with PTY streaming (permissionProfile requires experimentalApi).",
         "client->server command/exec · app-server-protocol/src/protocol/common.rs#ClientRequest::OneOffCommandExec",
     ),
     Operation::discovered(
@@ -656,7 +661,7 @@ pub const INVENTORY: &[Operation] = &[
     // Memory, rollout, git, feedback, Windows sandbox, legacy summary and test mock
     Operation::discovered(
         "protocol.git.diff_to_remote",
-        "Compute the git diff between a local working tree and its remote tracking state.",
+        "Compute the git diff between a local working tree and its remote tracking state (deprecated v1).",
         "client->server gitDiffToRemote · app-server-protocol/src/protocol/common.rs#ClientRequest::GitDiffToRemote",
     ),
     Operation::discovered(
@@ -743,8 +748,8 @@ pub const INVENTORY: &[Operation] = &[
     ),
     Operation::discovered(
         "protocol.item.file_change.patch_updated",
-        "Observe updated file-change patch entries for a file change item.",
-        "server->client notification item/fileChange/patchUpdated (reconciles deprecated unemitted item/fileChange/outputDelta) · app-server-protocol/src/protocol/common.rs#ServerNotification::FileChangePatchUpdated",
+        "Observe updated file-change patch entries for a file change item (not emitted by the local server).",
+        "server->client notification item/fileChange/patchUpdated (reconciles deprecated unemitted item/fileChange/outputDelta) · app-server-protocol/src/protocol/common.rs#ServerNotification::FileChangePatchUpdated · app-server-protocol/src/protocol/common.rs#ServerNotification::FileChangeOutputDelta",
     ),
     Operation::discovered(
         "protocol.item.mcp_tool_call.progress",
@@ -783,12 +788,12 @@ pub const INVENTORY: &[Operation] = &[
     ),
     Operation::discovered(
         "protocol.raw_response_item.completed",
-        "Observe completion of a raw upstream Responses API item.",
+        "Observe completion of a raw upstream Responses API item (internal only).",
         "server->client notification rawResponseItem/completed (internal-only) · app-server-protocol/src/protocol/common.rs#ServerNotification::RawResponseItemCompleted",
     ),
     Operation::discovered(
         "protocol.raw_response.completed",
-        "Observe completion of a raw upstream Responses API response with exact usage.",
+        "Observe completion of a raw upstream Responses API response with exact usage (internal only).",
         "server->client notification rawResponse/completed (internal-only) · app-server-protocol/src/protocol/common.rs#ServerNotification::RawResponseCompleted",
     ),
     Operation::discovered(

@@ -9,12 +9,12 @@ pub const INVENTORY: &[Operation] = &[
     ),
     Operation::discovered(
         "session.thread.resume",
-        "Resume a saved thread/session by id, name, --last, or path (history/path/initialTurnsPage params experimental; picker mode in interactive CLI)",
+        "Resume a saved thread/session by id, name, --last, or path (experimental parameters include history/path/initialTurnsPage; picker mode in interactive CLI)",
         "app-server client->server thread/resume · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadResume · cli/src/main.rs#ResumeCommand · exec/src/cli.rs#Command::Resume · tui/src/slash_command.rs#SlashCommand::Resume",
     ),
     Operation::discovered(
         "session.thread.fork",
-        "Fork a saved thread/session into a new thread (beforeTurnId/path/attachToSource/deferGoalContinuation params experimental; paginated fork requires paginated_threads)",
+        "Fork a saved thread/session into a new thread (experimental parameters include beforeTurnId/path/attachToSource/deferGoalContinuation; paginated fork requires paginated_threads)",
         "app-server client->server thread/fork · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadFork · cli/src/main.rs#ForkCommand · exec/src/cli.rs#Command::Fork · tui/src/slash_command.rs#SlashCommand::Fork",
     ),
     Operation::discovered(
@@ -60,7 +60,7 @@ pub const INVENTORY: &[Operation] = &[
     // Thread discovery, retrieval, pagination, and search
     Operation::discovered(
         "session.thread.list",
-        "List persisted threads with filtering, sorting, and cursor pagination (project/parent/ancestor/attached/readStates filters experimental)",
+        "List persisted threads with filtering, sorting, and cursor pagination (project and thread relationship filters and readStates response field experimental)",
         "app-server client->server thread/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadList",
     ),
     Operation::discovered(
@@ -376,11 +376,6 @@ pub const INVENTORY: &[Operation] = &[
         "session.rollout.migrate.apply",
         "Migrate legacy local rollout sessions to paginated thread history (--apply)",
         "cli/src/migrate_rollouts.rs#MigrateRolloutsCommand",
-    ),
-    Operation::discovered(
-        "session.storage.migrate_nfs_db",
-        "Migrate configured SQLite session/state databases to DELETE journal mode in place [experimental]",
-        "cli/src/migrate_nfs_db.rs#MigrateNfsDbCommand",
     ),
     Operation::discovered(
         "session.rollout.trace_reduce",

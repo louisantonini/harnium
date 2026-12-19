@@ -57,11 +57,6 @@ pub const INVENTORY: &[Operation] = &[
         "exec/src/exec_events.rs#ThreadItemDetails::CollabToolCall · exec/src/event_processor_with_jsonl_output.rs · exec/src/event_processor_with_human_output.rs",
     ),
     Operation::discovered(
-        "subagents.tui.switch",
-        "Open the in-session subagent picker (/subagents) or cycle spawned subagent threads in spawn order (Alt+Left/Alt+Right, with macOS empty-composer Option+b/Option+f fallback); V2/V3 child views block direct user input while V1 child views allow it",
-        "tui/src/slash_command.rs#SlashCommand::MultiAgents · tui/src/app/agent_picker.rs#AGENT_PICKER_VIEW_ID · tui/src/app/agent_navigation.rs#AgentNavigationState · tui/src/multi_agents.rs#previous_agent_shortcut",
-    ),
-    Operation::discovered(
         "subagents.tui.sidebar",
         "Inspect the current session's subagent spawn tree, live statuses, and individual subagent transcripts in the TUI sidebar subagents panel or by following inline transcript links",
         "tui/src/app/sidebar_subagents.rs#Overview · tui/src/multi_agents.rs#CollabHistoryCell",

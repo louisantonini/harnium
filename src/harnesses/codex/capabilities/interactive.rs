@@ -284,7 +284,7 @@ pub const INVENTORY: &[Operation] = &[
     Operation::discovered(
         "interactive.command.subagents",
         "Open the interactive subagent switcher picker for the current session",
-        "tui/src/slash_command.rs#SlashCommand::MultiAgents",
+        "tui/src/slash_command.rs#SlashCommand::MultiAgents · tui/src/app/agent_picker.rs#AGENT_PICKER_VIEW_ID",
     ),
     Operation::discovered(
         "interactive.command.test-approval",
@@ -523,8 +523,8 @@ pub const INVENTORY: &[Operation] = &[
     ),
     Operation::discovered(
         "interactive.key.chat.switch-subagent",
-        "Switch to the previous or next subagent thread in the session (Alt+Left / Alt+Right)",
-        "tui/src/multi_agents.rs#previous_agent_shortcut, tui/src/multi_agents.rs#next_agent_shortcut",
+        "Switch to the previous or next subagent thread in the session (Alt+Left / Alt+Right or macOS Option+b / Option+f with an empty composer)",
+        "tui/src/multi_agents.rs#previous_agent_shortcut, tui/src/multi_agents.rs#next_agent_shortcut · tui/src/app/agent_navigation.rs#AgentNavigationState",
     ),
     Operation::discovered(
         "interactive.key.composer.history-search",
