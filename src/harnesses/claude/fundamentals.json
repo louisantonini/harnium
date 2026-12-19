@@ -12,7 +12,7 @@
   "sessions": "sessions.list",
   "history": "session.messages",
   "submit": "prompt.submit",
-  "steer": {"operations": ["prompt.queue"], "limited_to": "Queue the next prompt while busy."},
+  "steer": "turn.steer",
   "interrupt": "turn.cancel",
   "state": "turn.status",
   "output": "reply",

@@ -23,6 +23,8 @@ Prefer provider-supported interfaces. Use custom instrumentation only where they
 
 `session discover` lists live interactive sessions from the Claude sessions registry. `--project` scopes discovery to one directory.
 Live debugger commands require an explicitly launched private inspector socket. Access to the socket grants debugger control.
+`turn steer` submits plain text for the next model step of an active local turn with an empty draft. Use `--generation` to guard against a turn change.
+Acceptance confirms admission. Delivery depends on the turn reaching another model step.
 `account usage` reads plan windows through the headless Claude usage request. It requires no inspector or model turn.
 Persisted session commands require Node and an explicit `--sdk` directory containing the [pinned Agent SDK](src/harnesses/claude/interfaces/session.mjs).
 

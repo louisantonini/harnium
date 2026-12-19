@@ -5,18 +5,11 @@ use serde_json::{Map, Value, json};
 
 // Evidence is pinned independently of the rolling target. Changing TARGET cannot renew it.
 const TESTED: &str = "2.1.332";
-const OVERLAPS: &[(&str, &str, &str)] = &[
-    (
-        "usage",
-        "interactive.command.usage",
-        "Compare /usage session totals and plan limits with SDK Query.usage.",
-    ),
-    (
-        "interactive.key.app.redraw",
-        "interactive.key.chat.clear-screen",
-        "Verify whether Global app:redraw shares stdout.forceRedraw() semantics with Chat chat:clearScreen beyond context guards.",
-    ),
-];
+const OVERLAPS: &[(&str, &str, &str)] = &[(
+    "interactive.key.app.redraw",
+    "interactive.key.chat.clear-screen",
+    "Verify whether Global app:redraw shares stdout.forceRedraw() semantics with Chat chat:clearScreen beyond context guards.",
+)];
 const HOOKS: &[(&str, &str, &str)] = &[
     (
         "SessionStart",

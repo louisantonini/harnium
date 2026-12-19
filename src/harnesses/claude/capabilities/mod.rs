@@ -12,3 +12,4 @@ pub mod plugins;
 pub mod print;
 pub mod session;
 pub mod settings;
+pub mod steer;
