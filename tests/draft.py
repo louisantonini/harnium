@@ -337,7 +337,21 @@ def run_test(home: Path, port: int) -> None:
         assert event(mismatch)["event"] == "changed"
         assert mismatch.wait(timeout=3) == 0
         expect(value + "\n",len((value + "\n").encode("utf-16-le"))//2)
-        assert invoke("draft","edit",*target,"--expect",value + "\n","--text","").returncode == 0
+        assert invoke("draft","edit",*target,"--expect",value + "\n","--text","keep").returncode == 0
+        expect("keep",4)
+        held_bs = stream("intercept","backspace","--expect","keep","--timeout-ms","3000")
+        assert event(held_bs)["event"] == "armed"
+        os.write(master,b"\x7f")
+        drain(.15)
+        assert event(held_bs)["event"] == "held"
+        assert held_bs.wait(timeout=3) == 0
+        expect("keep",4)
+        bs_expiry = invoke("intercept","backspace","--expect","keep","--timeout-ms","120",*target)
+        assert [json.loads(line)["result"]["event"] for line in bs_expiry.stdout.splitlines()] == ["armed","expired"], bs_expiry.stderr
+        os.write(master,b"\x7f")
+        drain(.15)
+        expect("kee",3)
+        assert invoke("draft","edit",*target,"--expect","kee","--text","").returncode == 0
         expect("",0)
         abandoned = stream("observe", "turn")
         assert event(abandoned) == dict(event="snapshot", **idle)

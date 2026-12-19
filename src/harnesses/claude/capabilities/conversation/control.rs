@@ -107,6 +107,26 @@ pub const HOLD: Operation = Operation::new(
     response: Response::Stream(Shape::Object(&[("event", Shape::String)])),
 });
 
+pub const HOLD_BACKSPACE: Operation = Operation::new(
+    "prompt.hold.backspace",
+    "Hold one unmodified Backspace on an exact draft for up to 10 seconds",
+    "Claude TUI · textEntry onKeyDown",
+    ROUTES,
+)
+.bind(Contract {
+    path: "intercept backspace",
+    args: || {
+        let mut args = target();
+        args.extend([
+            option("expect", "CURRENT").required(true),
+            option("timeout-ms", "MILLISECONDS").required(true),
+        ]);
+        args
+    },
+    effect: Effect::Intercept,
+    response: Response::Stream(Shape::Object(&[("event", Shape::String)])),
+});
+
 fn checked(value: Value) -> Result<Value> {
     if let Some(reason) = value["error"].as_str() {
         return Err(reason.to_owned().into());
@@ -160,7 +180,7 @@ fn stream(
     options: &ArgMatches,
     shape: Shape,
 ) -> Result<Output> {
-    let hold = op.name == HOLD.name;
+    let hold = op.name == HOLD.name || op.name == HOLD_BACKSPACE.name;
     let (input, timeout, limit) = if hold {
         let timeout = options
             .get_one::<String>("timeout-ms")
@@ -170,11 +190,18 @@ fn stream(
             return Err("timeout must be 1..10000 ms".into());
         }
         let expected = options.get_one::<String>("expect").unwrap();
-        let modifier = options
-            .get_one::<String>("modifier")
-            .map_or("none", String::as_str);
+        let (key, modifier) = if op.name == HOLD_BACKSPACE.name {
+            ("backspace", "none")
+        } else {
+            (
+                "return",
+                options
+                    .get_one::<String>("modifier")
+                    .map_or("none", String::as_str),
+            )
+        };
         (
-            json!({"kind":"hold","key":"return","modifier":modifier,"expected":expected,"timeout":timeout}),
+            json!({"kind":"hold","key":key,"modifier":modifier,"expected":expected,"timeout":timeout}),
             2500,
             1,
         )
@@ -324,5 +351,30 @@ mod tests {
                     .is_err()
             );
         }
+    }
+
+    #[test]
+    fn hold_backspace_requires_expect_and_timeout() {
+        let parser = HOLD_BACKSPACE.contract.unwrap().parser();
+        assert!(
+            parser
+                .clone()
+                .try_get_matches_from([
+                    "intercept backspace",
+                    "--socket",
+                    "/tmp/test.sock",
+                    "--expect",
+                    "keep",
+                    "--timeout-ms",
+                    "500",
+                ])
+                .is_ok()
+        );
+        assert!(
+            parser
+                .clone()
+                .try_get_matches_from(["intercept backspace", "--socket", "/tmp/test.sock"])
+                .is_err()
+        );
     }
 }

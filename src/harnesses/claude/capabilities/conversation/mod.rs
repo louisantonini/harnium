@@ -46,6 +46,7 @@ pub const OPERATIONS: &[Operation] = &[
     control::SEND,
     control::OBSERVE,
     control::HOLD,
+    control::HOLD_BACKSPACE,
     live!(
         "queue",
         "Inspect pending messages",
