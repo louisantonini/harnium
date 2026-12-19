@@ -7,7 +7,7 @@
   "fork": "acp.session.fork",
   "instructions": "acp.system-prompt.append",
   "tools": "launch.sandbox",
-  "instances": {"operations": ["instance.terminal.list"], "limited_to": "Terminal process candidates by exact working directory."},
+  "instances": "instance.terminal.list",
   "capabilities": "capabilities",
   "sessions": "acp.session.list",
   "history": "acp.session.load",

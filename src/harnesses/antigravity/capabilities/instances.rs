@@ -5,14 +5,14 @@ use std::process::Command;
 
 const INSTANCE: Shape = Shape::Object(&[
     ("pid", Shape::Integer),
-    ("terminal", Shape::String),
+    ("terminal", Shape::Nullable(&Shape::String)),
     ("project", Shape::String),
     ("attachable", Shape::Boolean),
 ]);
 
 pub const DISCOVER: Operation = Operation::new(
     "instance.terminal.list",
-    "List local AGY terminal process candidates in the exact working directory (macOS)",
+    "List same-user AGY processes with or without a terminal in the exact working directory (macOS)",
     "macOS lsof cwd and ps uid, tty and executable name",
     &[Implementation {
         id: "terminal-process",
@@ -24,7 +24,7 @@ pub const DISCOVER: Operation = Operation::new(
     .tested_on(
         "1.5.31",
         "tests/antigravity.py",
-        "owned isolated macOS PTY, process metadata only",
+        "owned isolated macOS PTY and headless ACP processes, metadata only",
     )],
 )
 .bind(Contract::read(
@@ -35,7 +35,7 @@ pub const DISCOVER: Operation = Operation::new(
 
 fn discover(m: &clap::ArgMatches) -> Result<Output> {
     if !cfg!(target_os = "macos") {
-        return Err("terminal discovery requires macOS".into());
+        return Err("process discovery requires macOS".into());
     }
     let project =
         Path::new(m.get_one::<String>("project").ok_or("missing project")?).canonicalize()?;
@@ -63,7 +63,7 @@ fn discover(m: &clap::ArgMatches) -> Result<Output> {
             && matches.stdout.is_empty()
             && matches.stderr.is_empty())
     {
-        return Err("could not enumerate AGY terminal processes".into());
+        return Err("could not enumerate AGY processes".into());
     }
     let mut instances = Vec::new();
     for pid in std::str::from_utf8(&matches.stdout)?
@@ -81,9 +81,7 @@ fn discover(m: &clap::ArgMatches) -> Result<Output> {
         if parts.next() != Some(uid.as_str()) {
             continue;
         }
-        let Some(tty) = parts.next().filter(|v| v.starts_with("tty")) else {
-            continue;
-        };
+        let tty = parts.next().filter(|v| v.starts_with("tty"));
         let exe = parts.collect::<Vec<_>>().join(" ");
         if !matches!(
             Path::new(&exe).file_name().and_then(|s| s.to_str()),

@@ -44,6 +44,9 @@ const INVOCATIONS: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
+// Process launch, persisted configuration and connection-local ACP changes
+// have different lifetimes. Account-wide listing and project-scoped discovery
+// also have different target sets.
 const OVERLAPS: &[(&str, &str, &str)] = &[
     (
         "account.login",
@@ -76,11 +79,6 @@ const OVERLAPS: &[(&str, &str, &str)] = &[
         "Compare agy usage quota windows with TUI /usage (/quota) panel.",
     ),
     (
-        "models.list",
-        "interactive.command.model",
-        "Compare agy models listing with TUI /model selector and one-shot model prompt.",
-    ),
-    (
         "extensions.agent.list",
         "interactive.command.agents",
         "Compare agy agents listing with TUI /agents panel.",
@@ -89,11 +87,6 @@ const OVERLAPS: &[(&str, &str, &str)] = &[
         "extensions.plugin.list",
         "interactive.command.plugin",
         "Compare agy plugin CLI subcommands with TUI /plugin panel and headless -p \"/plugin ...\".",
-    ),
-    (
-        "extensions.mcp.register",
-        "acp.session.mcp",
-        "Compare persistent mcp_config.json/.mcp.json servers with per-session ACP mcpServers.",
     ),
     (
         "extensions.mcp.list",
@@ -112,23 +105,8 @@ const OVERLAPS: &[(&str, &str, &str)] = &[
     ),
     (
         "launch.effort",
-        "acp.session.thought-level",
-        "Compare CLI --effort with ACP session/set_config_option (thought_level/thinking_level).",
-    ),
-    (
-        "launch.effort",
         "interactive.command.effort",
         "Compare CLI --effort with in-session TUI /effort.",
-    ),
-    (
-        "launch.model",
-        "acp.session.model",
-        "Compare CLI --model launch override with connection-local ACP session model selection.",
-    ),
-    (
-        "launch.mode",
-        "acp.session.mode",
-        "Compare CLI --mode launch setting with ACP session/set_config_option/set_mode.",
     ),
     (
         "launch.mode",
@@ -139,16 +117,6 @@ const OVERLAPS: &[(&str, &str, &str)] = &[
         "launch.print",
         "launch.print.slash-commands",
         "Compare non-interactive LLM print turns with headless slash-command execution via agy --print \"/<cmd>\".",
-    ),
-    (
-        "session.conversations.list",
-        "acp.session.list",
-        "Compare account-wide agy conversations list with project-scoped ACP session/list.",
-    ),
-    (
-        "session.resume",
-        "acp.session.resume",
-        "Compare CLI --resume/--conversation launch handoff with ACP session/resume.",
     ),
     (
         "session.resume",

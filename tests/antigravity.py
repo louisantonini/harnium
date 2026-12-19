@@ -26,8 +26,14 @@ with tempfile.TemporaryDirectory() as home:
     assert invoke("session", "list", "--project", home + "/absent").returncode
     request = dict(jsonrpc="2.0", id=1, method="initialize",
                    params=dict(protocolVersion=1, clientCapabilities={}))
+    def terminals(path):
+        result = invoke("instance", "list", "--project", path)
+        assert result.returncode == 0, result.stderr
+        return json.loads(result.stdout)["result"]["instances"]
+
+    assert not terminals(home)
     with subprocess.Popen([*cli, "acp"], env=env, cwd=home, stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True) as proc:
         try:
             proc.stdin.write((json.dumps(request) + "\n").encode())
             proc.stdin.flush()
@@ -35,14 +41,9 @@ with tempfile.TemporaryDirectory() as home:
             response = json.loads(proc.stdout.readline())
             assert response["id"] == 1
             assert response["result"]["agentInfo"]["version"] == "1.5.31"
+            assert terminals(home) == [dict(pid=proc.pid, project=str(Path(home).resolve()), terminal=None, attachable=False)]
         finally:
             proc.kill()
-    def terminals(path):
-        result = invoke("instance", "list", "--project", path)
-        assert result.returncode == 0, result.stderr
-        return json.loads(result.stdout)["result"]["instances"]
-
-    assert not terminals(home)
     master, slave = pty.openpty()
     proc = subprocess.Popen([*cli, "launch"], env=env, cwd=home, stdin=slave, stdout=slave,
                             stderr=slave, start_new_session=True)
