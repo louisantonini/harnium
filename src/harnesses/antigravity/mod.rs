@@ -4,6 +4,7 @@ mod capabilities {
     pub mod launch;
     pub mod session;
 }
+pub mod interfaces;
 
 #[test]
 fn provisional_inventory_has_unique_ids_and_sources() {

@@ -1,0 +1,1102 @@
+//! Bounded stdio JSON-RPC 2.0 client for a disposable local Antigravity ACP child (`1.5.31`).
+//!
+//! Wire framing follows the Agent Client Protocol (ACP) over newline-delimited stdio:
+//! JSON-RPC 2.0 objects (`"jsonrpc": "2.0"`), one per line. The client owns a single disposable
+//! child process, performs the `initialize` handshake with protocol version and agent identity
+//! verification, correlates one in-flight request at a time by monotonic integer request ID,
+//! enforces wall-clock I/O and shutdown deadlines, bounds frame size and buffered interleaved
+//! notifications/updates, and fails closed by rejecting server-initiated client requests.
+
+use serde_json::{Map, Value, json};
+use std::collections::VecDeque;
+use std::ffi::OsStr;
+use std::fmt;
+use std::io::{Read, Write};
+use std::os::fd::AsRawFd;
+use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
+use std::time::{Duration, Instant};
+
+/// Target Antigravity CLI revision verified with this client.
+pub const TARGET_ANTIGRAVITY_REVISION: &str = "1.5.31";
+
+/// Expected ACP protocol version negotiated during `initialize`.
+pub const ACP_PROTOCOL_VERSION: u64 = 1;
+
+/// Expected `agentInfo.name` reported by Antigravity ACP Server.
+pub const EXPECTED_AGENT_NAME: &str = "Antigravity ACP Server";
+
+/// JSON-RPC version string required on all ACP frames.
+pub const JSONRPC_VERSION: &str = "2.0";
+
+/// Default per-request wall-clock read deadline.
+pub const DEFAULT_IO_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Default grace period for clean EOF shutdown before escalating to `SIGTERM` / `SIGKILL`.
+pub const DEFAULT_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Default maximum inbound JSON-RPC line size in bytes (4 MiB).
+pub const DEFAULT_MAX_LINE_BYTES: usize = 4 * 1024 * 1024;
+
+/// Default maximum non-matching frames (notifications or stale IDs) processed per request.
+pub const DEFAULT_MAX_INTERLEAVED_MESSAGES: usize = 1024;
+
+/// Default maximum inbound notifications retained in memory.
+pub const DEFAULT_MAX_NOTIFICATIONS: usize = 256;
+
+const CLIENT_REQUEST_REJECT_CODE: i64 = -32601;
+const CLIENT_REQUEST_REJECT_MESSAGE: &str = "client does not accept server requests";
+const READ_CHUNK_BYTES: usize = 8192;
+const SHUTDOWN_POLL_INTERVAL: Duration = Duration::from_millis(10);
+
+/// Build a `Command` configured to run `agy acp`.
+///
+/// Callers remain responsible for environment sanitization, working directory, and isolated config.
+pub fn agy_acp_command(agy_bin: impl AsRef<OsStr>) -> Command {
+    let mut command = Command::new(agy_bin);
+    command.arg("acp");
+    command
+}
+
+/// Client identity sent in `initialize.params.clientInfo`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClientInfo {
+    pub name: String,
+    pub title: Option<String>,
+    pub version: String,
+}
+
+impl ClientInfo {
+    pub fn new(name: impl Into<String>, version: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            title: None,
+            version: version.into(),
+        }
+    }
+
+    fn to_json(&self) -> Value {
+        let mut map = Map::new();
+        map.insert("name".to_string(), Value::String(self.name.clone()));
+        if let Some(title) = &self.title {
+            map.insert("title".to_string(), Value::String(title.clone()));
+        }
+        map.insert("version".to_string(), Value::String(self.version.clone()));
+        Value::Object(map)
+    }
+}
+
+impl Default for ClientInfo {
+    fn default() -> Self {
+        Self {
+            name: "harnctl".to_string(),
+            title: Some("harnctl".to_string()),
+            version: env!("CARGO_PKG_VERSION").to_string(),
+        }
+    }
+}
+
+/// Configuration, identity checks, and resource bounds for [`AcpClient`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Config {
+    pub protocol_version: u64,
+    pub client_info: ClientInfo,
+    pub client_capabilities: Value,
+    pub expected_agent_name: Option<String>,
+    pub expected_agent_version: Option<String>,
+    pub timeout: Duration,
+    pub shutdown_timeout: Duration,
+    pub max_line_bytes: usize,
+    pub max_interleaved_messages: usize,
+    pub max_notifications: usize,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            protocol_version: ACP_PROTOCOL_VERSION,
+            client_info: ClientInfo::default(),
+            client_capabilities: json!({}),
+            expected_agent_name: Some(EXPECTED_AGENT_NAME.to_string()),
+            expected_agent_version: Some(TARGET_ANTIGRAVITY_REVISION.to_string()),
+            timeout: DEFAULT_IO_TIMEOUT,
+            shutdown_timeout: DEFAULT_SHUTDOWN_TIMEOUT,
+            max_line_bytes: DEFAULT_MAX_LINE_BYTES,
+            max_interleaved_messages: DEFAULT_MAX_INTERLEAVED_MESSAGES,
+            max_notifications: DEFAULT_MAX_NOTIFICATIONS,
+        }
+    }
+}
+
+/// JSON-RPC 2.0 request identifier.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum RequestId {
+    Integer(i64),
+    String(String),
+}
+
+impl RequestId {
+    fn from_json(value: &Value) -> Option<Self> {
+        match value {
+            Value::Number(n) => n.as_i64().map(Self::Integer),
+            Value::String(s) => Some(Self::String(s.clone())),
+            _ => None,
+        }
+    }
+
+    fn to_json(&self) -> Value {
+        match self {
+            Self::Integer(n) => Value::from(*n),
+            Self::String(s) => Value::String(s.clone()),
+        }
+    }
+}
+
+impl fmt::Display for RequestId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Integer(n) => write!(f, "{n}"),
+            Self::String(s) => f.write_str(s),
+        }
+    }
+}
+
+/// Agent identity reported in `initialize` result (`agentInfo`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentInfo {
+    pub name: String,
+    pub title: Option<String>,
+    pub version: String,
+}
+
+/// Session capabilities reported in `initialize` (`agentCapabilities.sessionCapabilities`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionCapabilities {
+    pub resume: bool,
+    pub close: bool,
+    pub load: bool,
+    pub list: bool,
+    pub additional_directories: bool,
+    pub fork: bool,
+}
+
+/// Capabilities reported by the agent in `initialize` (`agentCapabilities`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AgentCapabilities {
+    pub session: SessionCapabilities,
+    pub meta: Option<Value>,
+    pub raw: Value,
+}
+
+impl Default for AgentCapabilities {
+    fn default() -> Self {
+        Self {
+            session: SessionCapabilities::default(),
+            meta: None,
+            raw: Value::Object(Map::new()),
+        }
+    }
+}
+
+/// Validated `initialize` response received during [`AcpClient::connect`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct InitializeResult {
+    pub protocol_version: u64,
+    pub agent_info: AgentInfo,
+    pub agent_capabilities: AgentCapabilities,
+    pub raw: Value,
+}
+
+impl InitializeResult {
+    fn from_json(value: Value) -> Result<Self, Error> {
+        let obj = value
+            .as_object()
+            .ok_or_else(|| Error::InvalidMessage("initialize result must be an object".into()))?;
+
+        let protocol_version = obj
+            .get("protocolVersion")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| {
+                Error::InvalidMessage(
+                    "initialize result missing unsigned integer `protocolVersion`".into(),
+                )
+            })?;
+
+        let agent_info_obj = obj
+            .get("agentInfo")
+            .and_then(Value::as_object)
+            .ok_or_else(|| {
+                Error::InvalidMessage("initialize result missing `agentInfo` object".into())
+            })?;
+        let name = agent_info_obj
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                Error::InvalidMessage("initialize `agentInfo` missing non-empty `name`".into())
+            })?
+            .to_string();
+        let version = agent_info_obj
+            .get("version")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                Error::InvalidMessage("initialize `agentInfo` missing non-empty `version`".into())
+            })?
+            .to_string();
+        let title = agent_info_obj
+            .get("title")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned);
+
+        let agent_capabilities = match obj.get("agentCapabilities") {
+            None | Some(Value::Null) => AgentCapabilities::default(),
+            Some(caps_val) => parse_agent_capabilities(caps_val)?,
+        };
+
+        Ok(Self {
+            protocol_version,
+            agent_info: AgentInfo {
+                name,
+                title,
+                version,
+            },
+            agent_capabilities,
+            raw: value,
+        })
+    }
+}
+
+fn capability_enabled(obj: &Map<String, Value>, key: &str) -> bool {
+    obj.get(key)
+        .is_some_and(|v| !v.is_null() && *v != Value::Bool(false))
+}
+
+fn parse_agent_capabilities(value: &Value) -> Result<AgentCapabilities, Error> {
+    let obj = value.as_object().ok_or_else(|| {
+        Error::InvalidMessage("initialize `agentCapabilities` must be an object".into())
+    })?;
+
+    let mut session = SessionCapabilities::default();
+    if let Some(sc_val) = obj.get("sessionCapabilities")
+        && !sc_val.is_null()
+    {
+        let sc = sc_val.as_object().ok_or_else(|| {
+            Error::InvalidMessage(
+                "initialize `agentCapabilities.sessionCapabilities` must be an object".into(),
+            )
+        })?;
+        session.resume = capability_enabled(sc, "resume");
+        session.close = capability_enabled(sc, "close");
+        session.load = capability_enabled(sc, "load");
+        session.list = capability_enabled(sc, "list");
+        session.additional_directories = capability_enabled(sc, "additionalDirectories");
+        session.fork = capability_enabled(sc, "fork");
+    }
+    if !session.load && capability_enabled(obj, "loadSession") {
+        session.load = true;
+    }
+
+    let meta = obj.get("_meta").cloned();
+    Ok(AgentCapabilities {
+        session,
+        meta,
+        raw: value.clone(),
+    })
+}
+
+/// Server-returned JSON-RPC 2.0 error payload.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RpcError {
+    pub code: i64,
+    pub message: String,
+    pub data: Option<Value>,
+}
+
+impl fmt::Display for RpcError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "RPC error {}: {}", self.code, self.message)
+    }
+}
+
+/// Server-emitted JSON-RPC notification observed while waiting for a response.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Notification {
+    pub method: String,
+    pub params: Option<Value>,
+}
+
+impl Notification {
+    /// Parse a `session/update` notification into a structured [`SessionUpdate`].
+    pub fn as_session_update(&self) -> Option<SessionUpdate> {
+        if self.method != "session/update" {
+            return None;
+        }
+        let raw = self.params.clone().unwrap_or(Value::Null);
+        let session_id = raw
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned);
+        let update = raw.get("update").cloned().unwrap_or_else(|| raw.clone());
+        let kind = update
+            .get("sessionUpdate")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned);
+        Some(SessionUpdate {
+            session_id,
+            kind,
+            update,
+            raw,
+        })
+    }
+}
+
+/// Structured view of an interleaved ACP `session/update` notification.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionUpdate {
+    pub session_id: Option<String>,
+    pub kind: Option<String>,
+    pub update: Value,
+    pub raw: Value,
+}
+
+impl SessionUpdate {
+    /// Extract assistant text when this update is an `agent_message_chunk` with text content.
+    pub fn text_chunk(&self) -> Option<&str> {
+        if self.kind.as_deref() != Some("agent_message_chunk") {
+            return None;
+        }
+        let content = self.update.get("content")?;
+        if content.get("type").and_then(Value::as_str) != Some("text") {
+            return None;
+        }
+        content.get("text").and_then(Value::as_str)
+    }
+}
+
+/// Errors produced by [`AcpClient`].
+#[derive(Debug)]
+pub enum Error {
+    Io(std::io::Error),
+    Json(serde_json::Error),
+    Timeout {
+        method: String,
+        timeout: Duration,
+    },
+    UnexpectedEof {
+        method: String,
+    },
+    FrameTooLarge {
+        limit: usize,
+    },
+    InterleavedMessageLimit {
+        method: String,
+        limit: usize,
+    },
+    InvalidMessage(String),
+    ProtocolVersionMismatch {
+        expected: u64,
+        actual: u64,
+    },
+    AgentNameMismatch {
+        expected: String,
+        actual: String,
+    },
+    AgentVersionMismatch {
+        expected: String,
+        actual: String,
+    },
+    Rpc(RpcError),
+    ClientRequestRefused {
+        id: RequestId,
+        method: String,
+        params: Option<Value>,
+    },
+    ShutdownTimeout {
+        timeout: Duration,
+    },
+    Closed,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(err) => write!(f, "ACP I/O error: {err}"),
+            Self::Json(err) => write!(f, "ACP JSON error: {err}"),
+            Self::Timeout { method, timeout } => {
+                write!(f, "ACP request `{method}` timed out after {timeout:?}")
+            }
+            Self::UnexpectedEof { method } => {
+                write!(f, "ACP server closed stdout while waiting for `{method}`")
+            }
+            Self::FrameTooLarge { limit } => {
+                write!(f, "ACP frame exceeded {limit} byte limit")
+            }
+            Self::InterleavedMessageLimit { method, limit } => {
+                write!(
+                    f,
+                    "ACP server exceeded {limit} interleaved messages while waiting for `{method}`"
+                )
+            }
+            Self::InvalidMessage(msg) => write!(f, "invalid ACP message: {msg}"),
+            Self::ProtocolVersionMismatch { expected, actual } => {
+                write!(
+                    f,
+                    "ACP protocolVersion mismatch: expected {expected}, got {actual}"
+                )
+            }
+            Self::AgentNameMismatch { expected, actual } => {
+                write!(
+                    f,
+                    "ACP agentInfo.name mismatch: expected `{expected}`, got `{actual}`"
+                )
+            }
+            Self::AgentVersionMismatch { expected, actual } => {
+                write!(
+                    f,
+                    "ACP agentInfo.version mismatch: expected `{expected}`, got `{actual}`"
+                )
+            }
+            Self::Rpc(err) => write!(f, "ACP {err}"),
+            Self::ClientRequestRefused { id, method, .. } => {
+                write!(
+                    f,
+                    "refused server-initiated client request `{method}` (id {id}); client fails closed"
+                )
+            }
+            Self::ShutdownTimeout { timeout } => {
+                write!(
+                    f,
+                    "ACP server did not exit within {timeout:?}; process was terminated"
+                )
+            }
+            Self::Closed => write!(f, "ACP client is closed"),
+        }
+    }
+}
+
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io(err) => Some(err),
+            Self::Json(err) => Some(err),
+            _ => None,
+        }
+    }
+}
+
+impl From<std::io::Error> for Error {
+    fn from(err: std::io::Error) -> Self {
+        Self::Io(err)
+    }
+}
+
+impl From<serde_json::Error> for Error {
+    fn from(err: serde_json::Error) -> Self {
+        Self::Json(err)
+    }
+}
+
+enum IncomingMessage {
+    Response {
+        id: RequestId,
+        result: Value,
+    },
+    Error {
+        id: RequestId,
+        error: RpcError,
+    },
+    Notification(Notification),
+    ClientRequest {
+        id: RequestId,
+        method: String,
+        params: Option<Value>,
+    },
+}
+
+/// Bounded synchronous stdio JSON-RPC 2.0 client for a disposable local Antigravity ACP child.
+pub struct AcpClient {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    stdout: Option<ChildStdout>,
+    read_buf: Vec<u8>,
+    next_id: i64,
+    config: Config,
+    initialize_result: InitializeResult,
+    notifications: VecDeque<Notification>,
+    dropped_notifications: usize,
+    closed: bool,
+}
+
+impl AcpClient {
+    /// Spawn the configured child command over stdio and complete the ACP `initialize` handshake
+    /// including protocol version and agent identity checks.
+    ///
+    /// `stdin` and `stdout` are forced to `Stdio::piped()` and `stderr` to `Stdio::null()` so
+    /// diagnostics never leak to parent streams or deadlock unread pipes. On any handshake or
+    /// validation failure, the child is terminated and reaped before returning `Err`.
+    pub fn connect(mut command: Command, config: Config) -> Result<Self, Error> {
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        let mut child = command.spawn()?;
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| Error::InvalidMessage("child stdin pipe unavailable".into()))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| Error::InvalidMessage("child stdout pipe unavailable".into()))?;
+
+        let mut client = Self {
+            child,
+            stdin: Some(stdin),
+            stdout: Some(stdout),
+            read_buf: Vec::new(),
+            next_id: 1,
+            config,
+            initialize_result: InitializeResult {
+                protocol_version: 0,
+                agent_info: AgentInfo {
+                    name: String::new(),
+                    title: None,
+                    version: String::new(),
+                },
+                agent_capabilities: AgentCapabilities::default(),
+                raw: Value::Null,
+            },
+            notifications: VecDeque::new(),
+            dropped_notifications: 0,
+            closed: false,
+        };
+
+        let init_params = json!({
+            "protocolVersion": client.config.protocol_version,
+            "clientCapabilities": client.config.client_capabilities,
+            "clientInfo": client.config.client_info.to_json(),
+        });
+
+        let raw_init = match client.request("initialize", Some(init_params)) {
+            Ok(val) => val,
+            Err(err) => {
+                client.force_cleanup();
+                return Err(err);
+            }
+        };
+
+        let init_result = match InitializeResult::from_json(raw_init) {
+            Ok(parsed) => parsed,
+            Err(err) => {
+                client.force_cleanup();
+                return Err(err);
+            }
+        };
+
+        if let Err(err) = validate_initialize(&client.config, &init_result) {
+            client.force_cleanup();
+            return Err(err);
+        }
+
+        client.initialize_result = init_result;
+        Ok(client)
+    }
+
+    /// Return the validated `initialize` response received during [`Self::connect`].
+    pub fn initialize_result(&self) -> &InitializeResult {
+        &self.initialize_result
+    }
+
+    /// Return the OS process ID of the disposable child process.
+    pub fn child_id(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// Send a JSON-RPC 2.0 request with the next monotonic integer ID using the configured
+    /// default timeout and return the matched `result` JSON value.
+    pub fn request(&mut self, method: &str, params: Option<Value>) -> Result<Value, Error> {
+        self.request_with_timeout(method, params, self.config.timeout)
+    }
+
+    /// Send a JSON-RPC 2.0 request with an explicit wall-clock deadline and return the matched
+    /// `result` JSON value.
+    pub fn request_with_timeout(
+        &mut self,
+        method: &str,
+        params: Option<Value>,
+        timeout: Duration,
+    ) -> Result<Value, Error> {
+        if self.closed {
+            return Err(Error::Closed);
+        }
+        let id = self.next_id;
+        self.next_id = self
+            .next_id
+            .checked_add(1)
+            .ok_or_else(|| Error::InvalidMessage("request id counter overflow".into()))?;
+        let expected_id = RequestId::Integer(id);
+
+        let mut payload = Map::new();
+        payload.insert(
+            "jsonrpc".to_string(),
+            Value::String(JSONRPC_VERSION.to_string()),
+        );
+        payload.insert("id".to_string(), Value::from(id));
+        payload.insert("method".to_string(), Value::String(method.to_string()));
+        if let Some(params) = params {
+            payload.insert("params".to_string(), params);
+        }
+        self.write_frame(&Value::Object(payload))?;
+
+        let deadline = Instant::now() + timeout;
+        let mut interleaved = 0usize;
+
+        loop {
+            let line = self.read_line_until(method, timeout, deadline)?;
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let message = parse_incoming(trimmed)?;
+            match message {
+                IncomingMessage::Response { id, result } => {
+                    if id == expected_id {
+                        return Ok(result);
+                    }
+                    interleaved += 1;
+                }
+                IncomingMessage::Error { id, error } => {
+                    if id == expected_id {
+                        return Err(Error::Rpc(error));
+                    }
+                    interleaved += 1;
+                }
+                IncomingMessage::Notification(notification) => {
+                    self.push_notification(notification);
+                    interleaved += 1;
+                }
+                IncomingMessage::ClientRequest { id, method, params } => {
+                    // Fail closed: explicitly refuse the server-initiated request and abort.
+                    let reject = json!({
+                        "jsonrpc": JSONRPC_VERSION,
+                        "id": id.to_json(),
+                        "error": {
+                            "code": CLIENT_REQUEST_REJECT_CODE,
+                            "message": CLIENT_REQUEST_REJECT_MESSAGE,
+                        }
+                    });
+                    let _ = self.write_frame(&reject);
+                    return Err(Error::ClientRequestRefused { id, method, params });
+                }
+            }
+            if interleaved > self.config.max_interleaved_messages {
+                return Err(Error::InterleavedMessageLimit {
+                    method: method.to_string(),
+                    limit: self.config.max_interleaved_messages,
+                });
+            }
+        }
+    }
+
+    /// Send a JSON-RPC 2.0 notification (no `id`, no response expected).
+    pub fn notify(&mut self, method: &str, params: Option<Value>) -> Result<(), Error> {
+        if self.closed {
+            return Err(Error::Closed);
+        }
+        let mut payload = Map::new();
+        payload.insert(
+            "jsonrpc".to_string(),
+            Value::String(JSONRPC_VERSION.to_string()),
+        );
+        payload.insert("method".to_string(), Value::String(method.to_string()));
+        if let Some(params) = params {
+            payload.insert("params".to_string(), params);
+        }
+        self.write_frame(&Value::Object(payload))
+    }
+
+    /// Inspect buffered notifications observed while awaiting responses (oldest first).
+    pub fn notifications(&self) -> &VecDeque<Notification> {
+        &self.notifications
+    }
+
+    /// Drain all buffered notifications observed while awaiting responses (oldest first).
+    pub fn drain_notifications(&mut self) -> Vec<Notification> {
+        self.notifications.drain(..).collect()
+    }
+
+    /// Drain buffered `session/update` notifications as structured [`SessionUpdate`]s while
+    /// preserving any other buffered notifications in arrival order.
+    pub fn drain_session_updates(&mut self) -> Vec<SessionUpdate> {
+        let mut updates = Vec::new();
+        let mut remaining = VecDeque::new();
+        while let Some(notification) = self.notifications.pop_front() {
+            if let Some(update) = notification.as_session_update() {
+                updates.push(update);
+            } else {
+                remaining.push_back(notification);
+            }
+        }
+        self.notifications = remaining;
+        updates
+    }
+
+    /// Number of notifications evicted because the buffer reached `config.max_notifications`.
+    pub fn dropped_notifications(&self) -> usize {
+        self.dropped_notifications
+    }
+
+    /// Return and reset the count of evicted notifications.
+    pub fn take_dropped_notifications(&mut self) -> usize {
+        std::mem::take(&mut self.dropped_notifications)
+    }
+
+    /// Cleanly shut down the child by closing stdin (EOF) and waiting up to
+    /// `config.shutdown_timeout`. If the child does not exit in time, sends `SIGTERM` and then
+    /// `SIGKILL`, reaps the child, and returns [`Error::ShutdownTimeout`].
+    pub fn shutdown(mut self) -> Result<ExitStatus, Error> {
+        self.closed = true;
+        self.stdin.take();
+        self.stdout.take();
+
+        if let Some(status) = wait_with_timeout(&mut self.child, self.config.shutdown_timeout)? {
+            return Ok(status);
+        }
+
+        terminate_and_reap(&mut self.child, self.config.shutdown_timeout);
+        Err(Error::ShutdownTimeout {
+            timeout: self.config.shutdown_timeout,
+        })
+    }
+
+    fn push_notification(&mut self, notification: Notification) {
+        if self.config.max_notifications == 0 {
+            self.dropped_notifications = self.dropped_notifications.saturating_add(1);
+            return;
+        }
+        if self.notifications.len() >= self.config.max_notifications {
+            self.notifications.pop_front();
+            self.dropped_notifications = self.dropped_notifications.saturating_add(1);
+        }
+        self.notifications.push_back(notification);
+    }
+
+    fn write_frame(&mut self, value: &Value) -> Result<(), Error> {
+        let stdin = self.stdin.as_mut().ok_or(Error::Closed)?;
+        let mut bytes = serde_json::to_vec(value)?;
+        bytes.push(b'\n');
+        stdin.write_all(&bytes)?;
+        stdin.flush()?;
+        Ok(())
+    }
+
+    fn read_line_until(
+        &mut self,
+        method: &str,
+        timeout: Duration,
+        deadline: Instant,
+    ) -> Result<String, Error> {
+        loop {
+            if let Some(newline_pos) = self.read_buf.iter().position(|&b| b == b'\n') {
+                if newline_pos > self.config.max_line_bytes {
+                    return Err(Error::FrameTooLarge {
+                        limit: self.config.max_line_bytes,
+                    });
+                }
+                let mut line_bytes: Vec<u8> = self.read_buf.drain(..=newline_pos).collect();
+                line_bytes.pop(); // strip trailing '\n'
+                if line_bytes.last() == Some(&b'\r') {
+                    line_bytes.pop();
+                }
+                return String::from_utf8(line_bytes)
+                    .map_err(|err| Error::InvalidMessage(format!("non-UTF-8 frame: {err}")));
+            }
+
+            if self.read_buf.len() > self.config.max_line_bytes {
+                return Err(Error::FrameTooLarge {
+                    limit: self.config.max_line_bytes,
+                });
+            }
+
+            let stdout = self.stdout.as_mut().ok_or(Error::Closed)?;
+            if !poll_readable_until(stdout.as_raw_fd(), deadline)? {
+                return Err(Error::Timeout {
+                    method: method.to_string(),
+                    timeout,
+                });
+            }
+
+            let mut chunk = [0u8; READ_CHUNK_BYTES];
+            let n = match stdout.read(&mut chunk) {
+                Ok(n) => n,
+                Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(err) => return Err(Error::Io(err)),
+            };
+            if n == 0 {
+                if !self.read_buf.is_empty() {
+                    if self.read_buf.len() > self.config.max_line_bytes {
+                        return Err(Error::FrameTooLarge {
+                            limit: self.config.max_line_bytes,
+                        });
+                    }
+                    let trailing = std::mem::take(&mut self.read_buf);
+                    return String::from_utf8(trailing).map_err(|err| {
+                        Error::InvalidMessage(format!("non-UTF-8 trailing frame: {err}"))
+                    });
+                }
+                return Err(Error::UnexpectedEof {
+                    method: method.to_string(),
+                });
+            }
+            self.read_buf.extend_from_slice(&chunk[..n]);
+        }
+    }
+
+    fn force_cleanup(&mut self) {
+        if self.closed {
+            return;
+        }
+        self.closed = true;
+        self.stdin.take();
+        self.stdout.take();
+        let grace = self.config.shutdown_timeout.min(Duration::from_millis(200));
+        if matches!(wait_with_timeout(&mut self.child, grace), Ok(Some(_))) {
+            return;
+        }
+        terminate_and_reap(&mut self.child, grace);
+    }
+}
+
+impl Drop for AcpClient {
+    fn drop(&mut self) {
+        self.force_cleanup();
+    }
+}
+
+fn validate_initialize(config: &Config, result: &InitializeResult) -> Result<(), Error> {
+    if result.protocol_version != config.protocol_version {
+        return Err(Error::ProtocolVersionMismatch {
+            expected: config.protocol_version,
+            actual: result.protocol_version,
+        });
+    }
+    if let Some(expected_name) = &config.expected_agent_name
+        && result.agent_info.name != *expected_name
+    {
+        return Err(Error::AgentNameMismatch {
+            expected: expected_name.clone(),
+            actual: result.agent_info.name.clone(),
+        });
+    }
+    if let Some(expected_version) = &config.expected_agent_version
+        && result.agent_info.version != *expected_version
+    {
+        return Err(Error::AgentVersionMismatch {
+            expected: expected_version.clone(),
+            actual: result.agent_info.version.clone(),
+        });
+    }
+    Ok(())
+}
+
+fn parse_incoming(line: &str) -> Result<IncomingMessage, Error> {
+    let value: Value = serde_json::from_str(line)?;
+    let Value::Object(mut map) = value else {
+        return Err(Error::InvalidMessage(
+            "JSON-RPC message must be a JSON object".into(),
+        ));
+    };
+
+    match map.remove("jsonrpc") {
+        Some(Value::String(ref v)) if v == JSONRPC_VERSION => {}
+        Some(other) => {
+            return Err(Error::InvalidMessage(format!(
+                "JSON-RPC `jsonrpc` field must be `\"2.0\"`, got {other}"
+            )));
+        }
+        None => {
+            return Err(Error::InvalidMessage(
+                "JSON-RPC message missing `jsonrpc` field".into(),
+            ));
+        }
+    }
+
+    if let Some(method_val) = map.remove("method") {
+        let Value::String(method) = method_val else {
+            return Err(Error::InvalidMessage(
+                "JSON-RPC `method` field must be a string".into(),
+            ));
+        };
+        let params = map.remove("params");
+        if let Some(id_val) = map.remove("id")
+            && !id_val.is_null()
+        {
+            let id = RequestId::from_json(&id_val).ok_or_else(|| {
+                Error::InvalidMessage("client request `id` must be an integer or string".into())
+            })?;
+            return Ok(IncomingMessage::ClientRequest { id, method, params });
+        }
+        return Ok(IncomingMessage::Notification(Notification {
+            method,
+            params,
+        }));
+    }
+
+    let id_val = map
+        .remove("id")
+        .ok_or_else(|| Error::InvalidMessage("response missing `id` field".into()))?;
+    let id = RequestId::from_json(&id_val).ok_or_else(|| {
+        Error::InvalidMessage("response `id` must be an integer or string".into())
+    })?;
+
+    let error_val = map.remove("error");
+    let result_val = map.remove("result");
+    match (result_val, error_val) {
+        (Some(_), Some(_)) => Err(Error::InvalidMessage(
+            "response cannot contain both `result` and `error`".into(),
+        )),
+        (None, Some(err_val)) => {
+            let error = parse_rpc_error(err_val)?;
+            Ok(IncomingMessage::Error { id, error })
+        }
+        (Some(result), None) => Ok(IncomingMessage::Response { id, result }),
+        (None, None) => Err(Error::InvalidMessage(
+            "response missing both `result` and `error`".into(),
+        )),
+    }
+}
+
+fn parse_rpc_error(value: Value) -> Result<RpcError, Error> {
+    let Value::Object(mut map) = value else {
+        return Err(Error::InvalidMessage(
+            "JSON-RPC `error` field must be an object".into(),
+        ));
+    };
+    let code = map
+        .remove("code")
+        .and_then(|v| v.as_i64())
+        .ok_or_else(|| Error::InvalidMessage("JSON-RPC `error.code` must be an integer".into()))?;
+    let message = map
+        .remove("message")
+        .and_then(|v| match v {
+            Value::String(s) => Some(s),
+            _ => None,
+        })
+        .ok_or_else(|| Error::InvalidMessage("JSON-RPC `error.message` must be a string".into()))?;
+    let data = map.remove("data");
+    Ok(RpcError {
+        code,
+        message,
+        data,
+    })
+}
+
+fn poll_readable_until(fd: i32, deadline: Instant) -> Result<bool, Error> {
+    loop {
+        let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+            return Ok(false);
+        };
+        let timeout_ms = remaining.as_millis().max(1).min(i32::MAX as u128) as libc::c_int;
+        let mut pfd = libc::pollfd {
+            fd,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: `pfd` is a valid single-element pollfd struct for the duration of `poll`.
+        let rc = unsafe { libc::poll(&mut pfd, 1, timeout_ms) };
+        if rc < 0 {
+            let err = std::io::Error::last_os_error();
+            if err.kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(Error::Io(err));
+        }
+        if rc == 0 {
+            return Ok(false);
+        }
+        if pfd.revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 {
+            return Ok(true);
+        }
+    }
+}
+
+fn wait_with_timeout(child: &mut Child, timeout: Duration) -> Result<Option<ExitStatus>, Error> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+            return Ok(None);
+        };
+        std::thread::sleep(remaining.min(SHUTDOWN_POLL_INTERVAL));
+    }
+}
+
+fn terminate_and_reap(child: &mut Child, budget: Duration) {
+    if let Ok(pid) = i32::try_from(child.id()) {
+        // SAFETY: sending SIGTERM to our own still-unreaped direct child PID.
+        unsafe {
+            libc::kill(pid, libc::SIGTERM);
+        }
+        let term_grace = budget.min(Duration::from_millis(250));
+        if matches!(wait_with_timeout(child, term_grace), Ok(Some(_))) {
+            return;
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agy_acp_command_sets_acp_subcommand() {
+        let cmd = agy_acp_command("/mock/bin/agy");
+        assert_eq!(cmd.get_program(), "/mock/bin/agy");
+        let args: Vec<&OsStr> = cmd.get_args().collect();
+        assert_eq!(args, vec![OsStr::new("acp")]);
+    }
+
+    #[test]
+    fn parse_incoming_requires_jsonrpc_2_0_and_valid_shape() {
+        assert!(matches!(
+            parse_incoming(r#"{"id":1,"result":{}}"#),
+            Err(Error::InvalidMessage(_))
+        ));
+        assert!(matches!(
+            parse_incoming(r#"{"jsonrpc":"1.0","id":1,"result":{}}"#),
+            Err(Error::InvalidMessage(_))
+        ));
+        assert!(matches!(
+            parse_incoming(
+                r#"{"jsonrpc":"2.0","id":1,"result":{},"error":{"code":-1,"message":"x"}}"#
+            ),
+            Err(Error::InvalidMessage(_))
+        ));
+        assert!(matches!(
+            parse_incoming(r#"{"jsonrpc":"2.0","id":1}"#),
+            Err(Error::InvalidMessage(_))
+        ));
+    }
+
+    #[test]
+    fn session_update_extracts_agent_message_text_chunk() {
+        let notif = Notification {
+            method: "session/update".to_string(),
+            params: Some(json!({
+                "sessionId": "sess-1",
+                "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": { "type": "text", "text": "hello" }
+                }
+            })),
+        };
+        let update = notif.as_session_update().expect("session update");
+        assert_eq!(update.session_id.as_deref(), Some("sess-1"));
+        assert_eq!(update.kind.as_deref(), Some("agent_message_chunk"));
+        assert_eq!(update.text_chunk(), Some("hello"));
+    }
+}
