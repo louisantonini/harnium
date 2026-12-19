@@ -1,3 +1,4 @@
+pub mod agent_details;
 pub mod control;
 pub mod draft;
 pub mod interrupt;
@@ -63,6 +64,7 @@ pub const OPERATIONS: &[Operation] = &[
     question::ANSWER_MULTI,
     model::INSPECT,
     model::SET,
+    agent_details::INSPECT,
     live!(
         "queue",
         "Inspect pending messages",

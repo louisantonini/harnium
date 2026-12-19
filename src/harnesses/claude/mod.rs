@@ -211,6 +211,13 @@ pub fn execute(
                     selector,
                     matches.ok_or("missing options")?,
                 )
+            } else if capabilities::conversation::agent_details::handles(op) {
+                capabilities::conversation::agent_details::execute(
+                    &mut connection,
+                    op,
+                    selector,
+                    matches.ok_or("missing options")?,
+                )
             } else if let Some(contract) = op.contract
                 && !matches!(contract.effect, crate::core::contract::Effect::Read)
             {
