@@ -54,6 +54,11 @@ const HOOKS: &[(&str, &str, &str)] = &[
         "tests/lifecycle.py",
     ),
     (
+        "PostToolUseFailure",
+        "observe Read failure, deliver additionalContext to model input and distinguish failure from PreToolUse refusal",
+        "tests/claude_tool_failure.py",
+    ),
+    (
         "Stop",
         "allow stop and continue a turn with block feedback or additionalContext",
         "tests/lifecycle.py",
@@ -344,6 +349,38 @@ mod tests {
                 .expect("subagent hook check present");
             assert_eq!(entry["verified"], false);
         }
+    }
+
+    #[test]
+    fn post_tool_use_failure_hook_check_is_scoped_and_version_gated() {
+        let current = report(TARGET, None, None, None);
+        let expected_verified = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        let entry = current["hook_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["event"] == "PostToolUseFailure")
+            .expect("PostToolUseFailure hook check present");
+        assert_eq!(entry["test"], "tests/claude_tool_failure.py");
+        assert_eq!(entry["command"], "launch");
+        assert_eq!(entry["implementation"], "cli");
+        assert_eq!(entry["verified"], expected_verified);
+        assert_eq!(
+            current["checked_hooks"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("PostToolUseFailure")),
+            expected_verified
+        );
+
+        let other = report("other", None, None, None);
+        let entry = other["hook_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["event"] == "PostToolUseFailure")
+            .expect("PostToolUseFailure hook check present");
+        assert_eq!(entry["verified"], false);
     }
 }
 
