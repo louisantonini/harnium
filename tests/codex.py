@@ -1,13 +1,22 @@
-"""Scoped Codex adapter verification: discovery, version gating, help, and trace."""
+"""Scoped Codex adapter verification: discovery, version gating, help, trace, and PTY launch handoff."""
+import fcntl
 import json
 import os
 from pathlib import Path
+import pty
+import re
+import select
+import struct
 import subprocess
 import sys
 import tempfile
+import termios
+import time
 
 binary = Path(sys.argv[1]).resolve(strict=True)
 trace_arg = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
+
+ANSI_RE = re.compile(rb"\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 
 
 def run_cli(args, *, env, cwd):
@@ -21,38 +30,136 @@ def run_cli(args, *, env, cwd):
     )
 
 
-# 1. Real Codex CLI discovery, help, and trace in an isolated environment.
+def run_pty_launch(args, *, env, cwd, expect_bytes, type_after=None, timeout=10.0):
+    """Run harnctl codex launch in a disposable PTY and return cleaned terminal output."""
+    master, slave = pty.openpty()
+    try:
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
+        proc = subprocess.Popen(
+            [binary, *args],
+            cwd=cwd,
+            env=env,
+            stdin=slave,
+            stdout=slave,
+            stderr=slave,
+            start_new_session=True,
+        )
+        os.close(slave)
+        slave = -1
+        output = bytearray()
+        typed = False
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and proc.poll() is None:
+            if select.select([master], [], [], 0.1)[0]:
+                try:
+                    chunk = os.read(master, 8192)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                output.extend(chunk)
+                if b"\x1b[6n" in chunk:
+                    os.write(master, b"\x1b[1;1R")
+                clean = ANSI_RE.sub(b"", bytes(output))
+                if all(marker in clean for marker in expect_bytes):
+                    if type_after is None:
+                        break
+                    if not typed:
+                        os.write(master, type_after)
+                        typed = True
+                    elif type_after in clean:
+                        break
+        alive = proc.poll() is None
+        if alive:
+            proc.terminate()
+            try:
+                proc.wait(2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+        clean = ANSI_RE.sub(b"", bytes(output)).decode("utf-8", errors="replace")
+        return clean, alive
+    finally:
+        if slave >= 0:
+            os.close(slave)
+        os.close(master)
+
+
+# 1. Real Codex CLI discovery, help, trace, and disposable isolated PTY launch handoff.
 with tempfile.TemporaryDirectory() as tmp:
-    home = Path(tmp)
-    codex_home = home / ".codex"
-    codex_home.mkdir()
-    env = dict(PATH=os.environ["PATH"], HOME=str(home), CODEX_HOME=str(codex_home))
+    root = Path(tmp).resolve()
+    home = root / "home"
+    codex_home = root / "codex_home"
+    proj = root / "proj"
+    tmpdir = root / "tmp"
+    for p in (home, codex_home, proj, tmpdir):
+        p.mkdir()
+
+    # Local-only offline mock provider: requires_openai_auth=false avoids any login/OAuth flow,
+    # dead loopback base_url guarantees no external traffic, and no prompt is submitted.
+    (codex_home / "config.toml").write_text(
+        f"""
+model_provider = "local_mock"
+model = "default-local-model"
+check_for_update_on_startup = false
+
+[analytics]
+enabled = false
+
+[feedback]
+enabled = false
+
+[model_providers.local_mock]
+name = "Local Mock"
+base_url = "http://127.0.0.1:1/v1"
+requires_openai_auth = false
+
+[projects."{proj}"]
+trust_level = "trusted"
+"""
+    )
+
+    env = dict(
+        PATH=os.environ["PATH"],
+        HOME=str(home),
+        TMPDIR=str(tmpdir),
+        CODEX_HOME=str(codex_home),
+        TERM="xterm-256color",
+    )
 
     # Root help lists both harnesses.
-    root_help = run_cli(["--help"], env=env, cwd=home)
+    root_help = run_cli(["--help"], env=env, cwd=proj)
     assert root_help.returncode == 0, root_help.stderr
     assert "claude" in root_help.stdout and "codex" in root_help.stdout
     assert not root_help.stderr
 
-    # Harness help lists capabilities and emits no trace.
-    codex_help = run_cli(["codex", "--trace", "--help"], env=env, cwd=home)
+    # Harness help lists capabilities and launch, and emits no trace.
+    codex_help = run_cli(["codex", "--trace", "--help"], env=env, cwd=proj)
     assert codex_help.returncode == 0, codex_help.stderr
     assert "harnctl codex" in codex_help.stdout
     assert "capabilities" in codex_help.stdout
+    assert "launch" in codex_help.stdout
     assert not codex_help.stderr
 
     # Command help prints clap usage and emits no trace.
-    cap_help = run_cli(["codex", "--trace", "capabilities", "--help"], env=env, cwd=home)
+    cap_help = run_cli(["codex", "--trace", "capabilities", "--help"], env=env, cwd=proj)
     assert cap_help.returncode == 0, cap_help.stderr
     assert "Usage: capabilities" in cap_help.stdout
     assert not cap_help.stderr
 
+    launch_help = run_cli(["codex", "--trace", "launch", "--help"], env=env, cwd=proj)
+    assert launch_help.returncode == 0, launch_help.stderr
+    assert "Usage: launch" in launch_help.stdout
+    assert "--model <MODEL>" in launch_help.stdout
+    assert "[CODEX_ARGS]..." in launch_help.stdout
+    assert not launch_help.stderr
+
     # Unknown command fails cleanly.
-    unknown = run_cli(["codex", "nonexistent"], env=env, cwd=home)
+    unknown = run_cli(["codex", "nonexistent"], env=env, cwd=proj)
     assert unknown.returncode != 0 and "unknown command" in unknown.stderr
 
     # Real codex capabilities with --trace to stderr.
-    traced = run_cli(["codex", "--trace", "capabilities"], env=env, cwd=home)
+    traced = run_cli(["codex", "--trace", "capabilities"], env=env, cwd=proj)
     assert traced.returncode == 0, traced.stderr
     payload = json.loads(traced.stdout)
     assert payload["meta"] == dict(
@@ -65,15 +172,28 @@ with tempfile.TemporaryDirectory() as tmp:
     assert res["installed_version"] == "0.179.0"
     assert res["reference_version"] == "0.179.0"
     assert res["version_match"] is True
-    assert res["counts"]["commands"] == 1
-    assert res["counts"]["implemented"] == 1
-    assert res["counts"]["verified"] == 1
+    assert res["counts"]["commands"] == 2
+    assert res["counts"]["implemented"] == 3
+    assert res["counts"]["verified"] == 3
+    assert res["commands"] == dict(capabilities="capabilities", launch="launch.interactive")
     assert res["reference"]["capabilities"]["implemented"] is True
     assert res["reference"]["capabilities"]["verified"] is True
     assert res["reference"]["capabilities"]["available"] is True
+    assert res["reference"]["launch.interactive"]["implemented"] is True
+    assert res["reference"]["launch.interactive"]["verified"] is True
+    assert res["reference"]["launch.interactive"]["available"] is True
+    assert res["reference"]["launch.interactive"]["command"] == "launch"
+    assert res["reference"]["launch.interactive"]["contract"]["output"]["mode"] == "handoff"
+    assert res["reference"]["launch.control.model"]["implemented"] is True
+    assert res["reference"]["launch.control.model"]["verified"] is True
+    assert res["reference"]["launch.control.model"]["available"] is True
+    assert res["reference"]["launch.control.model"]["command"] == "launch"
+    assert res["reference"]["launch.control.model"]["parameter"] == "model"
     assert res["reference"]["launch.exec"]["implemented"] is False
     assert res["reference"]["launch.exec"]["verified"] is False
     assert res["reference"]["launch.exec"]["available"] is False
+    assert res["reference"]["session.thread.resume"]["implemented"] is False
+    assert res["reference"]["session.thread.fork"]["implemented"] is False
     assert set(res["groups"].keys()) == {
         "adapter",
         "launch",
@@ -84,21 +204,85 @@ with tempfile.TemporaryDirectory() as tmp:
         "subagents",
     }
 
-    # --trace=PATH appends the JSON receipt to a file.
-    trace_file = trace_arg if trace_arg is not None else home / "trace.jsonl"
+    # --trace=PATH appends JSON receipts to a file.
+    trace_file = trace_arg if trace_arg is not None else root / "trace.jsonl"
     if not trace_file.exists():
         trace_file.touch(mode=0o600)
-    to_file = run_cli(["codex", f"--trace={trace_file}", "capabilities"], env=env, cwd=home)
+    to_file = run_cli(["codex", f"--trace={trace_file}", "capabilities"], env=env, cwd=proj)
     assert to_file.returncode == 0, to_file.stderr
     assert not to_file.stderr
+
+    # Real Codex interactive launch handoff in a disposable PTY (default model + input echo, no Enter).
+    clean, alive = run_pty_launch(
+        ["codex", f"--trace={trace_file}", "launch", "--", "--no-daemon", "--no-alt-screen"],
+        env=env,
+        cwd=proj,
+        expect_bytes=(b"OpenAI Codex (v0.179.0)", b"default-local-model"),
+        type_after=b"lavender",
+    )
+    assert alive, clean[-300:]
+    assert "OpenAI Codex (v0.179.0)" in clean, clean[-300:]
+    assert "default-local-model" in clean, clean[-300:]
+    assert "lavender" in clean, clean[-300:]
+
+    # Real Codex interactive launch with guarded --model overrides default-local-model in PTY TUI.
+    clean_model, alive_model = run_pty_launch(
+        [
+            "codex",
+            f"--trace={trace_file}",
+            "launch",
+            "--model",
+            "gpt-local-probe",
+            "--",
+            "--no-daemon",
+            "--no-alt-screen",
+        ],
+        env=env,
+        cwd=proj,
+        expect_bytes=(b"OpenAI Codex (v0.179.0)", b"gpt-local-probe"),
+    )
+    assert alive_model, clean_model[-300:]
+    assert "OpenAI Codex (v0.179.0)" in clean_model, clean_model[-300:]
+    assert "gpt-local-probe" in clean_model, clean_model[-300:]
+
     lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
     assert payload["meta"] in lines
+    assert (
+        dict(
+            capability="launch.interactive",
+            implementation="cli",
+            outcome="handoff_requested",
+            controls=[],
+        )
+        in lines
+    )
+    assert (
+        dict(
+            capability="launch.interactive",
+            implementation="cli",
+            outcome="handoff_requested",
+            controls=["launch.control.model"],
+        )
+        in lines
+    )
 
-# 2. Version gating with a controlled mock codex executable.
+# 2. Version gating, passthrough preservation, and pre-launch guards with a controlled mock codex.
 with tempfile.TemporaryDirectory() as tmp:
-    work = Path(tmp)
+    work = Path(tmp).resolve()
+    calls = work / "calls.jsonl"
     fake = work / "codex"
-    fake.write_text("#!/bin/sh\necho 'codex-cli 0.178.0'\n")
+    fake.write_text(
+        f"""#!{sys.executable}
+import json, sys
+if sys.argv[1:] == ["--version"]:
+    print("codex-cli 0.178.0")
+    sys.exit(0)
+with open({str(calls)!r}, "a") as fh:
+    fh.write(json.dumps(sys.argv[1:]) + "\\n")
+print(json.dumps(sys.argv[1:]))
+sys.exit(42)
+"""
+    )
     fake.chmod(0o700)
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
 
@@ -111,6 +295,78 @@ with tempfile.TemporaryDirectory() as tmp:
     assert gated_res["version_match"] is False
     assert gated_res["counts"]["verified"] == 0
     assert gated_res["reference"]["capabilities"]["verified"] is False
+    assert gated_res["reference"]["launch.interactive"]["verified"] is False
+    assert gated_res["reference"]["launch.interactive"]["available"] is True
+    assert gated_res["reference"]["launch.control.model"]["verified"] is False
+    assert gated_res["reference"]["launch.control.model"]["available"] is True
+
+    # Guarded failures must reject before launching codex.
+    for bad in (
+        ["launch", "--model"],
+        ["launch", "--model", ""],
+        ["launch", "--model", "gpt 5"],
+        ["launch", "--model", "gpt\n5"],
+        ["launch", "--model=-foo"],
+        ["launch", "--model", "a", "--model", "b"],
+        ["launch", "--no-daemon"],
+        ["launch", "--model", "a", "--", "--model", "b"],
+        ["launch", "--model", "a", "--", "--model=b"],
+        ["launch", "--model", "a", "--", "-m", "b"],
+        ["launch", "--model", "a", "--", "-m=b"],
+        ["launch", "--model", "a", "--", "-mb"],
+        ["launch", "--model", "a", "--", "-c", "model=b"],
+        ["launch", "--model", "a", "--", "--config", "model=b"],
+        ["launch", "--model", "a", "--", "--config=model=b"],
+        ["launch", "--model", "a", "--", "-cmodel=b"],
+        ["launch", "--model", "a", "--", "-c", "model = b"],
+        ["launch", "--", "resume"],
+        ["launch", "--", "resume", "--last"],
+        ["launch", "--", "--no-daemon", "resume"],
+        ["launch", "--", "fork"],
+        ["launch", "--", "-C", str(work), "fork", "--last"],
+        ["launch", "--", "exec", "hi"],
+        ["launch", "--", "e", "hi"],
+        ["launch", "--", "login"],
+        ["launch", "--", "--codex-run-as-apply-patch"],
+    ):
+        res = run_cli(["codex", *bad], env=env, cwd=work)
+        assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stderr)
+    assert not calls.exists(), "invalid launch arguments must fail before exec"
+
+    # Valid handoff preserves argv without shell expansion, exit status, stdout, and trace receipt.
+    handoff = run_cli(
+        [
+            "codex",
+            "--trace",
+            "launch",
+            "--model",
+            "gpt-5",
+            "--",
+            "--no-daemon",
+            "-c",
+            "model_reasoning_effort=high",
+            "--",
+            "resume $not_expanded",
+        ],
+        env=env,
+        cwd=work,
+    )
+    assert handoff.returncode == 42, (handoff.returncode, handoff.stderr)
+    assert json.loads(handoff.stdout) == [
+        "--model",
+        "gpt-5",
+        "--no-daemon",
+        "-c",
+        "model_reasoning_effort=high",
+        "--",
+        "resume $not_expanded",
+    ]
+    assert json.loads(handoff.stderr.strip()) == dict(
+        capability="launch.interactive",
+        implementation="cli",
+        outcome="handoff_requested",
+        controls=["launch.control.model"],
+    )
 
     # Unrecognized version fails and records unknown trace outcome.
     fake.write_text("#!/bin/sh\necho 'garbage output string'\n")
@@ -122,4 +378,4 @@ with tempfile.TemporaryDirectory() as tmp:
         harness="codex", capability="capabilities", implementation="cli", outcome="unknown"
     )
 
-print("Codex capabilities discovery, version gating, help, and trace passed.")
+print("Codex discovery, version gating, guarded --model, passthrough, and PTY launch handoff passed.")

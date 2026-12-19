@@ -7,10 +7,12 @@ use interfaces::native::capture as native;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = "0.179.0";
-pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nOnly capabilities discovery is implemented in this base adapter; launch and App Server operations remain unimplemented.";
+pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with native passthrough after `--`. Session resume/fork and App Server operations remain unimplemented.";
 
 pub const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
+    ("launch", &[capabilities::launch::LAUNCH]),
+    ("launch", capabilities::launch::CONTROLS),
     ("launch", capabilities::launch::INVENTORY),
     ("protocol", capabilities::protocol::INVENTORY),
     ("hooks", capabilities::hooks::INVENTORY),
@@ -123,7 +125,11 @@ pub fn execute(
     };
     let meta = serde_json::json!({"harness":NAME,"capability":op.name,"implementation":selected.id,"outcome":status});
     if let Some(mut trace) = trace {
-        writeln!(trace, "{meta}")?;
+        let mut receipt = meta.clone();
+        if op.name == capabilities::launch::LAUNCH.name && outcome.is_ok() {
+            capabilities::launch::annotate(&mut receipt, args)?;
+        }
+        writeln!(trace, "{receipt}")?;
     }
     Ok(match outcome? {
         Output::Json(value) => Output::Json(serde_json::json!({"meta":meta,"result":value})),

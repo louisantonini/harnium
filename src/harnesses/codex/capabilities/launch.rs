@@ -1,11 +1,237 @@
-use crate::core::Operation;
+use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use clap::Arg;
+use serde_json::{Value, json};
+use std::process::Command;
+
+const CODEX_SUBCOMMANDS: &[&str] = &[
+    "agents",
+    "exec",
+    "e",
+    "review",
+    "login",
+    "logout",
+    "mcp",
+    "plugin",
+    "app-server",
+    "remote-control",
+    "app",
+    "completion",
+    "update",
+    "doctor",
+    "sandbox",
+    "debug",
+    "resume",
+    "queue",
+    "archive",
+    "delete",
+    "migrate-rollouts",
+    "migrate-nfs-db",
+    "unarchive",
+    "fork",
+    "exec-server",
+    "features",
+    "help",
+    "git-credential",
+    "execpolicy",
+    "responses-api-proxy",
+    "tcp-tunnel",
+];
+
+const INTERNAL_ARG1_FLAGS: &[&str] = &[
+    "--codex-run-as-sandbox-launcher",
+    "--codex-run-as-apply-patch",
+    "--codex-run-as-exec-helper",
+    "--codex-run-as-fs-helper",
+];
+
+fn arguments() -> Vec<Arg> {
+    vec![
+        option("model", "MODEL"),
+        Arg::new("native")
+            .last(true)
+            .num_args(0..)
+            .allow_hyphen_values(true)
+            .value_name("CODEX_ARGS"),
+    ]
+}
+
+pub const LAUNCH: Operation = Operation::new(
+    "launch.interactive",
+    "Launch the interactive Codex TUI session with an optional initial prompt",
+    "cli/src/main.rs#MultitoolCli::interactive, tui/src/cli.rs#Cli",
+    &[
+        Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?)))).tested_on(
+            "0.179.0",
+            "tests/codex.py",
+            "disposable isolated PTY handoff without live model requests",
+        ),
+    ],
+)
+.bind(Contract {
+    path: "launch",
+    args: arguments,
+    effect: Effect::Launch,
+    response: Response::Native("Codex streams and exit status"),
+});
+
+pub const CONTROLS: &[Operation] = &[Operation::new(
+    "launch.control.model",
+    "Select the model for the session or turn via `-m`/`--model`",
+    "utils/cli/src/shared_options.rs#SharedCliOptions::model",
+    &[
+        Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?)))).tested_on(
+            "0.179.0",
+            "tests/codex.py",
+            "disposable isolated PTY handoff without live model requests",
+        ),
+    ],
+)
+.parameter("model")];
+
+fn parse(args: &[String]) -> Result<clap::ArgMatches> {
+    Ok(LAUNCH
+        .contract
+        .unwrap()
+        .parser()
+        .try_get_matches_from(std::iter::once("launch").chain(args.iter().map(String::as_str)))?)
+}
+
+pub fn annotate(receipt: &mut Value, args: &[String]) -> Result<()> {
+    let matches = parse(args)?;
+    receipt["controls"] = json!(
+        CONTROLS
+            .iter()
+            .filter(|op| op.parameter.is_some_and(
+                |p| matches.value_source(p) == Some(clap::parser::ValueSource::CommandLine)
+            ))
+            .map(|op| op.name)
+            .collect::<Vec<_>>()
+    );
+    Ok(())
+}
+
+fn takes_value(flag: &str) -> bool {
+    matches!(
+        flag,
+        "-c" | "--config"
+            | "--enable"
+            | "--disable"
+            | "--remote"
+            | "--remote-auth-token-env"
+            | "--env"
+            | "-i"
+            | "--image"
+            | "-m"
+            | "--model"
+            | "--local-provider"
+            | "-p"
+            | "--profile"
+            | "-s"
+            | "--sandbox"
+            | "-C"
+            | "--cd"
+            | "--add-dir"
+            | "-a"
+            | "--ask-for-approval"
+    )
+}
+
+fn config_override_targets_model(raw: &str) -> bool {
+    raw.split_once('=')
+        .is_some_and(|(key, _)| key.trim() == "model")
+}
+
+fn launch(args: &[String]) -> Result<Command> {
+    let matches = parse(args)?;
+    let mut cmd = Command::new(super::super::NAME);
+    let forwarded: Vec<_> = matches
+        .get_many::<String>("native")
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
+        .collect();
+
+    let model = matches.get_one::<String>("model");
+    if let Some(value) = model {
+        if value.is_empty()
+            || value.starts_with('-')
+            || value.chars().any(|c| c.is_control() || c.is_whitespace())
+        {
+            return Err("invalid --model".into());
+        }
+    }
+
+    let mut i = 0;
+    let mut saw_positional = false;
+    let mut in_image_list = false;
+    while i < forwarded.len() {
+        let arg = forwarded[i];
+        if arg == "--" {
+            break;
+        }
+        if INTERNAL_ARG1_FLAGS.contains(&arg) {
+            return Err(
+                format!("internal flag '{arg}' is not supported by interactive launch").into(),
+            );
+        }
+        if arg.starts_with('-') && arg != "-" {
+            in_image_list = false;
+            let (flag, inline_val) = match arg.split_once('=') {
+                Some((f, v)) => (f, Some(v)),
+                None => (arg, None),
+            };
+            if model.is_some() {
+                if flag == "--model"
+                    || flag == "-m"
+                    || (arg.starts_with("-m") && !arg.starts_with("--"))
+                {
+                    return Err("cannot override --model".into());
+                }
+                if matches!(flag, "-c" | "--config") {
+                    let val = inline_val.or_else(|| forwarded.get(i + 1).copied());
+                    if val.is_some_and(config_override_targets_model) {
+                        return Err("cannot override --model via config override".into());
+                    }
+                } else if arg.starts_with("-c") && !arg.starts_with("--") {
+                    let rest = arg[2..].strip_prefix('=').unwrap_or(&arg[2..]);
+                    if config_override_targets_model(rest) {
+                        return Err("cannot override --model via config override".into());
+                    }
+                }
+            }
+            if inline_val.is_none() && takes_value(flag) {
+                if matches!(flag, "-i" | "--image") {
+                    in_image_list = true;
+                }
+                i += 2;
+                continue;
+            }
+            i += 1;
+            continue;
+        }
+        if in_image_list {
+            i += 1;
+            continue;
+        }
+        if !saw_positional {
+            saw_positional = true;
+            if CODEX_SUBCOMMANDS.contains(&arg) {
+                return Err(
+                    format!("subcommand '{arg}' is not supported by interactive launch").into(),
+                );
+            }
+        }
+        i += 1;
+    }
+
+    if let Some(value) = model {
+        cmd.args(["--model", value]);
+    }
+    cmd.args(forwarded);
+    Ok(cmd)
+}
 
 pub const INVENTORY: &[Operation] = &[
-    Operation::discovered(
-        "launch.interactive",
-        "Launch the interactive Codex TUI session with an optional initial prompt",
-        "cli/src/main.rs#MultitoolCli::interactive, tui/src/cli.rs#Cli",
-    ),
     Operation::discovered(
         "launch.agents",
         "Open the interactive agent command center to browse, switch, and manage top-level agent sessions",
@@ -50,11 +276,6 @@ pub const INVENTORY: &[Operation] = &[
         "launch.control.profile",
         "Layer `$CODEX_HOME/<name>.config.toml` over base user config via `-p`/`--profile` (incompatible with `--cloud`)",
         "utils/cli/src/shared_options.rs#SharedCliOptions::config_profile_v2",
-    ),
-    Operation::discovered(
-        "launch.control.model",
-        "Select the model for the session or turn via `-m`/`--model`",
-        "utils/cli/src/shared_options.rs#SharedCliOptions::model",
     ),
     Operation::discovered(
         "launch.control.oss",
@@ -477,3 +698,144 @@ pub const INVENTORY: &[Operation] = &[
         "arg0/src/lib.rs#arg0_dispatch",
     ),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(s: &str) -> Vec<String> {
+        s.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn forwards_native_arguments_without_shell_expansion() {
+        let a = ["--", "--no-daemon", "one $two 'three'"].map(str::to_owned);
+        let cmd = launch(&a).unwrap();
+        assert_eq!(cmd.get_program().to_str().unwrap(), "codex");
+        assert_eq!(
+            cmd.get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            &a[1..]
+        );
+        assert_eq!(launch(&[]).unwrap().get_args().count(), 0);
+    }
+
+    #[test]
+    fn model_composes_with_native_passthrough() {
+        let cmd = launch(&[
+            "--model".into(),
+            "gpt-5".into(),
+            "--".into(),
+            "--no-daemon".into(),
+            "--no-alt-screen".into(),
+            "-c".into(),
+            "model_reasoning_effort=high".into(),
+            "explain $var".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            cmd.get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            [
+                "--model",
+                "gpt-5",
+                "--no-daemon",
+                "--no-alt-screen",
+                "-c",
+                "model_reasoning_effort=high",
+                "explain $var",
+            ]
+        );
+    }
+
+    #[test]
+    fn prompt_after_nested_double_dash_is_not_rejected_as_subcommand() {
+        let cmd = launch(&args("-- -- resume")).unwrap();
+        assert_eq!(
+            cmd.get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["--", "resume"]
+        );
+    }
+
+    #[test]
+    fn config_value_containing_flag_text_is_not_misclassified() {
+        let cmd = launch(&args("--model gpt-5 -- -c note=--model")).unwrap();
+        assert_eq!(
+            cmd.get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["--model", "gpt-5", "-c", "note=--model"]
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_model_and_conflicting_overrides_before_launch() {
+        for raw in [
+            "--model",
+            "--model a --model b",
+            "--no-daemon",
+            "--model gpt-5 -- --model o3",
+            "--model gpt-5 -- --model=o3",
+            "--model gpt-5 -- -m o3",
+            "--model gpt-5 -- -m=o3",
+            "--model gpt-5 -- -mo3",
+            "--model gpt-5 -- -c model=o3",
+            "--model gpt-5 -- --config model=o3",
+            "--model gpt-5 -- --config=model=o3",
+            "--model gpt-5 -- -cmodel=o3",
+            "--model gpt-5 -- -c=model=o3",
+        ] {
+            assert!(launch(&args(raw)).is_err(), "{raw}");
+        }
+        for bad_model in ["", " ", "gpt 5", "gpt\n5", "gpt\x1b5", "-gpt"] {
+            assert!(
+                launch(&["--model".into(), bad_model.into()]).is_err(),
+                "{bad_model:?}"
+            );
+        }
+        assert!(
+            launch(&[
+                "--model".into(),
+                "gpt-5".into(),
+                "--".into(),
+                "-c".into(),
+                "model = o3".into(),
+            ])
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn rejects_subcommands_and_internal_dispatch_in_interactive_launch() {
+        for raw in [
+            "-- resume",
+            "-- resume --last",
+            "-- --no-daemon resume",
+            "-- -C /tmp resume",
+            "-- fork",
+            "-- fork --last",
+            "-- exec hi",
+            "-- e hi",
+            "-- login",
+            "-- app-server",
+            "-- --codex-run-as-apply-patch",
+            "-- --codex-run-as-sandbox-launcher",
+        ] {
+            assert!(launch(&args(raw)).is_err(), "{raw}");
+        }
+    }
+
+    #[test]
+    fn annotate_records_explicit_controls() {
+        let mut receipt = json!({});
+        annotate(&mut receipt, &args("-- --no-daemon")).unwrap();
+        assert_eq!(receipt["controls"], json!([]));
+
+        annotate(&mut receipt, &args("--model gpt-5 -- --no-daemon")).unwrap();
+        assert_eq!(receipt["controls"], json!(["launch.control.model"]));
+    }
+}
