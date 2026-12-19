@@ -1,4 +1,4 @@
-use crate::core::{Output, Result};
+use crate::core::Result;
 use serde_json::{Value, json};
 use std::os::unix::{
     fs::{FileTypeExt, MetadataExt},
@@ -8,10 +8,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tungstenite::{Message, WebSocket};
 
-pub fn inspect(args: &[String], selector: &'static str) -> Result<Output> {
-    let [socket] = args else {
-        return Err("expected one inspector socket path".into());
-    };
+pub fn probe(socket: &str) -> Result<()> {
+    let mut inspector = connect(socket)?;
+    let _ = inspector.ws.close(None);
+    Ok(())
+}
+
+pub fn connect(socket: &str) -> Result<Inspector> {
     let path = private_path(socket)?;
     let metadata = path.symlink_metadata()?;
     if !metadata.file_type().is_socket() || metadata.uid() != uid() {
@@ -23,9 +26,14 @@ pub fn inspect(args: &[String], selector: &'static str) -> Result<Output> {
     stream.set_write_timeout(timeout)?;
     let (ws, _) = tungstenite::client("ws://localhost/", stream)?;
     let mut inspector = Inspector { ws, id: 0 };
-    let result = inspector.read(selector);
-    let _ = inspector.ws.close(None);
-    Ok(Output::Json(result?))
+    let revision = inspector.call(
+        "Runtime.evaluate",
+        json!({"expression":"process.env.HARNCTL_CLAUDE_REVISION","returnByValue":true}),
+    )?;
+    if revision["result"]["value"] != super::super::TARGET {
+        return Err("missing or unsupported launch revision".into());
+    }
+    Ok(inspector)
 }
 
 fn uid() -> u32 {
@@ -69,7 +77,7 @@ pub fn endpoint(raw: &str) -> Result<String> {
     Ok(format!("ws+unix://{}", path.display()))
 }
 
-struct Inspector {
+pub struct Inspector {
     ws: WebSocket<UnixStream>,
     id: u32,
 }
@@ -118,7 +126,7 @@ impl Inspector {
         ))
     }
 
-    fn read(&mut self, selector: &str) -> Result<Value> {
+    pub fn read(&mut self, selector: &str) -> Result<Value> {
         let expression = "process.stdin.listeners('readable').find(f=>f.name==='handleReadable')";
         let listener = self.call("Runtime.evaluate", json!({"expression":expression}))?;
         let terminal = self.receiver(&listener)?;

@@ -1,3 +1,4 @@
+use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Output, Result, Target};
 use std::process::Command;
 
@@ -5,8 +6,8 @@ pub(super) const OPERATION: Operation = Operation::new(
     "cli.plugin.validate",
     "PATH [--strict] [--profile NAME]  Validate manifests or a directory of plugin components as JSON",
     "claude plugin validate --help",
-    &[Implementation::native(Target::Global(handle)).tested_on("2.1.332")],
-);
+    &[Implementation::native(Target::Global(handle)).tested_on("2.1.332","tests/claude.py","native CLI")],
+).bind(Contract{path:"plugin validate",args:||vec![positional("PATH"),flag("strict"),option("profile","NAME")],effect:Effect::Read,response:Response::Native("JSON and validation exit status")});
 
 fn handle(args: &[String]) -> Result<Output> {
     let native_args = build_args(args)?;

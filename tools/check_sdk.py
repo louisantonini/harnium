@@ -137,6 +137,7 @@ def main():
         raise SystemExit(f"usage: {sys.argv[0]} <sdk.tgz> < capabilities.json")
 
     caps = json.load(sys.stdin)
+    caps = caps.get("result", caps)
     with tarfile.open(sys.argv[1], "r:*") as tar:
         manifest = json.loads(read_member(tar, "package/manifest.json"))
         dts = strip_comments(read_member(tar, "package/sdk.d.ts"))

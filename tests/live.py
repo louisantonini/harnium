@@ -185,16 +185,16 @@ def run_test(home: Path, port: int) -> None:
 
     caps_proc = invoke("capabilities", timeout=20.0)
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr, caps_proc.stdout[:300])
-    caps = json.loads(caps_proc.stdout)
+    caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"], caps["installed_version"]
     for op in ("subagents", "turn.stream"):
         assert caps["reference"][op]["implemented"] is True, op
         assert caps["reference"][op]["verified"] is True, op
         assert caps["reference"][op]["available"] is None, op
         # Negative cases before launch
-        assert invoke(op).returncode != 0, op
-        assert invoke(op, str(sock)).returncode != 0, op
-        assert invoke(op, str(sock), "extra").returncode != 0, op
+        assert invoke("inspect", op).returncode != 0, op
+        assert invoke("inspect", op, "--socket", str(sock)).returncode != 0, op
+        assert invoke("inspect", op, "--socket", str(sock), "extra").returncode != 0, op
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
@@ -251,9 +251,11 @@ def run_test(home: Path, port: int) -> None:
                     del output[:-131072]
 
         def read(operation: str):
-            result = invoke(operation, str(sock))
+            result = invoke("inspect", operation, "--socket", str(sock))
             assert result.returncode == 0, (operation, result.stderr)
-            return json.loads(result.stdout)
+            record=json.loads(result.stdout)
+            assert record["meta"] == {"capability":operation,"implementation":"inspector","outcome":"observed"}
+            return record["result"]
 
         # Wait for composer ready
         deadline = time.monotonic() + 12
@@ -261,8 +263,8 @@ def run_test(home: Path, port: int) -> None:
         while time.monotonic() < deadline:
             drain()
             assert proc.poll() is None, output[-250:]
-            reply = invoke("draft", str(sock), timeout=5)
-            if reply.returncode == 0 and json.loads(reply.stdout) == {"text": "", "cursor_offset": 0}:
+            reply = invoke("inspect", "draft", "--socket", str(sock), timeout=5)
+            if reply.returncode == 0 and json.loads(reply.stdout)["result"] == {"text": "", "cursor_offset": 0}:
                 ready = True
                 break
         assert ready, "Claude composer did not become ready"
@@ -356,7 +358,7 @@ def run_test(home: Path, port: int) -> None:
 
     # Negative cases after process exit
     for op in ("subagents", "turn.stream"):
-        assert invoke(op, str(sock)).returncode != 0, op
+        assert invoke("inspect", op, "--socket", str(sock)).returncode != 0, op
 
 
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-") as tmp, ThreadingHTTPServer(

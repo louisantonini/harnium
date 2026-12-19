@@ -1,3 +1,4 @@
+use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Output, Result, Target};
 use serde_json::json;
 
@@ -5,8 +6,24 @@ pub(super) const OPERATION: Operation = Operation::new(
     "cli.plugin.tag.preview",
     "[PATH] [--force] [--message MSG] [--remote NAME]  Preview a plugin release tag",
     "claude plugin tag --help · --dry-run",
-    &[Implementation::native(Target::Global(handle)).tested_on("2.1.332")],
-);
+    &[Implementation::native(Target::Global(handle)).tested_on(
+        "2.1.332",
+        "tests/plugins.py",
+        "native CLI",
+    )],
+)
+.bind(Contract::read(
+    "plugin tag preview",
+    || {
+        vec![
+            positional("PATH").required(false),
+            flag("force").short('f'),
+            option("message", "MSG").short('m'),
+            option("remote", "REMOTE"),
+        ]
+    },
+    "{output:string}",
+));
 
 fn handle(args: &[String]) -> Result<Output> {
     let native_args = build_args(args)?;

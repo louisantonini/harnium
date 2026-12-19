@@ -1,3 +1,4 @@
+use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Output, Result, Target};
 use serde_json::json;
 
@@ -5,8 +6,17 @@ pub(super) const OPERATION: Operation = Operation::new(
     "cli.plugin.prune.preview",
     "[--scope user|project|local]  Preview unneeded automatic dependencies",
     "claude plugin prune --help · --dry-run",
-    &[Implementation::native(Target::Global(handle)).tested_on("2.1.332")],
-);
+    &[Implementation::native(Target::Global(handle)).tested_on(
+        "2.1.332",
+        "tests/claude.py",
+        "native CLI",
+    )],
+)
+.bind(Contract::read(
+    "plugin prune preview",
+    || vec![option("scope", "SCOPE").value_parser(["user", "project", "local"])],
+    "{output:string}",
+));
 
 fn handle(args: &[String]) -> Result<Output> {
     let args = build_args(args)?;

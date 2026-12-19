@@ -1,3 +1,4 @@
+use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Result, Target};
 
 pub(super) const OPERATION: Operation = Operation::new(
@@ -7,8 +8,13 @@ pub(super) const OPERATION: Operation = Operation::new(
     &[Implementation::native(Target::Global(|args| {
         super::native_json(&command_args(args)?)
     }))
-    .tested_on("2.1.332")],
-);
+    .tested_on("2.1.332", "tests/claude.py", "native CLI")],
+)
+.bind(Contract::read(
+    "auto-mode defaults",
+    || vec![option("label", "PREFIX")],
+    "native JSON",
+));
 
 fn command_args(args: &[String]) -> Result<Vec<&str>> {
     let label = match args {

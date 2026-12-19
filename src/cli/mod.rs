@@ -3,11 +3,16 @@ use crate::{
     harnesses::claude,
     transports::process,
 };
-
 fn help() -> Result<()> {
-    println!("harnctl {} OPERATION\n", claude::NAME);
-    for op in claude::operations().filter(|op| op.implemented()) {
-        println!("  {:14}{}", op.name, op.usage);
+    println!("harnctl {} [--trace] COMMAND\n", claude::NAME);
+    for spec in claude::operations().filter_map(|op| op.contract) {
+        println!(
+            "  {}",
+            spec.parser()
+                .render_usage()
+                .to_string()
+                .trim_start_matches("Usage: ")
+        );
     }
     println!("\n{}", claude::HELP);
     Ok(())
@@ -21,16 +26,47 @@ pub fn run() -> Result<()> {
         [name, rest @ ..] if name == claude::NAME => rest,
         _ => return Err("unknown harness, see harnctl --help".into()),
     };
-    let Some((name, params)) = rest.split_first() else {
-        return help();
-    };
-    if name == "--help" {
+    let trace = rest.first().is_some_and(|s| s == "--trace");
+    let rest = &rest[usize::from(trace)..];
+    if rest.is_empty() || rest[0] == "--help" {
         return help();
     }
-    let op = claude::operations()
-        .find(|op| op.name == name)
-        .ok_or("unknown operation, see harnctl --help")?;
-    match claude::dispatch(op, params)? {
+    let (op, spec) = claude::operations()
+        .filter_map(|op| Some((op, op.contract?)))
+        .filter(|(_, spec)| {
+            rest.iter()
+                .map(String::as_str)
+                .take(spec.path.split_whitespace().count())
+                .eq(spec.path.split_whitespace())
+        })
+        .max_by_key(|(_, spec)| spec.path.len())
+        .ok_or("unknown command, see harnctl --help")?;
+    let params = &rest[spec.path.split_whitespace().count()..];
+    let matches = match spec
+        .parser()
+        .try_get_matches_from(std::iter::once(spec.path).chain(params.iter().map(String::as_str)))
+    {
+        Ok(v) => v,
+        Err(e) if e.kind() == clap::error::ErrorKind::DisplayHelp => {
+            print!("{e}");
+            return Ok(());
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let normalized;
+    let params = if let Some((flag, value)) = ["socket", "instance"].into_iter().find_map(|k| {
+        matches
+            .try_get_one::<String>(k)
+            .ok()
+            .flatten()
+            .map(|v| (k, v))
+    }) {
+        normalized = [format!("--{flag}"), value.to_owned()];
+        &normalized[..]
+    } else {
+        params
+    };
+    match claude::execute(op, params, trace)? {
         Output::Json(value) => {
             println!("{}", serde_json::to_string_pretty(&value)?);
             Ok(())

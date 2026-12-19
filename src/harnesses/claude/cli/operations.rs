@@ -292,16 +292,6 @@ pub const OPERATIONS: &[Operation] = &[
         "claude --help · --include-hook-events --include-partial-messages --forward-subagent-text --replay-user-messages",
     ),
     Operation::discovered(
-        "cli.resume",
-        "Continue an existing conversation by recency, session or pull request",
-        "claude --help · --continue --resume --from-pr",
-    ),
-    Operation::discovered(
-        "cli.fork",
-        "Resume an existing conversation under a new session identity",
-        "claude --help · --fork-session",
-    ),
-    Operation::discovered(
         "cli.teleport",
         "Resume a teleport session locally",
         "claude --help · --teleport · /teleport /tp",
@@ -340,16 +330,6 @@ pub const OPERATIONS: &[Operation] = &[
         "cli.agent.define",
         "Supply custom agent definitions at launch",
         "claude --help · --agents",
-    ),
-    Operation::discovered(
-        "cli.model",
-        "Select the initial model",
-        "claude --help · --model",
-    ),
-    Operation::discovered(
-        "cli.effort",
-        "Set the initial effort level",
-        "claude --help · --effort",
     ),
     Operation::discovered(
         "cli.fallback-model",

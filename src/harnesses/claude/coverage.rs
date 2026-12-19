@@ -1,4 +1,5 @@
-use super::{GROUPS, NAME, TARGET, native, session};
+use super::{Access, GROUPS, NAME, TARGET, session};
+use crate::core::contract::*;
 use crate::core::{CONTRACT_VERSION, Implementation, Operation, Output, Target};
 use serde_json::{Map, Value, json};
 
@@ -33,41 +34,63 @@ pub const CAPABILITIES: Operation = Operation::new(
     "[ID]  Report version, coverage and session availability as JSON",
     "claude --version and adapter registry",
     &[Implementation::native(Target::Global(|args| {
-        let banner = native(&["--version"])?;
-        let installed = banner
-            .split_whitespace()
-            .next()
-            .ok_or("Claude returned no version")?;
-        let instance = if args.is_empty() {
-            None
-        } else {
-            Some(session::one(args, true)?)
-        };
-        Ok(Output::Json(report(installed, instance.as_ref())))
+        let installed = super::installed()?;
+        let mut row = None;
+        let mut socket = None;
+        match args {
+            [] => {}
+            [flag, id] if flag == "--instance" => {
+                row = Some(session::one(std::slice::from_ref(id), true)?)
+            }
+            [flag, path] if flag == "--socket" => {
+                socket =
+                    Some(installed == TARGET && super::conversation::inspector::probe(path).is_ok())
+            }
+            _ => return Err("expected --instance ID or --socket PATH".into()),
+        }
+        Ok(Output::Json(report(&installed, row.as_ref(), socket)))
     }))
-    .tested_on("2.1.332")],
-);
+    .tested_on("2.1.332", "tests/claude.py", "native CLI")],
+)
+.bind(Contract::read(
+    "capabilities",
+    || {
+        vec![
+            option("instance", "ID").conflicts_with("socket"),
+            option("socket", "PATH"),
+        ]
+    },
+    "object",
+));
 
-fn describe(op: &Operation, group: &str, installed: &str, instance: Option<&Value>) -> Value {
+fn describe(
+    op: &Operation,
+    group: &str,
+    installed: &str,
+    instance: Option<&Value>,
+    socket: Option<bool>,
+) -> Value {
     let mut available = Some(false);
     let mut verified = false;
     let mut routes = Vec::new();
     for route in op.implementations {
-        let eligible = match route.target {
-            Target::Socket(_) => (installed != TARGET).then_some(false),
-            Target::Global(_) => Some(true),
-            Target::Session { accepts, .. } => instance.map(accepts),
-        };
+        let (eligible, reason) = Access {
+            row: instance,
+            installed: Some(installed),
+            socket,
+        }
+        .eligible(route);
+        let evidence = route.tested.as_ref();
         if available != Some(true) && eligible != Some(false) {
             available = eligible;
         }
         let checked = installed == TARGET
-            && route.tested == Some(installed)
+            && evidence.is_some_and(|e| e.version == installed)
             && cfg!(all(target_os = "macos", target_arch = "aarch64"));
         verified |= checked;
         routes.push(
             json!({"id":route.id,"interface":route.interface,"custom":route.custom,
-        "tested_version":route.tested,"verified":checked,"available":eligible,
+        "tested_version":evidence.map(|e|e.version),"test":evidence.map(|e|e.test),"scope":evidence.map(|e|e.scope),"reason":reason,"verified":checked,"available":eligible,
         "requires_instance":!matches!(route.target,Target::Global(_))}),
         );
     }
@@ -78,12 +101,13 @@ fn describe(op: &Operation, group: &str, installed: &str, instance: Option<&Valu
     let requires_instance = op
         .implemented()
         .then(|| routes.iter().all(|r| r["requires_instance"] == true));
-    json!({"group":group,"source":op.source,"usage":op.usage,"interface":interface,
+    json!({"contract":op.contract.map(|s|s.describe()),"parameter":op.parameter,
+    "command":op.contract.map(|s|s.path).or(op.parameter.map(|_|"launch")),"group":group,"source":op.source,"usage":op.usage,"interface":interface,
     "implemented":op.implemented(),"verified":verified,"available":available,
     "requires_instance":requires_instance,"implementations":routes})
 }
 
-fn report(installed: &str, instance: Option<&Value>) -> Value {
+fn report(installed: &str, instance: Option<&Value>, socket: Option<bool>) -> Value {
     let tested = installed == TESTED
         && installed == TARGET
         && cfg!(all(target_os = "macos", target_arch = "aarch64"));
@@ -93,11 +117,13 @@ fn report(installed: &str, instance: Option<&Value>) -> Value {
     for &(group, entries) in GROUPS {
         groups.insert(group.into(), json!(entries.len()));
         for op in entries {
-            let implemented = op.implemented();
-            if implemented {
-                operations.insert(op.name.into(), json!(op.usage));
+            if let Some(contract) = op.contract {
+                operations.insert(contract.path.into(), json!(op.name));
             }
-            reference.insert(op.name.into(), describe(op, group, installed, instance));
+            reference.insert(
+                op.name.into(),
+                describe(op, group, installed, instance, socket),
+            );
         }
     }
     let verified = reference
@@ -109,16 +135,16 @@ fn report(installed: &str, instance: Option<&Value>) -> Value {
         "version_match":installed==TARGET,"coverage":"partial","interface":"native CLI with opt-in live inspection",
         "counts_provisional":true,
         "unresolved_overlaps":OVERLAPS.iter().map(|(a,b,question)|json!({"operations":[a,b],"question":question})).collect::<Vec<_>>(),
-        "counts":{"known":reference.len(),"implemented":operations.len(),"verified":verified},
-        "groups":groups, "operations":operations,"reference":reference,
+        "counts":{"known":reference.len(),"commands":operations.len(),"implemented":reference.values().filter(|v|v["implemented"]==true).count(),"verified":verified},
+        "groups":groups, "commands":operations,"reference":reference,
         "instance_id":instance.and_then(|row|row["id"].as_str()),
         "checked_hooks":if tested {HOOKS}else{&[] as &[&str]},
         "tested_platform":"macOS arm64","tested_version":TESTED,
         "limits":[
             "Sources describe the reference revision. Discovery is incomplete.",
-            "Implementation counts dedicated commands. Native flags and hooks can also pass through launch.",
+            "Capability counts include independently exposed launch controls. Native passthrough alone earns no coverage.",
             "Checked hooks cover context delivery only.",
-            "Availability reflects session metadata only. Inspector operations require a separate socket target.",
+            "Inspector availability confirms access and launch revision only. UI state can change.",
             "The inspector socket grants full debugger access to anyone who can connect.",
             "SDK query methods require an SDK session."
         ]
@@ -131,7 +157,7 @@ mod tests {
     use super::*;
     #[test]
     fn another_version_does_not_inherit_verification() {
-        let r = report("other", None);
+        let r = report("other", None, None);
         assert_eq!(r["counts"]["verified"], 0);
         assert_eq!(r["checked_hooks"], json!([]));
         assert_eq!(r["reference"]["inspect"]["available"], Value::Null);
@@ -155,7 +181,7 @@ mod tests {
                 op.name
             );
         }
-        let r = report(TARGET, None);
+        let r = report(TARGET, None, None);
         assert_eq!(r["reference"].as_object().unwrap().len(), names.len());
         for (a, b, _) in OVERLAPS {
             assert!(names.contains(a) && names.contains(b));
@@ -182,7 +208,7 @@ mod selection_tests {
                 tested: None,
             },
             Implementation::native(Target::Global(|_| Err("provider failed".into())))
-                .tested_on("2.1.332"),
+                .tested_on("2.1.332", "fixture", "fixture"),
         ],
     );
 
@@ -205,7 +231,7 @@ mod selection_tests {
 
     #[test]
     fn one_operation_has_independent_evidence() {
-        let entry = describe(&DUAL, "fixture", TARGET, None);
+        let entry = describe(&DUAL, "fixture", TARGET, None, None);
         assert!(entry["interface"].is_null());
         assert_eq!(entry["implementations"].as_array().unwrap().len(), 2);
         assert_eq!(entry["implementations"][0]["verified"], false);

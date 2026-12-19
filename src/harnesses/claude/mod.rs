@@ -14,7 +14,7 @@ mod lifecycle;
 mod session;
 
 use crate::{
-    core::{Operation, Result},
+    core::{Implementation, Operation, Output, Result, Target},
     transports::process,
 };
 
@@ -39,6 +39,7 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
         ],
     ),
     ("launch", &[lifecycle::LAUNCH]),
+    ("launch-options", lifecycle::CONTROLS),
     ("conversation", conversation::operations::OPERATIONS),
     ("sdk", sdk::operations::OPERATIONS),
     ("cli", cli::operations::OPERATIONS),
@@ -50,24 +51,82 @@ pub fn operations() -> impl Iterator<Item = &'static Operation> {
     GROUPS.iter().flat_map(|(_, ops)| ops.iter())
 }
 
-pub fn dispatch(op: &Operation, args: &[String]) -> Result<crate::core::Output> {
-    use crate::core::Target;
-    let mut rows = [None, None];
-    let selected = op.select(|implementation| match implementation.target {
-        Target::Session {
-            accepts,
-            include_stopped,
-            ..
-        } => {
-            let row = &mut rows[usize::from(include_stopped)];
-            if row.is_none() {
-                *row = Some(session::one(args, include_stopped)?);
-            }
-            Ok(row.as_ref().is_some_and(accepts))
+pub fn installed() -> Result<String> {
+    Ok(native(&["--version"])?
+        .split_whitespace()
+        .next()
+        .ok_or("Claude returned no version")?
+        .to_owned())
+}
+
+#[derive(Default)]
+struct Access<'a> {
+    row: Option<&'a serde_json::Value>,
+    installed: Option<&'a str>,
+    socket: Option<bool>,
+}
+impl Access<'_> {
+    fn eligible(&self, route: &Implementation) -> (Option<bool>, Option<&'static str>) {
+        match route.target {
+            Target::Global(_) => (Some(true), None),
+            Target::Session { accepts, .. } => match self.row {
+                None => (None, Some("requires an instance ID")),
+                Some(row) if accepts(row) => (Some(true), None),
+                _ => (Some(false), Some("unsupported instance state")),
+            },
+            Target::Socket(_) => match (self.installed, self.socket) {
+                (Some(v), _) if v != TARGET => (Some(false), Some("unsupported Claude revision")),
+                (_, Some(true)) => (Some(true), None),
+                (_, Some(false)) => (Some(false), Some("unavailable inspector")),
+                _ => (None, Some("requires a compatible private socket")),
+            },
         }
-        Target::Global(_) | Target::Socket(_) => Ok(true),
+    }
+}
+
+#[cfg(test)]
+pub fn dispatch(op: &Operation, args: &[String]) -> Result<Output> {
+    execute(op, args, false)
+}
+
+pub fn execute(op: &Operation, args: &[String], trace: bool) -> Result<Output> {
+    let mut rows = [None, None];
+    let mut version = None;
+    let mut connection = None;
+    let selected = op.select(|route| {
+        let mut access = Access::default();
+        match route.target {
+            Target::Session {
+                include_stopped, ..
+            } => {
+                let row = &mut rows[usize::from(include_stopped)];
+                if row.is_none() {
+                    *row = Some(session::one(args, include_stopped)?);
+                }
+                access.row = row.as_ref();
+            }
+            Target::Socket(_) => {
+                let [key, path] = args else {
+                    return Err("expected --socket PATH".into());
+                };
+                if key != "--socket" {
+                    return Err("expected --socket PATH".into());
+                }
+                if version.is_none() {
+                    version = Some(installed()?);
+                }
+                access.installed = version.as_deref();
+                if access.installed == Some(TARGET) {
+                    connection = Some(conversation::inspector::connect(path)?);
+                }
+                access.socket = Some(true);
+            }
+            Target::Global(_) => {}
+        }
+        let (ok, reason) = access.eligible(route);
+        ok.ok_or_else(|| reason.unwrap_or("eligibility unknown").into())
     })?;
-    match selected.target {
+    let outcome = match selected.target {
         Target::Session {
             handle,
             include_stopped,
@@ -78,6 +137,24 @@ pub fn dispatch(op: &Operation, args: &[String]) -> Result<crate::core::Output> 
                 .take()
                 .ok_or("missing session")?,
         ),
-        Target::Global(handle) | Target::Socket(handle) => handle(args),
+        Target::Global(handle) => handle(args),
+        Target::Socket(selector) => connection
+            .ok_or("missing inspector")?
+            .read(selector)
+            .map(Output::Json),
+    };
+    let status = match &outcome {
+        Ok(Output::Json(_)) => "observed",
+        Ok(Output::Exec(_)) => "handoff_requested",
+        Err(_) => "unknown",
+    };
+    let meta =
+        serde_json::json!({"capability":op.name,"implementation":selected.id,"outcome":status});
+    if trace {
+        eprintln!("{meta}");
     }
+    Ok(match outcome? {
+        Output::Json(value) => Output::Json(serde_json::json!({"meta":meta,"result":value})),
+        native => native,
+    })
 }

@@ -1,11 +1,21 @@
+use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Output, Result, Target};
 
 pub(super) const OPERATION: Operation = Operation::new(
     "cli.plugin.configure",
     "<PLUGIN>  Inspect plugin options and unset values",
     "claude plugin configure --help",
-    &[Implementation::native(Target::Global(handle)).tested_on("2.1.332")],
-);
+    &[Implementation::native(Target::Global(handle)).tested_on(
+        "2.1.332",
+        "tests/claude.py",
+        "native CLI",
+    )],
+)
+.bind(Contract::read(
+    "plugin configure",
+    || vec![positional("PLUGIN")],
+    "object",
+));
 
 fn handle(args: &[String]) -> Result<Output> {
     let id = parse_plugin_id(args)?;

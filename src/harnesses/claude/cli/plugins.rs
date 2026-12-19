@@ -1,11 +1,21 @@
+use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Output, Result, Target};
 
 pub(super) const OPERATION: Operation = Operation::new(
     "cli.plugin.list",
     "[--data-size [PLUGIN]]  List installed plugins as JSON",
     "claude plugin list --help",
-    &[Implementation::native(Target::Global(list)).tested_on("2.1.332")],
-);
+    &[Implementation::native(Target::Global(list)).tested_on(
+        "2.1.332",
+        "tests/claude.py",
+        "native CLI",
+    )],
+)
+.bind(Contract::read(
+    "plugin list",
+    || vec![option("data-size", "PLUGIN").num_args(0..=1)],
+    "native JSON",
+));
 
 fn list(args: &[String]) -> Result<Output> {
     let native_args = build_args(args)?;

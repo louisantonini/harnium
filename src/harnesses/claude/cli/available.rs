@@ -1,11 +1,17 @@
+use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Output, Result, Target};
 
 pub(super) const OPERATION: Operation = Operation::new(
     "cli.plugin.available",
     "List plugins available through marketplaces as JSON",
     "claude plugin list --help · --available",
-    &[Implementation::native(Target::Global(handle)).tested_on("2.1.332")],
-);
+    &[Implementation::native(Target::Global(handle)).tested_on(
+        "2.1.332",
+        "tests/claude.py",
+        "native CLI",
+    )],
+)
+.bind(Contract::read("plugin available", Vec::new, "object"));
 
 fn handle(args: &[String]) -> Result<Output> {
     if !args.is_empty() {

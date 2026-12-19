@@ -77,9 +77,13 @@ def check(home, port):
         )
 
     def cli(*args, cwd=home):
-        p = invoke(binary, "claude", *args, cwd=cwd)
+        p = invoke(binary, "claude", *args[0].removeprefix("cli.").replace(".", " ").split(), *args[1:], cwd=cwd)
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
-        return p.stdout
+        if args[0] in ("launch","logs","stop","cli.plugin.validate"):
+            return p.stdout
+        record=json.loads(p.stdout)
+        assert record["meta"]["implementation"]=="cli" and record["meta"]["outcome"]=="observed"
+        return json.dumps(record["result"])
 
     caps = json.loads(cli("capabilities"))
     assert caps["version_match"], caps["installed_version"]
@@ -124,6 +128,10 @@ def check(home, port):
         json.dumps({"enabledPlugins": {"iris@test": True}})
     )
 
+    for path in (["plugin","details"],["plugin","tag","preview"]):
+        help_result = invoke(binary, "claude", "--trace", *path, "--help")
+        assert help_result.returncode == 0 and "Usage:" in help_result.stdout and not help_result.stderr
+
     # cli.plugin.details positive cases
     op = "cli.plugin.details"
     for name in ("iris@test", "iris", "cc-plugin-agents-md@builtin"):
@@ -140,10 +148,10 @@ def check(home, port):
     # cli.plugin.details negative cases
     missing_native = invoke("claude", "plugin", "details", "missing-test-plugin")
     assert missing_native.returncode != 0
-    missing = invoke(binary, "claude", op, "missing-test-plugin")
+    missing = invoke(binary, "claude", *op.removeprefix("cli.").split("."), "missing-test-plugin")
     assert missing.returncode != 0 and not missing.stdout
-    for bad in ([], ["--help"], ["--json"], ["iris@test", "extra"]):
-        rejected = invoke(binary, "claude", op, *bad)
+    for bad in ([], ["--invalid"], ["--json"], ["iris@test", "extra"]):
+        rejected = invoke(binary, "claude", *op.removeprefix("cli.").split("."), *bad)
         assert rejected.returncode != 0 and not rejected.stdout, bad
 
     # cli.plugin.tag.preview in a disposable local git plugin repo
@@ -185,7 +193,7 @@ def check(home, port):
     (repo / "dirty.txt").write_text("uncommitted\n")
     dirty_native = invoke("claude", "plugin", "tag", "--dry-run", str(repo))
     assert dirty_native.returncode != 0
-    dirty_actual = invoke(binary, "claude", tag_op, str(repo))
+    dirty_actual = invoke(binary, "claude", *tag_op.removeprefix("cli.").split("."), str(repo))
     assert dirty_actual.returncode != 0 and not dirty_actual.stdout
 
     for force_flag in ("--force", "-f"):
@@ -197,11 +205,11 @@ def check(home, port):
     # Non-plugin directory and invalid/mutating arguments rejected
     non_plugin_native = invoke("claude", "plugin", "tag", "--dry-run", str(home))
     assert non_plugin_native.returncode != 0
-    non_plugin = invoke(binary, "claude", tag_op, str(home))
+    non_plugin = invoke(binary, "claude", *tag_op.removeprefix("cli.").split("."), str(home))
     assert non_plugin.returncode != 0 and not non_plugin.stdout
 
-    for bad in (["--push", str(repo)], ["--dry-run", str(repo)], ["--help"], ["--remote"]):
-        rejected = invoke(binary, "claude", tag_op, *bad)
+    for bad in (["--push", str(repo)], ["--dry-run", str(repo)], ["--invalid"], ["--remote"]):
+        rejected = invoke(binary, "claude", *tag_op.removeprefix("cli.").split("."), *bad)
         assert rejected.returncode != 0 and not rejected.stdout, bad
 
     # Confirm strictly read-only: no git tags created

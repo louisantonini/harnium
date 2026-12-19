@@ -56,21 +56,25 @@ def check(home, port):
                               capture_output=True, timeout=20, text=True)
 
     def cli(*args):
-        p = invoke(binary, "claude", *args)
+        p = invoke(binary, "claude", *args[0].removeprefix("cli.").replace(".", " ").split(), *args[1:])
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
-        return p.stdout
+        if args[0] in ("launch","logs","stop","cli.plugin.validate"):
+            return p.stdout
+        record=json.loads(p.stdout)
+        assert record["meta"]["implementation"]=="cli" and record["meta"]["outcome"]=="observed"
+        return json.dumps(record["result"])
 
     caps = json.loads(cli("capabilities"))
     assert caps["version_match"], caps["installed_version"]
     assert sum(caps["groups"].values()) == caps["counts"]["known"]
     assert all(item["source"] for item in caps["reference"].values())
-    assert all(item["implemented"] == (key in caps["operations"])
+    assert all(item["implemented"] == (item["command"] in caps["commands"])
                for key, item in caps["reference"].items())
     assert caps["reference"]["stop"]["available"] is None
     assert caps["reference"]["send"]["implemented"] is False
     assert caps["counts"]["known"] == len(caps["reference"])
-    assert caps["counts"]["implemented"] == len(caps["operations"])
-    assert caps["counts"]["verified"] == len(caps["operations"])
+    assert caps["counts"]["commands"] == len(caps["commands"])
+    assert caps["counts"]["verified"] == sum(r["verified"] for r in caps["reference"].values())
     assert invoke(binary, "claude", "send").returncode != 0
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True, theme="dark", lastOnboardingVersion=caps["installed_version"],
@@ -104,7 +108,7 @@ def check(home, port):
     compare(plugins, native, "--data-size")
     sized = compare(plugins, native, "--data-size", "iris@test")
     assert sized == json.loads(cli(plugins, "--data-size=iris@test"))
-    missing = invoke(binary, "claude", plugins, "--data-size", "missing-test-plugin")
+    missing = invoke(binary, "claude", *plugins.removeprefix("cli.").split("."), "--data-size", "missing-test-plugin")
     assert missing.returncode != 0 and not missing.stdout
     available = compare("cli.plugin.available", ["plugin", "list", "--available", "--json"])
     assert any(p["id"] == "iris@test" for p in available["installed"]) and "available" in available
@@ -119,7 +123,7 @@ def check(home, port):
     (warn / ".claude-plugin").mkdir(parents=True)
     (warn / ".claude-plugin/plugin.json").write_text(json.dumps(dict(name="warn", version="1.0.0")))
     strict_expected = invoke("claude", "plugin", "validate", "--json", str(warn), "--strict")
-    strict_actual = invoke(binary, "claude", validate, str(warn), "--strict")
+    strict_actual = invoke(binary, "claude", *validate.removeprefix("cli.").split("."), str(warn), "--strict")
     assert strict_expected.returncode != 0 and strict_actual.returncode == strict_expected.returncode
     assert json.loads(strict_actual.stdout) == json.loads(strict_expected.stdout)
     assert json.loads(strict_actual.stdout)["success"] is False
@@ -130,7 +134,7 @@ def check(home, port):
         actual = json.loads(cli(prune, *options))
         assert actual == {"output": expected.stdout} and actual["output"], options
     assert json.loads(cli(prune, "--scope=user")) == json.loads(cli(prune, "--scope", "user"))
-    assert invoke(binary, "claude", prune, "--yes").returncode != 0
+    assert invoke(binary, "claude", *prune.removeprefix("cli.").split("."), "--yes").returncode != 0
     print("Default rules, config, plugin, validate, configure, prune and marketplace outputs matched Claude CLI.")
     hook = home / "user's hook"
     hook.write_text("""#!/usr/bin/env python3
@@ -148,14 +152,14 @@ print(json.dumps({"hookSpecificOutput":{"hookEventName":event,"additionalContext
     try:
         cli("launch", "--", "--bg", "--name", "orchid")
         for _ in range(25):
-            rows = json.loads(cli("list"))
+            rows = json.loads(cli("instances"))
             if rows:
                 break
             time.sleep(.2)
         assert len(rows) == 1 and rows[0]["name"] == "orchid", rows
         sid = rows[0]["id"]
-        assert json.loads(cli("inspect", sid))["sessionId"] == rows[0]["sessionId"]
-        live = json.loads(cli("capabilities", sid))["reference"]
+        assert json.loads(cli("inspect session", sid))["sessionId"] == rows[0]["sessionId"]
+        live = json.loads(cli("capabilities", "--instance", sid))["reference"]
         assert live["stop"]["available"] and live["attach"]["available"]
         assert invoke(binary, "claude", "stop", sid[:4]).returncode != 0
         cli("logs", sid)
@@ -189,8 +193,8 @@ print(json.dumps({"hookSpecificOutput":{"hookEventName":event,"additionalContext
             os.close(slave)
             os.close(master)
         cli("stop", sid)
-        assert json.loads(cli("inspect", sid))["state"] == "stopped"
-        stopped = json.loads(cli("capabilities", sid))["reference"]
+        assert json.loads(cli("inspect session", sid))["state"] == "stopped"
+        stopped = json.loads(cli("capabilities", "--instance", sid))["reference"]
         assert not stopped["stop"]["available"] and stopped["inspect"]["available"], (stopped["stop"],cli("inspect",sid))
         print("Background discovery, inspection, logs, attach and exact-id stop passed.")
     finally:

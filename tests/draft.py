@@ -63,20 +63,20 @@ def run_test(home: Path, port: int) -> None:
 
     caps_proc = invoke("capabilities", timeout=20.0)
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr, caps_proc.stdout[:300])
-    caps = json.loads(caps_proc.stdout)
+    caps = json.loads(caps_proc.stdout)["result"]
 
     assert caps["version_match"]
     assert caps["reference"]["draft"]["available"] is None
-    assert invoke("draft", str(sock)).returncode != 0
+    assert invoke("inspect", "draft", "--socket", str(sock)).returncode != 0
     existing = home / "occupied"
     existing.write_text("unchanged")
-    assert invoke("launch", "--draft-socket", str(existing), "--", "--version").returncode != 0
+    assert invoke("launch", "--inspect-socket", str(existing), "--", "--version").returncode != 0
     assert existing.read_text() == "unchanged"
     existing.unlink()
     unsafe = home / "shared"
     unsafe.mkdir()
     unsafe.chmod(0o755)
-    assert invoke("launch", "--draft-socket", str(unsafe / "test"), "--", "--version").returncode != 0
+    assert invoke("launch", "--inspect-socket", str(unsafe / "test"), "--", "--version").returncode != 0
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
         theme="dark",
@@ -127,9 +127,9 @@ def run_test(home: Path, port: int) -> None:
             while time.monotonic() < deadline:
                 drain()
                 assert proc.poll() is None, output[-250:]
-                reply = invoke("draft", str(sock), timeout=5)
+                reply = invoke("inspect", "draft", "--socket", str(sock), timeout=5)
                 if reply.returncode == 0:
-                    state = json.loads(reply.stdout)
+                    state = json.loads(reply.stdout)["result"]
                     if state == {"text": text, "cursor_offset": cursor}:
                         return
             raise AssertionError((text, cursor, reply.stderr, reply.stdout))
@@ -155,14 +155,18 @@ def run_test(home: Path, port: int) -> None:
         assert not entered.is_set()
 
         def read(operation):
-            result = invoke(operation, str(sock))
+            result = invoke("inspect", operation, "--socket", str(sock))
             assert result.returncode == 0, (operation, result.stderr)
-            return json.loads(result.stdout)
+            record=json.loads(result.stdout)
+            assert record["meta"] == {"capability":operation,"implementation":"inspector","outcome":"observed"}
+            return record["result"]
 
         actions = read("actions")["actions"]
         assert actions == sorted(set(actions))
         assert {"chat:submit", "chat:queueSubmit", "chat:sendNow"} <= set(actions)
         idle = {"query_active": False, "loading": False}
+        connected = json.loads(invoke("capabilities", "--socket", str(sock)).stdout)["result"]
+        assert connected["reference"]["draft"]["available"] is True
         assert read("turn.status") == idle
         assert read("queue") == {"messages": []}
         os.write(master, b"\r")
@@ -200,7 +204,7 @@ def run_test(home: Path, port: int) -> None:
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait(timeout=3)
         os.close(master)
-    assert invoke("draft", str(sock)).returncode != 0
+    assert invoke("inspect", "draft", "--socket", str(sock)).returncode != 0
 
 
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-") as tmp, ThreadingHTTPServer(

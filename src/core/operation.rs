@@ -1,4 +1,4 @@
-use super::Result;
+use super::{Result, contract::Contract};
 use serde_json::Value;
 use std::process::Command;
 
@@ -16,7 +16,13 @@ pub enum Target {
         accepts: fn(&Value) -> bool,
         handle: fn(&[String], Value) -> Result<Output>,
     },
-    Socket(Handler),
+    Socket(&'static str),
+}
+
+pub struct Evidence {
+    pub version: &'static str,
+    pub test: &'static str,
+    pub scope: &'static str,
 }
 
 pub struct Implementation {
@@ -24,7 +30,7 @@ pub struct Implementation {
     pub interface: &'static str,
     pub custom: bool,
     pub target: Target,
-    pub tested: Option<&'static str>,
+    pub tested: Option<Evidence>,
 }
 
 impl Implementation {
@@ -37,8 +43,17 @@ impl Implementation {
             tested: None,
         }
     }
-    pub const fn tested_on(mut self, revision: &'static str) -> Self {
-        self.tested = Some(revision);
+    pub const fn tested_on(
+        mut self,
+        revision: &'static str,
+        test: &'static str,
+        scope: &'static str,
+    ) -> Self {
+        self.tested = Some(Evidence {
+            version: revision,
+            test,
+            scope,
+        });
         self
     }
 }
@@ -47,6 +62,8 @@ pub struct Operation {
     pub name: &'static str,
     pub usage: &'static str,
     pub source: &'static str,
+    pub contract: Option<Contract>,
+    pub parameter: Option<&'static str>,
     pub implementations: &'static [Implementation],
 }
 
@@ -61,6 +78,8 @@ impl Operation {
             name,
             usage,
             source,
+            contract: None,
+            parameter: None,
             implementations,
         }
     }
@@ -68,6 +87,14 @@ impl Operation {
         Self::new(name, usage, source, &[])
     }
 
+    pub const fn bind(mut self, contract: Contract) -> Self {
+        self.contract = Some(contract);
+        self
+    }
+    pub const fn parameter(mut self, name: &'static str) -> Self {
+        self.parameter = Some(name);
+        self
+    }
     pub fn implemented(&self) -> bool {
         !self.implementations.is_empty()
     }

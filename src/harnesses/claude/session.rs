@@ -1,4 +1,5 @@
 use super::native;
+use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Output, Result, Target};
 use serde_json::Value;
 use std::process::Command;
@@ -15,8 +16,9 @@ pub const LIST: Operation = Operation::new(
         };
         Ok(Output::Json(Value::Array(records(all)?)))
     }))
-    .tested_on("2.1.332")],
-);
+    .tested_on("2.1.332", "tests/claude.py", "native CLI")],
+)
+.bind(Contract::read("instances", || vec![flag("all")], "array"));
 
 pub const INSPECT: Operation = Operation::new(
     "inspect",
@@ -27,8 +29,13 @@ pub const INSPECT: Operation = Operation::new(
         accepts: |_| true,
         handle: |_, row| Ok(Output::Json(row)),
     })
-    .tested_on("2.1.332")],
-);
+    .tested_on("2.1.332", "tests/claude.py", "native CLI")],
+)
+.bind(Contract::read(
+    "inspect session",
+    || vec![positional("ID")],
+    "object",
+));
 
 pub const LOGS: Operation = Operation::new(
     "logs",
@@ -39,8 +46,14 @@ pub const LOGS: Operation = Operation::new(
         accepts: background,
         handle: |args, _| native_session("logs", args),
     })
-    .tested_on("2.1.332")],
-);
+    .tested_on("2.1.332", "tests/claude.py", "background session")],
+)
+.bind(Contract {
+    path: "logs",
+    args: || vec![positional("ID")],
+    effect: Effect::Read,
+    response: Response::Native("text"),
+});
 pub const ATTACH: Operation = Operation::new(
     "attach",
     "ID  Open a background session in this terminal",
@@ -50,8 +63,14 @@ pub const ATTACH: Operation = Operation::new(
         accepts: background,
         handle: |args, _| native_session("attach", args),
     })
-    .tested_on("2.1.332")],
-);
+    .tested_on("2.1.332", "tests/claude.py", "background session")],
+)
+.bind(Contract {
+    path: "attach",
+    args: || vec![positional("ID")],
+    effect: Effect::Attach,
+    response: Response::Native("terminal"),
+});
 pub const STOP: Operation = Operation::new(
     "stop",
     "ID  Stop a background session",
@@ -61,8 +80,14 @@ pub const STOP: Operation = Operation::new(
         accepts: running,
         handle: |args, _| native_session("stop", args),
     })
-    .tested_on("2.1.332")],
-);
+    .tested_on("2.1.332", "tests/claude.py", "background session")],
+)
+.bind(Contract {
+    path: "stop",
+    args: || vec![positional("ID")],
+    effect: Effect::Stop,
+    response: Response::Native("native status"),
+});
 
 fn background(row: &Value) -> bool {
     row["kind"] == "background"
