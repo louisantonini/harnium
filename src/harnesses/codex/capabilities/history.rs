@@ -9,7 +9,7 @@
 use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
-    AppServerClient, Config, InitializeCapabilities, codex_stdio_command,
+    AppServerClient, Config, InitializeCapabilities, NeutralWorkdir, codex_stdio_command,
 };
 use clap::{Arg, ArgAction, ArgMatches};
 use serde_json::{Map, Value, json};
@@ -195,8 +195,9 @@ struct ItemsReadQuery {
 pub fn list_turns(args: &ArgMatches) -> Result<Output> {
     let project = parse_project(args)?;
     let query = build_turns_query(args)?;
+    let workdir = NeutralWorkdir::new()?;
     let mut cmd = codex_stdio_command(super::super::NAME);
-    cmd.current_dir(&project);
+    cmd.current_dir(workdir.path());
     let response = list_turns_with_command(cmd, Config::default(), &project, &query)?;
     Ok(Output::Json(response))
 }
@@ -204,8 +205,9 @@ pub fn list_turns(args: &ArgMatches) -> Result<Output> {
 pub fn list_items(args: &ArgMatches) -> Result<Output> {
     let project = parse_project(args)?;
     let query = build_items_list_query(args)?;
+    let workdir = NeutralWorkdir::new()?;
     let mut cmd = codex_stdio_command(super::super::NAME);
-    cmd.current_dir(&project);
+    cmd.current_dir(workdir.path());
     let response = list_items_with_command(cmd, Config::default(), &project, &query)?;
     Ok(Output::Json(response))
 }
@@ -213,8 +215,9 @@ pub fn list_items(args: &ArgMatches) -> Result<Output> {
 pub fn read_items(args: &ArgMatches) -> Result<Output> {
     let project = parse_project(args)?;
     let query = build_items_read_query(args)?;
+    let workdir = NeutralWorkdir::new()?;
     let mut cmd = codex_stdio_command(super::super::NAME);
-    cmd.current_dir(&project);
+    cmd.current_dir(workdir.path());
     let response = read_items_with_command(cmd, Config::default(), &project, &query)?;
     Ok(Output::Json(response))
 }

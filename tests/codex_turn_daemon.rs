@@ -318,19 +318,59 @@ fn turn_interrupt_validates_empty_object_and_extracts_buffered_terminal_status()
     assert_eq!(payload1["result"]["turn_id"], "turn_7");
     assert_eq!(payload1["result"]["terminal_status"], "interrupted");
 
-    // 2. Without notification (unsubscribed daemon client), terminal_status is null.
-    let sock2 = dir.path().join("no-notif.sock");
+    // 2. Without notification (unsubscribed daemon client), confirms exact turn via thread/read readback.
+    let sock2 = dir.path().join("readback-ok.sock");
     let server2 = spawn_mock_ws_server(&sock2, |mut ws| {
         handle_initialize(&mut ws);
         let req = read_json(&mut ws);
         assert_eq!(req["method"], "turn/interrupt");
         write_json(&mut ws, &json!({"id": req["id"], "result": {}}));
+        // First readback sees inProgress, second sees interrupted for exact turn_8.
+        let read1 = read_json(&mut ws);
+        assert_eq!(read1["method"], "thread/read");
+        assert_eq!(
+            read1["params"],
+            json!({"threadId": "thr_beta", "includeTurns": true})
+        );
+        write_json(
+            &mut ws,
+            &json!({
+                "id": read1["id"],
+                "result": {
+                    "thread": {
+                        "id": "thr_beta",
+                        "turns": [
+                            {"id": "turn_7", "status": "completed"},
+                            {"id": "turn_8", "status": "inProgress"},
+                        ]
+                    }
+                }
+            }),
+        );
+        let read2 = read_json(&mut ws);
+        assert_eq!(read2["method"], "thread/read");
+        write_json(
+            &mut ws,
+            &json!({
+                "id": read2["id"],
+                "result": {
+                    "thread": {
+                        "id": "thr_beta",
+                        "turns": [
+                            {"id": "turn_7", "status": "completed"},
+                            {"id": "turn_8", "status": "interrupted"},
+                        ]
+                    }
+                }
+            }),
+        );
         let _ = ws.close(None);
     });
     let out2 = run_harnctl(
         dir.path(),
         &[
             "codex",
+            "--trace",
             "turn",
             "interrupt",
             "--socket",
@@ -344,7 +384,8 @@ fn turn_interrupt_validates_empty_object_and_extracts_buffered_terminal_status()
     server2.join().expect("server2");
     assert!(out2.status.success(), "stderr: {}", String::from_utf8_lossy(&out2.stderr));
     let payload2: Value = serde_json::from_slice(&out2.stdout).expect("parse stdout2");
-    assert_eq!(payload2["result"]["terminal_status"], Value::Null);
+    assert_eq!(payload2["meta"]["outcome"], "confirmed");
+    assert_eq!(payload2["result"]["terminal_status"], "interrupted");
 
     // 3. Non-empty result object is rejected.
     let sock3 = dir.path().join("bad-res.sock");
@@ -371,6 +412,189 @@ fn turn_interrupt_validates_empty_object_and_extracts_buffered_terminal_status()
     server3.join().expect("server3");
     assert!(!out3.status.success());
     assert!(out3.stdout.is_empty());
+}
+
+#[test]
+fn turn_interrupt_reports_unknown_when_interruption_is_not_confirmed_for_exact_turn() {
+    let dir = TempDir::new("int-unconfirmed");
+    write_fake_codex(dir.path(), "0.179.0");
+
+    // 1. Buffered turn/completed with status "completed" (raced with normal completion) -> unknown.
+    let sock1 = dir.path().join("notif-completed.sock");
+    let server1 = spawn_mock_ws_server(&sock1, |mut ws| {
+        handle_initialize(&mut ws);
+        let req = read_json(&mut ws);
+        assert_eq!(req["method"], "turn/interrupt");
+        write_json(
+            &mut ws,
+            &json!({
+                "method": "turn/completed",
+                "params": {
+                    "threadId": "thr_race",
+                    "turn": {"id": "turn_1", "status": "completed"},
+                }
+            }),
+        );
+        write_json(&mut ws, &json!({"id": req["id"], "result": {}}));
+        let _ = ws.close(None);
+    });
+    let out1 = run_harnctl(
+        dir.path(),
+        &[
+            "codex",
+            "--trace",
+            "turn",
+            "interrupt",
+            "--socket",
+            sock1.to_str().unwrap(),
+            "--thread",
+            "thr_race",
+            "--turn",
+            "turn_1",
+        ],
+    );
+    server1.join().expect("server1");
+    assert!(!out1.status.success());
+    assert!(out1.stdout.is_empty());
+    let stderr1 = String::from_utf8_lossy(&out1.stderr);
+    assert!(stderr1.contains("interrupt not confirmed"), "{stderr1}");
+    assert!(stderr1.contains("completed"), "{stderr1}");
+    assert!(stderr1.contains(r#""outcome":"unknown""#), "{stderr1}");
+
+    // 2. Readback shows a different turn interrupted while target turn_2 completed -> unknown.
+    let sock2 = dir.path().join("readback-completed.sock");
+    let server2 = spawn_mock_ws_server(&sock2, |mut ws| {
+        handle_initialize(&mut ws);
+        let req = read_json(&mut ws);
+        assert_eq!(req["method"], "turn/interrupt");
+        write_json(&mut ws, &json!({"id": req["id"], "result": {}}));
+        let read = read_json(&mut ws);
+        assert_eq!(read["method"], "thread/read");
+        write_json(
+            &mut ws,
+            &json!({
+                "id": read["id"],
+                "result": {
+                    "thread": {
+                        "id": "thr_race",
+                        "turns": [
+                            {"id": "turn_1", "status": "interrupted"},
+                            {"id": "turn_2", "status": "completed"},
+                        ]
+                    }
+                }
+            }),
+        );
+        let _ = ws.close(None);
+    });
+    let out2 = run_harnctl(
+        dir.path(),
+        &[
+            "codex",
+            "--trace",
+            "turn",
+            "interrupt",
+            "--socket",
+            sock2.to_str().unwrap(),
+            "--thread",
+            "thr_race",
+            "--turn",
+            "turn_2",
+        ],
+    );
+    server2.join().expect("server2");
+    assert!(!out2.status.success());
+    assert!(out2.stdout.is_empty());
+    let stderr2 = String::from_utf8_lossy(&out2.stderr);
+    assert!(stderr2.contains("interrupt not confirmed"), "{stderr2}");
+    assert!(stderr2.contains("completed"), "{stderr2}");
+    assert!(stderr2.contains(r#""outcome":"unknown""#), "{stderr2}");
+
+    // 3. Readback fails (e.g. ephemeral thread without includeTurns) -> unknown.
+    let sock3 = dir.path().join("readback-err.sock");
+    let server3 = spawn_mock_ws_server(&sock3, |mut ws| {
+        handle_initialize(&mut ws);
+        let req = read_json(&mut ws);
+        assert_eq!(req["method"], "turn/interrupt");
+        write_json(&mut ws, &json!({"id": req["id"], "result": {}}));
+        let read = read_json(&mut ws);
+        assert_eq!(read["method"], "thread/read");
+        write_json(
+            &mut ws,
+            &json!({
+                "id": read["id"],
+                "error": {
+                    "code": -32600,
+                    "message": "ephemeral threads do not support includeTurns"
+                }
+            }),
+        );
+        let _ = ws.close(None);
+    });
+    let out3 = run_harnctl(
+        dir.path(),
+        &[
+            "codex",
+            "--trace",
+            "turn",
+            "interrupt",
+            "--socket",
+            sock3.to_str().unwrap(),
+            "--thread",
+            "thr_ephemeral",
+            "--turn",
+            "turn_3",
+        ],
+    );
+    server3.join().expect("server3");
+    assert!(!out3.status.success());
+    assert!(out3.stdout.is_empty());
+    let stderr3 = String::from_utf8_lossy(&out3.stderr);
+    assert!(stderr3.contains("ephemeral threads do not support includeTurns"), "{stderr3}");
+    assert!(stderr3.contains(r#""outcome":"unknown""#), "{stderr3}");
+
+    // 4. Readback returns mismatched thread.id -> unknown.
+    let sock4 = dir.path().join("readback-wrong-thread.sock");
+    let server4 = spawn_mock_ws_server(&sock4, |mut ws| {
+        handle_initialize(&mut ws);
+        let req = read_json(&mut ws);
+        write_json(&mut ws, &json!({"id": req["id"], "result": {}}));
+        let read = read_json(&mut ws);
+        write_json(
+            &mut ws,
+            &json!({
+                "id": read["id"],
+                "result": {
+                    "thread": {
+                        "id": "thr_other",
+                        "turns": [{"id": "turn_4", "status": "interrupted"}]
+                    }
+                }
+            }),
+        );
+        let _ = ws.close(None);
+    });
+    let out4 = run_harnctl(
+        dir.path(),
+        &[
+            "codex",
+            "--trace",
+            "turn",
+            "interrupt",
+            "--socket",
+            sock4.to_str().unwrap(),
+            "--thread",
+            "thr_expected",
+            "--turn",
+            "turn_4",
+        ],
+    );
+    server4.join().expect("server4");
+    assert!(!out4.status.success());
+    assert!(out4.stdout.is_empty());
+    let stderr4 = String::from_utf8_lossy(&out4.stderr);
+    assert!(stderr4.contains("unexpected thread id `thr_other`"), "{stderr4}");
+    assert!(stderr4.contains(r#""outcome":"unknown""#), "{stderr4}");
 }
 
 #[test]

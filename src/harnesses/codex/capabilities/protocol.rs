@@ -40,11 +40,6 @@ pub const INVENTORY: &[Operation] = &[
         "server->client item/permissions/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::PermissionsRequestApproval",
     ),
     Operation::discovered(
-        "protocol.tool.request_user_input",
-        "Handle a server request for structured user input during a tool call.",
-        "server->client item/tool/requestUserInput (experimental) · app-server-protocol/src/protocol/common.rs#ServerRequest::ToolRequestUserInput",
-    ),
-    Operation::discovered(
         "protocol.tool.call",
         "Execute a client-hosted dynamic tool call requested by the server and return its result.",
         "server->client item/tool/call · app-server-protocol/src/protocol/common.rs#ServerRequest::DynamicToolCall",
@@ -268,11 +263,7 @@ pub const INVENTORY: &[Operation] = &[
         "client->server externalAgentConfig/import/readHistories · app-server-protocol/src/protocol/common.rs#ClientRequest::ExternalAgentConfigImportHistoriesRead",
     ),
     // Models, model providers and collaboration modes
-    Operation::discovered(
-        "protocol.model.list",
-        "List available models and their capabilities.",
-        "client->server model/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ModelList",
-    ),
+    // protocol.model.list is implemented in capabilities::models::INVENTORY.
     Operation::discovered(
         "protocol.model_provider.list",
         "List configured and built-in model providers.",
@@ -299,11 +290,6 @@ pub const INVENTORY: &[Operation] = &[
         "client->server collaborationMode/list (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::CollaborationModeList",
     ),
     // Skills, marketplaces, plugins and apps
-    Operation::discovered(
-        "protocol.skills.list",
-        "List discovered skills for given working directories.",
-        "client->server skills/list · app-server-protocol/src/protocol/common.rs#ClientRequest::SkillsList",
-    ),
     Operation::discovered(
         "protocol.skills.extra_roots.set",
         "Set extra skill discovery root directories.",

@@ -47,6 +47,52 @@ pub fn codex_stdio_command(codex_bin: impl AsRef<OsStr>) -> Command {
     command
 }
 
+/// Disposable empty directory used as `current_dir` for read-only `codex app-server` spawns.
+///
+/// Running outside the requested `--project` prevents Codex's `thread_from_stored_thread`
+/// fallback (`self.config.cwd` / `std::env::current_dir()`) from coercing empty or relative
+/// persisted `cwd` values into matching `--project`.
+pub struct NeutralWorkdir(std::path::PathBuf);
+
+impl NeutralWorkdir {
+    pub fn new() -> std::io::Result<Self> {
+        use std::os::unix::fs::DirBuilderExt;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let base = std::env::temp_dir();
+        let pid = std::process::id();
+        for _ in 0..32 {
+            let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos();
+            let path = base.join(format!("harnctl-codex-cwd-{pid}-{n}-{nanos}"));
+            match std::fs::DirBuilder::new().mode(0o700).create(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(err) => return Err(err),
+            }
+        }
+        Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "failed to create unique neutral working directory",
+        ))
+    }
+
+    pub fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl Drop for NeutralWorkdir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// Client identity sent in `initialize` (`ClientInfo` in Codex `0.179.0`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClientInfo {

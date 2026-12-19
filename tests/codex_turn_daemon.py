@@ -566,7 +566,7 @@ trust_level = "trusted"
             )
             assert int_payload["result"]["thread_id"] == thread_id
             assert int_payload["result"]["turn_id"] == turn2_id
-            assert int_payload["result"]["terminal_status"] in (None, "interrupted")
+            assert int_payload["result"]["terminal_status"] == "interrupted"
             assert int_payload["result"]["daemon"]["version"] == "0.179.0"
             assert Path(int_payload["result"]["daemon"]["codex_home"]).resolve() == codex_home
 

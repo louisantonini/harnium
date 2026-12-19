@@ -7,7 +7,7 @@ use interfaces::native::capture as native;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = "0.179.0";
-pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing, reading, paged turn/item snapshot recovery, and parent-scoped subagent discovery use a disposable stdio App Server scoped to an explicit `--project` directory. Loaded thread discovery (`session loaded`) and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`.";
+pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing, reading, paged turn/item snapshot recovery, parent-scoped subagent discovery, skill discovery (`skills list`), and read-only model catalog listing (`model list`) use a disposable stdio App Server. Loaded thread discovery (`session loaded`), read-only active turn status inspection (`turn status`), and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`.";
 
 pub const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
@@ -16,8 +16,12 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
     ("launch", &[capabilities::exec::EXEC]),
     ("launch", capabilities::launch::INVENTORY),
     ("protocol", capabilities::protocol::INVENTORY),
+    ("protocol", capabilities::models::INVENTORY),
+    ("protocol", capabilities::skills::INVENTORY),
     ("protocol", capabilities::turn::INVENTORY),
+    ("protocol", capabilities::status::OPERATIONS),
     ("protocol", capabilities::decisions::INVENTORY),
+    ("protocol", capabilities::user_input::INVENTORY),
     ("hooks", capabilities::hooks::INVENTORY),
     ("session", capabilities::session_read::INVENTORY),
     ("session", capabilities::history::INVENTORY),
@@ -110,6 +114,8 @@ pub fn execute(
                 let parsed = matches.ok_or("missing daemon options")?;
                 if capabilities::turn::handles(selector) {
                     capabilities::turn::validate_args(selector, parsed)?;
+                } else if capabilities::status::handles(selector) {
+                    capabilities::status::validate_args(selector, parsed)?;
                 } else {
                     capabilities::daemon::parse_query(parsed)?;
                 }
@@ -146,6 +152,8 @@ pub fn execute(
             let parsed = matches.ok_or("missing daemon options")?;
             let result = if capabilities::turn::handles(selector) {
                 capabilities::turn::execute(&mut client, selector, parsed)
+            } else if capabilities::status::handles(selector) {
+                capabilities::status::execute(&mut client, selector, parsed)
             } else {
                 capabilities::daemon::execute(&mut client, selector, parsed)
             };

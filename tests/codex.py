@@ -172,9 +172,9 @@ trust_level = "trusted"
     assert res["installed_version"] == "0.179.0"
     assert res["reference_version"] == "0.179.0"
     assert res["version_match"] is True
-    assert res["counts"]["commands"] == 12
-    assert res["counts"]["implemented"] == 15
-    assert res["counts"]["verified"] == 15
+    assert res["counts"]["commands"] == 15
+    assert res["counts"]["implemented"] == 18
+    assert res["counts"]["verified"] == 18
     assert res["commands"] == {
         "capabilities": "capabilities",
         "launch": "launch.interactive",
@@ -187,7 +187,10 @@ trust_level = "trusted"
         "session loaded": "session.thread.loaded.list",
         "turn steer": "protocol.turn.steer",
         "turn interrupt": "protocol.turn.interrupt",
+        "turn status": "protocol.turn.status",
         "subagents list": "subagents.protocol.list",
+        "model list": "protocol.model.list",
+        "skills list": "protocol.skills.list",
     }
     assert res["reference"]["capabilities"]["implemented"] is True
     assert res["reference"]["capabilities"]["verified"] is True
@@ -218,6 +221,8 @@ trust_level = "trusted"
         "session.thread.items.list",
         "session.thread.items.read",
         "subagents.protocol.list",
+        "protocol.model.list",
+        "protocol.skills.list",
     ):
         assert res["reference"][op_name]["implemented"] is True, op_name
         assert res["reference"][op_name]["verified"] is True, op_name
@@ -226,6 +231,7 @@ trust_level = "trusted"
         "session.thread.loaded.list",
         "protocol.turn.steer",
         "protocol.turn.interrupt",
+        "protocol.turn.status",
     ):
         assert res["reference"][op_name]["implemented"] is True, op_name
         assert res["reference"][op_name]["verified"] is True, op_name
@@ -234,6 +240,7 @@ trust_level = "trusted"
     assert res["reference"]["session.thread.fork"]["implemented"] is False
     assert res["reference"]["protocol.approval.command"]["implemented"] is False
     assert res["reference"]["protocol.approval.file_change"]["implemented"] is False
+    assert res["reference"]["protocol.tool.request_user_input"]["implemented"] is False
     assert set(res["groups"].keys()) == {
         "adapter",
         "launch",
