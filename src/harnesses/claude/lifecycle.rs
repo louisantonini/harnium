@@ -7,16 +7,26 @@ use std::process::Command;
 
 pub const LAUNCH: Operation = Operation::new(
     "launch",
-    "[--on EVENT EXECUTABLE]... [-- CLAUDE_ARGS...]",
+    "[--inspect-socket PATH] [--on EVENT EXECUTABLE]... [-- CLAUDE_ARGS...]",
     "claude --help · --settings and --bg",
     &[
         Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
             .tested_on("2.1.332"),
     ],
 );
-pub const HELP: &str = "Each --on handler receives Claude hook JSON on stdin and returns native hook output on stdout.";
+pub const HELP: &str = "Each --on handler receives Claude hook JSON on stdin and returns native hook output on stdout.\n--inspect-socket (alias --draft-socket) enables full debugger access. Use an unused path in a private directory.";
 fn launch(args: &[String]) -> Result<Command> {
     let mut rest = args;
+    let mut cmd = Command::new(super::NAME);
+    if let [flag, path, tail @ ..] = rest
+        && matches!(flag.as_str(), "--inspect-socket" | "--draft-socket")
+    {
+        cmd.env(
+            "BUN_INSPECT",
+            super::conversation::inspector::endpoint(path)?,
+        );
+        rest = tail;
+    }
     let mut hooks = std::collections::BTreeMap::<String, Vec<Value>>::new();
     while rest.first().is_some_and(|s| s == "--on") {
         let [_, event, handler, tail @ ..] = rest else {
@@ -44,7 +54,7 @@ fn launch(args: &[String]) -> Result<Command> {
         rest.strip_prefix(&["--".to_string()])
             .ok_or("pass native Claude arguments after --")?
     };
-    let mut cmd = Command::new(super::NAME);
+
     if !hooks.is_empty() {
         if forwarded
             .iter()

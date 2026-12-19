@@ -1,5 +1,6 @@
 mod cli;
 mod conversation {
+    pub mod inspector;
     pub mod operations;
 }
 mod interactive {
@@ -64,7 +65,7 @@ pub fn dispatch(op: &Operation, args: &[String]) -> Result<crate::core::Output> 
             }
             Ok(row.as_ref().is_some_and(accepts))
         }
-        Target::Global(_) => Ok(true),
+        Target::Global(_) | Target::Socket(_) => Ok(true),
     })?;
     match selected.target {
         Target::Session {
@@ -77,6 +78,6 @@ pub fn dispatch(op: &Operation, args: &[String]) -> Result<crate::core::Output> 
                 .take()
                 .ok_or("missing session")?,
         ),
-        Target::Global(handle) => handle(args),
+        Target::Global(handle) | Target::Socket(handle) => handle(args),
     }
 }

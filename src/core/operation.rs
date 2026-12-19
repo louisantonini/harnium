@@ -16,6 +16,7 @@ pub enum Target {
         accepts: fn(&Value) -> bool,
         handle: fn(&[String], Value) -> Result<Output>,
     },
+    Socket(Handler),
 }
 
 pub struct Implementation {

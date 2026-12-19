@@ -1,35 +1,56 @@
-use crate::core::Operation;
+use crate::core::{Implementation, Operation, Target};
+
+macro_rules! live {
+    ($id:literal,$purpose:literal,$source:literal,$file:literal $(,)?) => {
+        Operation::new(
+            $id,
+            concat!("SOCKET  ", $purpose, " (experimental)"),
+            $source,
+            &[Implementation {
+                id: "inspector",
+                interface: "Bun inspector over private Unix socket",
+                custom: true,
+                target: Target::Socket(|args| super::inspector::inspect(args, include_str!($file))),
+                tested: Some("2.1.332"),
+            }],
+        )
+    };
+}
 
 pub const OPERATIONS: &[Operation] = &[
-    Operation::discovered(
+    live!(
         "draft",
-        "Read the current draft",
+        "Read the focused composer's text and cursor offset",
         "Claude TUI composer · value and cursorOffset",
+        "draft.js"
     ),
     Operation::discovered(
         "draft.edit",
         "Edit the current draft without submitting",
         "Claude TUI composer · onChange",
     ),
-    Operation::discovered(
+    live!(
         "queue",
         "Inspect pending messages",
         "Claude TUI · messageQueue.getCommandQueueSnapshot",
+        "queue.js",
     ),
-    Operation::discovered(
+    live!(
         "actions",
         "Discover registered chat actions",
         "Claude TUI · keyHandlerRegistry and hasHandler",
+        "actions.js",
     ),
     Operation::discovered(
         "subagents",
         "Inspect active subagents",
         "Claude TUI · store.getState().runningSubagents and tasks",
     ),
-    Operation::discovered(
+    live!(
         "turn.status",
         "Inspect query activity and loading state",
         "Claude TUI · turn.getSnapshot",
+        "turn.js",
     ),
     Operation::discovered(
         "turn.stream",

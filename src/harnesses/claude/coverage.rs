@@ -54,6 +54,7 @@ fn describe(op: &Operation, group: &str, installed: &str, instance: Option<&Valu
     let mut routes = Vec::new();
     for route in op.implementations {
         let eligible = match route.target {
+            Target::Socket(_) => (installed != TARGET).then_some(false),
             Target::Global(_) => Some(true),
             Target::Session { accepts, .. } => instance.map(accepts),
         };
@@ -105,7 +106,7 @@ fn report(installed: &str, instance: Option<&Value>) -> Value {
         .count();
     json!({
         "contract_version":CONTRACT_VERSION,"harness":NAME,"installed_version":installed,"reference_version":TARGET,
-        "version_match":installed==TARGET,"coverage":"partial","interface":"native CLI",
+        "version_match":installed==TARGET,"coverage":"partial","interface":"native CLI with opt-in live inspection",
         "counts_provisional":true,
         "unresolved_overlaps":OVERLAPS.iter().map(|(a,b,question)|json!({"operations":[a,b],"question":question})).collect::<Vec<_>>(),
         "counts":{"known":reference.len(),"implemented":operations.len(),"verified":verified},
@@ -117,7 +118,8 @@ fn report(installed: &str, instance: Option<&Value>) -> Value {
             "Sources describe the reference revision. Discovery is incomplete.",
             "Implementation counts dedicated commands. Native flags and hooks can also pass through launch.",
             "Checked hooks cover context delivery only.",
-            "Availability reflects session metadata only.",
+            "Availability reflects session metadata only. Inspector operations require a separate socket target.",
+            "The inspector socket grants full debugger access to anyone who can connect.",
             "SDK query methods require an SDK session."
         ]
     })
@@ -134,6 +136,7 @@ mod tests {
         assert_eq!(r["checked_hooks"], json!([]));
         assert_eq!(r["reference"]["inspect"]["available"], Value::Null);
         assert_eq!(r["reference"]["send"]["implemented"], false);
+        assert_eq!(r["reference"]["draft"]["available"], false);
     }
 
     #[test]
