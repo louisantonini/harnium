@@ -1,6 +1,16 @@
 use crate::core::Operation;
 
 pub const INVENTORY: &[Operation] = &[
+    Operation::discovered(
+        "protocol.approval.apply_patch",
+        "Respond to a legacy patch approval request",
+        "server->client applyPatchApproval · ServerRequest.json#ApplyPatchApprovalRequest",
+    ),
+    Operation::discovered(
+        "protocol.approval.exec_command",
+        "Respond to a legacy command approval request",
+        "server->client execCommandApproval · ServerRequest.json#ExecCommandApprovalRequest",
+    ),
     // Handshake and server diagnostics
     Operation::discovered(
         "protocol.initialize",
@@ -687,7 +697,12 @@ pub const INVENTORY: &[Operation] = &[
     Operation::discovered(
         "protocol.item.file_change.patch_updated",
         "Observe updated file-change patch entries for a file change item (not emitted by the local server).",
-        "server->client notification item/fileChange/patchUpdated (reconciles deprecated unemitted item/fileChange/outputDelta) · app-server-protocol/src/protocol/common.rs#ServerNotification::FileChangePatchUpdated · app-server-protocol/src/protocol/common.rs#ServerNotification::FileChangeOutputDelta",
+        "server->client notification item/fileChange/patchUpdated · app-server-protocol/src/protocol/common.rs#ServerNotification::FileChangePatchUpdated",
+    ),
+    Operation::discovered(
+        "protocol.item.file_change.output_delta",
+        "Receive a deprecated file change output delta",
+        "server->client notification item/fileChange/outputDelta · app-server-protocol/src/protocol/common.rs#ServerNotification::FileChangeOutputDelta",
     ),
     Operation::discovered(
         "protocol.item.mcp_tool_call.progress",
