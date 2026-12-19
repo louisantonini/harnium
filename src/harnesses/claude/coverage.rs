@@ -1,4 +1,4 @@
-use super::{Access, GROUPS, NAME, TARGET, session};
+use super::{Access, GROUPS, NAME, TARGET};
 use crate::core::contract::*;
 use crate::core::{CONTRACT_VERSION, Implementation, Operation, Output, Target};
 use serde_json::{Map, Value, json};
@@ -31,34 +31,23 @@ const HOOKS: &[&str] = &["SessionStart", "UserPromptSubmit"];
 
 pub const CAPABILITIES: Operation = Operation::new(
     "capabilities",
-    "[ID]  Report version, coverage and session availability as JSON",
+    "Report version, coverage and session availability as JSON",
     "claude --version and adapter registry",
     &[Implementation::native(Target::Global(|args| {
         let installed = super::installed()?;
-        let mut row = None;
-        let mut socket = None;
-        match args {
-            [] => {}
-            [flag, id] if flag == "--instance" => {
-                row = Some(session::one(std::slice::from_ref(id), true)?)
-            }
-            [flag, path] if flag == "--socket" => {
-                socket = Some(installed == TARGET && super::inspector::probe(path).is_ok())
-            }
-            _ => return Err("expected --instance ID or --socket PATH".into()),
-        }
+        let (row, path) = super::resolve(args)?;
+        let socket = path.map(|path| {
+            installed == TARGET
+                && super::inspector::probe(path, row.as_ref().and_then(|r| r["pid"].as_u64()))
+                    .is_ok()
+        });
         Ok(Output::Json(report(&installed, row.as_ref(), socket)))
     }))
     .tested_on("2.1.332", "tests/claude.py", "native CLI")],
 )
 .bind(Contract::read(
     "capabilities",
-    || {
-        vec![
-            option("instance", "ID").conflicts_with("socket"),
-            option("socket", "PATH"),
-        ]
-    },
+    || vec![option("instance", "ID"), option("socket", "PATH")],
     "object",
 ));
 

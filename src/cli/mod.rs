@@ -59,18 +59,16 @@ pub fn run() -> Result<()> {
         }
         Err(e) => return Err(e.into()),
     };
-    let normalized;
-    let params = if let Some((flag, value)) = ["socket", "instance"].into_iter().find_map(|k| {
-        matches
-            .try_get_one::<String>(k)
-            .ok()
-            .flatten()
-            .map(|v| (k, v))
-    }) {
-        normalized = [format!("--{flag}"), value.to_owned()];
-        &normalized[..]
-    } else {
+    let mut normalized = Vec::new();
+    for key in ["instance", "socket"] {
+        if let Ok(Some(value)) = matches.try_get_one::<String>(key) {
+            normalized.extend([format!("--{key}"), value.to_owned()]);
+        }
+    }
+    let params = if normalized.is_empty() {
         params
+    } else {
+        &normalized
     };
     match claude::execute(op, params, trace)? {
         Output::Json(value) => {

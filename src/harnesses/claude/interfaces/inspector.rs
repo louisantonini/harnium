@@ -8,13 +8,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tungstenite::{Message, WebSocket};
 
-pub fn probe(socket: &str) -> Result<()> {
-    let mut inspector = connect(socket)?;
+pub fn probe(socket: &str, pid: Option<u64>) -> Result<()> {
+    let mut inspector = connect(socket, pid)?;
     let _ = inspector.ws.close(None);
     Ok(())
 }
 
-pub fn connect(socket: &str) -> Result<Inspector> {
+pub fn connect(socket: &str, pid: Option<u64>) -> Result<Inspector> {
     let path = private_path(socket)?;
     let metadata = path.symlink_metadata()?;
     if !metadata.file_type().is_socket() || metadata.uid() != uid() {
@@ -28,12 +28,27 @@ pub fn connect(socket: &str) -> Result<Inspector> {
     let mut inspector = Inspector { ws, id: 0 };
     let revision = inspector.call(
         "Runtime.evaluate",
-        json!({"expression":"process.env.HARNCTL_CLAUDE_REVISION","returnByValue":true}),
+        json!({"expression":"({revision:process.env.HARNCTL_CLAUDE_REVISION,pid:process.pid})","returnByValue":true}),
     )?;
-    if revision["result"]["value"] != super::super::TARGET {
+    if revision["result"]["value"]["revision"] != super::super::TARGET {
         return Err("missing or unsupported launch revision".into());
     }
+    check_pid(pid, revision["result"]["value"]["pid"].as_u64())?;
     Ok(inspector)
+}
+
+fn check_pid(expected: Option<u64>, actual: Option<u64>) -> Result<()> {
+    if actual.is_none() || expected.is_some() && expected != actual {
+        return Err("inspector process does not match the requested instance".into());
+    }
+    Ok(())
+}
+
+#[test]
+fn rejects_cross_instance_access() {
+    assert!(check_pid(Some(1), Some(2)).is_err());
+    assert!(check_pid(Some(1), None).is_err());
+    assert!(check_pid(Some(1), Some(1)).is_ok());
 }
 
 fn uid() -> u32 {

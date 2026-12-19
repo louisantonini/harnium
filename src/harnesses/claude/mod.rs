@@ -48,6 +48,28 @@ pub fn installed() -> Result<String> {
         .to_owned())
 }
 
+fn resolve(args: &[String]) -> Result<(Option<serde_json::Value>, Option<&str>)> {
+    let (row, rest) = match args {
+        [flag, id, tail @ ..] if flag == "--instance" => {
+            (Some(session::one(std::slice::from_ref(id), true)?), tail)
+        }
+        _ => (None, args),
+    };
+    let path = match rest {
+        [] => None,
+        [flag, path] if flag == "--socket" => Some(path.as_str()),
+        _ => return Err("expected --instance ID or --socket PATH".into()),
+    };
+    if path.is_some()
+        && row
+            .as_ref()
+            .is_some_and(|r| r["pid"].as_u64().is_none() || r["state"] == "stopped")
+    {
+        return Err("instance has no live process".into());
+    }
+    Ok((row, path))
+}
+
 #[derive(Default)]
 struct Access<'a> {
     row: Option<&'a serde_json::Value>,
@@ -99,18 +121,15 @@ pub fn execute(
                 access.row = row.as_ref();
             }
             Target::Socket(_) => {
-                let [key, path] = args else {
-                    return Err("expected --socket PATH".into());
-                };
-                if key != "--socket" {
-                    return Err("expected --socket PATH".into());
-                }
+                let (target, path) = resolve(args)?;
+                let path = path.ok_or("expected --socket PATH")?;
+                let pid = target.as_ref().and_then(|r| r["pid"].as_u64());
                 if version.is_none() {
                     version = Some(installed()?);
                 }
                 access.installed = version.as_deref();
                 if access.installed == Some(TARGET) {
-                    connection = Some(inspector::connect(path)?);
+                    connection = Some(inspector::connect(path, pid)?);
                 }
                 access.socket = Some(true);
             }

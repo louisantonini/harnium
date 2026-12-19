@@ -113,7 +113,16 @@ fn records(all: bool) -> Result<Vec<Value>> {
     if all {
         args.push("--all")
     }
-    Ok(serde_json::from_str(&native(&args)?)?)
+    let mut rows: Vec<Value> = serde_json::from_str(&native(&args)?)?;
+    for row in &mut rows {
+        if row["id"].is_null()
+            && row["kind"] == "interactive"
+            && let (Some(pid), Some(id)) = (row["pid"].as_u64(), row["sessionId"].as_str())
+        {
+            row["id"] = Value::String(format!("interactive:{pid}:{id}"));
+        }
+    }
+    Ok(rows)
 }
 
 fn lookup(rows: &[Value], id: &str) -> Result<Value> {

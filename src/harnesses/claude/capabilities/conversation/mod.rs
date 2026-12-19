@@ -5,7 +5,7 @@ macro_rules! live {
     ($id:literal,$purpose:literal,$source:literal,$file:literal,$shape:literal,$test:literal $(,)?) => {
         Operation::new(
             $id,
-            concat!("SOCKET  ", $purpose, " (experimental)"),
+            concat!($purpose, " (experimental)"),
             $source,
             &[Implementation {
                 id: "inspector",
@@ -18,7 +18,12 @@ macro_rules! live {
         )
         .bind(Contract::read(
             concat!("inspect ", $id),
-            || vec![option("socket", "PATH").required(true)],
+            || {
+                vec![
+                    option("socket", "PATH").required(true),
+                    option("instance", "ID"),
+                ]
+            },
             $shape,
         ))
     };
