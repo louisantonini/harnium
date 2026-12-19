@@ -267,7 +267,8 @@ pub fn execute(
         if op.name == launch::LAUNCH.name && outcome.is_ok() {
             launch::annotate(&mut receipt, args)?;
         }
-        writeln!(trace, "{receipt}")?;
+        // Concurrent clients can append to the same trace. Keep the newline with the JSON.
+        trace.write_all(format!("{receipt}\n").as_bytes())?;
     }
     Ok(match outcome? {
         Output::Json(value) => Output::Json(serde_json::json!({"meta":meta,"result":value})),
