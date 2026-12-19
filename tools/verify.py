@@ -36,10 +36,12 @@ def verify(test, expected, binary, extra, harness):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--harness", choices=("claude", "codex"), default="claude")
+    parser.add_argument("--harness", choices=("claude", "codex", "antigravity"), default="claude")
     parser.add_argument("binary", type=Path)
     parser.add_argument("tests", nargs="*", help="Limit verification to named test paths")
     parser.add_argument("--sdk", type=Path, help="Local Claude Agent SDK package directory")
+    parser.add_argument("--agy-account", action="store_true",
+                        help="Include authenticated Antigravity checks that create sessions and consume model quota")
     args = parser.parse_args()
     binary = args.binary.resolve(strict=True)
     if args.harness == "claude":
@@ -70,6 +72,11 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         jobs = []
         for test in args.tests or by_test:
+            if test == "tests/antigravity_account.py" and not args.agy_account:
+                if args.tests:
+                    parser.error(f"{test} requires --agy-account")
+                print(f"Skipped {test} without --agy-account")
+                continue
             if test in sdk_tests and not args.sdk:
                 if args.tests:
                     parser.error(f"{test} requires --sdk PACKAGE_DIR")

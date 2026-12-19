@@ -1,0 +1,64 @@
+"""Installed AGY handoff checks under an empty home, without account access."""
+import json
+import os
+from pathlib import Path
+import pty
+import select
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+binary = Path(sys.argv[1]).resolve()
+cli = [binary, "antigravity", "--trace=" + sys.argv[2]]
+with tempfile.TemporaryDirectory() as home:
+    env = dict(PATH=os.environ["PATH"], HOME=home, XDG_CONFIG_HOME=home, XDG_CACHE_HOME=home,
+               BROWSER="/usr/bin/false", TERM="xterm-256color")
+    def invoke(*args):
+        return subprocess.run([*cli, *args], env=env, cwd=home, capture_output=True, timeout=15)
+
+    caps = json.loads(invoke("capabilities").stdout)["result"]
+    assert caps["version_match"] and caps["installed_version"] == "1.5.31"
+    assert caps["commands"]["session list"] == "acp.session.list"
+    assert invoke("launch", "--resume", "a", "--", "--conversation=b").returncode
+    assert invoke("session", "list", "--project", home + "/absent").returncode
+    request = dict(jsonrpc="2.0", id=1, method="initialize",
+                   params=dict(protocolVersion=1, clientCapabilities={}))
+    with subprocess.Popen([*cli, "acp"], env=env, cwd=home, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+        try:
+            proc.stdin.write((json.dumps(request) + "\n").encode())
+            proc.stdin.flush()
+            assert select.select([proc.stdout], [], [], 10)[0]
+            response = json.loads(proc.stdout.readline())
+            assert response["id"] == 1
+            assert response["result"]["agentInfo"]["version"] == "1.5.31"
+        finally:
+            proc.kill()
+    master, slave = pty.openpty()
+    proc = subprocess.Popen([*cli, "launch"], env=env, cwd=home, stdin=slave, stdout=slave,
+                            stderr=slave, start_new_session=True)
+    os.close(slave)
+    try:
+        deadline = time.monotonic() + 10
+        output = b""
+        while time.monotonic() < deadline and proc.poll() is None:
+            if select.select([master], [], [], 0.1)[0]:
+                output += os.read(master, 8192)
+                if b"antigravity" in output.lower():
+                    break
+        assert proc.poll() is None and b"antigravity" in output.lower(), "expected Antigravity TUI"
+    finally:
+        if proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+        os.close(master)
+    fake = Path(home) / "agy"
+    fake.write_text("#!/bin/sh\necho 0.0.0\n")
+    fake.chmod(0o700)
+    env["PATH"] = home
+    incompatible = json.loads(invoke("capabilities").stdout)["result"]
+    assert not incompatible["version_match"] and incompatible["counts"]["verified"] == 0
+    assert invoke("session", "list", "--project", home).returncode
+print("AGY isolated PTY, ACP handoff, discovery and version guards passed.")

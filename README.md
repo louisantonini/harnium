@@ -24,6 +24,13 @@ Prefer provider-supported interfaces. Use custom instrumentation only where they
 Live debugger commands require an explicitly launched private inspector socket. Access to the socket grants debugger control.
 Persisted session commands require Node and an explicit `--sdk` directory containing the [pinned Agent SDK](src/harnesses/claude/interfaces/session.mjs).
 
+### Antigravity
+
+`harnctl antigravity launch` starts the native TUI. `harnctl antigravity acp` hands stdio to the native ACP server.
+Session and turn commands use a disposable ACP connection and a canonical `--project` directory. Empty sessions may disappear when the connection closes.
+`turn start` submits to a fresh session or resumes a saved `--session` in the project. Tool permission requests fail closed.
+`usage` and authenticated ACP commands require an existing AGY login. The verifier's `--agy-account` option creates conversations and consumes model quota.
+
 ## Design
 
 [Architecture](ARCHITECTURE.md) · [Harness maintenance](MAINTENANCE.md) · [Coverage accounting](MAINTENANCE.md#coverage)

@@ -14,9 +14,7 @@
 //!   most one matching request. Duplicate requests, second requests, mismatched IDs, persistent
 //!   options (`allow_always`, `reject_always`), malformed frames, and non-permission client
 //!   requests all fail closed.
-//! - Verification scope: synthetic ACP stdio mock subprocesses only. Antigravity CLI `1.5.31`
-//!   remains `cfg(test)`-only by design today; no live CLI execution, account access, or TUI
-//!   synchrony is claimed.
+//! - Permission decisions are exercised against synthetic ACP stdio fixtures.
 
 use serde_json::{Map, Value, json};
 use std::fmt;

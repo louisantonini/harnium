@@ -19,9 +19,7 @@
 //!
 //! # Scope and verification boundary
 //!
-//! Antigravity CLI `1.5.31` remains `cfg(test)`-only by design today. Verification is bounded
-//! to synthetic local stdio mocks only; no live Antigravity CLI process is invoked, no user
-//! sessions or accounts are accessed, and no live TUI synchrony is guaranteed.
+//! CLI verification is scoped per operation in the adapter registry.
 
 use serde_json::{Map, Value, json};
 use std::fmt;
@@ -45,7 +43,7 @@ use super::capabilities::acp_session::{
 use super::capabilities::acp_turn::{SessionUpdate as TurnSessionUpdate, TurnSummary};
 use super::interfaces::acp::{Error as RpcError, Notification};
 
-/// Explicit verification boundary for this test-only adapter options runtime.
+/// Explicit verification boundary for this adapter options runtime.
 pub const VERIFICATION_SCOPE: &str = "synthetic ACP stdio mock process only (no live Antigravity CLI process, no account/user session access, no TUI synchrony guarantee)";
 
 /// Combined error type for guarded ACP options/mode operations over [`AcpSessionRuntime`].

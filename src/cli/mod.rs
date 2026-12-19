@@ -1,6 +1,6 @@
 use crate::{
     core::{Operation, Output, Result},
-    harnesses::{claude, codex},
+    harnesses::{antigravity, claude, codex},
     transports::process,
 };
 
@@ -33,6 +33,13 @@ const ADAPTERS: &[Adapter] = &[
         help: codex::HELP,
         operations: || Box::new(codex::operations()),
         execute: codex::execute,
+    },
+    Adapter {
+        name: antigravity::NAME,
+        summary: "Antigravity CLI adapter",
+        help: antigravity::HELP,
+        operations: || Box::new(antigravity::operations()),
+        execute: antigravity::execute,
     },
 ];
 

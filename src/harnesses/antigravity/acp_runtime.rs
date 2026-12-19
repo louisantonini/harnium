@@ -2,9 +2,7 @@
 //! (`interfaces::acp`), typed session protocol (`capabilities::acp_session`), and turn/update
 //! aggregator (`capabilities::acp_turn`).
 //!
-//! Antigravity CLI `1.5.31` remains `cfg(test)`-only by design today: this module provides
-//! local wiring for synthetic stdio mock roundtrips without shared CLI registration or live
-//! harness probes.
+//! CLI verification is scoped per operation in the adapter registry.
 
 use serde_json::{Map, Value, json};
 use std::fmt;
@@ -24,7 +22,7 @@ use super::capabilities::acp_turn::{
 };
 use super::interfaces::acp::{AcpClient, Config, Error as RpcError, InitializeResult, Notification};
 
-/// Explicit verification boundary for this test-only adapter integration.
+/// Explicit verification boundary for this adapter integration.
 pub const VERIFICATION_SCOPE: &str = "synthetic ACP stdio mock process only (no live Antigravity CLI process, no account/user session access, no TUI synchrony guarantee)";
 
 /// Combined error type across ACP stdio transport, session protocol, and turn aggregation.
