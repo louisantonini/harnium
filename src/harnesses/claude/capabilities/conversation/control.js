@@ -68,6 +68,9 @@ function control(input) {
     function hold(field) {
         if (!field || field.onKeyDown.harnctlHold) return {error:"no unique unguarded text field"};
         const original = field.onKeyDown;
+        const key = input.key || "return";
+        const wantShift = input.modifier === "shift";
+        const wantMeta = input.modifier === "meta";
         let pending, lease, wake, result, closed = false;
         function close(reason) {
             if (closed) return;
@@ -86,7 +89,8 @@ function control(input) {
                 current.draft.getInputMode() === "prompt";
         }
         function guard(event) {
-            if (event.name === "return" && !event.ctrl && !event.shift && !event.meta && !event.defaultPrevented) {
+            if (event.name === key && !event.ctrl && Boolean(event.shift) === wantShift &&
+                Boolean(event.meta) === wantMeta && !event.defaultPrevented) {
                 if (matchesDraft()) {
                     event.preventDefault();
                     event.stopImmediatePropagation?.();

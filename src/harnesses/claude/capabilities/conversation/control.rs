@@ -88,7 +88,7 @@ pub const OBSERVE: Operation = Operation::new(
 
 pub const HOLD: Operation = Operation::new(
     "prompt.hold",
-    "Hold one unmodified Enter on an exact draft for up to 10 seconds",
+    "Hold one matching Enter on an exact draft for up to 10 seconds",
     "Claude TUI · textEntry onKeyDown",
     ROUTES,
 )
@@ -99,6 +99,7 @@ pub const HOLD: Operation = Operation::new(
         args.extend([
             option("expect", "CURRENT").required(true),
             option("timeout-ms", "MILLISECONDS").required(true),
+            option("modifier", "MODIFIER").value_parser(["none", "shift", "meta"]),
         ]);
         args
     },
@@ -169,8 +170,11 @@ fn stream(
             return Err("timeout must be 1..10000 ms".into());
         }
         let expected = options.get_one::<String>("expect").unwrap();
+        let modifier = options
+            .get_one::<String>("modifier")
+            .map_or("none", String::as_str);
         (
-            json!({"kind":"hold","expected":expected,"timeout":timeout}),
+            json!({"kind":"hold","key":"return","modifier":modifier,"expected":expected,"timeout":timeout}),
             2500,
             1,
         )
@@ -274,4 +278,51 @@ pub fn execute(
         return Err("submit outcome unknown, inspect before retrying".into());
     }
     Ok(Output::Json(reply))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hold_modifier_filter_accepts_proven_choices_only() {
+        let parser = HOLD.contract.unwrap().parser();
+        for modifier in [None, Some("none"), Some("shift"), Some("meta")] {
+            let mut argv = vec![
+                "intercept enter",
+                "--socket",
+                "/tmp/test.sock",
+                "--expect",
+                "hi",
+                "--timeout-ms",
+                "500",
+            ];
+            if let Some(m) = modifier {
+                argv.extend(["--modifier", m]);
+            }
+            let parsed = parser.clone().try_get_matches_from(argv).unwrap();
+            assert_eq!(
+                parsed.get_one::<String>("modifier").map(String::as_str),
+                modifier
+            );
+        }
+        for rejected in ["ctrl", "alt", "super", ""] {
+            assert!(
+                parser
+                    .clone()
+                    .try_get_matches_from([
+                        "intercept enter",
+                        "--socket",
+                        "/tmp/test.sock",
+                        "--expect",
+                        "hi",
+                        "--timeout-ms",
+                        "500",
+                        "--modifier",
+                        rejected,
+                    ])
+                    .is_err()
+            );
+        }
+    }
 }

@@ -310,7 +310,34 @@ def run_test(home: Path, port: int) -> None:
                 break
         else:
             raise AssertionError("hold binding did not tear down after client kill")
-        assert invoke("draft","edit",*target,"--expect",value,"--text","").returncode == 0
+        assert invoke("intercept","enter","--expect",value,"--timeout-ms","500","--modifier","ctrl",*target).returncode != 0
+        held_shift = stream("intercept","enter","--expect",value,"--timeout-ms","3000","--modifier","shift")
+        assert event(held_shift)["event"] == "armed"
+        os.write(master,b"\x1b[13;2u")
+        drain(.15)
+        assert event(held_shift)["event"] == "held"
+        assert held_shift.wait(timeout=3) == 0
+        expect(value,len(value.encode("utf-16-le"))//2)
+        os.write(master,b"\x1b[13;2u")
+        drain(.15)
+        expect(value + "\n",len((value + "\n").encode("utf-16-le"))//2)
+        assert invoke("draft","edit",*target,"--expect",value + "\n","--text",value).returncode == 0
+        expect(value,len(value.encode("utf-16-le"))//2)
+        held_meta = stream("intercept","enter","--expect",value,"--timeout-ms","3000","--modifier","meta")
+        assert event(held_meta)["event"] == "armed"
+        os.write(master,b"\x1b\r")
+        drain(.15)
+        assert event(held_meta)["event"] == "held"
+        assert held_meta.wait(timeout=3) == 0
+        expect(value,len(value.encode("utf-16-le"))//2)
+        mismatch = stream("intercept","enter","--expect",value,"--timeout-ms","3000","--modifier","meta")
+        assert event(mismatch)["event"] == "armed"
+        os.write(master,b"\x1b[13;2u")
+        drain(.15)
+        assert event(mismatch)["event"] == "changed"
+        assert mismatch.wait(timeout=3) == 0
+        expect(value + "\n",len((value + "\n").encode("utf-16-le"))//2)
+        assert invoke("draft","edit",*target,"--expect",value + "\n","--text","").returncode == 0
         expect("",0)
         abandoned = stream("observe", "turn")
         assert event(abandoned) == dict(event="snapshot", **idle)
