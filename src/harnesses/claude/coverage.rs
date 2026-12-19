@@ -48,6 +48,16 @@ const HOOKS: &[(&str, &str, &str)] = &[
         "allow, deny and revise Write input before execution",
         "tests/interception.py",
     ),
+    (
+        "PostToolUse",
+        "observe Write completion and deliver additionalContext and block feedback to model input",
+        "tests/lifecycle.py",
+    ),
+    (
+        "Stop",
+        "allow stop and continue a turn with block feedback or additionalContext",
+        "tests/lifecycle.py",
+    ),
 ];
 
 pub const CAPABILITIES: Operation = Operation::new(
