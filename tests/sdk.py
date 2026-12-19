@@ -33,8 +33,10 @@ def check(home, port, package):
         return record["result"]
 
     assert cli("capabilities")["reference"]["session.info"]["available"] is None
+    assert cli("capabilities")["reference"]["session.messages"]["available"] is None
     caps = cli("capabilities", "--sdk", package)
     assert caps["reference"]["session.info"]["available"] is True
+    assert caps["reference"]["session.messages"]["available"] is True
     args = ["--project", home, "--sdk", package]
     assert cli("session", "list", *args) == []
     result = run("claude", "-p", "--output-format", "json", "sdk-test-orchid")
@@ -44,18 +46,42 @@ def check(home, port, package):
     assert row["sessionId"] == sid and "sdk-test-orchid" in row["summary"]
     info = cli("session", "info", sid, *args)
     assert info["sessionId"] == sid and info["summary"] == row["summary"]
+    turn2 = run("claude", "--resume", sid, "-p", "--output-format", "json", "sdk-test-cedar")
+    assert turn2.returncode == 0, turn2.stderr
+    assert json.loads(turn2.stdout)["session_id"] == sid
+    messages = cli("session", "messages", sid, *args)
+    assert [m["type"] for m in messages] == ["user", "assistant", "user", "assistant"], messages
+    assert all(m["session_id"] == sid and m["uuid"] for m in messages)
+    assert all(m["parent_tool_use_id"] is None and m["parent_agent_id"] is None for m in messages)
+    assert "sdk-test-orchid" in json.dumps(messages[0]["message"])
+    assert "local-ok" in json.dumps(messages[1]["message"])
+    assert "sdk-test-cedar" in json.dumps(messages[2]["message"])
+    assert "local-ok" in json.dumps(messages[3]["message"])
+    first_two = cli("session", "messages", sid, "--limit", "2", *args)
+    next_two = cli("session", "messages", sid, "--offset", "2", "--limit", "2", *args)
+    assert first_two + next_two == messages
+    with_system = cli("session", "messages", sid, "--include-system-messages", *args)
+    assert [m for m in with_system if m["type"] in ("user", "assistant")] == messages
     other = home / "other"
     other.mkdir()
     assert cli("session", "list", "--sdk", package, "--project", other) == []
     assert run(*harnctl, "session", "info", sid, "--sdk", package, "--project", other).returncode
+    assert run(*harnctl, "session", "messages", sid, "--sdk", package, "--project", other).returncode
+    assert run(*harnctl, "session", "messages", sid, "--sdk", package).returncode
     for bad in ("../not-an-id", "99999999-1111-4333-8444-555555555555"):
         assert run(*harnctl, "session", "info", bad, *args).returncode
+        assert run(*harnctl, "session", "messages", bad, *args).returncode
+    for bad_opt in (("--limit", "0"), ("--limit=-1",), ("--limit", "abc"), ("--offset=-1",), ("--offset", "abc")):
+        assert run(*harnctl, "session", "messages", sid, *bad_opt, *args).returncode
     (other / "package.json").write_text((package / "package.json").read_text())
     (other / "sdk.mjs").write_text('import {writeFileSync} from "node:fs";writeFileSync("unexpected","ran")')
-    assert cli("capabilities", "--sdk", other)["reference"]["sessions.list"]["available"] is False
+    bad_caps = cli("capabilities", "--sdk", other)["reference"]
+    assert bad_caps["sessions.list"]["available"] is False
+    assert bad_caps["session.messages"]["available"] is False
     assert run(*harnctl, "session", "list", "--sdk", other, "--project", home).returncode
+    assert run(*harnctl, "session", "messages", sid, "--sdk", other, "--project", home).returncode
     assert not (home / "unexpected").exists()
-    print("Agent SDK matched session ID and summary, project isolation and package checks passed.")
+    print("Agent SDK matched session metadata and chronological messages, pagination, project isolation and package checks passed.")
 
 
 if __name__ == "__main__":

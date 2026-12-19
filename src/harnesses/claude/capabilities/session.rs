@@ -148,17 +148,31 @@ const SESSION_INFO: Shape = Shape::Object(&[
     ("summary", Shape::String),
     ("lastModified", Shape::Integer),
 ]);
-const SDK: &[Implementation] = &[Implementation {
-    id: "sdk",
-    interface: "Claude Agent SDK 0.3.332 via Node",
-    custom: false,
-    target: Target::Library(crate::harnesses::claude::interfaces::sdk::session),
-    tested: None,
+const SESSION_MESSAGE: Shape = Shape::Object(&[
+    ("type", Shape::String),
+    ("uuid", Shape::String),
+    ("session_id", Shape::String),
+    ("message", Shape::Any),
+    ("parent_tool_use_id", Shape::Nullable(&Shape::String)),
+    ("parent_agent_id", Shape::Nullable(&Shape::String)),
+]);
+const fn sdk_impl(handle: fn(&clap::ArgMatches) -> Result<Output>) -> Implementation {
+    Implementation {
+        id: "sdk",
+        interface: "Claude Agent SDK 0.3.332 via Node",
+        custom: false,
+        target: Target::Library(handle),
+        tested: None,
+    }
+    .tested_on(
+        "2.1.332",
+        "tests/sdk.py",
+        "SDK 0.3.332 local project transcripts",
+    )
 }
-.tested_on(
-    "2.1.332",
-    "tests/sdk.py",
-    "SDK 0.3.332 local project transcripts",
+const SDK: &[Implementation] = &[sdk_impl(crate::harnesses::claude::interfaces::sdk::session)];
+const SDK_MESSAGES: &[Implementation] = &[sdk_impl(
+    crate::harnesses::claude::interfaces::sdk::messages,
 )];
 
 fn sdk_inputs() -> Vec<clap::Arg> {
@@ -282,7 +296,8 @@ pub const INVENTORY:&[Operation]=&[
         .bind(Contract::read("session list",sdk_inputs,Shape::Array(&SESSION_INFO))),
     Operation::new("session.info","Read persisted session metadata by ID","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSessionInfo",SDK)
         .bind(Contract::read("session info",||{let mut args=sdk_inputs();args.push(positional("SESSION_ID"));args},SESSION_INFO)),
-    export!("session.messages",getSessionMessages,"Read chronological conversation messages from a persisted session transcript"),
+    Operation::new("session.messages","Read chronological conversation messages from a persisted session transcript","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSessionMessages",SDK_MESSAGES)
+        .bind(Contract::read("session messages",||{let mut args=sdk_inputs();args.extend([positional("SESSION_ID"),option("limit","COUNT"),option("offset","COUNT"),flag("include-system-messages")]);args},Shape::Array(&SESSION_MESSAGE))),
     export!("session.subagents",listSubagents,"List subagent IDs recorded under a persisted session"),
     export!("session.subagent-messages",getSubagentMessages,"Read chronological conversation messages from a subagent transcript"),
     export!("session.fork",forkSession,"Fork a persisted session transcript into a new branch with fresh UUIDs"),

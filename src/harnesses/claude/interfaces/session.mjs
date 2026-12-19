@@ -3,7 +3,7 @@ import {createHash} from "node:crypto";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 
-const [root, action, dir, id] = process.argv.slice(1);
+const [root, action, raw] = process.argv.slice(1);
 try {
     const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
     const entry = join(root, "sdk.mjs");
@@ -11,14 +11,29 @@ try {
     if (manifest.name !== "@anthropic-ai/claude-agent-sdk" || manifest.version !== "0.3.332" ||
         digest !== "85ec12e4c475c08740ec15ab1bb1e9076291a6671aea51fc151019a66f7e17c0")
         throw new Error("unsupported package");
-    const {listSessions, getSessionInfo} = await import(pathToFileURL(entry).href);
-    if (typeof listSessions !== "function" || typeof getSessionInfo !== "function")
+    const {listSessions, getSessionInfo, getSessionMessages} = await import(pathToFileURL(entry).href);
+    if (typeof listSessions !== "function" || typeof getSessionInfo !== "function" ||
+        typeof getSessionMessages !== "function")
         throw new Error("missing SDK exports");
+    const request = raw ? JSON.parse(raw) : {};
     let result;
     switch (action) {
         case "probe": result = true; break;
-        case "list": result = await listSessions({dir, includeWorktrees:false}); break;
-        case "info": result = await getSessionInfo(id, {dir}); break;
+        case "list": result = await listSessions({dir: request.dir, includeWorktrees: false}); break;
+        case "info": result = await getSessionInfo(request.id, {dir: request.dir}); break;
+        case "messages": {
+            const info = await getSessionInfo(request.id, {dir: request.dir});
+            if (!info || info.sessionId !== request.id) {
+                result = null;
+                break;
+            }
+            const opts = {dir: request.dir};
+            if (request.limit !== undefined) opts.limit = request.limit;
+            if (request.offset !== undefined) opts.offset = request.offset;
+            if (request.includeSystemMessages) opts.includeSystemMessages = true;
+            result = await getSessionMessages(request.id, opts);
+            break;
+        }
         default: throw new Error("unsupported operation");
     }
     process.stdout.write(JSON.stringify(result ?? null));
