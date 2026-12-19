@@ -58,12 +58,8 @@ pub const INVENTORY: &[Operation] = &[
         "app-server client->server thread/sample/cancel · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSampleCancel",
     ),
     // Thread discovery, retrieval, pagination, and search
-    // Implemented persisted session reads (`session.thread.list`, `session.thread.read`) live in `session_read.rs`.
-    Operation::discovered(
-        "session.thread.loaded.list",
-        "List currently loaded in-memory thread IDs on the server",
-        "app-server client->server thread/loaded/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadLoadedList",
-    ),
+    // Implemented persisted session reads (`session.thread.list`, `session.thread.read`) live in `session_read.rs`,
+    // and loaded daemon thread discovery (`session.thread.loaded.list`) lives in `daemon.rs`.
     Operation::discovered(
         "session.thread.read_state.update",
         "Update a thread's read/unread state with an optimistic revision check [experimental; requires durable thread read state]",
