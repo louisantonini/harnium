@@ -22,7 +22,7 @@
   "switch_model": "model.set",
   "agents": "subagents",
   "agent_activity": ["subagents.details", "subagents.observe"],
-  "quota": {"operations": ["account.usage"], "limited_to": "Read runtime account rate-limit allowance observed from gateway responses in an opt-in interactive TUI through the private inspector; does not query /usage on demand."},
+  "quota": "usage",
   "session_events": ["hook.SessionStart", "hook.SessionEnd"],
   "turn_events": "turn.observe",
   "tool_interception": "hook.PreToolUse",

@@ -8,6 +8,7 @@ pub mod model;
 pub mod permission_mode;
 pub mod question;
 pub mod queue;
+pub mod quota;
 pub mod reply;
 pub mod runtime;
 use crate::core::contract::*;
@@ -173,7 +174,7 @@ pub const INVENTORY:&[Operation]=&[
     ),
     query!("turn.interrupt",interrupt,"Interrupt the current query and return a receipt when supported"),
     query!("context",getContextUsage,"Read context usage by category","/context"),
-    query!("usage",usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET,"Read structured cost and usage data (experimental)"),
+    quota::OPERATION,
     query!("files.rewind",rewindFiles,"Preview or restore tracked files at a user message checkpoint"),
     query!("files.seed-read",seedReadState,"Seed the file read cache if the modification time matches"),
     query!("send",streamInput,"Stream user messages into a running SDK query"),
