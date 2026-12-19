@@ -263,6 +263,8 @@ mod tests {
         assert_eq!(parse_version("codex 0.179.0").unwrap(), "0.179.0");
         assert_eq!(parse_version("0.179.0\n").unwrap(), "0.179.0");
         assert!(parse_version("").is_err());
+        assert!(parse_version("garbage").is_err());
+        assert!(parse_version("codex-cli 0.179.0 extra").is_err());
         assert!(parse_version("unexpected output string").is_err());
         assert!(require_target_version(TARGET).is_ok());
         assert!(require_target_version("0.178.0").is_err());

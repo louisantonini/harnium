@@ -377,11 +377,6 @@ pub const INVENTORY: &[Operation] = &[
         "Migrate legacy local rollout sessions to paginated thread history (--apply)",
         "cli/src/migrate_rollouts.rs#MigrateRolloutsCommand",
     ),
-    Operation::discovered(
-        "session.rollout.trace_reduce",
-        "Replay a rollout trace bundle and write reduced session state JSON [hidden debug command]",
-        "cli/src/main.rs#DebugTraceReduceCommand",
-    ),
     // Thread events (server->client notifications)
     Operation::discovered(
         "session.event.thread.started",

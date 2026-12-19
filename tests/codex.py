@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert traced.returncode == 0, traced.stderr
     payload = json.loads(traced.stdout)
     assert payload["meta"] == dict(
-        capability="capabilities", implementation="cli", outcome="observed"
+        harness="codex", capability="capabilities", implementation="cli", outcome="observed"
     )
     assert json.loads(traced.stderr.strip()) == payload["meta"]
 
@@ -119,7 +119,7 @@ with tempfile.TemporaryDirectory() as tmp:
     trace_lines = [l for l in bad.stderr.splitlines() if l.startswith("{")]
     assert len(trace_lines) == 1
     assert json.loads(trace_lines[0]) == dict(
-        capability="capabilities", implementation="cli", outcome="unknown"
+        harness="codex", capability="capabilities", implementation="cli", outcome="unknown"
     )
 
 print("Codex capabilities discovery, version gating, help, and trace passed.")

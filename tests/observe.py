@@ -524,7 +524,7 @@ def run_test(home: Path, port: int) -> None:
         watch_b = stream("observe", "queue", "--limit", "3", trace=False)
 
         queue_meta = {
-            "capability": "queue.observe",
+            "harness": "claude", "capability": "queue.observe",
             "implementation": "inspector",
             "outcome": "observed",
         }
@@ -613,7 +613,7 @@ def run_test(home: Path, port: int) -> None:
         sub_b = stream("observe", "subagents", "--limit", "3", trace=False)
 
         sub_meta = {
-            "capability": "subagents.observe",
+            "harness": "claude", "capability": "subagents.observe",
             "implementation": "inspector",
             "outcome": "observed",
         }

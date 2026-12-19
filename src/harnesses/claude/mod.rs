@@ -219,8 +219,7 @@ pub fn execute(
         Ok(Output::Exec(_)) => "handoff_requested",
         Err(_) => "unknown",
     };
-    let meta =
-        serde_json::json!({"capability":op.name,"implementation":selected.id,"outcome":status});
+    let meta = serde_json::json!({"harness":NAME,"capability":op.name,"implementation":selected.id,"outcome":status});
     if let Some(mut trace) = trace {
         let mut receipt = meta.clone();
         if op.name == launch::LAUNCH.name && outcome.is_ok() {

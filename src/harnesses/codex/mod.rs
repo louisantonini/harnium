@@ -25,11 +25,15 @@ pub fn operations() -> impl Iterator<Item = &'static Operation> {
 
 pub fn parse_version(raw: &str) -> Result<String> {
     let mut parts = raw.split_whitespace();
-    match (parts.next(), parts.next()) {
-        (Some("codex-cli" | "codex"), Some(version)) => Ok(version.to_owned()),
-        (Some(version), None) => Ok(version.to_owned()),
-        _ => Err("Codex returned an unrecognized version".into()),
-    }
+    let version = match (parts.next(), parts.next(), parts.next()) {
+        (Some("codex-cli" | "codex"), Some(version), None) | (Some(version), None, None)
+            if version.as_bytes()[0].is_ascii_digit() =>
+        {
+            version
+        }
+        _ => return Err("Codex returned an unrecognized version".into()),
+    };
+    Ok(version.to_owned())
 }
 
 pub fn installed() -> Result<String> {
@@ -117,8 +121,7 @@ pub fn execute(
         Ok(Output::Exec(_)) => "handoff_requested",
         Err(_) => "unknown",
     };
-    let meta =
-        serde_json::json!({"capability":op.name,"implementation":selected.id,"outcome":status});
+    let meta = serde_json::json!({"harness":NAME,"capability":op.name,"implementation":selected.id,"outcome":status});
     if let Some(mut trace) = trace {
         writeln!(trace, "{meta}")?;
     }

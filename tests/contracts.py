@@ -35,6 +35,6 @@ esac
     # After exec the adapter cannot infer whether a failed command already changed state.
     failed = invoke("stop", "abc")
     assert failed.returncode == 42 and not failed.stdout
-    assert json.loads(failed.stderr) == dict(capability="stop", implementation="cli", outcome="handoff_requested")
+    assert json.loads(failed.stderr) == dict(harness="claude", capability="stop", implementation="cli", outcome="handoff_requested")
     assert (home / "calls").read_text().splitlines() == ["attempted"]
     print("Unsupported revision, conflicting controls and uncertain handoff passed.")

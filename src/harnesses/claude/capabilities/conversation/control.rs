@@ -238,7 +238,7 @@ fn emit(op: &Operation, shape: Shape, item: Value) -> Result<()> {
     if !shape.accepts(&item) {
         return Err("unexpected live event".into());
     }
-    let record = json!({"meta":{"capability":op.name,"implementation":"inspector","outcome":"observed"},"result":item});
+    let record = json!({"meta":{"harness":crate::harnesses::claude::NAME,"capability":op.name,"implementation":"inspector","outcome":"observed"},"result":item});
     let mut out = std::io::stdout().lock();
     writeln!(out, "{record}")?;
     out.flush()?;

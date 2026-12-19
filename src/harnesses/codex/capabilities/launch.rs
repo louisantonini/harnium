@@ -444,7 +444,7 @@ pub const INVENTORY: &[Operation] = &[
     Operation::discovered(
         "launch.debug.trace_reduce",
         "Replay a rollout trace bundle and write reduced state JSON (`codex debug trace-reduce`; hidden)",
-        "cli/src/main.rs#DebugSubcommand::TraceReduce",
+        "cli/src/main.rs#DebugSubcommand::TraceReduce · cli/src/main.rs#DebugTraceReduceCommand",
     ),
     Operation::discovered(
         "launch.internal.responses_api_proxy",

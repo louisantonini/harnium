@@ -11,7 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def verify(test, expected, binary, extra):
+def verify(test, expected, binary, extra, harness):
     path = (ROOT / test).resolve(strict=True)
     if path.parent != ROOT / "tests" or path.suffix != ".py":
         raise ValueError(f"Invalid test {test}")
@@ -22,6 +22,8 @@ def verify(test, expected, binary, extra):
         seen = set()
         for line in trace.read_text().splitlines():
             record = json.loads(line)
+            if record.get("harness") != harness:
+                raise RuntimeError(f"{test} emitted evidence for a different harness")
             if record["outcome"] in ("observed", "handoff_requested", "confirmed", "dispatched", "streamed"):
                 for key in [record["capability"], *record.get("controls", [])]:
                     seen.add((key, record["implementation"]))
@@ -74,7 +76,7 @@ def main():
                 print(f"Skipped {test} without --sdk PACKAGE_DIR")
                 continue
             extra = [args.sdk.resolve(strict=True)] if test in sdk_tests else []
-            jobs.append(pool.submit(verify, test, by_test[test], binary, extra))
+            jobs.append(pool.submit(verify, test, by_test[test], binary, extra, args.harness))
         for job in jobs:
             job.result()
 

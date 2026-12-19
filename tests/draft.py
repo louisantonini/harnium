@@ -160,7 +160,7 @@ def run_test(home: Path, port: int) -> None:
             result = invoke("inspect", operation, "--socket", str(sock))
             assert result.returncode == 0, (operation, result.stderr)
             record=json.loads(result.stdout)
-            assert record["meta"] == {"capability":operation,"implementation":"inspector","outcome":"observed"}
+            assert record["meta"] == {"harness":"claude","capability":operation,"implementation":"inspector","outcome":"observed"}
             return record["result"]
 
         actions = read("actions")["actions"]
@@ -199,7 +199,7 @@ def run_test(home: Path, port: int) -> None:
         edit = invoke("draft","edit",*target,"--text",value,"--expect","café")
         assert edit.returncode == 0, (edit.stderr, edit.stdout)
         assert json.loads(edit.stdout) == {
-            "meta": {"capability": "draft.edit", "implementation": "inspector", "outcome": "confirmed"},
+            "meta": {"harness":"claude","capability": "draft.edit", "implementation": "inspector", "outcome": "confirmed"},
             "result": {"text": value, "cursor_offset": value_u16},
         }
         expect(value, value_u16)
@@ -222,7 +222,7 @@ def run_test(home: Path, port: int) -> None:
             moved = invoke("draft", "cursor", *target, "--expect", emoji_draft, "--expect-cursor", str(cur), "--offset", str(nxt))
             assert moved.returncode == 0, (nxt, moved.stderr, moved.stdout)
             assert json.loads(moved.stdout) == {
-                "meta": {"capability": "draft.cursor", "implementation": "inspector", "outcome": "confirmed"},
+                "meta": {"harness":"claude","capability": "draft.cursor", "implementation": "inspector", "outcome": "confirmed"},
                 "result": {"text": emoji_draft, "cursor_offset": nxt},
             }
             expect(emoji_draft, nxt)
@@ -239,7 +239,7 @@ def run_test(home: Path, port: int) -> None:
         assert ins1.returncode == 0, (ins1.stderr, ins1.stdout)
         draft_after_1 = "a🎨🚀é"
         assert json.loads(ins1.stdout) == {
-            "meta": {"capability": "draft.insert", "implementation": "inspector", "outcome": "confirmed"},
+            "meta": {"harness":"claude","capability": "draft.insert", "implementation": "inspector", "outcome": "confirmed"},
             "result": {"text": draft_after_1, "cursor_offset": 5},
         }
         expect(draft_after_1, 5)

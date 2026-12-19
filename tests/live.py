@@ -254,7 +254,7 @@ def run_test(home: Path, port: int) -> None:
             result = invoke("inspect", operation, "--socket", str(sock))
             assert result.returncode == 0, (operation, result.stderr)
             record=json.loads(result.stdout)
-            assert record["meta"] == {"capability":operation,"implementation":"inspector","outcome":"observed"}
+            assert record["meta"] == {"harness":"claude","capability":operation,"implementation":"inspector","outcome":"observed"}
             return record["result"]
 
         # Wait for composer ready
