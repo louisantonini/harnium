@@ -11,9 +11,11 @@ try {
     if (manifest.name !== "@anthropic-ai/claude-agent-sdk" || manifest.version !== "0.3.332" ||
         digest !== "85ec12e4c475c08740ec15ab1bb1e9076291a6671aea51fc151019a66f7e17c0")
         throw new Error("unsupported package");
-    const {listSessions, getSessionInfo, getSessionMessages, listSubagents} = await import(pathToFileURL(entry).href);
+    const {listSessions, getSessionInfo, getSessionMessages, listSubagents, getSubagentMessages} =
+        await import(pathToFileURL(entry).href);
     if (typeof listSessions !== "function" || typeof getSessionInfo !== "function" ||
-        typeof getSessionMessages !== "function" || typeof listSubagents !== "function")
+        typeof getSessionMessages !== "function" || typeof listSubagents !== "function" ||
+        typeof getSubagentMessages !== "function")
         throw new Error("missing SDK exports");
     const request = raw ? JSON.parse(raw) : {};
     let result;
@@ -41,6 +43,23 @@ try {
                 break;
             }
             result = await listSubagents(request.id, {dir: request.dir});
+            break;
+        }
+        case "subagent-messages": {
+            const info = await getSessionInfo(request.id, {dir: request.dir});
+            if (!info || info.sessionId !== request.id) {
+                result = null;
+                break;
+            }
+            const subagents = await listSubagents(request.id, {dir: request.dir});
+            if (!subagents.includes(request.agentId)) {
+                result = null;
+                break;
+            }
+            const opts = {dir: request.dir};
+            if (request.limit !== undefined) opts.limit = request.limit;
+            if (request.offset !== undefined) opts.offset = request.offset;
+            result = await getSubagentMessages(request.id, request.agentId, opts);
             break;
         }
         default: throw new Error("unsupported operation");

@@ -154,6 +154,25 @@ pub fn messages(args: &clap::ArgMatches) -> Result<Output> {
     Ok(Output::Json(value))
 }
 
+fn valid_agent_id(id: &str) -> bool {
+    !id.is_empty()
+        && !id.starts_with('-')
+        && !id.contains('/')
+        && !id.contains('\\')
+        && !id.contains("..")
+        && !id.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+fn parse_agent_id(args: &clap::ArgMatches) -> Result<&str> {
+    let id = args
+        .get_one::<String>("AGENT_ID")
+        .ok_or("missing subagent ID")?;
+    if !valid_agent_id(id) {
+        return Err("expected subagent ID".into());
+    }
+    Ok(id.as_str())
+}
+
 pub fn subagents(args: &clap::ArgMatches) -> Result<Output> {
     let (root, dir) = parse_sdk_project(args)?;
     let id = parse_session_id(args)?;
@@ -162,4 +181,40 @@ pub fn subagents(args: &clap::ArgMatches) -> Result<Output> {
         return Err("no matching persisted session".into());
     }
     Ok(Output::Json(value))
+}
+
+pub fn subagent_messages(args: &clap::ArgMatches) -> Result<Output> {
+    let (root, dir) = parse_sdk_project(args)?;
+    let id = parse_session_id(args)?;
+    let agent_id = parse_agent_id(args)?;
+    let (limit, offset) = parse_pagination(args)?;
+    let mut request = Map::new();
+    request.insert("dir".into(), Value::String(dir));
+    request.insert("id".into(), Value::String(id.to_owned()));
+    request.insert("agentId".into(), Value::String(agent_id.to_owned()));
+    if let Some(limit) = limit {
+        request.insert("limit".into(), json!(limit));
+    }
+    if let Some(offset) = offset {
+        request.insert("offset".into(), json!(offset));
+    }
+    let value = invoke(root, "subagent-messages", &Value::Object(request))?;
+    if value.is_null() {
+        return Err("no matching persisted session or subagent".into());
+    }
+    Ok(Output::Json(value))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_agent_ids() {
+        assert!(valid_agent_id("a978c08e517f3b6dc"));
+        assert!(valid_agent_id("agent_1-ok"));
+        for bad in ["", "-flag", "../escape", "a/b", "a\\b", "has space", "a\nb"] {
+            assert!(!valid_agent_id(bad), "expected {bad:?} to be rejected");
+        }
+    }
 }

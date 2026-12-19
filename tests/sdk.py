@@ -47,10 +47,12 @@ def check(home, port, package):
     assert cli("capabilities")["reference"]["session.info"]["available"] is None
     assert cli("capabilities")["reference"]["session.messages"]["available"] is None
     assert cli("capabilities")["reference"]["session.subagents"]["available"] is None
+    assert cli("capabilities")["reference"]["session.subagent-messages"]["available"] is None
     caps = cli("capabilities", "--sdk", package)
     assert caps["reference"]["session.info"]["available"] is True
     assert caps["reference"]["session.messages"]["available"] is True
     assert caps["reference"]["session.subagents"]["available"] is True
+    assert caps["reference"]["session.subagent-messages"]["available"] is True
     args = ["--project", home, "--sdk", package]
     assert cli("session", "list", *args) == []
     result = run("claude", "-p", "--output-format", "json", "sdk-test-orchid")
@@ -83,6 +85,15 @@ def check(home, port, package):
     sub_sid = json.loads(sub_run.stdout)["session_id"]
     agent_id, = cli("session", "subagents", sub_sid, *args)
     assert isinstance(agent_id, str) and agent_id
+    sub_messages = cli("session", "subagent-messages", sub_sid, agent_id, *args)
+    assert [m["type"] for m in sub_messages] == ["user", "assistant"], sub_messages
+    assert all(m["session_id"] == sub_sid and m["uuid"] for m in sub_messages)
+    assert all(m["parent_tool_use_id"] == "toolu_probe" and m["parent_agent_id"] is None for m in sub_messages)
+    assert "subagent-turn-jasmine" in json.dumps(sub_messages[0]["message"])
+    assert "local-ok" in json.dumps(sub_messages[1]["message"])
+    sub_first = cli("session", "subagent-messages", sub_sid, agent_id, "--limit", "1", *args)
+    sub_second = cli("session", "subagent-messages", sub_sid, agent_id, "--offset", "1", "--limit", "1", *args)
+    assert sub_first + sub_second == sub_messages
     other = home / "other"
     other.mkdir()
     assert cli("session", "list", "--sdk", package, "--project", other) == []
@@ -91,23 +102,32 @@ def check(home, port, package):
     assert run(*harnctl, "session", "messages", sid, "--sdk", package).returncode
     assert run(*harnctl, "session", "subagents", sub_sid, "--sdk", package, "--project", other).returncode
     assert run(*harnctl, "session", "subagents", sub_sid, "--sdk", package).returncode
+    assert run(*harnctl, "session", "subagent-messages", sub_sid, agent_id, "--sdk", package, "--project", other).returncode
+    assert run(*harnctl, "session", "subagent-messages", sub_sid, agent_id, "--sdk", package).returncode
+    assert run(*harnctl, "session", "subagent-messages", sid, agent_id, *args).returncode
     for bad in ("../not-an-id", "99999999-1111-4333-8444-555555555555"):
         assert run(*harnctl, "session", "info", bad, *args).returncode
         assert run(*harnctl, "session", "messages", bad, *args).returncode
         assert run(*harnctl, "session", "subagents", bad, *args).returncode
+        assert run(*harnctl, "session", "subagent-messages", bad, agent_id, *args).returncode
+    for bad_agent in ("../escape", "missing-agent-id"):
+        assert run(*harnctl, "session", "subagent-messages", sub_sid, bad_agent, *args).returncode
     for bad_opt in (("--limit", "0"), ("--limit=-1",), ("--limit", "abc"), ("--offset=-1",), ("--offset", "abc")):
         assert run(*harnctl, "session", "messages", sid, *bad_opt, *args).returncode
+        assert run(*harnctl, "session", "subagent-messages", sub_sid, agent_id, *bad_opt, *args).returncode
     (other / "package.json").write_text((package / "package.json").read_text())
     (other / "sdk.mjs").write_text('import {writeFileSync} from "node:fs";writeFileSync("unexpected","ran")')
     bad_caps = cli("capabilities", "--sdk", other)["reference"]
     assert bad_caps["sessions.list"]["available"] is False
     assert bad_caps["session.messages"]["available"] is False
     assert bad_caps["session.subagents"]["available"] is False
+    assert bad_caps["session.subagent-messages"]["available"] is False
     assert run(*harnctl, "session", "list", "--sdk", other, "--project", home).returncode
     assert run(*harnctl, "session", "messages", sid, "--sdk", other, "--project", home).returncode
     assert run(*harnctl, "session", "subagents", sub_sid, "--sdk", other, "--project", home).returncode
+    assert run(*harnctl, "session", "subagent-messages", sub_sid, agent_id, "--sdk", other, "--project", home).returncode
     assert not (home / "unexpected").exists()
-    print("Agent SDK matched session metadata, messages, subagent listing, project isolation and package checks passed.")
+    print("Agent SDK matched session metadata, messages, subagents, subagent messages, project isolation and package checks passed.")
 
 
 if __name__ == "__main__":
