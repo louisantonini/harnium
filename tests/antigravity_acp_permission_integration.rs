@@ -300,13 +300,8 @@ with open({record:?}, "w") as f:
         }
     );
 
-    let updates = client.drain_session_updates();
-    let combined: String = updates
-        .iter()
-        .filter_map(|u| u.text_chunk())
-        .collect::<Vec<_>>()
-        .join("");
-    assert_eq!(combined, "before after");
+    assert_eq!(outcome.turn.live.agent_text, "before after");
+    assert!(client.notifications().is_empty());
 
     // Second RPC on same client using default AcpClient::request must remain fail-closed.
     let err = client
@@ -1224,4 +1219,118 @@ fn decision_constructors_reject_empty_inputs() {
         valid.with_tool_call_id("  "),
         Err(PermissionError::InvalidInput(_))
     ));
+}
+
+#[test]
+fn prompt_with_permission_policy_rejects_malformed_and_mismatched_prompt_replies() {
+    let script = r#"
+import json, sys
+
+def send(obj):
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+init = json.loads(sys.stdin.readline())
+send({
+    "jsonrpc": "2.0",
+    "id": init["id"],
+    "result": {
+        "protocolVersion": 1,
+        "agentInfo": {"name": "Antigravity ACP Server", "version": "1.5.31"},
+        "agentCapabilities": {},
+    },
+})
+
+# 1) Missing stopReason in session/prompt result.
+p1 = json.loads(sys.stdin.readline())
+send({"jsonrpc": "2.0", "id": p1["id"], "result": {}})
+
+# 2) Foreign sessionId echoed in session/prompt result.
+p2 = json.loads(sys.stdin.readline())
+send({
+    "jsonrpc": "2.0",
+    "id": p2["id"],
+    "result": {"sessionId": "sess-other", "stopReason": "end_turn"},
+})
+"#;
+
+    let mut client =
+        AcpClient::connect(mock_python_command(script), fast_config()).expect("connect mock");
+    let prompt = PromptRequest::text("sess-1", "check reply").expect("valid prompt");
+
+    let err1 = prompt_with_permission_policy(&mut client, &prompt, PermissionHandlingPolicy::FailClosed)
+        .expect_err("missing stopReason must fail closed");
+    assert!(
+        matches!(err1, PermissionClientError::Turn(_)),
+        "expected Turn error for missing stopReason, got {err1:?}"
+    );
+
+    let err2 = prompt_with_permission_policy(&mut client, &prompt, PermissionHandlingPolicy::FailClosed)
+        .expect_err("mismatched echoed sessionId must fail closed");
+    assert!(
+        matches!(err2, PermissionClientError::Turn(_)),
+        "expected Turn error for mismatched sessionId, got {err2:?}"
+    );
+
+    assert!(client.shutdown().expect("clean shutdown").success());
+}
+
+#[test]
+fn prompt_with_permission_policy_rejects_notification_buffer_overflow() {
+    let script = r#"
+import json, sys
+
+def send(obj):
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+init = json.loads(sys.stdin.readline())
+send({
+    "jsonrpc": "2.0",
+    "id": init["id"],
+    "result": {
+        "protocolVersion": 1,
+        "agentInfo": {"name": "Antigravity ACP Server", "version": "1.5.31"},
+        "agentCapabilities": {},
+    },
+})
+
+p = json.loads(sys.stdin.readline())
+for idx in range(3):
+    send({
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+            "sessionId": "sess-1",
+            "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {"type": "text", "text": f"chunk-{idx}"},
+            },
+        },
+    })
+send({"jsonrpc": "2.0", "id": p["id"], "result": {"stopReason": "end_turn"}})
+"#;
+
+    let config = Config {
+        max_notifications: 1,
+        ..fast_config()
+    };
+    let mut client =
+        AcpClient::connect(mock_python_command(script), config).expect("connect mock");
+    let prompt = PromptRequest::text("sess-1", "overflow").expect("valid prompt");
+
+    let err = prompt_with_permission_policy(&mut client, &prompt, PermissionHandlingPolicy::FailClosed)
+        .expect_err("dropped notifications must fail closed");
+    assert!(
+        matches!(
+            err,
+            PermissionClientError::DroppedNotifications {
+                operation: "session/prompt",
+                dropped: 2,
+            }
+        ),
+        "expected DroppedNotifications(2), got {err:?}"
+    );
+
+    assert!(client.shutdown().expect("clean shutdown").success());
 }

@@ -241,3 +241,40 @@ sys.stdout.flush()
     let status = client.shutdown().expect("reap exited child");
     assert!(status.success());
 }
+
+#[test]
+fn refusal_write_failure_surfaces_error_and_poisons_transport() {
+    let script = format!(
+        r#"{INIT_HANDSHAKE_PY}
+import os
+_ = sys.stdin.readline()
+# Close stdin fd before emitting the server-initiated client request so the client's
+# -32601 refusal write deterministically fails with EPIPE.
+os.close(0)
+send({{
+    "jsonrpc": "2.0",
+    "id": "perm-broken-pipe",
+    "method": "session/request_permission",
+    "params": {{"sessionId": "sess-1"}},
+}})
+"#
+    );
+
+    let mut client =
+        AcpClient::connect(mock_python_command(&script), fast_config()).expect("connect mock");
+
+    let err = client
+        .request("session/prompt", None)
+        .expect_err("failed refusal write must surface transport error");
+    assert!(
+        matches!(err, Error::Io(_)),
+        "expected Error::Io from failed refusal write, got {err:?}"
+    );
+    assert!(matches!(
+        client.request("after/refusal_write_err", None),
+        Err(Error::Closed)
+    ));
+
+    let status = client.shutdown().expect("reap child");
+    assert!(status.success());
+}

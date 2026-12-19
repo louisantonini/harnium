@@ -18,7 +18,7 @@
 //!   remains `cfg(test)`-only by design today; no live CLI execution, account access, or TUI
 //!   synchrony is claimed.
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use std::fmt;
 use std::time::Duration;
 
@@ -27,9 +27,13 @@ use super::capabilities::acp_permission::{
     PermissionRequest, PermissionResponse, PermissionTracker, RequestId as PermissionRequestId,
     validate_jsonrpc_response,
 };
-use super::capabilities::acp_turn::{METHOD_SESSION_PROMPT, PromptRequest};
+use super::capabilities::acp_turn::{
+    METHOD_SESSION_PROMPT, PromptRequest, RequestId as TurnRequestId, TerminalFailure,
+    TurnAggregator, TurnError, TurnOutcome, TurnSummary,
+};
 use super::interfaces::acp::{
-    AcpClient, ClientRequest, ClientRequestAction, Error as RpcError, RequestId as RpcRequestId,
+    AcpClient, ClientRequest, ClientRequestAction, Error as RpcError, Notification,
+    RequestId as RpcRequestId,
 };
 
 /// Truthful verification boundary for this permission client integration module.
@@ -150,6 +154,19 @@ pub struct PermissionRpcOutcome {
     pub handled_permission: Option<HandledPermission>,
 }
 
+/// Validated outcome of a typed `session/prompt` executed with an explicit
+/// [`PermissionHandlingPolicy`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct PermissionPromptOutcome {
+    /// Validated JSON-RPC `result` returned for `session/prompt`.
+    pub result: Value,
+    /// Aggregated live turn updates and validated terminal state from [`TurnAggregator`].
+    pub turn: TurnSummary,
+    /// `Some` if and only if an exact matching `session/request_permission` request was received,
+    /// validated, and answered during this prompt; `None` if no permission request occurred.
+    pub handled_permission: Option<HandledPermission>,
+}
+
 /// Errors produced by permission-aware ACP RPC execution.
 #[derive(Debug)]
 pub enum PermissionClientError {
@@ -159,6 +176,13 @@ pub enum PermissionClientError {
     /// violation. When triggered by an inbound server request, the client already sent a
     /// `-32601` JSON-RPC rejection frame and aborted fail-closed.
     Permission(PermissionError),
+    /// Typed `session/prompt` reply or `session/update` aggregation failed validation.
+    Turn(TurnError),
+    /// Bounded notification queue evicted messages before or during `session/prompt`.
+    DroppedNotifications {
+        operation: &'static str,
+        dropped: usize,
+    },
     /// Server sent a non-permission client request, which is always refused fail-closed even when
     /// a one-shot permission decision is configured.
     UnexpectedClientRequest {
@@ -179,6 +203,11 @@ impl fmt::Display for PermissionClientError {
         match self {
             Self::Transport(err) => write!(f, "ACP transport error: {err}"),
             Self::Permission(err) => write!(f, "ACP permission error: {err}"),
+            Self::Turn(err) => write!(f, "ACP turn error: {err}"),
+            Self::DroppedNotifications { operation, dropped } => write!(
+                f,
+                "ACP notification buffer dropped {dropped} notification(s) during `{operation}`"
+            ),
             Self::UnexpectedClientRequest { id, method, .. } => write!(
                 f,
                 "refused unexpected server-initiated client request `{method}` (id {id}); only exact `{METHOD_SESSION_REQUEST_PERMISSION}` opt-in is permitted"
@@ -199,7 +228,10 @@ impl std::error::Error for PermissionClientError {
         match self {
             Self::Transport(err) => Some(err),
             Self::Permission(err) => Some(err),
-            Self::UnexpectedClientRequest { .. } | Self::OneShotAlreadyConsumed { .. } => None,
+            Self::Turn(err) => Some(err),
+            Self::DroppedNotifications { .. }
+            | Self::UnexpectedClientRequest { .. }
+            | Self::OneShotAlreadyConsumed { .. } => None,
         }
     }
 }
@@ -213,6 +245,12 @@ impl From<RpcError> for PermissionClientError {
 impl From<PermissionError> for PermissionClientError {
     fn from(err: PermissionError) -> Self {
         Self::Permission(err)
+    }
+}
+
+impl From<TurnError> for PermissionClientError {
+    fn from(err: TurnError) -> Self {
+        Self::Turn(err)
     }
 }
 
@@ -272,10 +310,19 @@ pub fn request_with_timeout_and_permission_policy(
                 },
             );
 
+            if let Err(err) = rpc_result {
+                if !matches!(err, RpcError::ClientRequestRefused { .. }) {
+                    return Err(PermissionClientError::Transport(err));
+                }
+                if let Some(handler_err) = handler_error {
+                    return Err(handler_err);
+                }
+                return Err(PermissionClientError::Transport(err));
+            }
             if let Some(err) = handler_error {
                 return Err(err);
             }
-            let result = rpc_result?;
+            let result = rpc_result.expect("checked ok above");
             Ok(PermissionRpcOutcome {
                 result,
                 handled_permission,
@@ -285,15 +332,21 @@ pub fn request_with_timeout_and_permission_policy(
 }
 
 /// Execute a typed `session/prompt` request on [`AcpClient`] with an explicit
-/// [`PermissionHandlingPolicy`].
+/// [`PermissionHandlingPolicy`], validating the prompt response and aggregating live
+/// `session/update` notifications via [`TurnAggregator`].
 ///
-/// When [`PermissionHandlingPolicy::OneShotExact`] is supplied, verifies upfront before sending
-/// any wire frame that the decision's `session_id` matches `prompt.session_id`.
+/// Fails closed if:
+/// - a [`PermissionHandlingPolicy::OneShotExact`] decision's `session_id` does not match
+///   `prompt.session_id` (checked before any wire traffic),
+/// - bounded notification buffering dropped updates before or during `session/prompt`, or
+/// - `session/update` notifications or the terminal `session/prompt` result fail
+///   [`TurnAggregator`] validation (including missing/invalid `stopReason` or echoed
+///   `sessionId` mismatch).
 pub fn prompt_with_permission_policy(
     client: &mut AcpClient,
     prompt: &PromptRequest,
     policy: PermissionHandlingPolicy,
-) -> Result<PermissionRpcOutcome, PermissionClientError> {
+) -> Result<PermissionPromptOutcome, PermissionClientError> {
     if let PermissionHandlingPolicy::OneShotExact(ref rule) = policy
         && rule.session_id() != prompt.session_id
     {
@@ -304,12 +357,63 @@ pub fn prompt_with_permission_policy(
             },
         ));
     }
-    request_with_permission_policy(
+
+    let pre_dropped = client.take_dropped_notifications();
+    if pre_dropped > 0 {
+        return Err(PermissionClientError::DroppedNotifications {
+            operation: METHOD_SESSION_PROMPT,
+            dropped: pre_dropped,
+        });
+    }
+
+    let prompt_id = TurnRequestId::Integer(1);
+    let mut aggregator = TurnAggregator::for_prompt(prompt.session_id.clone(), prompt_id.clone())?;
+
+    let outcome = request_with_permission_policy(
         client,
         METHOD_SESSION_PROMPT,
         Some(prompt.to_params_json()),
         policy,
-    )
+    )?;
+
+    let dropped = client.take_dropped_notifications();
+    if dropped > 0 {
+        return Err(PermissionClientError::DroppedNotifications {
+            operation: METHOD_SESSION_PROMPT,
+            dropped,
+        });
+    }
+
+    let notifications = client.drain_notifications();
+    for notification in &notifications {
+        let frame = notification_to_jsonrpc_frame(notification);
+        aggregator.ingest_frame(&frame)?;
+    }
+
+    let response_frame = json!({
+        "jsonrpc": JSONRPC_VERSION,
+        "id": prompt_id.to_json(),
+        "result": outcome.result,
+    });
+    aggregator.ingest_frame(&response_frame)?;
+
+    let turn = aggregator.into_summary();
+    if let Some(TurnOutcome::Failed(failure)) = &turn.outcome {
+        let msg = match failure {
+            TerminalFailure::ProtocolViolation(reason) => reason.clone(),
+            TerminalFailure::RpcError(err) => err.to_string(),
+            TerminalFailure::UnexpectedEof { request_id } => {
+                format!("unexpected EOF waiting for session/prompt response (id {request_id})")
+            }
+        };
+        return Err(PermissionClientError::Turn(TurnError::MalformedFrame(msg)));
+    }
+
+    Ok(PermissionPromptOutcome {
+        result: outcome.result,
+        turn,
+        handled_permission: outcome.handled_permission,
+    })
 }
 
 fn handle_client_request(
@@ -408,6 +512,22 @@ fn client_request_to_jsonrpc_value(incoming: &ClientRequest) -> Value {
     map.insert("id".to_string(), incoming.id.to_json());
     map.insert("method".to_string(), Value::String(incoming.method.clone()));
     if let Some(params) = &incoming.params {
+        map.insert("params".to_string(), params.clone());
+    }
+    Value::Object(map)
+}
+
+fn notification_to_jsonrpc_frame(notification: &Notification) -> Value {
+    let mut map = Map::new();
+    map.insert(
+        "jsonrpc".to_string(),
+        Value::String(JSONRPC_VERSION.to_string()),
+    );
+    map.insert(
+        "method".to_string(),
+        Value::String(notification.method.clone()),
+    );
+    if let Some(params) = &notification.params {
         map.insert("params".to_string(), params.clone());
     }
     Value::Object(map)
