@@ -4,7 +4,7 @@ use crate::{
     transports::process,
 };
 fn help() -> Result<()> {
-    println!("harnctl {} [--trace] COMMAND\n", claude::NAME);
+    println!("harnctl {} [--trace[=PATH]] COMMAND\n", claude::NAME);
     for spec in claude::operations().filter_map(|op| op.contract) {
         println!(
             "  {}",
@@ -26,8 +26,14 @@ pub fn run() -> Result<()> {
         [name, rest @ ..] if name == claude::NAME => rest,
         _ => return Err("unknown harness, see harnctl --help".into()),
     };
-    let trace = rest.first().is_some_and(|s| s == "--trace");
-    let rest = &rest[usize::from(trace)..];
+    let trace: Option<Box<dyn std::io::Write>> = match rest.first().map(String::as_str) {
+        Some("--trace") => Some(Box::new(std::io::stderr())),
+        Some(arg) if arg.starts_with("--trace=") => Some(Box::new(
+            std::fs::OpenOptions::new().append(true).open(&arg[8..])?,
+        )),
+        _ => None,
+    };
+    let rest = &rest[usize::from(trace.is_some())..];
     if rest.is_empty() || rest[0] == "--help" {
         return help();
     }

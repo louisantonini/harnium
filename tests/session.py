@@ -8,7 +8,8 @@ import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-binary = Path(sys.argv[1]).resolve(strict=True)
+sys.dont_write_bytecode = True
+from fixture import binary, harnctl
 requests = []
 
 
@@ -64,7 +65,7 @@ def check(home, port):
         )
 
     def cli(*args):
-        p = invoke(binary, "claude", *args)
+        p = invoke(*harnctl, *args)
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
         return p.stdout
 
@@ -116,11 +117,11 @@ def check(home, port):
         (sid, "--", "--fork-session", "-p", "conflict"),
         (sid, "--", "--session-id", "22222222-2222-4222-8222-222222222222", "-p", "conflict"),
     ):
-        failed = invoke(binary, "claude", "launch", "--resume", *bad)
+        failed = invoke(*harnctl, "launch", "--resume", *bad)
         assert failed.returncode != 0 and not failed.stdout, (bad, failed.returncode, failed.stdout, failed.stderr)
 
     missing_sid = "00000000-0000-4000-8000-000000000000"
-    missing = invoke(binary, "claude", "launch", "--resume", missing_sid, "--", "-p", "--output-format", "json", "missing-probe")
+    missing = invoke(*harnctl, "launch", "--resume", missing_sid, "--", "-p", "--output-format", "json", "missing-probe")
     assert missing.returncode != 0, (missing.returncode, missing.stdout, missing.stderr)
     assert missing_sid in missing.stderr, missing.stderr
 
@@ -176,13 +177,13 @@ def check(home, port):
         (sid, "--", "--fork-session", "-p", "duplicate-flag"),
         (sid, "--", "--session-id", explicit_fork_sid, "-p", "forwarded-session-id"),
     ):
-        failed = invoke(binary, "claude", "launch", "--fork-session", "--resume", *bad)
+        failed = invoke(*harnctl, "launch", "--fork-session", "--resume", *bad)
         assert failed.returncode != 0 and not failed.stdout, (bad, failed.returncode, failed.stdout, failed.stderr)
 
-    missing_fork = invoke(binary, "claude", "launch", "--fork-session", "--resume", missing_sid, "--", "-p", "--output-format", "json", "missing-fork")
+    missing_fork = invoke(*harnctl, "launch", "--fork-session", "--resume", missing_sid, "--", "-p", "--output-format", "json", "missing-fork")
     assert missing_fork.returncode != 0 and missing_sid in missing_fork.stderr, (missing_fork.returncode, missing_fork.stderr)
 
-    bad_uuid = invoke(binary, "claude", "launch", "--fork-session", "--resume", sid, "--session-id", "not-a-uuid", "--", "-p", "bad-uuid")
+    bad_uuid = invoke(*harnctl, "launch", "--fork-session", "--resume", sid, "--session-id", "not-a-uuid", "--", "-p", "bad-uuid")
     assert bad_uuid.returncode != 0 and "UUID" in bad_uuid.stderr, (bad_uuid.returncode, bad_uuid.stderr)
 
     print("cli.fork verified: new session identity, branch isolation, and negative cases passed.")

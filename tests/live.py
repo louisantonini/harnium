@@ -18,7 +18,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
 
-binary = Path(sys.argv[1]).resolve(strict=True)
+sys.dont_write_bytecode = True
+from fixture import binary, harnctl
 
 stream_tool_started = threading.Event()
 stream_tool_release = threading.Event()
@@ -174,7 +175,7 @@ def run_test(home: Path, port: int) -> None:
 
     def invoke(*args, timeout: float = 10.0) -> subprocess.CompletedProcess:
         return subprocess.run(
-            [str(binary), "claude", *args],
+            [*harnctl, *args],
             cwd=home,
             env=env,
             stdin=subprocess.DEVNULL,
@@ -210,8 +211,7 @@ def run_test(home: Path, port: int) -> None:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
         proc = subprocess.Popen(
             [
-                str(binary),
-                "claude",
+                *harnctl,
                 "launch",
                 "--inspect-socket",
                 str(sock),

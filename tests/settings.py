@@ -8,7 +8,8 @@ import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-binary = Path(sys.argv[1]).resolve(strict=True)
+sys.dont_write_bytecode = True
+from fixture import binary, harnctl
 requests = []
 
 
@@ -50,7 +51,7 @@ def check(home, port):
                               capture_output=True, timeout=20, text=True)
 
     def cli(*args):
-        p = invoke(binary, "claude", *args)
+        p = invoke(*harnctl, *args)
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
         return p.stdout
 
@@ -98,7 +99,7 @@ def check(home, port):
         ("sonnet", "--", "--model=haiku", "-p", "local probe"),
     ):
         requests.clear()
-        res = invoke(binary, "claude", "launch", "--model", *bad)
+        res = invoke(*harnctl, "launch", "--model", *bad)
         assert res.returncode != 0 and not res.stdout and not requests, (bad, res.returncode, res.stderr, requests)
 
     print("cli.model positive and negative checks passed:", observed)
@@ -126,7 +127,7 @@ def check(home, port):
         ("high", "--", "--effort=low", "-p", "local probe"),
     ):
         requests.clear()
-        res = invoke(binary, "claude", "launch", "--effort", *bad)
+        res = invoke(*harnctl, "launch", "--effort", *bad)
         assert res.returncode != 0 and not res.stdout and not requests, (bad, res.returncode, res.stderr, requests)
 
     print("cli.effort positive and negative checks passed:", observed_efforts)

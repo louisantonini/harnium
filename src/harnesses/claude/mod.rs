@@ -75,10 +75,14 @@ impl Access<'_> {
 
 #[cfg(test)]
 pub fn dispatch(op: &Operation, args: &[String]) -> Result<Output> {
-    execute(op, args, false)
+    execute(op, args, None)
 }
 
-pub fn execute(op: &Operation, args: &[String], trace: bool) -> Result<Output> {
+pub fn execute(
+    op: &Operation,
+    args: &[String],
+    trace: Option<Box<dyn std::io::Write>>,
+) -> Result<Output> {
     let mut rows = [None, None];
     let mut version = None;
     let mut connection = None;
@@ -139,8 +143,25 @@ pub fn execute(op: &Operation, args: &[String], trace: bool) -> Result<Output> {
     };
     let meta =
         serde_json::json!({"capability":op.name,"implementation":selected.id,"outcome":status});
-    if trace {
-        eprintln!("{meta}");
+    if let Some(mut trace) = trace {
+        let mut receipt = meta.clone();
+        if op.name == launch::LAUNCH.name {
+            let flags = args
+                .iter()
+                .take_while(|a| a.as_str() != "--")
+                .map(|a| a.split('=').next().unwrap())
+                .collect::<Vec<_>>();
+            receipt["controls"] = serde_json::json!(
+                launch::CONTROLS
+                    .iter()
+                    .filter(|op| op
+                        .parameter
+                        .is_some_and(|p| flags.contains(&format!("--{p}").as_str())))
+                    .map(|op| op.name)
+                    .collect::<Vec<_>>()
+            );
+        }
+        writeln!(trace, "{receipt}")?;
     }
     Ok(match outcome? {
         Output::Json(value) => Output::Json(serde_json::json!({"meta":meta,"result":value})),

@@ -172,10 +172,39 @@ mod tests {
     #[test]
     fn inventory_has_unique_names_and_checked_handlers() {
         let mut names = std::collections::BTreeSet::new();
+        let mut commands = std::collections::BTreeSet::new();
         for op in operations() {
+            if let Some(contract) = op.contract {
+                assert!(commands.insert(contract.path));
+                contract.parser().debug_assert();
+            }
+            if let Some(name) = op.parameter {
+                assert!(
+                    super::super::launch::LAUNCH
+                        .contract
+                        .unwrap()
+                        .parser()
+                        .get_arguments()
+                        .any(|a| a.get_long() == Some(name))
+                );
+            }
+            assert_eq!(
+                op.implemented(),
+                op.parameter.is_some() ^ op.contract.is_some()
+            );
             let mut ids = std::collections::BTreeSet::new();
             for route in op.implementations {
                 assert!(ids.insert(route.id));
+                if let Some(e) = &route.tested {
+                    assert!(!e.scope.is_empty());
+                    assert!(
+                        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                            .join(e.test)
+                            .is_file(),
+                        "{}",
+                        e.test
+                    );
+                }
             }
             assert!(names.insert(op.name), "duplicate operation {}", op.name);
             assert!(!op.name.is_empty() && !op.name.contains(char::is_whitespace));

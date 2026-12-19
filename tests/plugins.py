@@ -8,7 +8,8 @@ import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-binary = Path(sys.argv[1]).resolve(strict=True)
+sys.dont_write_bytecode = True
+from fixture import binary, harnctl
 requests = []
 
 
@@ -77,7 +78,7 @@ def check(home, port):
         )
 
     def cli(*args, cwd=home):
-        p = invoke(binary, "claude", *args[0].removeprefix("cli.").replace(".", " ").split(), *args[1:], cwd=cwd)
+        p = invoke(*harnctl, *args[0].removeprefix("cli.").replace(".", " ").split(), *args[1:], cwd=cwd)
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
         if args[0] in ("launch","logs","stop","cli.plugin.validate"):
             return p.stdout
@@ -129,7 +130,7 @@ def check(home, port):
     )
 
     for path in (["plugin","details"],["plugin","tag","preview"]):
-        help_result = invoke(binary, "claude", "--trace", *path, "--help")
+        help_result = invoke(binary,"claude","--trace", *path, "--help")
         assert help_result.returncode == 0 and "Usage:" in help_result.stdout and not help_result.stderr
 
     # cli.plugin.details positive cases
@@ -148,10 +149,10 @@ def check(home, port):
     # cli.plugin.details negative cases
     missing_native = invoke("claude", "plugin", "details", "missing-test-plugin")
     assert missing_native.returncode != 0
-    missing = invoke(binary, "claude", *op.removeprefix("cli.").split("."), "missing-test-plugin")
+    missing = invoke(*harnctl, *op.removeprefix("cli.").split("."), "missing-test-plugin")
     assert missing.returncode != 0 and not missing.stdout
     for bad in ([], ["--invalid"], ["--json"], ["iris@test", "extra"]):
-        rejected = invoke(binary, "claude", *op.removeprefix("cli.").split("."), *bad)
+        rejected = invoke(*harnctl, *op.removeprefix("cli.").split("."), *bad)
         assert rejected.returncode != 0 and not rejected.stdout, bad
 
     # cli.plugin.tag.preview in a disposable local git plugin repo
@@ -193,7 +194,7 @@ def check(home, port):
     (repo / "dirty.txt").write_text("uncommitted\n")
     dirty_native = invoke("claude", "plugin", "tag", "--dry-run", str(repo))
     assert dirty_native.returncode != 0
-    dirty_actual = invoke(binary, "claude", *tag_op.removeprefix("cli.").split("."), str(repo))
+    dirty_actual = invoke(*harnctl, *tag_op.removeprefix("cli.").split("."), str(repo))
     assert dirty_actual.returncode != 0 and not dirty_actual.stdout
 
     for force_flag in ("--force", "-f"):
@@ -205,11 +206,11 @@ def check(home, port):
     # Non-plugin directory and invalid/mutating arguments rejected
     non_plugin_native = invoke("claude", "plugin", "tag", "--dry-run", str(home))
     assert non_plugin_native.returncode != 0
-    non_plugin = invoke(binary, "claude", *tag_op.removeprefix("cli.").split("."), str(home))
+    non_plugin = invoke(*harnctl, *tag_op.removeprefix("cli.").split("."), str(home))
     assert non_plugin.returncode != 0 and not non_plugin.stdout
 
     for bad in (["--push", str(repo)], ["--dry-run", str(repo)], ["--invalid"], ["--remote"]):
-        rejected = invoke(binary, "claude", *tag_op.removeprefix("cli.").split("."), *bad)
+        rejected = invoke(*harnctl, *tag_op.removeprefix("cli.").split("."), *bad)
         assert rejected.returncode != 0 and not rejected.stdout, bad
 
     # Confirm strictly read-only: no git tags created
