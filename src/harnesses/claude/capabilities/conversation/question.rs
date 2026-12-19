@@ -259,7 +259,7 @@ fn execute_multi_answer(
 
     let submit_until = Instant::now() + Duration::from_millis(1500);
     loop {
-        let submit_reply = invoke(
+        let submit_reply = match invoke(
             conn,
             script,
             json!({
@@ -268,16 +268,30 @@ fn execute_multi_answer(
                 "expected": prompt,
                 "choices": prepared_choices,
             }),
-        )?;
+        ) {
+            Ok(reply) => reply,
+            Err(err) => {
+                return Err(format!(
+                    "multi-select answer prepared but submit failed ({err}); dialog state may have changed, inspect before retrying"
+                )
+                .into());
+            }
+        };
         if submit_reply["waiting"] == true {
             if Instant::now() >= submit_until {
-                return Err("answer outcome unknown, inspect before retrying".into());
+                return Err(
+                    "multi-select answer prepared but submit tab did not become ready; dialog state may have changed, inspect before retrying"
+                        .into(),
+                );
             }
             std::thread::sleep(Duration::from_millis(25));
             continue;
         }
         if submit_reply["dispatched"] != true {
-            return Err("answer outcome unknown, inspect before retrying".into());
+            return Err(
+                "multi-select answer prepared but submit outcome unknown; dialog state may have changed, inspect before retrying"
+                    .into(),
+            );
         }
         break;
     }

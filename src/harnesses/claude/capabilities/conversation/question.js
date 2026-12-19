@@ -132,6 +132,32 @@ function questionControl(input) {
 
     if (input.kind === "answer_multi_submit") {
         if (ui.host && ui.view && !ui.submitView) {
+            if (!isDescendant(ui.viewNode, ui.hostNode)) {
+                return {error: "mismatched AskUserQuestion dialog state"};
+            }
+            if (
+                ui.outer &&
+                (!isDescendant(ui.hostNode, ui.outerNode) ||
+                    ui.outer.payload.requestId !== ui.host.payload.requestId)
+            ) {
+                return {error: "mismatched AskUserQuestion dialog state"};
+            }
+            const pendingId = ui.host.payload.requestId;
+            if (
+                typeof pendingId !== "string" ||
+                !pendingId.length ||
+                typeof input.request_id !== "string" ||
+                pendingId !== input.request_id
+            ) {
+                return {error: "pending AskUserQuestion request_id mismatch"};
+            }
+            if (
+                ui.view.questions.length !== 1 ||
+                ui.view.question?.key !== input.expected ||
+                ui.view.question?.multiSelect !== true
+            ) {
+                return {error: "pending AskUserQuestion prompt mismatch"};
+            }
             return {waiting: true};
         }
         if (!ui.host || !ui.submitView || ui.view) {
@@ -177,12 +203,20 @@ function questionControl(input) {
         if (!hostReady) {
             return {error: "pending AskUserQuestion is not ready to accept an answer"};
         }
+        if (
+            !Array.isArray(input.choices) ||
+            input.choices.length === 0 ||
+            !input.choices.every((c) => typeof c === "string" && c.length > 0)
+        ) {
+            return {error: "choices must include at least one valid AskUserQuestion option"};
+        }
+        const expectedAnswer = input.choices.join(", ");
         const answerKeys = Object.keys(ui.submitView.answers);
         if (
             answerKeys.length !== 1 ||
             answerKeys[0] !== input.expected ||
             typeof ui.submitView.answers[input.expected] !== "string" ||
-            !ui.submitView.answers[input.expected].length
+            ui.submitView.answers[input.expected] !== expectedAnswer
         ) {
             return {error: "mismatched AskUserQuestion recorded answer"};
         }
@@ -190,7 +224,11 @@ function questionControl(input) {
         if (!arraysEqual(selected, input.choices)) {
             return {error: "mismatched AskUserQuestion selected choices"};
         }
-        ui.submitView.onFinalResponse("submit");
+        try {
+            ui.submitView.onFinalResponse("submit");
+        } catch {
+            return {error: "failed to dispatch AskUserQuestion submit"};
+        }
         return {
             dispatched: true,
             request_id: requestId,
@@ -316,7 +354,10 @@ function questionControl(input) {
     if (ui.view.hideSubmitTab === true) {
         return {error: "multi-select AskUserQuestion is missing submit confirmation flow"};
     }
-    if (hasPreexistingQuestionState(ui.view.questionStates)) {
+    if (
+        hasPreexistingQuestionState(ui.view.questionStates) ||
+        hasPreexistingQuestionState(ui.host.state?.questionStates)
+    ) {
         return {error: "pending AskUserQuestion already has partial input or selection"};
     }
     if (
@@ -358,9 +399,13 @@ function questionControl(input) {
         matchedValues.push(matched.value);
     }
 
-    ui.view.onUpdateQuestionState(q.key, {selectedValue: matchedValues}, true);
-    ui.view.onAnswer(q.key, matchedValues, undefined, false);
-    ui.view.onSubmit();
+    try {
+        ui.view.onUpdateQuestionState(q.key, {selectedValue: matchedValues}, true);
+        ui.view.onAnswer(q.key, matchedValues, undefined, false);
+        ui.view.onSubmit();
+    } catch {
+        return {error: "partial AskUserQuestion prepare mutation failed, inspect before retrying"};
+    }
     return {
         prepared: true,
         request_id: requestId,

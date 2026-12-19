@@ -297,7 +297,7 @@ fn fails_closed_when_prepare_rejects_or_submit_fails_or_revision_mismatches() {
     let sock = dir.join("mock.sock");
     let sock_str = sock.to_str().unwrap();
 
-    // 1. Prepare error must never proceed to submit
+    // 1. Prepare error must never proceed to submit and must not claim prepared mutation
     let handle = spawn_mock_inspector(&sock, "2.1.332", 4242, |_, _| {
         json!({"error": "ambiguous or missing turn"})
     });
@@ -317,11 +317,17 @@ fn fails_closed_when_prepare_rejects_or_submit_fails_or_revision_mismatches() {
         ],
     );
     assert!(!out.status.success());
+    let prep_stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(prep_stderr.contains("ambiguous or missing turn"), "{prep_stderr}");
+    assert!(
+        !prep_stderr.contains("multi-select answer prepared"),
+        "pre-mutation rejection must not report partial prepare: {prep_stderr}"
+    );
     let calls = handle.join().unwrap();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0]["kind"], "answer_multi_prepare");
 
-    // 2. Submit error must fail closed and never retry prepare
+    // 2. Submit error must fail closed, distinguish partial mutation, record unknown trace, and never retry prepare
     let _ = fs::remove_file(&sock);
     let handle = spawn_mock_inspector(&sock, "2.1.332", 4242, |input, _| {
         if input["kind"] == "answer_multi_prepare" {
@@ -338,6 +344,7 @@ fn fails_closed_when_prepare_rejects_or_submit_fails_or_revision_mismatches() {
     let out = run_harnctl(
         &dir,
         &[
+            "--trace",
             "question",
             "answer-multi",
             "--socket",
@@ -351,11 +358,73 @@ fn fails_closed_when_prepare_rejects_or_submit_fails_or_revision_mismatches() {
         ],
     );
     assert!(!out.status.success());
+    let submit_stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        submit_stderr.contains("multi-select answer prepared but submit failed")
+            && submit_stderr.contains("mismatched AskUserQuestion selected choices")
+            && submit_stderr.contains("inspect before retrying"),
+        "{submit_stderr}"
+    );
+    let trace_line = submit_stderr
+        .lines()
+        .find(|line| line.starts_with('{'))
+        .expect("expected trace JSON line on stderr");
+    let trace: Value = serde_json::from_str(trace_line).unwrap();
+    assert_eq!(
+        trace,
+        json!({
+            "harness": "claude",
+            "capability": "question.answer-multi",
+            "implementation": "inspector",
+            "outcome": "unknown"
+        })
+    );
     let calls = handle.join().unwrap();
     let kinds: Vec<&str> = calls.iter().map(|c| c["kind"].as_str().unwrap()).collect();
     assert_eq!(kinds, vec!["answer_multi_prepare", "answer_multi_submit"]);
 
-    // 3. Socket launch revision mismatch fails closed before any UI call
+    // 3. Submit waiting timeout must distinguish partial mutation and record unknown trace
+    let _ = fs::remove_file(&sock);
+    let handle = spawn_mock_inspector(&sock, "2.1.332", 4242, |input, _| {
+        if input["kind"] == "answer_multi_prepare" {
+            json!({
+                "prepared": true,
+                "request_id": input["request_id"],
+                "prompt": input["expected"],
+                "choices": input["choices"],
+            })
+        } else {
+            json!({"waiting": true})
+        }
+    });
+    let out = run_harnctl(
+        &dir,
+        &[
+            "--trace",
+            "question",
+            "answer-multi",
+            "--socket",
+            sock_str,
+            "--request-id",
+            "toolu_m1",
+            "--expect",
+            "Which features?",
+            "--choice",
+            "Metrics",
+        ],
+    );
+    assert!(!out.status.success());
+    let wait_stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        wait_stderr.contains("multi-select answer prepared but submit tab did not become ready")
+            && wait_stderr.contains("inspect before retrying"),
+        "{wait_stderr}"
+    );
+    let calls = handle.join().unwrap();
+    assert!(calls.len() >= 2 && calls[0]["kind"] == "answer_multi_prepare");
+    assert!(calls[1..].iter().all(|c| c["kind"] == "answer_multi_submit"));
+
+    // 4. Socket launch revision mismatch fails closed before any UI call
     let _ = fs::remove_file(&sock);
     let handle = spawn_mock_inspector(&sock, "2.1.000", 4242, |_, _| {
         json!({"error": "should not be reached"})
@@ -379,5 +448,223 @@ fn fails_closed_when_prepare_rejects_or_submit_fails_or_revision_mismatches() {
     let calls = handle.join().unwrap();
     assert!(calls.is_empty());
 
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn question_js_stage_two_enforces_exact_identity_and_recorded_answer() {
+    let dir = temp_dir("harnctl-qmulti-js");
+    let script = include_str!("../src/harnesses/claude/capabilities/conversation/question.js");
+    let harness = r#"
+const assert = require("assert");
+const fs = require("fs");
+const src = fs.readFileSync(process.argv[1], "utf8");
+const questionControl = new Function("input", `return (${src}).call(this, input);`);
+
+function linkTree(nodes) {
+    for (let i = 0; i < nodes.length - 1; i++) {
+        nodes[i].child = nodes[i + 1];
+        nodes[i + 1].return = nodes[i];
+    }
+    return { container: { current: nodes[0] } };
+}
+
+function makeTurnNode() {
+    return { memoizedProps: { turn: { getSnapshot: () => ({ isQueryActive: true, isLoading: false }) }, promptMounted: false } };
+}
+
+function makeViewRenderer({ requestId, prompt = "Which features?", multiSelect = true, hostQuestionStates = undefined, viewQuestionStates = undefined, throwOnSubmit = false }) {
+    const turn = makeTurnNode();
+    const host = {
+        memoizedProps: {
+            payload: { toolName: "AskUserQuestion", requestId },
+            asked: [prompt],
+            answer: () => {},
+            wouldTakeAnswer: () => true,
+            state: { isInTextInput: false, questionStates: hostQuestionStates },
+        },
+    };
+    const q = {
+        key: prompt,
+        displayHeader: "Features",
+        multiSelect,
+        options: [
+            { value: "Metrics", displayLabel: "Metrics", displayDescription: "" },
+            { value: "Logging", displayLabel: "Logging", displayDescription: "" },
+        ],
+    };
+    const view = {
+        memoizedProps: {
+            question: q,
+            questions: [q],
+            currentQuestionIndex: 0,
+            onAnswer: () => {},
+            onUpdateQuestionState: () => {},
+            onSubmit: () => { if (throwOnSubmit) throw new Error("boom"); },
+            wouldTakeAnswer: () => true,
+            answers: {},
+            questionStates: viewQuestionStates,
+        },
+    };
+    return linkTree([turn, host, view]);
+}
+
+function makeSubmitRenderer({ requestId, prompt = "Which features?", answers, selectedValue, onFinalResponse }) {
+    const turn = makeTurnNode();
+    const host = {
+        memoizedProps: {
+            payload: { toolName: "AskUserQuestion", requestId },
+            asked: [prompt],
+            answer: () => {},
+            wouldTakeAnswer: () => true,
+            state: {
+                isInTextInput: false,
+                questionStates: { [prompt]: { selectedValue } },
+            },
+        },
+    };
+    const submitView = {
+        memoizedProps: {
+            onFinalResponse,
+            questions: [{ key: prompt, multiSelect: true }],
+            currentQuestionIndex: 1,
+            allQuestionsAnswered: true,
+            answers,
+        },
+    };
+    return linkTree([turn, host, submitView]);
+}
+
+// 1. Stale/replaced view during Stage 2 waiting must fail immediately on request_id mismatch
+{
+    const renderer = makeViewRenderer({ requestId: "toolu_m2" });
+    const res = questionControl.call(renderer, {
+        kind: "answer_multi_submit",
+        request_id: "toolu_m1",
+        expected: "Which features?",
+        choices: ["Metrics", "Logging"],
+    });
+    assert.deepStrictEqual(res, { error: "pending AskUserQuestion request_id mismatch" });
+}
+
+// 2. Matching view during Stage 2 still returns waiting: true
+{
+    const renderer = makeViewRenderer({ requestId: "toolu_m1" });
+    const res = questionControl.call(renderer, {
+        kind: "answer_multi_submit",
+        request_id: "toolu_m1",
+        expected: "Which features?",
+        choices: ["Metrics", "Logging"],
+    });
+    assert.deepStrictEqual(res, { waiting: true });
+}
+
+// 3. Mismatched recorded answer string on submitView must reject without calling onFinalResponse
+{
+    let finalCalls = 0;
+    const renderer = makeSubmitRenderer({
+        requestId: "toolu_m1",
+        answers: { "Which features?": "Metrics" },
+        selectedValue: ["Metrics", "Logging"],
+        onFinalResponse: () => { finalCalls++; },
+    });
+    const res = questionControl.call(renderer, {
+        kind: "answer_multi_submit",
+        request_id: "toolu_m1",
+        expected: "Which features?",
+        choices: ["Metrics", "Logging"],
+    });
+    assert.deepStrictEqual(res, { error: "mismatched AskUserQuestion recorded answer" });
+    assert.strictEqual(finalCalls, 0);
+}
+
+// 4. Exact recorded answer string and selectedValue dispatches onFinalResponse("submit") once
+{
+    const calls = [];
+    const renderer = makeSubmitRenderer({
+        requestId: "toolu_m1",
+        answers: { "Which features?": "Metrics, Logging" },
+        selectedValue: ["Metrics", "Logging"],
+        onFinalResponse: (arg) => { calls.push(arg); },
+    });
+    const res = questionControl.call(renderer, {
+        kind: "answer_multi_submit",
+        request_id: "toolu_m1",
+        expected: "Which features?",
+        choices: ["Metrics", "Logging"],
+    });
+    assert.deepStrictEqual(res, {
+        dispatched: true,
+        request_id: "toolu_m1",
+        prompt: "Which features?",
+        choices: ["Metrics", "Logging"],
+    });
+    assert.deepStrictEqual(calls, ["submit"]);
+}
+
+// 5. Throwing onFinalResponse returns structured error
+{
+    const renderer = makeSubmitRenderer({
+        requestId: "toolu_m1",
+        answers: { "Which features?": "Metrics" },
+        selectedValue: ["Metrics"],
+        onFinalResponse: () => { throw new Error("submit failed"); },
+    });
+    const res = questionControl.call(renderer, {
+        kind: "answer_multi_submit",
+        request_id: "toolu_m1",
+        expected: "Which features?",
+        choices: ["Metrics"],
+    });
+    assert.deepStrictEqual(res, { error: "failed to dispatch AskUserQuestion submit" });
+}
+
+// 6. Stage 1 rejects pre-existing state on host.state.questionStates even when view.questionStates is absent
+{
+    const renderer = makeViewRenderer({
+        requestId: "toolu_m1",
+        hostQuestionStates: { "Which features?": { selectedValue: ["Metrics"] } },
+        viewQuestionStates: undefined,
+    });
+    const res = questionControl.call(renderer, {
+        kind: "answer_multi_prepare",
+        request_id: "toolu_m1",
+        expected: "Which features?",
+        choices: ["Logging"],
+    });
+    assert.deepStrictEqual(res, { error: "pending AskUserQuestion already has partial input or selection" });
+}
+
+// 7. Stage 1 catches mid-prepare throw and reports partial prepare mutation
+{
+    const renderer = makeViewRenderer({ requestId: "toolu_m1", throwOnSubmit: true });
+    const res = questionControl.call(renderer, {
+        kind: "answer_multi_prepare",
+        request_id: "toolu_m1",
+        expected: "Which features?",
+        choices: ["Metrics"],
+    });
+    assert.deepStrictEqual(res, { error: "partial AskUserQuestion prepare mutation failed, inspect before retrying" });
+}
+"#;
+    let js_path = dir.join("question.js");
+    fs::write(&js_path, script).unwrap();
+    let out = Command::new("node")
+        .arg("-e")
+        .arg(harness)
+        .arg(&js_path)
+        .current_dir(&dir)
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("HOME", &dir)
+        .env("TMPDIR", &dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "node failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
     let _ = fs::remove_dir_all(&dir);
 }
