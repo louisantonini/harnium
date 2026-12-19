@@ -7,7 +7,7 @@ use interfaces::native::capture as native;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = "0.179.0";
-pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing, reading, paged turn/item snapshot recovery, parent-scoped subagent discovery, and read-only model catalog listing (`model list`) use a disposable stdio App Server. Loaded thread discovery (`session loaded`) and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`.";
+pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing, reading, paged turn/item snapshot recovery, parent-scoped subagent discovery, skill discovery (`skills list`), and read-only model catalog listing (`model list`) use a disposable stdio App Server. Loaded thread discovery (`session loaded`) and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`.";
 
 pub const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
@@ -17,6 +17,7 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
     ("launch", capabilities::launch::INVENTORY),
     ("protocol", capabilities::protocol::INVENTORY),
     ("protocol", capabilities::models::INVENTORY),
+    ("protocol", capabilities::skills::INVENTORY),
     ("protocol", capabilities::turn::INVENTORY),
     ("protocol", capabilities::decisions::INVENTORY),
     ("hooks", capabilities::hooks::INVENTORY),

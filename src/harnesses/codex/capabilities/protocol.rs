@@ -296,11 +296,6 @@ pub const INVENTORY: &[Operation] = &[
     ),
     // Skills, marketplaces, plugins and apps
     Operation::discovered(
-        "protocol.skills.list",
-        "List discovered skills for given working directories.",
-        "client->server skills/list · app-server-protocol/src/protocol/common.rs#ClientRequest::SkillsList",
-    ),
-    Operation::discovered(
         "protocol.skills.extra_roots.set",
         "Set extra skill discovery root directories.",
         "client->server skills/extraRoots/set · app-server-protocol/src/protocol/common.rs#ClientRequest::SkillsExtraRootsSet",

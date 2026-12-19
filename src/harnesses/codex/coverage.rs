@@ -230,8 +230,8 @@ pub(crate) fn report(installed: &str) -> Value {
         "hook_checks": [],
         "tested_platform": "macOS arm64", "tested_version": TESTED,
         "limits": [
-            "Implemented operations are capabilities discovery, interactive launch (launch.interactive), guarded launch controls (--model, --resume, --fork), typed non-interactive exec (launch.exec), persisted session listing/reading (session.thread.list, session.thread.read), paged turn/item snapshot recovery (session.thread.turns.list, session.thread.items.list, session.thread.items.read), read-only parent-scoped subagent discovery (subagents.protocol.list), and read-only model catalog listing (protocol.model.list) over a disposable stdio App Server, plus read-only loaded thread discovery (session.thread.loaded.list) and explicitly targeted live turn steering and interruption (protocol.turn.steer, protocol.turn.interrupt) over an explicitly targeted local daemon socket (no auto-start or live user daemon access); other live App Server operations, hooks, interactive TUI controls, and remaining subagent operations remain unimplemented.",
-            "Verification is scoped to the exercised implementation and fixture. Interactive launch, --model, --resume, and --fork handoffs are verified in a disposable isolated PTY with a local mock provider and no live model requests (handoff does not claim turn delivery); non-interactive exec is verified against a local mock Responses endpoint; persisted session reads, paged turn/item snapshot recovery, and parent-scoped subagent discovery are verified against isolated local Codex sessions with cross-project, parent-child linkage, and experimental gating checks (persisted snapshots are not event replay); model catalog listing is verified against isolated local-only Codex provider fixtures with pagination and supported reasoning effort checks; loaded daemon thread discovery and live turn steer/interrupt controls are verified against an owned temporary isolated Codex daemon socket with a fake local Responses endpoint. Native passthrough alone earns no coverage.",
+            "Implemented operations are capabilities discovery, interactive launch (launch.interactive), guarded launch controls (--model, --resume, --fork), typed non-interactive exec (launch.exec), persisted session listing/reading (session.thread.list, session.thread.read), paged turn/item snapshot recovery (session.thread.turns.list, session.thread.items.list, session.thread.items.read), read-only parent-scoped subagent discovery (subagents.protocol.list), read-only model catalog listing (protocol.model.list), and read-only project-scoped skill discovery (protocol.skills.list) over a disposable stdio App Server, plus read-only loaded thread discovery (session.thread.loaded.list) and explicitly targeted live turn steering and interruption (protocol.turn.steer, protocol.turn.interrupt) over an explicitly targeted local daemon socket (no auto-start or live user daemon access); other live App Server operations, hooks, interactive TUI controls, and remaining subagent operations remain unimplemented.",
+            "Verification is scoped to the exercised implementation and fixture. Interactive launch, --model, --resume, and --fork handoffs are verified in a disposable isolated PTY with a local mock provider and no live model requests (handoff does not claim turn delivery); non-interactive exec is verified against a local mock Responses endpoint; persisted session reads, paged turn/item snapshot recovery, parent-scoped subagent discovery, and project-scoped skill discovery are verified against isolated local Codex fixtures with cross-project isolation, parent-child linkage, and experimental gating checks (persisted snapshots are not event replay); model catalog listing is verified against isolated local-only Codex provider fixtures with pagination and supported reasoning effort checks; loaded daemon thread discovery and live turn steer/interrupt controls are verified against an owned temporary isolated Codex daemon socket with a fake local Responses endpoint. Native passthrough alone earns no coverage.",
             "Sources describe the reference revision (rust-v0.179.0). Cross-interface overlaps remain provisional until contracts are implemented and compared."
         ]
     })
@@ -247,7 +247,7 @@ mod tests {
         let r = report("0.178.0");
         assert_eq!(r["version_match"], false);
         assert_eq!(r["counts"]["verified"], 0);
-        assert_eq!(r["counts"]["implemented"], 16);
+        assert_eq!(r["counts"]["implemented"], 17);
         assert_eq!(r["reference"]["capabilities"]["verified"], false);
         assert_eq!(r["reference"]["launch.interactive"]["implemented"], true);
         assert_eq!(r["reference"]["launch.interactive"]["verified"], false);
@@ -309,6 +309,9 @@ mod tests {
         assert_eq!(r["reference"]["protocol.model.list"]["implemented"], true);
         assert_eq!(r["reference"]["protocol.model.list"]["verified"], false);
         assert_eq!(r["reference"]["protocol.model.list"]["available"], false);
+        assert_eq!(r["reference"]["protocol.skills.list"]["implemented"], true);
+        assert_eq!(r["reference"]["protocol.skills.list"]["verified"], false);
+        assert_eq!(r["reference"]["protocol.skills.list"]["available"], false);
     }
 
     #[test]
@@ -316,8 +319,8 @@ mod tests {
         let r = report(TARGET);
         assert_eq!(r["version_match"], true);
         assert_eq!(r["harness"], "codex");
-        assert_eq!(r["counts"]["commands"], 13);
-        assert_eq!(r["counts"]["implemented"], 16);
+        assert_eq!(r["counts"]["commands"], 14);
+        assert_eq!(r["counts"]["implemented"], 17);
         assert_eq!(r["commands"]["launch"], "launch.interactive");
         assert_eq!(r["commands"]["exec"], "launch.exec");
         assert_eq!(r["commands"]["session list"], "session.thread.list");
@@ -333,6 +336,7 @@ mod tests {
         assert_eq!(r["commands"]["turn interrupt"], "protocol.turn.interrupt");
         assert_eq!(r["commands"]["subagents list"], "subagents.protocol.list");
         assert_eq!(r["commands"]["model list"], "protocol.model.list");
+        assert_eq!(r["commands"]["skills list"], "protocol.skills.list");
         assert_eq!(r["reference"]["launch.control.model"]["command"], "launch");
         assert_eq!(r["reference"]["launch.control.model"]["parameter"], "model");
         assert_eq!(r["reference"]["launch.control.resume"]["command"], "launch");
@@ -349,6 +353,7 @@ mod tests {
         assert_eq!(r["reference"]["session.thread.items.read"]["available"], true);
         assert_eq!(r["reference"]["subagents.protocol.list"]["available"], true);
         assert_eq!(r["reference"]["protocol.model.list"]["available"], true);
+        assert_eq!(r["reference"]["protocol.skills.list"]["available"], true);
         assert_eq!(
             r["reference"]["session.thread.loaded.list"]["available"],
             Value::Null
@@ -371,7 +376,7 @@ mod tests {
             true
         );
         if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            assert_eq!(r["counts"]["verified"], 16);
+            assert_eq!(r["counts"]["verified"], 17);
             assert_eq!(r["reference"]["capabilities"]["verified"], true);
             assert_eq!(r["reference"]["launch.interactive"]["verified"], true);
             assert_eq!(r["reference"]["launch.control.model"]["verified"], true);
@@ -391,6 +396,7 @@ mod tests {
             assert_eq!(r["reference"]["protocol.turn.interrupt"]["verified"], true);
             assert_eq!(r["reference"]["subagents.protocol.list"]["verified"], true);
             assert_eq!(r["reference"]["protocol.model.list"]["verified"], true);
+            assert_eq!(r["reference"]["protocol.skills.list"]["verified"], true);
         } else {
             assert_eq!(r["counts"]["verified"], 0);
         }
