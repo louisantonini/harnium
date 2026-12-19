@@ -285,27 +285,15 @@ with open({record:?}, "w") as f:
 
 #[test]
 fn enforces_request_timeout() {
-    let script = r#"
-import json, sys, time
-
-def send(obj):
-    sys.stdout.write(json.dumps(obj) + "\n")
-    sys.stdout.flush()
-
-init = json.loads(sys.stdin.readline())
-send({
-    "id": init["id"],
-    "result": {
-        "userAgent": "codex-mock/0.179.0",
-        "codexHome": "/tmp/mock",
-        "platformFamily": "unix",
-        "platformOs": "macos",
-    },
-})
-_ = sys.stdin.readline()
-_ = sys.stdin.readline()
-time.sleep(5)
-"#;
+    // Avoid starting Python under the short handshake deadline.
+    let mut server = Command::new("/bin/sh");
+    server.env_clear().args(["-c", r#"
+        read -r init
+        echo '{"id":1,"result":{"userAgent":"codex-mock/0.179.0","codexHome":"/tmp/mock","platformFamily":"unix","platformOs":"macos"}}'
+        read -r initialized
+        read -r request
+        exec /bin/sleep 5
+    "#]);
 
     let config = Config {
         timeout: Duration::from_millis(500),
@@ -313,8 +301,7 @@ time.sleep(5)
         ..Config::default()
     };
 
-    let mut client =
-        AppServerClient::connect(mock_python_command(script), config).expect("connect mock server");
+    let mut client = AppServerClient::connect(server, config).expect("connect mock server");
     let err = client
         .request_raw("slow/method", None)
         .expect_err("expected timeout");
