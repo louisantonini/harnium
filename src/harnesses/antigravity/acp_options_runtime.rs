@@ -655,7 +655,10 @@ impl AcpOptionsRuntime {
 
         match request {
             ReadbackRequest::Resume(resume_req) => {
+                self.sync_from_client(runtime)?;
                 let response = runtime.session_resume(resume_req)?;
+                let replayed_updates =
+                    self.drain_client_notifications(runtime, METHOD_SESSION_RESUME)?;
                 let snapshot = snapshot_from_session_resume(&response)?;
                 let reported_mode_id = snapshot
                     .modes
@@ -666,7 +669,7 @@ impl AcpOptionsRuntime {
                     session_id: self.tracker.session_id().to_owned(),
                     source_method: METHOD_SESSION_RESUME,
                     snapshot,
-                    replayed_updates: UpdateBatchReport::default(),
+                    replayed_updates,
                     reported_mode_id,
                     current_mode_id: self.tracker.current_mode_id().map(ToOwned::to_owned),
                     mode_status: self.tracker.mode_selection_status(),

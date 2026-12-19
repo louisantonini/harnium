@@ -802,6 +802,13 @@ impl AcpForkWrapper {
         let list_raw = self
             .client
             .request(SessionListRequest::METHOD, Some(list_params))?;
+        let dropped = self.client.take_dropped_notifications();
+        if dropped > 0 {
+            return Err(ForkError::DroppedNotifications {
+                operation: SessionListRequest::METHOD,
+                dropped,
+            });
+        }
         let list_response = SessionListResponse::from_json(list_raw)?;
         let filtered = list_response.filter_workspace(workspace);
 

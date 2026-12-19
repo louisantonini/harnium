@@ -951,10 +951,10 @@ for raw in sys.stdin:
             "result": {
                 "protocolVersion": 1,
                 "agentInfo": {"name": "Antigravity ACP Server", "version": "1.5.31"},
-                "agentCapabilities": {"sessionCapabilities": {"fork": {}}}
+                "agentCapabilities": {"sessionCapabilities": {"fork": {}, "list": {}}}
             }
         })
-    elif method == "session/fork":
+    elif method in ("session/list", "session/fork"):
         for i in range(4):
             send({
                 "jsonrpc": "2.0",
@@ -971,6 +971,16 @@ for raw in sys.stdin:
     let mut cfg = fast_config();
     cfg.max_notifications = 2;
     let mut wrapper = AcpForkWrapper::connect(mock_python_command(script), cfg).expect("connect");
+
+    let request = SessionForkRequest::new("parent-1", "/workspace/target");
+    let workspace = WorkspaceFilter::exact("/workspace/target").unwrap();
+    assert!(matches!(
+        wrapper.fork_verified_in_workspace(&request, &workspace),
+        Err(ForkError::DroppedNotifications {
+            operation: "session/list",
+            dropped: 2,
+        })
+    ));
 
     let err = wrapper
         .fork(&SessionForkRequest::new("parent-1", "/workspace/target"))

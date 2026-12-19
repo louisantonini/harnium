@@ -1011,7 +1011,7 @@ for raw in sys.stdin:
             "result": {
                 "protocolVersion": 1,
                 "agentInfo": {"name": "Antigravity ACP Server", "version": "1.5.31"},
-                "agentCapabilities": {"sessionCapabilities": {}}
+                "agentCapabilities": {"sessionCapabilities": {"resume": {}}}
             }
         })
     elif method == "session/new":
@@ -1029,7 +1029,7 @@ for raw in sys.stdin:
                 }
             }
         })
-    elif method == "session/set_mode":
+    elif method in ("session/set_mode", "session/resume"):
         for i in range(3):
             send({
                 "jsonrpc": "2.0",
@@ -1066,6 +1066,15 @@ for raw in sys.stdin:
         }
     ));
     assert!(!options.tracker().has_pending_set_mode());
+
+    let resume = ReadbackRequest::resume("ag-sess-drop", "/tmp/ws-drop");
+    assert!(matches!(
+        options.readback(&mut runtime, &resume),
+        Err(OptionsRuntimeError::DroppedNotifications {
+            operation: "session/resume",
+            dropped: 2,
+        })
+    ));
 
     let status = runtime.shutdown().expect("shutdown");
     assert!(status.success());
