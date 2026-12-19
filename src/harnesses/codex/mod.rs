@@ -1,0 +1,129 @@
+mod capabilities;
+mod coverage;
+mod interfaces;
+
+use crate::core::{Implementation, Operation, Output, Result, Target};
+use interfaces::native::capture as native;
+
+pub const NAME: &str = "codex";
+pub const TARGET: &str = "0.179.0";
+pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nOnly capabilities discovery is implemented in this base adapter; launch and App Server operations remain unimplemented.";
+
+pub const GROUPS: &[(&str, &[Operation])] = &[
+    ("adapter", &[coverage::CAPABILITIES]),
+    ("launch", capabilities::launch::INVENTORY),
+    ("protocol", capabilities::protocol::INVENTORY),
+    ("hooks", capabilities::hooks::INVENTORY),
+    ("session", capabilities::session::INVENTORY),
+    ("interactive", capabilities::interactive::INVENTORY),
+    ("subagents", capabilities::subagents::INVENTORY),
+];
+
+pub fn operations() -> impl Iterator<Item = &'static Operation> {
+    GROUPS.iter().flat_map(|(_, ops)| ops.iter())
+}
+
+pub fn parse_version(raw: &str) -> Result<String> {
+    let mut parts = raw.split_whitespace();
+    match (parts.next(), parts.next()) {
+        (Some("codex-cli" | "codex"), Some(version)) => Ok(version.to_owned()),
+        (Some(version), None) => Ok(version.to_owned()),
+        _ => Err("Codex returned an unrecognized version".into()),
+    }
+}
+
+pub fn installed() -> Result<String> {
+    parse_version(&native(&["--version"])?)
+}
+
+#[allow(dead_code)]
+pub fn require_target_version(installed: &str) -> Result<()> {
+    if installed == TARGET {
+        Ok(())
+    } else {
+        Err(format!("unsupported Codex revision {installed} (expected {TARGET})").into())
+    }
+}
+
+#[derive(Default)]
+struct Access<'a> {
+    installed: Option<&'a str>,
+}
+
+impl Access<'_> {
+    fn eligible(&self, route: &Implementation) -> (Option<bool>, Option<&'static str>) {
+        match route.target {
+            Target::Global(_) => (Some(true), None),
+            Target::Library(_) | Target::Session { .. } | Target::Socket(_) => {
+                if self.installed.is_some_and(|v| v != TARGET) {
+                    (Some(false), Some("unsupported Codex revision"))
+                } else {
+                    (None, Some("requires an implemented Codex runtime target"))
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+pub fn dispatch(op: &Operation, args: &[String]) -> Result<Output> {
+    execute(op, args, None, None)
+}
+
+pub fn execute(
+    op: &Operation,
+    args: &[String],
+    trace: Option<Box<dyn std::io::Write>>,
+    matches: Option<&clap::ArgMatches>,
+) -> Result<Output> {
+    let mut version = None;
+    let selected = op.select(|route| {
+        let mut access = Access::default();
+        if !matches!(route.target, Target::Global(_)) {
+            if version.is_none() {
+                version = Some(installed()?);
+            }
+            access.installed = version.as_deref();
+        }
+        let (ok, reason) = access.eligible(route);
+        ok.ok_or_else(|| reason.unwrap_or("eligibility unknown").into())
+    })?;
+    let outcome = match selected.target {
+        Target::Global(handle) => handle(args),
+        Target::Library(handle) => handle(matches.ok_or("missing library options")?),
+        Target::Session { .. } | Target::Socket(_) => {
+            Err("runtime target is not implemented for codex".into())
+        }
+    };
+    let outcome = outcome.and_then(|value| {
+        use crate::core::contract::Response;
+        match (op.contract.map(|c| c.response), &value) {
+            (Some(Response::Json(shape)), Output::Json(result)) if shape.accepts(result) => {
+                Ok(value)
+            }
+            (Some(Response::Stream(_)), Output::Streamed)
+            | (Some(Response::Native(_)), Output::Exec(_))
+            | (None, _) => Ok(value),
+            _ => Err(format!("{} returned an unexpected response shape", op.name).into()),
+        }
+    });
+    let status = match &outcome {
+        Ok(Output::Streamed) => "streamed",
+        Ok(Output::Json(_)) => match op.contract.map(|c| c.effect) {
+            Some(crate::core::contract::Effect::Edit) => "confirmed",
+            Some(crate::core::contract::Effect::Submit) => "dispatched",
+            _ => "observed",
+        },
+        Ok(Output::Exec(_)) => "handoff_requested",
+        Err(_) => "unknown",
+    };
+    let meta =
+        serde_json::json!({"capability":op.name,"implementation":selected.id,"outcome":status});
+    if let Some(mut trace) = trace {
+        writeln!(trace, "{meta}")?;
+    }
+    Ok(match outcome? {
+        Output::Json(value) => Output::Json(serde_json::json!({"meta":meta,"result":value})),
+        native => native,
+    })
+}

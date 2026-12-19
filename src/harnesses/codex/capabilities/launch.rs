@@ -1,0 +1,479 @@
+use crate::core::Operation;
+
+pub const INVENTORY: &[Operation] = &[
+    Operation::discovered(
+        "launch.interactive",
+        "Launch the interactive Codex TUI session with an optional initial prompt",
+        "cli/src/main.rs#MultitoolCli::interactive, tui/src/cli.rs#Cli",
+    ),
+    Operation::discovered(
+        "launch.agents",
+        "Open the interactive agent command center to browse, switch, and manage top-level agent sessions",
+        "cli/src/main.rs#Subcommand::Agents, cli/src/main.rs#AgentsCommand, tui/src/app/agents_overview.rs",
+    ),
+    Operation::discovered(
+        "launch.exec",
+        "Run Codex non-interactively from a prompt argument or stdin (reconciles `exec` and alias `e`)",
+        "cli/src/main.rs#Subcommand::Exec, exec/src/cli.rs#Cli",
+    ),
+    Operation::discovered(
+        "launch.review",
+        "Run a non-interactive code review against uncommitted changes, a base branch, a commit, or custom instructions (reconciles `review` and `exec review`; overlaps App Server `client->server review/start`)",
+        "cli/src/main.rs#Subcommand::Review, exec/src/cli.rs#Command::Review, exec/src/cli.rs#ReviewArgs",
+    ),
+    Operation::discovered(
+        "launch.app",
+        "Launch the Codex Desktop app for a workspace path or open its installer if missing (macOS and Windows only; supports `--download-url`)",
+        "cli/src/main.rs#Subcommand::App, cli/src/app_cmd.rs#AppCommand",
+    ),
+    Operation::discovered(
+        "launch.control.config_override",
+        "Override a legacy configuration key for the invocation via `-c`/`--config <key=value>` (deprecated, repeatable, global)",
+        "utils/cli/src/config_override.rs#CliConfigOverrides::raw_overrides",
+    ),
+    Operation::discovered(
+        "launch.control.strict_config",
+        "Fail startup when `config.toml` contains unrecognized fields (`--strict-config`; supported on interactive, `exec`, `review`, `app-server`, `exec-server`, `doctor`, and session commands)",
+        "tui/src/cli.rs#Cli::strict_config, exec/src/cli.rs#Cli::strict_config, cli/src/main.rs#AppServerCommand::strict_config",
+    ),
+    Operation::discovered(
+        "launch.control.feature_enable",
+        "Enable a known feature flag for the invocation via `--enable <FEATURE>` (repeatable, global)",
+        "cli/src/main.rs#FeatureToggles::enable",
+    ),
+    Operation::discovered(
+        "launch.control.feature_disable",
+        "Disable a known feature flag for the invocation via `--disable <FEATURE>` (repeatable, global)",
+        "cli/src/main.rs#FeatureToggles::disable",
+    ),
+    Operation::discovered(
+        "launch.control.profile",
+        "Layer `$CODEX_HOME/<name>.config.toml` over base user config via `-p`/`--profile` (incompatible with `--cloud`)",
+        "utils/cli/src/shared_options.rs#SharedCliOptions::config_profile_v2",
+    ),
+    Operation::discovered(
+        "launch.control.model",
+        "Select the model for the session or turn via `-m`/`--model`",
+        "utils/cli/src/shared_options.rs#SharedCliOptions::model",
+    ),
+    Operation::discovered(
+        "launch.control.oss",
+        "Select an open-source local model provider via `--oss` and optional `--local-provider <lmstudio|ollama>` (incompatible with `--cloud`)",
+        "utils/cli/src/shared_options.rs#SharedCliOptions::oss, utils/cli/src/shared_options.rs#SharedCliOptions::oss_provider",
+    ),
+    Operation::discovered(
+        "launch.control.image",
+        "Attach one or more image files to the initial prompt via `-i`/`--image`",
+        "utils/cli/src/shared_options.rs#SharedCliOptions::images",
+    ),
+    Operation::discovered(
+        "launch.control.cwd",
+        "Set the agent working root directory via `-C`/`--cd`",
+        "utils/cli/src/shared_options.rs#SharedCliOptions::cwd",
+    ),
+    Operation::discovered(
+        "launch.control.worktree",
+        "Run the session in a new managed Git worktree via `--worktree` (incompatible with `--cloud`)",
+        "utils/cli/src/shared_options.rs#SharedCliOptions::worktree",
+    ),
+    Operation::discovered(
+        "launch.control.add_dir",
+        "Grant write access to additional directories alongside the primary workspace via `--add-dir` (repeatable; incompatible with `--cloud`)",
+        "utils/cli/src/shared_options.rs#SharedCliOptions::add_dir",
+    ),
+    Operation::discovered(
+        "launch.control.sandbox",
+        "Select the shell command sandbox policy (`read-only`, `workspace-write`, `danger-full-access`) via `-s`/`--sandbox` (incompatible with `--cloud` and `--approve-for-me`)",
+        "utils/cli/src/shared_options.rs#SharedCliOptions::sandbox_mode",
+    ),
+    Operation::discovered(
+        "launch.control.approval_policy",
+        "Configure when human approval is required (`on-request`, `never`) via `-a`/`--ask-for-approval` (interactive TUI only; conflicts with `--approve-for-me` and bypass)",
+        "tui/src/cli.rs#Cli::approval_policy",
+    ),
+    Operation::discovered(
+        "launch.control.approve_for_me",
+        "Route approval requests through automatic review under `workspace-write` sandbox via `--approve-for-me` (reconciles hidden alias `--not-so-yolo`; incompatible with `--cloud`, `--sandbox`, `--ask-for-approval`, and bypass)",
+        "utils/cli/src/shared_options.rs#SharedCliOptions::auto_review",
+    ),
+    Operation::discovered(
+        "launch.control.dangerously_bypass_approvals_and_sandbox",
+        "Skip all confirmation prompts and disable sandboxing via `--dangerously-bypass-approvals-and-sandbox` (reconciles hidden alias `--yolo`; incompatible with `--cloud`)",
+        "utils/cli/src/shared_options.rs#SharedCliOptions::dangerously_bypass_approvals_and_sandbox",
+    ),
+    Operation::discovered(
+        "launch.control.dangerously_bypass_hook_trust",
+        "Run enabled hooks without persisted hook trust for this invocation via `--dangerously-bypass-hook-trust` or `bypass_hook_trust` config override (incompatible with `--cloud`; still honors explicit `enabled = false`)",
+        "utils/cli/src/shared_options.rs#SharedCliOptions::bypass_hook_trust, cli/src/main.rs#bypass_hook_trust, hooks/src/engine/discovery.rs#append_matcher_groups",
+    ),
+    Operation::discovered(
+        "launch.control.web_search",
+        "Enable the native live `web_search` tool without per-call approval via `--search` (interactive TUI only)",
+        "tui/src/cli.rs#Cli::web_search",
+    ),
+    Operation::discovered(
+        "launch.control.no_alt_screen",
+        "Run the interactive TUI in inline mode without alternate screen via `--no-alt-screen` (interactive and `agents`)",
+        "tui/src/cli.rs#Cli::no_alt_screen, cli/src/main.rs#AgentsCommand::no_alt_screen",
+    ),
+    Operation::discovered(
+        "launch.control.no_daemon",
+        "Run without the shared background app-server daemon via `--no-daemon` (interactive, `agents`, and `remote-control`)",
+        "tui/src/cli.rs#Cli::no_daemon, cli/src/main.rs#AgentsCommand::no_daemon, cli/src/remote_control_cmd.rs#RemoteControlCommand::no_daemon",
+    ),
+    Operation::discovered(
+        "launch.control.remote",
+        "Connect interactive TUI, `agents`, or `exec` to a remote app-server endpoint (`ws://`, `wss://`, `unix://`) via `--remote` and optional `--remote-auth-token-env`",
+        "cli/src/main.rs#InteractiveRemoteOptions, exec/src/cli.rs#Cli::remote",
+    ),
+    Operation::discovered(
+        "launch.control.cloud",
+        "Open a session on Codex Cloud via `--cloud` and optional saved environment `--env <ENV_ID>` (incompatible with local provider, profile, sandbox, hook-trust, and worktree flags)",
+        "utils/cli/src/cloud_options.rs#CloudOptions",
+    ),
+    Operation::discovered(
+        "launch.exec.subagents",
+        "Enable or disable default subagent tools for a fresh local `exec` thread via `--subagents` / `--no-subagents` (local prompt only; incompatible with subcommands, `--remote`, and `--cloud`)",
+        "exec/src/launch_flags.rs#ExecLaunchFlags",
+    ),
+    Operation::discovered(
+        "launch.exec.thread_source",
+        "Set the thread source classification for newly created or forked `exec` threads via `--thread-source`",
+        "exec/src/cli.rs#Cli::thread_source",
+    ),
+    Operation::discovered(
+        "launch.exec.cyber_access_program",
+        "Request an experimental Cyber access program (`standard`, `daybreak_blue`, `daybreak_red`) for an `exec` turn via `--cyber-access-program` (experimental, OpenAI provider only, unsupported with `review`)",
+        "exec/src/cli.rs#Cli::cyber_access_program",
+    ),
+    Operation::discovered(
+        "launch.exec.skip_git_repo_check",
+        "Allow running `codex exec` outside a Git repository via `--skip-git-repo-check`",
+        "exec/src/cli.rs#Cli::skip_git_repo_check",
+    ),
+    Operation::discovered(
+        "launch.exec.trust",
+        "Persist project trust for future sessions during `exec` or `review` via `--trust` (does not override explicitly untrusted projects)",
+        "exec/src/cli.rs#Cli::trust, cli/src/main.rs#ReviewCommand::trust",
+    ),
+    Operation::discovered(
+        "launch.exec.ephemeral",
+        "Run `codex exec` without persisting session files to disk via `--ephemeral`",
+        "exec/src/cli.rs#Cli::ephemeral",
+    ),
+    Operation::discovered(
+        "launch.exec.ignore_user_config",
+        "Skip loading `$CODEX_HOME/config.toml` in `codex exec` while retaining `CODEX_HOME` auth via `--ignore-user-config`",
+        "exec/src/cli.rs#Cli::ignore_user_config",
+    ),
+    Operation::discovered(
+        "launch.exec.ignore_rules",
+        "Skip loading user and project execpolicy `.rules` files in `codex exec` via `--ignore-rules`",
+        "exec/src/cli.rs#Cli::ignore_rules",
+    ),
+    Operation::discovered(
+        "launch.exec.output_schema",
+        "Constrain the final `codex exec` response to a JSON Schema file via `--output-schema` (unsupported with `review`)",
+        "exec/src/cli.rs#Cli::output_schema",
+    ),
+    Operation::discovered(
+        "launch.exec.color",
+        "Control ANSI color formatting in `codex exec` via `--color <always|never|auto>`",
+        "exec/src/cli.rs#Cli::color",
+    ),
+    Operation::discovered(
+        "launch.exec.json",
+        "Emit `codex exec` events to stdout as JSONL via `--json` (reconciles alias `--experimental-json`)",
+        "exec/src/cli.rs#Cli::json",
+    ),
+    Operation::discovered(
+        "launch.exec.output_last_message",
+        "Write the final agent message from `codex exec` to a file via `-o`/`--output-last-message`",
+        "exec/src/cli.rs#Cli::last_message_file",
+    ),
+    Operation::discovered(
+        "launch.auth.login",
+        "Authenticate Codex via browser OAuth, device code (`--device-auth`), stdin API key (`--with-api-key`), or stdin access token (`--with-access-token`; hidden experimental `--experimental_issuer`/`--experimental_client-id`; overlaps App Server `client->server account/login/start`)",
+        "cli/src/main.rs#Subcommand::Login, cli/src/main.rs#LoginCommand",
+    ),
+    Operation::discovered(
+        "launch.auth.status",
+        "Print current authentication status (`codex login status`; overlaps App Server `client->server account/read`, `client->server getAuthStatus`)",
+        "cli/src/main.rs#LoginSubcommand::Status",
+    ),
+    Operation::discovered(
+        "launch.auth.logout",
+        "Remove stored authentication credentials (`codex logout`; overlaps App Server `client->server account/logout`)",
+        "cli/src/main.rs#Subcommand::Logout, cli/src/main.rs#LogoutCommand",
+    ),
+    Operation::discovered(
+        "launch.auth.git_credential",
+        "Supply existing Codex login bearer token to Git's credential-helper protocol (`codex git-credential <get|store|erase|capability>`; hidden internal, scoped to `chatgpt.com`/`chatgpt-staging.com` git endpoints)",
+        "cli/src/main.rs#Subcommand::GitCredential, cli/src/git_credential.rs#GitCredentialArgs",
+    ),
+    Operation::discovered(
+        "launch.features.list",
+        "List known feature flags with their stage and effective state (`codex features list`; overlaps App Server `client->server experimentalFeature/list`)",
+        "cli/src/main.rs#FeaturesSubcommand::List",
+    ),
+    Operation::discovered(
+        "launch.features.enable",
+        "Persist enabling a feature flag in `config.toml` (`codex features enable`; overlaps App Server `client->server experimentalFeature/enablement/set`, `client->server config/value/write`)",
+        "cli/src/main.rs#FeaturesSubcommand::Enable",
+    ),
+    Operation::discovered(
+        "launch.features.disable",
+        "Persist disabling a feature flag in `config.toml` (`codex features disable`; overlaps App Server `client->server experimentalFeature/enablement/set`, `client->server config/value/write`)",
+        "cli/src/main.rs#FeaturesSubcommand::Disable",
+    ),
+    Operation::discovered(
+        "launch.mcp.list",
+        "List configured external MCP servers with optional `--json` (`codex mcp list`; overlaps App Server `client->server mcpServerStatus/list`, `client->server config/read`)",
+        "cli/src/mcp_cmd.rs#McpSubcommand::List",
+    ),
+    Operation::discovered(
+        "launch.mcp.get",
+        "Show configuration for a single MCP server with optional `--json` (`codex mcp get`; overlaps App Server `client->server config/read`)",
+        "cli/src/mcp_cmd.rs#McpSubcommand::Get",
+    ),
+    Operation::discovered(
+        "launch.mcp.add",
+        "Add a stdio or streamable HTTP MCP server entry to `config.toml` (`codex mcp add`; overlaps App Server `client->server config/value/write`, `client->server config/batchWrite`)",
+        "cli/src/mcp_cmd.rs#McpSubcommand::Add, cli/src/mcp_cmd.rs#AddArgs",
+    ),
+    Operation::discovered(
+        "launch.mcp.remove",
+        "Remove a configured MCP server entry (`codex mcp remove`; overlaps App Server `client->server config/value/write`, `client->server config/batchWrite`)",
+        "cli/src/mcp_cmd.rs#McpSubcommand::Remove",
+    ),
+    Operation::discovered(
+        "launch.mcp.login",
+        "Authenticate with an external MCP server via OAuth (`codex mcp login` with `--no-browser`, `--scopes`, `--oauth-client-registration`; overlaps App Server `client->server mcpServer/oauth/login`)",
+        "cli/src/mcp_cmd.rs#McpSubcommand::Login",
+    ),
+    Operation::discovered(
+        "launch.mcp.logout",
+        "Remove stored OAuth credentials for an external MCP server (`codex mcp logout`)",
+        "cli/src/mcp_cmd.rs#McpSubcommand::Logout",
+    ),
+    Operation::discovered(
+        "launch.plugin.list",
+        "List installed or available marketplace plugins (`codex plugin list` with `--marketplace`, `--json`, `--available`; overlaps App Server `client->server plugin/list`, `client->server plugin/installed`)",
+        "cli/src/plugin_cmd.rs#PluginSubcommand::List",
+    ),
+    Operation::discovered(
+        "launch.plugin.add",
+        "Install a plugin from a configured or remote marketplace (`codex plugin add`; overlaps App Server `client->server plugin/install`)",
+        "cli/src/plugin_cmd.rs#PluginSubcommand::Add",
+    ),
+    Operation::discovered(
+        "launch.plugin.remove",
+        "Uninstall a plugin and remove its local cache (`codex plugin remove`; overlaps App Server `client->server plugin/uninstall`)",
+        "cli/src/plugin_cmd.rs#PluginSubcommand::Remove",
+    ),
+    Operation::discovered(
+        "launch.plugin.marketplace.add",
+        "Add a local or Git plugin marketplace source (`codex plugin marketplace add` with `--ref`, `--sparse`, `--json`; overlaps App Server `client->server marketplace/add`)",
+        "cli/src/marketplace_cmd.rs#MarketplaceSubcommand::Add",
+    ),
+    Operation::discovered(
+        "launch.plugin.marketplace.list",
+        "List configured plugin marketplaces and their roots (`codex plugin marketplace list` with `--json`)",
+        "cli/src/marketplace_cmd.rs#MarketplaceSubcommand::List",
+    ),
+    Operation::discovered(
+        "launch.plugin.marketplace.upgrade",
+        "Refresh one or all configured Git marketplace snapshots (`codex plugin marketplace upgrade`; overlaps App Server `client->server marketplace/upgrade`)",
+        "cli/src/marketplace_cmd.rs#MarketplaceSubcommand::Upgrade",
+    ),
+    Operation::discovered(
+        "launch.plugin.marketplace.remove",
+        "Remove a configured plugin marketplace source (`codex plugin marketplace remove`; overlaps App Server `client->server marketplace/remove`)",
+        "cli/src/marketplace_cmd.rs#MarketplaceSubcommand::Remove",
+    ),
+    Operation::discovered(
+        "launch.app_server.run",
+        "Run the experimental app server over `stdio://` (reconciles `--stdio`), `unix://`, `ws://`, or `off` with startup, code-mode, and WebSocket auth options",
+        "cli/src/main.rs#AppServerCommand, utils/cli/src/server_startup.rs#ServerStartupOptions, app-server/src/code_mode_host.rs#AppServerCodeModeHostArgs, websocket-auth/src/lib.rs#WebsocketAuthArgs",
+    ),
+    Operation::discovered(
+        "launch.app_server.startup_config",
+        "Validate config and print startup requirements as JSON without starting the app server (`codex app-server --print-startup-config`, optional `--startup-sign-out`, `--startup-client-info`; experimental; overlaps App Server `client->server configRequirements/read`)",
+        "app-server/src/startup_config.rs#StartupConfigArgs::print_startup_config",
+    ),
+    Operation::discovered(
+        "launch.app_server.startup_oauth",
+        "Serve startup requirements and configuration-server OAuth over stdio without starting the app server (`codex app-server --startup-oauth`, optional `--startup-client-info`; experimental)",
+        "app-server/src/startup_config.rs#StartupConfigArgs::startup_oauth",
+    ),
+    Operation::discovered(
+        "launch.app_server.daemon.bootstrap",
+        "Install durable local app-server daemon management for SSH-driven use (`codex app-server daemon bootstrap`, optional `--remote-control`; experimental)",
+        "cli/src/main.rs#AppServerDaemonSubcommand::Bootstrap",
+    ),
+    Operation::discovered(
+        "launch.app_server.daemon.start",
+        "Start the local app-server daemon if not already running (`codex app-server daemon start`; experimental)",
+        "cli/src/main.rs#AppServerDaemonSubcommand::Start",
+    ),
+    Operation::discovered(
+        "launch.app_server.daemon.restart",
+        "Restart the local app-server daemon (`codex app-server daemon restart`; experimental)",
+        "cli/src/main.rs#AppServerDaemonSubcommand::Restart",
+    ),
+    Operation::discovered(
+        "launch.app_server.daemon.stop",
+        "Stop the local app-server daemon (reconciles `codex app-server daemon stop` and `codex remote-control stop`; experimental)",
+        "cli/src/main.rs#AppServerDaemonSubcommand::Stop, cli/src/remote_control_cmd.rs#RemoteControlSubcommand::Stop",
+    ),
+    Operation::discovered(
+        "launch.app_server.daemon.update",
+        "Update the managed app-server daemon package (`codex app-server daemon update`, optional `--from-cli`, `-y`/`--yes`; experimental)",
+        "cli/src/main.rs#AppServerDaemonSubcommand::Update",
+    ),
+    Operation::discovered(
+        "launch.app_server.daemon.version",
+        "Print local CLI and running app-server daemon versions as JSON (`codex app-server daemon version`; experimental)",
+        "cli/src/main.rs#AppServerDaemonSubcommand::Version",
+    ),
+    Operation::discovered(
+        "launch.app_server.daemon.remote_control.enable",
+        "Enable remote control on the managed app-server daemon (reconciles `app-server daemon enable-remote-control`, `remote-control start`, and bare `remote-control` daemon mode; experimental; overlaps App Server `client->server remoteControl/enable`)",
+        "cli/src/main.rs#AppServerDaemonSubcommand::EnableRemoteControl, cli/src/remote_control_cmd.rs#RemoteControlSubcommand::Start",
+    ),
+    Operation::discovered(
+        "launch.app_server.daemon.remote_control.disable",
+        "Disable remote control on the managed app-server daemon (`codex app-server daemon disable-remote-control`; experimental; overlaps App Server `client->server remoteControl/disable`)",
+        "cli/src/main.rs#AppServerDaemonSubcommand::DisableRemoteControl",
+    ),
+    Operation::discovered(
+        "launch.app_server.daemon.pid_update_loop",
+        "Run the internal detached PID-backed daemon updater loop (`codex app-server daemon pid-update-loop`; hidden internal, experimental)",
+        "cli/src/main.rs#AppServerDaemonSubcommand::PidUpdateLoop",
+    ),
+    Operation::discovered(
+        "launch.remote_control.foreground",
+        "Run an embedded foreground app-server with remote control enabled until Ctrl-C (`codex remote-control --no-daemon`, or bare `remote-control` with `--json` or daemon-ineligible overrides; experimental)",
+        "cli/src/remote_control_cmd.rs#RemoteControlCommand::no_daemon",
+    ),
+    Operation::discovered(
+        "launch.remote_control.pair",
+        "Create and print a short-lived manual remote-control pairing code (`codex remote-control pair`; experimental; overlaps App Server `client->server remoteControl/pairing/start`)",
+        "cli/src/remote_control_cmd.rs#RemoteControlSubcommand::Pair",
+    ),
+    Operation::discovered(
+        "launch.app_server.proxy",
+        "Proxy stdio bytes to the running app-server Unix domain control socket (`codex app-server proxy`, optional `--sock`; experimental)",
+        "cli/src/main.rs#AppServerSubcommand::Proxy, cli/src/main.rs#AppServerProxyCommand",
+    ),
+    Operation::discovered(
+        "launch.app_server.generate_ts",
+        "Generate TypeScript bindings for the app-server protocol (`codex app-server generate-ts -o <DIR>`, optional `--prettier`, `--experimental`; experimental)",
+        "cli/src/main.rs#AppServerSubcommand::GenerateTs",
+    ),
+    Operation::discovered(
+        "launch.app_server.generate_json_schema",
+        "Generate JSON Schema bundle for the app-server protocol (`codex app-server generate-json-schema -o <DIR>`, optional `--experimental`; experimental)",
+        "cli/src/main.rs#AppServerSubcommand::GenerateJsonSchema",
+    ),
+    Operation::discovered(
+        "launch.app_server.generate_internal_json_schema",
+        "Generate internal JSON Schema artifacts for Codex tooling (`codex app-server generate-internal-json-schema -o <DIR>`; hidden internal)",
+        "cli/src/main.rs#AppServerSubcommand::GenerateInternalJsonSchema",
+    ),
+    Operation::discovered(
+        "launch.exec_server.run",
+        "Run the experimental standalone exec-server service over WebSocket, stdio, or remote registration (`codex exec-server`; Linux-only flags `--linux-sandbox-pid-namespace`/`--linux-sandbox-transparent-tcp`)",
+        "cli/src/main.rs#Subcommand::ExecServer, exec-server-cli/src/command.rs#ExecServerCommand",
+    ),
+    Operation::discovered(
+        "launch.exec_server.forward",
+        "Register an existing WebSocket exec-server as a remote environment (`codex exec-server forward --connect <URL> --remote <URL> --environment-id <ID>`; experimental)",
+        "exec-server-cli/src/command.rs#ExecServerSubcommand::Forward",
+    ),
+    Operation::discovered(
+        "launch.sandbox.run",
+        "Run a command inside the host Codex sandbox (`codex sandbox`; macOS Seatbelt on macOS arm64 with `--allow-unix-socket`, `--log-denials`, `--permission-profile`/`--permissions-profile`/`-P`, and `--sandbox-state-json`; overlaps App Server `client->server command/exec`)",
+        "cli/src/main.rs#Subcommand::Sandbox, cli/src/lib.rs#SeatbeltCommand",
+    ),
+    Operation::discovered(
+        "launch.sandbox.uninstall",
+        "Remove legacy Windows sandbox accounts and network rules (`codex sandbox uninstall`; Windows-only, returns error on macOS arm64)",
+        "cli/src/main.rs#SandboxSubcommand::Uninstall, cli/src/sandbox_uninstall.rs#SandboxUninstallCommand",
+    ),
+    Operation::discovered(
+        "launch.execpolicy.check",
+        "Evaluate a command against execpolicy `.rules` files and print JSON (`codex execpolicy check`; hidden subcommand)",
+        "cli/src/main.rs#Subcommand::Execpolicy, execpolicy/src/execpolicycheck.rs#ExecPolicyCheckCommand",
+    ),
+    Operation::discovered(
+        "launch.doctor",
+        "Diagnose local Codex installation, config, auth, and runtime health (`codex doctor` with `--json`, `--network-only`, `--summary`, `--all`, `--no-color`, `--ascii`, hidden `--feedback`/`--probe-filesystem-path`; overlaps App Server `client->server server/diagnostics`)",
+        "cli/src/main.rs#Subcommand::Doctor, cli/src/doctor.rs#DoctorCommand",
+    ),
+    Operation::discovered(
+        "launch.update",
+        "Update Codex CLI and managed background server to the latest version (`codex update`)",
+        "cli/src/main.rs#Subcommand::Update",
+    ),
+    Operation::discovered(
+        "launch.completion",
+        "Generate shell completion scripts for bash, elvish, fish, powershell, or zsh (`codex completion`)",
+        "cli/src/main.rs#Subcommand::Completion, cli/src/main.rs#CompletionCommand",
+    ),
+    Operation::discovered(
+        "launch.migrate_nfs_db",
+        "Migrate configured SQLite databases in place to DELETE journal mode for NFS (`codex migrate-nfs-db [--staging-dir <DIR>]`; experimental, Unix-only, requires confirmation)",
+        "cli/src/main.rs#Subcommand::MigrateNfsDb, cli/src/migrate_nfs_db.rs#MigrateNfsDbCommand",
+    ),
+    Operation::discovered(
+        "launch.debug.models",
+        "Render the raw model catalog as JSON (`codex debug models`, optional `--bundled`; overlaps App Server `client->server model/list`)",
+        "cli/src/main.rs#DebugSubcommand::Models",
+    ),
+    Operation::discovered(
+        "launch.debug.prompt_input",
+        "Render the model-visible prompt input list as JSON (`codex debug prompt-input [PROMPT] [-i <FILE>]`)",
+        "cli/src/main.rs#DebugSubcommand::PromptInput",
+    ),
+    Operation::discovered(
+        "launch.debug.app_server.send_message_v2",
+        "Send a test user message to an app server via the v2 test client (`codex debug app-server send-message-v2`)",
+        "cli/src/main.rs#DebugAppServerSubcommand::SendMessageV2",
+    ),
+    Operation::discovered(
+        "launch.debug.trace_reduce",
+        "Replay a rollout trace bundle and write reduced state JSON (`codex debug trace-reduce`; hidden)",
+        "cli/src/main.rs#DebugSubcommand::TraceReduce",
+    ),
+    Operation::discovered(
+        "launch.internal.responses_api_proxy",
+        "Run the internal Responses API HTTP proxy (`codex responses-api-proxy`; hidden internal)",
+        "cli/src/main.rs#Subcommand::ResponsesApiProxy, responses-api-proxy/src/lib.rs#Args",
+    ),
+    Operation::discovered(
+        "launch.internal.tcp_tunnel",
+        "Forward SSH stdio or local TCP through an authenticated Cloud Portals gateway (`codex tcp-tunnel`; hidden internal)",
+        "cli/src/main.rs#Subcommand::TcpTunnel, tcp-tunnel/src/lib.rs#Args",
+    ),
+    Operation::discovered(
+        "launch.internal.sandbox_launcher",
+        "Run the internal shared sandbox launcher helper (`codex --codex-run-as-sandbox-launcher`; hidden Unix-only arg1 dispatch)",
+        "cli/src/main.rs#main, cli/src/shared_sandbox_launcher.rs#run",
+    ),
+    Operation::discovered(
+        "launch.internal.apply_patch",
+        "Apply a patch via internal multicall dispatch (reconciles argv0 `apply_patch`/`applypatch` and arg1 `--codex-run-as-apply-patch`)",
+        "arg0/src/lib.rs#arg0_dispatch",
+    ),
+    Operation::discovered(
+        "launch.internal.exec_helper",
+        "Run the internal arg0 exec helper (`codex --codex-run-as-exec-helper`; hidden Unix-only arg1 dispatch)",
+        "arg0/src/lib.rs#arg0_dispatch",
+    ),
+    Operation::discovered(
+        "launch.internal.fs_helper",
+        "Run the internal filesystem helper (`codex --codex-run-as-fs-helper`; hidden arg1 dispatch)",
+        "arg0/src/lib.rs#arg0_dispatch",
+    ),
+];
