@@ -1,0 +1,148 @@
+"""Integration checks with a disposable Claude home and local Messages API."""
+import fcntl
+import pty
+import select
+import struct
+import termios
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+binary = Path(sys.argv[1]).resolve(strict=True)
+requests = []
+
+
+class Messages(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        requests.append(body)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+
+        def event(kind, **fields):
+            data = json.dumps(dict(type=kind, **fields))
+            self.wfile.write(f"event: {kind}\ndata: {data}\n\n".encode())
+
+        event("message_start", message=dict(id="msg_test", type="message", role="assistant",
+              model=body["model"], content=[], usage=dict(input_tokens=8, output_tokens=0)))
+        event("content_block_start", index=0, content_block=dict(type="text", text=""))
+        event("content_block_delta", index=0, delta=dict(type="text_delta", text="local-ok"))
+        event("content_block_stop", index=0)
+        event("message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None),
+              usage=dict(output_tokens=1))
+        event("message_stop")
+
+
+def check(home, port):
+    config = home / ".claude"
+    config.mkdir()
+    env = dict(PATH=os.environ["PATH"], HOME=str(home), TMPDIR=str(home),
+               CLAUDE_CONFIG_DIR=str(config), ANTHROPIC_AUTH_TOKEN="local-test",
+               ANTHROPIC_BASE_URL=f"http://127.0.0.1:{port}",
+               DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
+
+    def invoke(*args):
+        return subprocess.run(args, cwd=home, env=env, stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=20, text=True)
+
+    def cli(*args):
+        p = invoke(binary, "claude", *args)
+        assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
+        return p.stdout
+
+    caps = json.loads(cli("capabilities"))
+    assert caps["version_match"], caps["installed_version"]
+    assert sum(caps["groups"].values()) == caps["counts"]["known"]
+    assert all(item["source"] for item in caps["reference"].values())
+    assert all(item["implemented"] == (key in caps["operations"])
+               for key, item in caps["reference"].items())
+    assert caps["reference"]["stop"]["available"] is None
+    assert caps["reference"]["send"]["implemented"] is False
+    assert caps["counts"]["known"] == len(caps["reference"])
+    assert caps["counts"]["implemented"] == len(caps["operations"])
+    assert caps["counts"]["verified"] == len(caps["operations"])
+    assert invoke(binary, "claude", "send").returncode != 0
+    (config / ".claude.json").write_text(json.dumps(dict(
+        hasCompletedOnboarding=True, theme="dark", lastOnboardingVersion=caps["installed_version"],
+        projects={str(home): dict(hasTrustDialogAccepted=True)})))
+    hook = home / "user's hook"
+    hook.write_text("""#!/usr/bin/env python3
+import sys, json
+event = json.load(sys.stdin)["hook_event_name"]
+print(json.dumps({"hookSpecificOutput":{"hookEventName":event,"additionalContext":"marker-"+event}}))
+""")
+    hook.chmod(0o700)
+    assert "local-ok" in cli("launch", "--on", "SessionStart", hook,
+                             "--on", "UserPromptSubmit", hook, "--", "-p", "local probe")
+    assert any(all(marker in json.dumps(r["messages"]) for marker in
+                   ("marker-SessionStart", "marker-UserPromptSubmit", "local probe"))
+               for r in requests if "messages" in r), [list(r.keys()) for r in requests]
+    print("Both hook contributions reached the mock endpoint.")
+    try:
+        cli("launch", "--", "--bg", "--name", "orchid")
+        for _ in range(25):
+            rows = json.loads(cli("list"))
+            if rows:
+                break
+            time.sleep(.2)
+        assert len(rows) == 1 and rows[0]["name"] == "orchid", rows
+        sid = rows[0]["id"]
+        assert json.loads(cli("inspect", sid))["sessionId"] == rows[0]["sessionId"]
+        live = json.loads(cli("capabilities", sid))["reference"]
+        assert live["stop"]["available"] and live["attach"]["available"]
+        assert invoke(binary, "claude", "stop", sid[:4]).returncode != 0
+        cli("logs", sid)
+        master, slave = pty.openpty()
+        try:
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
+            client = subprocess.Popen([binary, "claude", "attach", sid], env=env, cwd=home,
+                                      stdin=slave, stdout=slave, stderr=slave)
+            try:
+                output = bytearray()
+                typed = False
+                deadline = time.monotonic() + 6
+                while time.monotonic() < deadline and client.poll() is None:
+                    if select.select([master], [], [], .1)[0]:
+                        output.extend(os.read(master, 8192))
+                        if not typed and "❯".encode() in output:
+                            os.write(master, b"lavender")
+                            typed = True
+                        if b"lavender" in output:
+                            break
+                assert typed and b"lavender" in output and client.poll() is None, output[-250:]
+            finally:
+                if client.poll() is None:
+                    client.terminate()
+                    try:
+                        client.wait(2)
+                    except subprocess.TimeoutExpired:
+                        client.kill()
+                        client.wait()
+        finally:
+            os.close(slave)
+            os.close(master)
+        cli("stop", sid)
+        assert json.loads(cli("inspect", sid))["state"] == "stopped"
+        stopped = json.loads(cli("capabilities", sid))["reference"]
+        assert not stopped["stop"]["available"] and stopped["inspect"]["available"], (stopped["stop"],cli("inspect",sid))
+        print("Background discovery, inspection, logs, attach and exact-id stop passed.")
+    finally:
+        invoke("claude", "daemon", "stop", "--any")
+
+
+with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Messages) as server:
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        check(Path(tmp).resolve(), server.server_port)
+    finally:
+        server.shutdown()
