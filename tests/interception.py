@@ -73,11 +73,16 @@ target = Path(event["tool_input"]["file_path"])
 assert target.parent == Path.cwd() and event["tool_name"] == "Write"
 assert event["hook_event_name"] == "PreToolUse" and not target.exists()
 target.with_suffix(".seen").write_text(event["tool_name"])
-print(json.dumps({"hookSpecificOutput":{"hookEventName":"PreToolUse",
-    "permissionDecision":target.stem,"permissionDecisionReason":"fixture-decision"}}))
+output = {"hookEventName": "PreToolUse",
+          "permissionDecision": "allow" if target.stem == "revise" else target.stem,
+          "permissionDecisionReason": "fixture-decision"}
+if target.stem == "revise":
+    output["updatedInput"] = {"file_path": str(target.with_name("revised.txt")),
+                              "content": "revised-ok"}
+print(json.dumps({"hookSpecificOutput": output}))
 """)
     hook.chmod(0o700)
-    for decision in ("allow", "deny"):
+    for decision in ("allow", "deny", "revise"):
         requests.clear()
         server.target = home / (decision + ".txt")
         result = subprocess.run([*harnctl, "launch", "--on", "PreToolUse", hook,
@@ -93,10 +98,14 @@ print(json.dumps({"hookSpecificOutput":{"hookEventName":"PreToolUse",
         if decision == "deny":
             assert not server.target.exists() and results[-1].get("is_error"), results
             assert "fixture-decision" in json.dumps(results[-1]), results
+        elif decision == "revise":
+            revised = home / "revised.txt"
+            assert not server.target.exists() and revised.read_text().strip() == "revised-ok"
+            assert not results[-1].get("is_error") and str(revised) in json.dumps(results[-1]), results
         else:
             assert server.target.read_text().strip() == "probe-ok"
             assert not results[-1].get("is_error"), results
-    print("PreToolUse allowed the control write and vetoed the second write before execution.")
+    print("PreToolUse allowed the control write, vetoed the second write and applied revised input.")
 
 
 if __name__ == "__main__":

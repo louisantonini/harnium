@@ -45,7 +45,7 @@ const HOOKS: &[(&str, &str, &str)] = &[
     ),
     (
         "PreToolUse",
-        "allow and deny a Write before execution",
+        "allow, deny and revise Write input before execution",
         "tests/interception.py",
     ),
 ];
