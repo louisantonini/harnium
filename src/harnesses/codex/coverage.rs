@@ -139,7 +139,7 @@ fn describe(op: &Operation, group: &str, installed: &str) -> Value {
         verified |= checked;
         let target = match route.target {
             Target::Global(_) => "global",
-            Target::Library(_) => "library",
+            Target::Library(_) => "app_server_stdio",
             Target::Session { .. } => "listed_instance",
             Target::Socket(_) => "app_server",
         };
@@ -219,8 +219,8 @@ pub(crate) fn report(installed: &str) -> Value {
         "hook_checks": [],
         "tested_platform": "macOS arm64", "tested_version": TESTED,
         "limits": [
-            "Implemented operations are capabilities discovery, interactive launch (launch.interactive), and the guarded --model control (launch.control.model); session resume/fork, non-interactive exec, App Server, hooks, interactive TUI controls, and subagent operations remain unimplemented.",
-            "Verification is scoped to the exercised implementation and fixture. Interactive launch and --model handoff are verified in a disposable isolated PTY with a local mock provider and no live model requests. Native passthrough alone earns no coverage.",
+            "Implemented operations are capabilities discovery, interactive launch (launch.interactive), the guarded --model control (launch.control.model), and persisted session listing/reading (session.thread.list, session.thread.read) over a disposable stdio App Server; session resume/fork, non-interactive exec, live App Server mutations, hooks, interactive TUI controls, and subagent operations remain unimplemented.",
+            "Verification is scoped to the exercised implementation and fixture. Interactive launch and --model handoff are verified in a disposable isolated PTY with a local mock provider and no live model requests; persisted session reads are verified against isolated local Codex sessions with cross-project isolation checks. Native passthrough alone earns no coverage.",
             "Sources describe the reference revision (rust-v0.179.0). Cross-interface overlaps remain provisional until contracts are implemented and compared."
         ]
     })
@@ -236,7 +236,7 @@ mod tests {
         let r = report("0.178.0");
         assert_eq!(r["version_match"], false);
         assert_eq!(r["counts"]["verified"], 0);
-        assert_eq!(r["counts"]["implemented"], 3);
+        assert_eq!(r["counts"]["implemented"], 5);
         assert_eq!(r["reference"]["capabilities"]["verified"], false);
         assert_eq!(r["reference"]["launch.interactive"]["implemented"], true);
         assert_eq!(r["reference"]["launch.interactive"]["verified"], false);
@@ -244,6 +244,12 @@ mod tests {
         assert_eq!(r["reference"]["launch.control.model"]["implemented"], true);
         assert_eq!(r["reference"]["launch.control.model"]["verified"], false);
         assert_eq!(r["reference"]["launch.control.model"]["available"], true);
+        assert_eq!(r["reference"]["session.thread.list"]["implemented"], true);
+        assert_eq!(r["reference"]["session.thread.list"]["verified"], false);
+        assert_eq!(r["reference"]["session.thread.list"]["available"], false);
+        assert_eq!(r["reference"]["session.thread.read"]["implemented"], true);
+        assert_eq!(r["reference"]["session.thread.read"]["verified"], false);
+        assert_eq!(r["reference"]["session.thread.read"]["available"], false);
         assert_eq!(r["reference"]["launch.exec"]["implemented"], false);
         assert_eq!(r["reference"]["launch.exec"]["available"], false);
     }
@@ -253,16 +259,22 @@ mod tests {
         let r = report(TARGET);
         assert_eq!(r["version_match"], true);
         assert_eq!(r["harness"], "codex");
-        assert_eq!(r["counts"]["commands"], 2);
-        assert_eq!(r["counts"]["implemented"], 3);
+        assert_eq!(r["counts"]["commands"], 4);
+        assert_eq!(r["counts"]["implemented"], 5);
         assert_eq!(r["commands"]["launch"], "launch.interactive");
+        assert_eq!(r["commands"]["session list"], "session.thread.list");
+        assert_eq!(r["commands"]["session read"], "session.thread.read");
         assert_eq!(r["reference"]["launch.control.model"]["command"], "launch");
         assert_eq!(r["reference"]["launch.control.model"]["parameter"], "model");
+        assert_eq!(r["reference"]["session.thread.list"]["available"], true);
+        assert_eq!(r["reference"]["session.thread.read"]["available"], true);
         if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            assert_eq!(r["counts"]["verified"], 3);
+            assert_eq!(r["counts"]["verified"], 5);
             assert_eq!(r["reference"]["capabilities"]["verified"], true);
             assert_eq!(r["reference"]["launch.interactive"]["verified"], true);
             assert_eq!(r["reference"]["launch.control.model"]["verified"], true);
+            assert_eq!(r["reference"]["session.thread.list"]["verified"], true);
+            assert_eq!(r["reference"]["session.thread.read"]["verified"], true);
         } else {
             assert_eq!(r["counts"]["verified"], 0);
         }

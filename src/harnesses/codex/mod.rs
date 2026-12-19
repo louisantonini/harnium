@@ -7,7 +7,7 @@ use interfaces::native::capture as native;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = "0.179.0";
-pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with native passthrough after `--`. Session resume/fork and App Server operations remain unimplemented.";
+pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with native passthrough after `--`. Persisted session listing and reading use a disposable stdio App Server scoped to an explicit `--project` directory.";
 
 pub const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
@@ -16,6 +16,7 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
     ("launch", capabilities::launch::INVENTORY),
     ("protocol", capabilities::protocol::INVENTORY),
     ("hooks", capabilities::hooks::INVENTORY),
+    ("session", capabilities::session_read::INVENTORY),
     ("session", capabilities::session::INVENTORY),
     ("interactive", capabilities::interactive::INVENTORY),
     ("subagents", capabilities::subagents::INVENTORY),
@@ -60,7 +61,12 @@ impl Access<'_> {
     fn eligible(&self, route: &Implementation) -> (Option<bool>, Option<&'static str>) {
         match route.target {
             Target::Global(_) => (Some(true), None),
-            Target::Library(_) | Target::Session { .. } | Target::Socket(_) => {
+            Target::Library(_) => match self.installed {
+                Some(v) if v == TARGET => (Some(true), None),
+                Some(_) => (Some(false), Some("unsupported Codex revision")),
+                None => (None, Some("installed Codex revision unknown")),
+            },
+            Target::Session { .. } | Target::Socket(_) => {
                 if self.installed.is_some_and(|v| v != TARGET) {
                     (Some(false), Some("unsupported Codex revision"))
                 } else {
