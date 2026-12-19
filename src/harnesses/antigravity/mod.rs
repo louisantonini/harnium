@@ -1,0 +1,24 @@
+mod capabilities {
+    pub mod acp;
+    pub mod extensions;
+    pub mod launch;
+    pub mod session;
+}
+
+#[test]
+fn provisional_inventory_has_unique_ids_and_sources() {
+    use capabilities::{acp, extensions, launch, session};
+    let mut ids = std::collections::HashSet::new();
+    for group in [
+        launch::INVENTORY,
+        session::INVENTORY,
+        extensions::INVENTORY,
+        acp::INVENTORY,
+    ] {
+        for op in group {
+            assert!(ids.insert(op.name), "duplicate {}", op.name);
+            assert!(!op.source.is_empty() && !op.usage.is_empty(), "{}", op.name);
+            assert!(!op.implemented());
+        }
+    }
+}
