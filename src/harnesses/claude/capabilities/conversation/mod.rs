@@ -45,6 +45,7 @@ pub const OPERATIONS: &[Operation] = &[
     draft::INSERT,
     control::SEND,
     control::OBSERVE,
+    control::QUEUE_OBSERVE,
     control::HOLD,
     control::HOLD_BACKSPACE,
     live!(

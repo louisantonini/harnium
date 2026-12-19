@@ -86,6 +86,45 @@ pub const OBSERVE: Operation = Operation::new(
     ])),
 });
 
+const QUEUE_OBSERVE_ROUTES: &[Implementation] = &[Implementation {
+    id: "inspector",
+    interface: "Bun inspector over private Unix socket",
+    custom: true,
+    target: Target::Socket(include_str!("queue_observe.js")),
+    tested: None,
+}
+.tested_on(
+    "2.1.332",
+    "tests/observe.py",
+    "interactive prompt on a private inspector socket",
+)];
+
+pub const QUEUE_OBSERVE: Operation = Operation::new(
+    "queue.observe",
+    "Stream initial pending queue and queue changes as NDJSON",
+    "Claude TUI · messageQueue.subscribe and getCommandQueueSnapshot",
+    QUEUE_OBSERVE_ROUTES,
+)
+.bind(Contract {
+    path: "observe queue",
+    args: || {
+        let mut args = target();
+        args.push(option("limit", "RECORDS"));
+        args
+    },
+    effect: Effect::Observe,
+    response: Response::Stream(Shape::Object(&[
+        ("event", Shape::String),
+        (
+            "messages",
+            Shape::Array(&Shape::Object(&[
+                ("text", Shape::String),
+                ("wait", Shape::Boolean),
+            ])),
+        ),
+    ])),
+});
+
 pub const HOLD: Operation = Operation::new(
     "prompt.hold",
     "Hold one matching Enter on an exact draft for up to 10 seconds",
