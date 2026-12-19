@@ -374,6 +374,7 @@ def run_test(home: Path, port: int) -> None:
             assert res.returncode == 0, (res.stderr, res.stdout)
             record = json.loads(res.stdout)
             assert record["meta"] == {
+                "harness": "claude",
                 "capability": "question",
                 "implementation": "inspector",
                 "outcome": "observed",
@@ -517,6 +518,7 @@ def run_test(home: Path, port: int) -> None:
         assert ans.returncode == 0, (ans.stderr, ans.stdout)
         ans_record = json.loads(ans.stdout)
         assert ans_record["meta"] == {
+            "harness": "claude",
             "capability": "question.answer",
             "implementation": "inspector",
             "outcome": "dispatched",

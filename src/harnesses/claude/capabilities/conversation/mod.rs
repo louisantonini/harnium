@@ -1,8 +1,8 @@
 pub mod control;
 pub mod draft;
-pub mod queue;
 pub mod interrupt;
 pub mod question;
+pub mod queue;
 pub mod reply;
 use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Target};

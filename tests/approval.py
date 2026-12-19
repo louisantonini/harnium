@@ -294,6 +294,7 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
             assert r.returncode == 0, (r.stderr, r.stdout)
             rec = json.loads(r.stdout)
             assert rec["meta"] == {
+                "harness": "claude",
                 "capability": "approval",
                 "implementation": "inspector",
                 "outcome": "observed",
@@ -373,6 +374,7 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         assert deny_proc.returncode == 0, (deny_proc.stderr, deny_proc.stdout)
         deny_rec = json.loads(deny_proc.stdout)
         assert deny_rec["meta"] == {
+            "harness": "claude",
             "capability": "approval.resolve",
             "implementation": "inspector",
             "outcome": "dispatched",
