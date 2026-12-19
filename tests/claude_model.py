@@ -318,7 +318,12 @@ def run_default_and_switching(port: int) -> None:
             hold_next.set()
             sent = invoke("send", "--socket", str(sock), "--text", "hold during turn")
             assert sent.returncode == 0, sent.stderr
-            assert held_entered.wait(timeout=10), "expected mock server to hold turn"
+            # Keep reading the PTY so a full output buffer cannot stall the TUI.
+            deadline = time.monotonic() + 10
+            while not held_entered.is_set() and time.monotonic() < deadline:
+                drain()
+                assert proc.poll() is None, "claude exited before the held turn"
+            assert held_entered.is_set(), "expected mock server to hold turn"
             drain(0.1)
             busy_insp = json.loads(invoke("inspect", "model", "--socket", str(sock)).stdout)["result"]
             assert busy_insp["turn_active"] is True
