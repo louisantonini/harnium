@@ -41,10 +41,11 @@ pub const OPERATIONS: &[Operation] = &[
         "Claude TUI · keyHandlerRegistry and hasHandler",
         "actions.js",
     ),
-    Operation::discovered(
+    live!(
         "subagents",
         "Inspect active subagents",
         "Claude TUI · store.getState().runningSubagents and tasks",
+        "subagents.js",
     ),
     live!(
         "turn.status",
