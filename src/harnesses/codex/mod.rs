@@ -16,6 +16,7 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
     ("launch", &[capabilities::exec::EXEC]),
     ("launch", capabilities::launch::INVENTORY),
     ("protocol", capabilities::protocol::INVENTORY),
+    ("protocol", capabilities::turn::INVENTORY),
     ("hooks", capabilities::hooks::INVENTORY),
     ("session", capabilities::session_read::INVENTORY),
     ("session", capabilities::daemon::OPERATIONS),

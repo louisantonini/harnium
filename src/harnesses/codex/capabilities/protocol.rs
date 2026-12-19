@@ -29,16 +29,6 @@ pub const INVENTORY: &[Operation] = &[
         "client->server turn/settings/update (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnSettingsUpdate",
     ),
     Operation::discovered(
-        "protocol.turn.steer",
-        "Append steering input to an in-flight turn without interrupting it (context and client metadata require experimentalApi).",
-        "client->server turn/steer · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnSteer",
-    ),
-    Operation::discovered(
-        "protocol.turn.interrupt",
-        "Interrupt an in-flight turn on a thread.",
-        "client->server turn/interrupt · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnInterrupt",
-    ),
-    Operation::discovered(
         "protocol.review.start",
         "Start a code review workflow on a thread.",
         "client->server review/start · app-server-protocol/src/protocol/common.rs#ClientRequest::ReviewStart",
