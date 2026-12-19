@@ -1,6 +1,9 @@
 pub mod control;
 pub mod draft;
 pub mod queue;
+pub mod interrupt;
+pub mod question;
+pub mod reply;
 use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Target};
 
@@ -51,6 +54,11 @@ pub const OPERATIONS: &[Operation] = &[
     control::SUBAGENTS_OBSERVE,
     control::HOLD,
     control::HOLD_BACKSPACE,
+    reply::REPLY,
+    interrupt::ACTIVE,
+    interrupt::INTERRUPT,
+    question::INSPECT,
+    question::ANSWER,
     live!(
         "queue",
         "Inspect pending messages",
@@ -148,7 +156,6 @@ pub const INVENTORY:&[Operation]=&[
         "Inspect session costs, activity and usage limits",
         "/usage /cost /stats",
     ),
-    query!("turn.interrupt",interrupt,"Interrupt the current query and return a receipt when supported"),
     query!("context",getContextUsage,"Read context usage by category","/context"),
     query!("usage",usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET,"Read structured cost and usage data (experimental)"),
     query!("files.rewind",rewindFiles,"Preview or restore tracked files at a user message checkpoint"),

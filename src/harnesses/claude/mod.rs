@@ -25,6 +25,7 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
     ("launch", &[launch::LAUNCH]),
     ("launch", launch::CONTROLS),
     ("conversation", capabilities::conversation::OPERATIONS),
+    ("conversation", capabilities::approval::OPERATIONS),
     ("hooks", capabilities::hooks::OPERATIONS),
     ("plugins", capabilities::plugins::INVENTORY),
     ("settings", capabilities::settings::INVENTORY),
@@ -183,7 +184,29 @@ pub fn execute(
         Target::Global(handle) => handle(args),
         Target::Socket(selector) => {
             let mut connection = connection.ok_or("missing inspector")?;
-            if let Some(contract) = op.contract
+            if op.name == capabilities::conversation::interrupt::INTERRUPT.name {
+                capabilities::conversation::interrupt::execute(
+                    &mut connection,
+                    selector,
+                    matches.ok_or("missing options")?,
+                )
+            } else if capabilities::approval::handles(op) {
+                capabilities::approval::execute(
+                    &mut connection,
+                    op,
+                    selector,
+                    matches.ok_or("missing options")?,
+                )
+            } else if op.name == capabilities::conversation::question::INSPECT.name
+                || op.name == capabilities::conversation::question::ANSWER.name
+            {
+                capabilities::conversation::question::execute(
+                    &mut connection,
+                    op,
+                    selector,
+                    matches.ok_or("missing options")?,
+                )
+            } else if let Some(contract) = op.contract
                 && !matches!(contract.effect, crate::core::contract::Effect::Read)
             {
                 capabilities::conversation::control::execute(
@@ -212,7 +235,9 @@ pub fn execute(
     let status = match &outcome {
         Ok(Output::Streamed) => "streamed",
         Ok(Output::Json(_)) => match op.contract.map(|c| c.effect) {
-            Some(crate::core::contract::Effect::Edit) => "confirmed",
+            Some(crate::core::contract::Effect::Edit | crate::core::contract::Effect::Stop) => {
+                "confirmed"
+            }
             Some(crate::core::contract::Effect::Submit) => "dispatched",
             Some(crate::core::contract::Effect::Queue) => "queued",
             _ => "observed",
