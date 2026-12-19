@@ -174,6 +174,9 @@ const SDK: &[Implementation] = &[sdk_impl(crate::harnesses::claude::interfaces::
 const SDK_MESSAGES: &[Implementation] = &[sdk_impl(
     crate::harnesses::claude::interfaces::sdk::messages,
 )];
+const SDK_SUBAGENTS: &[Implementation] = &[sdk_impl(
+    crate::harnesses::claude::interfaces::sdk::subagents,
+)];
 
 fn sdk_inputs() -> Vec<clap::Arg> {
     vec![
@@ -298,7 +301,8 @@ pub const INVENTORY:&[Operation]=&[
         .bind(Contract::read("session info",||{let mut args=sdk_inputs();args.push(positional("SESSION_ID"));args},SESSION_INFO)),
     Operation::new("session.messages","Read chronological conversation messages from a persisted session transcript","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSessionMessages",SDK_MESSAGES)
         .bind(Contract::read("session messages",||{let mut args=sdk_inputs();args.extend([positional("SESSION_ID"),option("limit","COUNT"),option("offset","COUNT"),flag("include-system-messages")]);args},Shape::Array(&SESSION_MESSAGE))),
-    export!("session.subagents",listSubagents,"List subagent IDs recorded under a persisted session"),
+    Operation::new("session.subagents","List subagent IDs recorded under a persisted session","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#listSubagents",SDK_SUBAGENTS)
+        .bind(Contract::read("session subagents",||{let mut args=sdk_inputs();args.push(positional("SESSION_ID"));args},Shape::Array(&Shape::String))),
     export!("session.subagent-messages",getSubagentMessages,"Read chronological conversation messages from a subagent transcript"),
     export!("session.fork",forkSession,"Fork a persisted session transcript into a new branch with fresh UUIDs"),
     export!("session.rename",renameSession,"Rename a persisted session by appending a custom-title entry"),

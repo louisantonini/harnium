@@ -153,3 +153,13 @@ pub fn messages(args: &clap::ArgMatches) -> Result<Output> {
     }
     Ok(Output::Json(value))
 }
+
+pub fn subagents(args: &clap::ArgMatches) -> Result<Output> {
+    let (root, dir) = parse_sdk_project(args)?;
+    let id = parse_session_id(args)?;
+    let value = invoke(root, "subagents", &json!({ "dir": dir, "id": id }))?;
+    if value.is_null() {
+        return Err("no matching persisted session".into());
+    }
+    Ok(Output::Json(value))
+}

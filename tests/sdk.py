@@ -12,6 +12,18 @@ sys.dont_write_bytecode = True
 from fixture import Messages, harnctl
 
 
+class SubagentMessages(Messages):
+    def tool_request(self, body):
+        conversation = json.dumps(body.get("messages", []))
+        if "sdk-subagent-probe" in conversation and "tool_result" not in conversation:
+            return "Agent", dict(
+                description="probe worker",
+                prompt="subagent-turn-jasmine",
+                subagent_type="general-purpose",
+            )
+        return None
+
+
 def check(home, port, package):
     config = home / ".claude"
     config.mkdir()
@@ -34,9 +46,11 @@ def check(home, port, package):
 
     assert cli("capabilities")["reference"]["session.info"]["available"] is None
     assert cli("capabilities")["reference"]["session.messages"]["available"] is None
+    assert cli("capabilities")["reference"]["session.subagents"]["available"] is None
     caps = cli("capabilities", "--sdk", package)
     assert caps["reference"]["session.info"]["available"] is True
     assert caps["reference"]["session.messages"]["available"] is True
+    assert caps["reference"]["session.subagents"]["available"] is True
     args = ["--project", home, "--sdk", package]
     assert cli("session", "list", *args) == []
     result = run("claude", "-p", "--output-format", "json", "sdk-test-orchid")
@@ -62,15 +76,25 @@ def check(home, port, package):
     assert first_two + next_two == messages
     with_system = cli("session", "messages", sid, "--include-system-messages", *args)
     assert [m for m in with_system if m["type"] in ("user", "assistant")] == messages
+    assert cli("session", "subagents", sid, *args) == []
+    sub_run = run("claude", "-p", "--tools", "Agent", "--allowedTools", "Agent",
+                  "--output-format", "json", "sdk-subagent-probe")
+    assert sub_run.returncode == 0, sub_run.stderr
+    sub_sid = json.loads(sub_run.stdout)["session_id"]
+    agent_id, = cli("session", "subagents", sub_sid, *args)
+    assert isinstance(agent_id, str) and agent_id
     other = home / "other"
     other.mkdir()
     assert cli("session", "list", "--sdk", package, "--project", other) == []
     assert run(*harnctl, "session", "info", sid, "--sdk", package, "--project", other).returncode
     assert run(*harnctl, "session", "messages", sid, "--sdk", package, "--project", other).returncode
     assert run(*harnctl, "session", "messages", sid, "--sdk", package).returncode
+    assert run(*harnctl, "session", "subagents", sub_sid, "--sdk", package, "--project", other).returncode
+    assert run(*harnctl, "session", "subagents", sub_sid, "--sdk", package).returncode
     for bad in ("../not-an-id", "99999999-1111-4333-8444-555555555555"):
         assert run(*harnctl, "session", "info", bad, *args).returncode
         assert run(*harnctl, "session", "messages", bad, *args).returncode
+        assert run(*harnctl, "session", "subagents", bad, *args).returncode
     for bad_opt in (("--limit", "0"), ("--limit=-1",), ("--limit", "abc"), ("--offset=-1",), ("--offset", "abc")):
         assert run(*harnctl, "session", "messages", sid, *bad_opt, *args).returncode
     (other / "package.json").write_text((package / "package.json").read_text())
@@ -78,14 +102,16 @@ def check(home, port, package):
     bad_caps = cli("capabilities", "--sdk", other)["reference"]
     assert bad_caps["sessions.list"]["available"] is False
     assert bad_caps["session.messages"]["available"] is False
+    assert bad_caps["session.subagents"]["available"] is False
     assert run(*harnctl, "session", "list", "--sdk", other, "--project", home).returncode
     assert run(*harnctl, "session", "messages", sid, "--sdk", other, "--project", home).returncode
+    assert run(*harnctl, "session", "subagents", sub_sid, "--sdk", other, "--project", home).returncode
     assert not (home / "unexpected").exists()
-    print("Agent SDK matched session metadata and chronological messages, pagination, project isolation and package checks passed.")
+    print("Agent SDK matched session metadata, messages, subagent listing, project isolation and package checks passed.")
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Messages) as server:
+    with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), SubagentMessages) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             check(Path(tmp).resolve(), server.server_port, Path(sys.argv[3]).resolve(strict=True))
