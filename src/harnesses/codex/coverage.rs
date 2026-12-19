@@ -230,8 +230,8 @@ pub(crate) fn report(installed: &str) -> Value {
         "hook_checks": [],
         "tested_platform": "macOS arm64", "tested_version": TESTED,
         "limits": [
-            "Implemented operations are capabilities discovery, interactive launch (launch.interactive), guarded launch controls (--model, --resume, --fork), typed non-interactive exec (launch.exec), persisted session listing/reading (session.thread.list, session.thread.read), paged turn/item snapshot recovery (session.thread.turns.list, session.thread.items.list, session.thread.items.read), read-only parent-scoped subagent discovery (subagents.protocol.list), read-only model catalog listing (protocol.model.list), and read-only project-scoped skill discovery (protocol.skills.list) over a disposable stdio App Server, plus read-only loaded thread discovery (session.thread.loaded.list), read-only active turn status inspection (protocol.turn.status), ordinary once-only approvals, guarded pending user input discovery and exact-ID replies, bounded turn observation (protocol.turn.events), idle loaded thread turn start (protocol.turn.start), and explicitly targeted live turn steering and interruption (protocol.turn.steer, protocol.turn.interrupt) over an explicitly targeted local daemon socket (no auto-start or live user daemon access); other live App Server operations, hooks, interactive TUI controls, and remaining subagent operations remain unimplemented.",
-            "Verification is scoped to the exercised implementation and fixture. Interactive launch, --model, --resume, and --fork handoffs are verified in a disposable isolated PTY with a local mock provider and no live model requests (handoff does not claim turn delivery); non-interactive exec is verified against a local mock Responses endpoint; persisted session reads, paged turn/item snapshot recovery, parent-scoped subagent discovery, and project-scoped skill discovery are verified against isolated local Codex fixtures with cross-project isolation, parent-child linkage, and experimental gating checks (persisted snapshots are not event replay); model catalog listing is verified against isolated local-only Codex provider fixtures with pagination and supported reasoning effort checks; loaded daemon thread discovery, read-only active turn status inspection, guarded user input on waiting threads, bounded observation via thread/resume on loaded threads, idle-thread turn start, and live turn steer/interrupt controls are verified against an owned temporary isolated Codex daemon socket with a fake local Responses endpoint. Native passthrough alone earns no coverage.",
+            "Implemented operations are capabilities discovery, interactive launch (launch.interactive), guarded launch controls (--model, --effort, --resume, --fork, --sandbox, --approval-policy), typed non-interactive exec (launch.exec), persisted session listing/reading (session.thread.list, session.thread.read), paged turn/item snapshot recovery (session.thread.turns.list, session.thread.items.list, session.thread.items.read), read-only parent-scoped subagent discovery (subagents.protocol.list), read-only sanitised account status inspection (protocol.account.read, refreshToken=false), read-only model catalog listing (protocol.model.list), read-only collaboration mode preset listing (protocol.collaboration_mode.list), read-only project-scoped skill discovery (protocol.skills.list), account rate-limit inspection (protocol.account.rate_limits.read), and explicit-home SessionStart/UserPromptSubmit context hook registration (hooks.session_start.inject_context, hooks.user_prompt_submit.inject_context) over a disposable stdio App Server, plus read-only loaded thread discovery (session.thread.loaded.list), thread-scoped token usage observation (session.event.thread.token_usage.updated), read-only active turn status inspection (protocol.turn.status), ordinary once-only command/file-change and turn-scoped permissions approvals (protocol.approval.pending, protocol.approval.command, protocol.approval.file_change, protocol.approval.permissions), guarded pending user input discovery and exact-ID replies, bounded turn observation (protocol.turn.events), bounded subagent activity observation (subagents.protocol.observe-activity), idle loaded thread turn start (protocol.turn.start), and explicitly targeted live turn steering and interruption (protocol.turn.steer, protocol.turn.interrupt) over an explicitly targeted local daemon socket (no auto-start or live user daemon access); other live App Server operations, remaining hooks, interactive TUI controls, and remaining subagent operations remain unimplemented.",
+            "Verification is scoped to the exercised implementation and fixture. Interactive launch, --model, --resume, --fork, --sandbox, and --approval-policy handoffs are verified in a disposable isolated PTY with a local mock provider and no live model requests (handoff does not claim turn delivery); --effort handoff is verified in a disposable isolated PTY against a local fake Responses endpoint confirming the emitted reasoning effort; non-interactive exec is verified against a local mock Responses endpoint; persisted session reads, paged turn/item snapshot recovery, parent-scoped subagent discovery, and project-scoped skill discovery are verified against isolated local Codex fixtures with cross-project isolation, parent-child linkage, and experimental gating checks (persisted snapshots are not event replay); sanitised account status inspection (protocol.account.read) is verified against isolated local Codex and mock App Server fixtures with refreshToken=false and zero live account or network access; model catalog listing and collaboration mode preset listing are verified against isolated local-only Codex provider fixtures with pagination, supported reasoning effort, and experimentalApi gating checks; account rate-limit inspection is verified via disposable stdio App Server against an isolated local mock ChatGPT usage backend with fake credentials; SessionStart and UserPromptSubmit context hook registration, explicit opt-in trust approval, readback, and model-input delivery are verified against an isolated local Codex config and fake Responses endpoint; loaded daemon thread discovery, thread-scoped token usage observation, read-only active turn status inspection, guarded command/file-change/permissions approvals and user input on waiting threads, bounded observation via thread/resume on loaded threads (turn events and subagent activity with multi_agent_v2), idle-thread turn start, and live turn steer/interrupt controls are verified against an owned temporary isolated Codex daemon socket with a fake local Responses endpoint. Native passthrough alone earns no coverage.",
             "Sources describe the reference revision (rust-v0.179.0). Cross-interface overlaps remain provisional until contracts are implemented and compared."
         ]
     })
@@ -247,7 +247,7 @@ mod tests {
         let r = report("0.178.0");
         assert_eq!(r["version_match"], false);
         assert_eq!(r["counts"]["verified"], 0);
-        assert_eq!(r["counts"]["implemented"], 25);
+        assert_eq!(r["counts"]["implemented"], 39);
         assert_eq!(r["reference"]["capabilities"]["verified"], false);
         assert_eq!(r["reference"]["launch.interactive"]["implemented"], true);
         assert_eq!(r["reference"]["launch.interactive"]["verified"], false);
@@ -255,12 +255,33 @@ mod tests {
         assert_eq!(r["reference"]["launch.control.model"]["implemented"], true);
         assert_eq!(r["reference"]["launch.control.model"]["verified"], false);
         assert_eq!(r["reference"]["launch.control.model"]["available"], true);
+        assert_eq!(r["reference"]["launch.control.effort"]["implemented"], true);
+        assert_eq!(r["reference"]["launch.control.effort"]["verified"], false);
+        assert_eq!(r["reference"]["launch.control.effort"]["available"], true);
         assert_eq!(r["reference"]["launch.control.resume"]["implemented"], true);
         assert_eq!(r["reference"]["launch.control.resume"]["verified"], false);
         assert_eq!(r["reference"]["launch.control.resume"]["available"], true);
         assert_eq!(r["reference"]["launch.control.fork"]["implemented"], true);
         assert_eq!(r["reference"]["launch.control.fork"]["verified"], false);
         assert_eq!(r["reference"]["launch.control.fork"]["available"], true);
+        assert_eq!(
+            r["reference"]["launch.control.sandbox"]["implemented"],
+            true
+        );
+        assert_eq!(r["reference"]["launch.control.sandbox"]["verified"], false);
+        assert_eq!(r["reference"]["launch.control.sandbox"]["available"], true);
+        assert_eq!(
+            r["reference"]["launch.control.approval_policy"]["implemented"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["launch.control.approval_policy"]["verified"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["launch.control.approval_policy"]["available"],
+            true
+        );
         assert_eq!(r["reference"]["session.thread.list"]["implemented"], true);
         assert_eq!(r["reference"]["session.thread.list"]["verified"], false);
         assert_eq!(r["reference"]["session.thread.list"]["available"], false);
@@ -288,6 +309,30 @@ mod tests {
             r["reference"]["session.thread.loaded.list"]["available"],
             false
         );
+        assert_eq!(
+            r["reference"]["session.thread.compact.start"]["implemented"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["session.thread.compact.start"]["verified"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["session.thread.compact.start"]["available"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["session.thread.background_terminals.list"]["implemented"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["session.thread.background_terminals.list"]["verified"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["session.thread.background_terminals.list"]["available"],
+            false
+        );
         assert_eq!(r["reference"]["protocol.turn.steer"]["implemented"], true);
         assert_eq!(r["reference"]["protocol.turn.steer"]["verified"], false);
         assert_eq!(r["reference"]["protocol.turn.steer"]["available"], false);
@@ -309,18 +354,111 @@ mod tests {
         assert_eq!(r["reference"]["protocol.turn.events"]["implemented"], true);
         assert_eq!(r["reference"]["protocol.turn.events"]["verified"], false);
         assert_eq!(r["reference"]["protocol.turn.events"]["available"], false);
+        assert_eq!(
+            r["reference"]["session.event.thread.token_usage.updated"]["implemented"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["session.event.thread.token_usage.updated"]["verified"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["session.event.thread.token_usage.updated"]["available"],
+            false
+        );
         assert_eq!(r["reference"]["launch.exec"]["implemented"], true);
         assert_eq!(r["reference"]["launch.exec"]["verified"], false);
         assert_eq!(r["reference"]["launch.exec"]["available"], true);
-        assert_eq!(r["reference"]["subagents.protocol.list"]["implemented"], true);
+        assert_eq!(
+            r["reference"]["subagents.protocol.list"]["implemented"],
+            true
+        );
         assert_eq!(r["reference"]["subagents.protocol.list"]["verified"], false);
-        assert_eq!(r["reference"]["subagents.protocol.list"]["available"], false);
+        assert_eq!(
+            r["reference"]["subagents.protocol.list"]["available"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["subagents.protocol.observe-activity"]["implemented"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["subagents.protocol.observe-activity"]["verified"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["subagents.protocol.observe-activity"]["available"],
+            false
+        );
+        assert_eq!(r["reference"]["protocol.account.read"]["implemented"], true);
+        assert_eq!(r["reference"]["protocol.account.read"]["verified"], false);
+        assert_eq!(r["reference"]["protocol.account.read"]["available"], false);
         assert_eq!(r["reference"]["protocol.model.list"]["implemented"], true);
         assert_eq!(r["reference"]["protocol.model.list"]["verified"], false);
         assert_eq!(r["reference"]["protocol.model.list"]["available"], false);
+        assert_eq!(
+            r["reference"]["protocol.collaboration_mode.list"]["implemented"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["protocol.collaboration_mode.list"]["verified"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["protocol.collaboration_mode.list"]["available"],
+            false
+        );
         assert_eq!(r["reference"]["protocol.skills.list"]["implemented"], true);
         assert_eq!(r["reference"]["protocol.skills.list"]["verified"], false);
         assert_eq!(r["reference"]["protocol.skills.list"]["available"], false);
+        assert_eq!(
+            r["reference"]["protocol.account.rate_limits.read"]["implemented"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["protocol.account.rate_limits.read"]["verified"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["protocol.account.rate_limits.read"]["available"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["hooks.session_start.inject_context"]["implemented"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["hooks.session_start.inject_context"]["verified"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["hooks.session_start.inject_context"]["available"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["hooks.user_prompt_submit.inject_context"]["implemented"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["hooks.user_prompt_submit.inject_context"]["verified"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["hooks.user_prompt_submit.inject_context"]["available"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["protocol.mcp_server.status.list"]["implemented"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["protocol.mcp_server.status.list"]["verified"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["protocol.mcp_server.status.list"]["available"],
+            false
+        );
     }
 
     #[test]
@@ -328,8 +466,8 @@ mod tests {
         let r = report(TARGET);
         assert_eq!(r["version_match"], true);
         assert_eq!(r["harness"], "codex");
-        assert_eq!(r["counts"]["commands"], 22);
-        assert_eq!(r["counts"]["implemented"], 25);
+        assert_eq!(r["counts"]["commands"], 33);
+        assert_eq!(r["counts"]["implemented"], 39);
         assert_eq!(r["commands"]["launch"], "launch.interactive");
         assert_eq!(r["commands"]["exec"], "launch.exec");
         assert_eq!(r["commands"]["session list"], "session.thread.list");
@@ -340,7 +478,22 @@ mod tests {
             r["commands"]["session items read"],
             "session.thread.items.read"
         );
-        assert_eq!(r["commands"]["session loaded"], "session.thread.loaded.list");
+        assert_eq!(
+            r["commands"]["session loaded"],
+            "session.thread.loaded.list"
+        );
+        assert_eq!(
+            r["commands"]["session token-usage"],
+            "session.event.thread.token_usage.updated"
+        );
+        assert_eq!(
+            r["commands"]["session compact"],
+            "session.thread.compact.start"
+        );
+        assert_eq!(
+            r["commands"]["session background-terminals list"],
+            "session.thread.background_terminals.list"
+        );
         assert_eq!(r["commands"]["turn steer"], "protocol.turn.steer");
         assert_eq!(r["commands"]["turn interrupt"], "protocol.turn.interrupt");
         assert_eq!(r["commands"]["turn status"], "protocol.turn.status");
@@ -366,11 +519,45 @@ mod tests {
             r["commands"]["approval file-change"],
             "protocol.approval.file_change"
         );
+        assert_eq!(
+            r["commands"]["approval permissions"],
+            "protocol.approval.permissions"
+        );
         assert_eq!(r["commands"]["subagents list"], "subagents.protocol.list");
+        assert_eq!(
+            r["commands"]["subagents activity"],
+            "subagents.protocol.observe-activity"
+        );
+        assert_eq!(r["commands"]["account read"], "protocol.account.read");
         assert_eq!(r["commands"]["model list"], "protocol.model.list");
+        assert_eq!(
+            r["commands"]["collaboration-mode list"],
+            "protocol.collaboration_mode.list"
+        );
+        assert_eq!(
+            r["commands"]["account rate-limits"],
+            "protocol.account.rate_limits.read"
+        );
+        assert_eq!(
+            r["commands"]["mcp status"],
+            "protocol.mcp_server.status.list"
+        );
         assert_eq!(r["commands"]["skills list"], "protocol.skills.list");
+        assert_eq!(
+            r["commands"]["hooks session-start"],
+            "hooks.session_start.inject_context"
+        );
+        assert_eq!(
+            r["commands"]["hooks user-prompt-submit"],
+            "hooks.user_prompt_submit.inject_context"
+        );
         assert_eq!(r["reference"]["launch.control.model"]["command"], "launch");
         assert_eq!(r["reference"]["launch.control.model"]["parameter"], "model");
+        assert_eq!(r["reference"]["launch.control.effort"]["command"], "launch");
+        assert_eq!(
+            r["reference"]["launch.control.effort"]["parameter"],
+            "effort"
+        );
         assert_eq!(r["reference"]["launch.control.resume"]["command"], "launch");
         assert_eq!(
             r["reference"]["launch.control.resume"]["parameter"],
@@ -378,14 +565,60 @@ mod tests {
         );
         assert_eq!(r["reference"]["launch.control.fork"]["command"], "launch");
         assert_eq!(r["reference"]["launch.control.fork"]["parameter"], "fork");
+        assert_eq!(
+            r["reference"]["launch.control.sandbox"]["command"],
+            "launch"
+        );
+        assert_eq!(
+            r["reference"]["launch.control.sandbox"]["parameter"],
+            "sandbox"
+        );
+        assert_eq!(
+            r["reference"]["launch.control.approval_policy"]["command"],
+            "launch"
+        );
+        assert_eq!(
+            r["reference"]["launch.control.approval_policy"]["parameter"],
+            "approval-policy"
+        );
         assert_eq!(r["reference"]["session.thread.list"]["available"], true);
         assert_eq!(r["reference"]["session.thread.read"]["available"], true);
-        assert_eq!(r["reference"]["session.thread.turns.list"]["available"], true);
-        assert_eq!(r["reference"]["session.thread.items.list"]["available"], true);
-        assert_eq!(r["reference"]["session.thread.items.read"]["available"], true);
+        assert_eq!(
+            r["reference"]["session.thread.turns.list"]["available"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["session.thread.items.list"]["available"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["session.thread.items.read"]["available"],
+            true
+        );
         assert_eq!(r["reference"]["subagents.protocol.list"]["available"], true);
+        assert_eq!(r["reference"]["protocol.account.read"]["available"], true);
         assert_eq!(r["reference"]["protocol.model.list"]["available"], true);
+        assert_eq!(
+            r["reference"]["protocol.collaboration_mode.list"]["available"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["protocol.account.rate_limits.read"]["available"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["protocol.mcp_server.status.list"]["available"],
+            true
+        );
         assert_eq!(r["reference"]["protocol.skills.list"]["available"], true);
+        assert_eq!(
+            r["reference"]["hooks.session_start.inject_context"]["available"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["hooks.user_prompt_submit.inject_context"]["available"],
+            true
+        );
         assert_eq!(
             r["reference"]["session.thread.loaded.list"]["available"],
             Value::Null
@@ -394,7 +627,34 @@ mod tests {
             r["reference"]["session.thread.loaded.list"]["requires_instance"],
             true
         );
-        assert_eq!(r["reference"]["protocol.turn.steer"]["available"], Value::Null);
+        assert_eq!(
+            r["reference"]["session.thread.compact.start"]["available"],
+            Value::Null
+        );
+        assert_eq!(
+            r["reference"]["session.thread.compact.start"]["requires_instance"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["session.thread.background_terminals.list"]["available"],
+            Value::Null
+        );
+        assert_eq!(
+            r["reference"]["session.thread.background_terminals.list"]["requires_instance"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["session.thread.background_terminals.clean"]["implemented"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["session.thread.background_terminals.terminate"]["implemented"],
+            false
+        );
+        assert_eq!(
+            r["reference"]["protocol.turn.steer"]["available"],
+            Value::Null
+        );
         assert_eq!(
             r["reference"]["protocol.turn.steer"]["requires_instance"],
             true
@@ -415,7 +675,10 @@ mod tests {
             r["reference"]["protocol.turn.status"]["requires_instance"],
             true
         );
-        assert_eq!(r["reference"]["protocol.turn.start"]["available"], Value::Null);
+        assert_eq!(
+            r["reference"]["protocol.turn.start"]["available"],
+            Value::Null
+        );
         assert_eq!(
             r["reference"]["protocol.turn.start"]["requires_instance"],
             true
@@ -428,21 +691,60 @@ mod tests {
             r["reference"]["protocol.turn.events"]["requires_instance"],
             true
         );
+        assert_eq!(
+            r["reference"]["session.event.thread.token_usage.updated"]["available"],
+            Value::Null
+        );
+        assert_eq!(
+            r["reference"]["session.event.thread.token_usage.updated"]["requires_instance"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["subagents.protocol.observe-activity"]["available"],
+            Value::Null
+        );
+        assert_eq!(
+            r["reference"]["subagents.protocol.observe-activity"]["requires_instance"],
+            true
+        );
         if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            assert_eq!(r["counts"]["verified"], 25);
+            assert_eq!(r["counts"]["verified"], 39);
             assert_eq!(r["reference"]["capabilities"]["verified"], true);
             assert_eq!(r["reference"]["launch.interactive"]["verified"], true);
             assert_eq!(r["reference"]["launch.control.model"]["verified"], true);
+            assert_eq!(r["reference"]["launch.control.effort"]["verified"], true);
             assert_eq!(r["reference"]["launch.control.resume"]["verified"], true);
             assert_eq!(r["reference"]["launch.control.fork"]["verified"], true);
+            assert_eq!(r["reference"]["launch.control.sandbox"]["verified"], true);
+            assert_eq!(
+                r["reference"]["launch.control.approval_policy"]["verified"],
+                true
+            );
             assert_eq!(r["reference"]["launch.exec"]["verified"], true);
             assert_eq!(r["reference"]["session.thread.list"]["verified"], true);
             assert_eq!(r["reference"]["session.thread.read"]["verified"], true);
-            assert_eq!(r["reference"]["session.thread.turns.list"]["verified"], true);
-            assert_eq!(r["reference"]["session.thread.items.list"]["verified"], true);
-            assert_eq!(r["reference"]["session.thread.items.read"]["verified"], true);
+            assert_eq!(
+                r["reference"]["session.thread.turns.list"]["verified"],
+                true
+            );
+            assert_eq!(
+                r["reference"]["session.thread.items.list"]["verified"],
+                true
+            );
+            assert_eq!(
+                r["reference"]["session.thread.items.read"]["verified"],
+                true
+            );
             assert_eq!(
                 r["reference"]["session.thread.loaded.list"]["verified"],
+                true
+            );
+            assert_eq!(
+                r["reference"]["session.thread.compact.start"]["verified"],
+                true
+            );
+            assert_eq!(
+                r["reference"]["session.thread.background_terminals.list"]["verified"],
                 true
             );
             assert_eq!(r["reference"]["protocol.turn.steer"]["verified"], true);
@@ -450,6 +752,10 @@ mod tests {
             assert_eq!(r["reference"]["protocol.turn.status"]["verified"], true);
             assert_eq!(r["reference"]["protocol.turn.start"]["verified"], true);
             assert_eq!(r["reference"]["protocol.turn.events"]["verified"], true);
+            assert_eq!(
+                r["reference"]["session.event.thread.token_usage.updated"]["verified"],
+                true
+            );
             assert_eq!(
                 r["reference"]["protocol.tool.request_user_input.pending"]["verified"],
                 true
@@ -470,9 +776,38 @@ mod tests {
                 r["reference"]["protocol.approval.file_change"]["verified"],
                 true
             );
+            assert_eq!(
+                r["reference"]["protocol.approval.permissions"]["verified"],
+                true
+            );
             assert_eq!(r["reference"]["subagents.protocol.list"]["verified"], true);
+            assert_eq!(
+                r["reference"]["subagents.protocol.observe-activity"]["verified"],
+                true
+            );
+            assert_eq!(r["reference"]["protocol.account.read"]["verified"], true);
             assert_eq!(r["reference"]["protocol.model.list"]["verified"], true);
+            assert_eq!(
+                r["reference"]["protocol.collaboration_mode.list"]["verified"],
+                true
+            );
+            assert_eq!(
+                r["reference"]["protocol.account.rate_limits.read"]["verified"],
+                true
+            );
+            assert_eq!(
+                r["reference"]["protocol.mcp_server.status.list"]["verified"],
+                true
+            );
             assert_eq!(r["reference"]["protocol.skills.list"]["verified"], true);
+            assert_eq!(
+                r["reference"]["hooks.session_start.inject_context"]["verified"],
+                true
+            );
+            assert_eq!(
+                r["reference"]["hooks.user_prompt_submit.inject_context"]["verified"],
+                true
+            );
         } else {
             assert_eq!(r["counts"]["verified"], 0);
         }

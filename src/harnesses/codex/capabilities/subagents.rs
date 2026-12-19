@@ -1,8 +1,10 @@
+#[path = "subagents_activity.rs"]
+pub mod activity;
 #[path = "subagents_list.rs"]
 mod list;
 
 use crate::core::Operation;
-use crate::core::contract::Contract;
+use crate::core::contract::{Contract, Effect, Response};
 
 pub const INVENTORY: &[Operation] = &[
     Operation::discovered(
@@ -46,11 +48,18 @@ pub const INVENTORY: &[Operation] = &[
         "Observe model-initiated subagent collaboration tool calls (collabAgentToolCall items with sender/receiver thread IDs, tool kind, and per-agent states) via live notifications or thread history",
         "item/started (server->client) · item/completed (server->client) · app-server/src/bespoke_event_handling.rs · protocol/src/items.rs#CollabAgentToolCallItem",
     ),
-    Operation::discovered(
+    Operation::new(
         "subagents.protocol.observe-activity",
-        "Observe subagent lifecycle transitions (subAgentActivity items: started, interacted, interrupted, completed) and turn-level ThreadTurnAgentActivity metadata summaries",
-        "item/started (server->client) · item/completed (server->client) · thread/metadata/list (client->server) · protocol/src/items.rs#SubAgentActivityItem",
-    ),
+        "Observe bounded live subagent lifecycle transitions (subAgentActivity items: started, interacted, interrupted, completed) for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread",
+        "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe + item/started + item/completed · protocol/src/items.rs#SubAgentActivityItem",
+        activity::DAEMON_ACTIVITY,
+    )
+    .bind(Contract {
+        path: "subagents activity",
+        args: activity::args,
+        effect: Effect::Observe,
+        response: Response::Json(activity::RESPONSE_SHAPE),
+    }),
     Operation::discovered(
         "subagents.protocol.inject-mail",
         "Inject inter-agent ResponseItem::AgentMessage mailbox items (with valid AgentPath author and recipient) into a Multi-Agent V2/V3 subagent thread; experimental, requires native multi-agent tools enabled",

@@ -1,3 +1,7 @@
+#[path = "launch_effort.rs"]
+mod effort;
+#[path = "launch_policy.rs"]
+mod policy;
 #[path = "launch_resume.rs"]
 mod resume;
 
@@ -48,8 +52,9 @@ const INTERNAL_ARG1_FLAGS: &[&str] = &[
 ];
 
 fn arguments() -> Vec<Arg> {
-    let mut args = vec![option("model", "MODEL")];
+    let mut args = vec![option("model", "MODEL"), effort::argument()];
     args.extend(resume::arguments());
+    args.extend(policy::arguments());
     args.push(
         Arg::new("native")
             .last(true)
@@ -95,6 +100,20 @@ pub const CONTROLS: &[Operation] = &[
     )
     .parameter("model"),
     Operation::new(
+        "launch.control.effort",
+        "Select initial reasoning effort via `-c model_reasoning_effort=<LEVEL>`",
+        "utils/cli/src/config_override.rs#CliConfigOverrides::raw_overrides, protocol/src/openai_models.rs#ReasoningEffort",
+        &[
+            Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
+                .tested_on(
+                    "0.179.0",
+                    "tests/codex_effort.py",
+                    "disposable isolated PTY handoff against a local fake Responses endpoint",
+                ),
+        ],
+    )
+    .parameter("effort"),
+    Operation::new(
         "launch.control.resume",
         "Resume a saved interactive session by explicit UUID via `codex resume <SESSION_ID>`",
         "cli/src/main.rs#Subcommand::Resume, cli/src/main.rs#ResumeCommand",
@@ -122,6 +141,34 @@ pub const CONTROLS: &[Operation] = &[
         ],
     )
     .parameter("fork"),
+    Operation::new(
+        "launch.control.sandbox",
+        "Select the shell command sandbox policy (`read-only`, `workspace-write`, `danger-full-access`) via `-s`/`--sandbox` (incompatible with `--cloud`, `--approve-for-me`, and bypass)",
+        "utils/cli/src/shared_options.rs#SharedCliOptions::sandbox_mode",
+        &[
+            Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
+                .tested_on(
+                    "0.179.0",
+                    "tests/codex_launch_policy.py",
+                    "disposable isolated PTY handoff and /status readback without live model requests",
+                ),
+        ],
+    )
+    .parameter("sandbox"),
+    Operation::new(
+        "launch.control.approval_policy",
+        "Configure when human approval is required (`on-request`, `never`) via `-a`/`--ask-for-approval` (interactive TUI only; conflicts with `--cloud`, `--approve-for-me`, and bypass)",
+        "tui/src/cli.rs#Cli::approval_policy",
+        &[
+            Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
+                .tested_on(
+                    "0.179.0",
+                    "tests/codex_launch_policy.py",
+                    "disposable isolated PTY handoff and /status readback without live model requests",
+                ),
+        ],
+    )
+    .parameter("approval-policy"),
 ];
 
 fn parse(args: &[String]) -> Result<clap::ArgMatches> {
@@ -195,7 +242,9 @@ fn launch(args: &[String]) -> Result<Command> {
     {
         return Err("invalid --model".into());
     }
+    let effort = effort::parse(&matches);
     let session = resume::parse_target(&matches)?;
+    let policy = policy::parse(&matches);
 
     let mut i = 0;
     let mut saw_positional = false;
@@ -219,6 +268,13 @@ fn launch(args: &[String]) -> Result<Command> {
             if let Some(target) = session {
                 resume::check_flag_conflict(target, flag)?;
             }
+            policy::check_flag_conflict(
+                policy,
+                arg,
+                flag,
+                inline_val,
+                forwarded.get(i + 1).copied(),
+            )?;
             if model.is_some() {
                 if flag == "--model"
                     || flag == "-m"
@@ -237,6 +293,14 @@ fn launch(args: &[String]) -> Result<Command> {
                         return Err("cannot override --model via config override".into());
                     }
                 }
+            }
+            if effort.is_some() {
+                effort::check_native_conflict(
+                    arg,
+                    flag,
+                    inline_val,
+                    forwarded.get(i + 1).copied(),
+                )?;
             }
             if inline_val.is_none() && takes_value(flag) {
                 if matches!(flag, "-i" | "--image") {
@@ -269,6 +333,10 @@ fn launch(args: &[String]) -> Result<Command> {
     if let Some(value) = model {
         cmd.args(["--model", value]);
     }
+    if let Some(level) = effort {
+        effort::apply(&mut cmd, level);
+    }
+    policy::apply(&mut cmd, policy);
     cmd.args(forwarded);
     Ok(cmd)
 }
@@ -338,16 +406,6 @@ pub const INVENTORY: &[Operation] = &[
         "launch.control.add_dir",
         "Grant write access to additional directories alongside the primary workspace via `--add-dir` (repeatable; incompatible with `--cloud`)",
         "utils/cli/src/shared_options.rs#SharedCliOptions::add_dir",
-    ),
-    Operation::discovered(
-        "launch.control.sandbox",
-        "Select the shell command sandbox policy (`read-only`, `workspace-write`, `danger-full-access`) via `-s`/`--sandbox` (incompatible with `--cloud` and `--approve-for-me`)",
-        "utils/cli/src/shared_options.rs#SharedCliOptions::sandbox_mode",
-    ),
-    Operation::discovered(
-        "launch.control.approval_policy",
-        "Configure when human approval is required (`on-request`, `never`) via `-a`/`--ask-for-approval` (interactive TUI only; conflicts with `--approve-for-me` and bypass)",
-        "tui/src/cli.rs#Cli::approval_policy",
     ),
     Operation::discovered(
         "launch.control.approve_for_me",
@@ -967,6 +1025,190 @@ mod tests {
             format!("--resume {id} --model gpt-5 -- -m o3"),
         ] {
             assert!(launch(&args(&raw)).is_err(), "{raw}");
+        }
+    }
+
+    #[test]
+    fn effort_composes_with_model_resume_fork_and_native_passthrough() {
+        let id = "019e72f4-e09a-70f2-b2c2-a153a57b8cc0";
+        let cmd = launch(&[
+            "--model".into(),
+            "gpt-5.4".into(),
+            "--effort".into(),
+            "high".into(),
+            "--".into(),
+            "--no-daemon".into(),
+            "-c".into(),
+            "model_reasoning_summary=concise".into(),
+            "explain $var".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            cmd.get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            [
+                "--model",
+                "gpt-5.4",
+                "-c",
+                "model_reasoning_effort=high",
+                "--no-daemon",
+                "-c",
+                "model_reasoning_summary=concise",
+                "explain $var",
+            ]
+        );
+
+        let resumed = launch(&args(&format!("--resume {id} --effort low -- --no-daemon"))).unwrap();
+        assert_eq!(
+            resumed
+                .get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            [
+                "resume",
+                id,
+                "-c",
+                "model_reasoning_effort=low",
+                "--no-daemon",
+            ]
+        );
+
+        let mut receipt = json!({});
+        annotate(&mut receipt, &args("--model gpt-5.4 --effort xhigh")).unwrap();
+        assert_eq!(
+            receipt["controls"],
+            json!(["launch.control.model", "launch.control.effort"])
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_and_conflicting_effort_arguments() {
+        for raw in [
+            "--effort",
+            "--effort invalid",
+            "--effort HIGH",
+            "--effort low --effort high",
+            "--effort high -- --effort low",
+            "--effort high -- --effort=low",
+            "--effort high -- -c model_reasoning_effort=low",
+            "--effort high -- --config model_reasoning_effort=low",
+            "--effort high -- --config=model_reasoning_effort=low",
+            "--effort high -- -cmodel_reasoning_effort=low",
+            "--effort high -- -c=model_reasoning_effort=low",
+        ] {
+            assert!(launch(&args(raw)).is_err(), "{raw}");
+        }
+        assert!(
+            launch(&[
+                "--effort".into(),
+                "high".into(),
+                "--".into(),
+                "-c".into(),
+                "model_reasoning_effort = low".into(),
+            ])
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn sandbox_and_approval_policy_compose_with_session_model_and_passthrough() {
+        let id = "019e72f4-e09a-70f2-b2c2-a153a57b8cc0";
+        let cmd = launch(&[
+            "--resume".into(),
+            id.into(),
+            "--model".into(),
+            "gpt-5".into(),
+            "--sandbox".into(),
+            "read-only".into(),
+            "--approval-policy".into(),
+            "on-request".into(),
+            "--".into(),
+            "--no-daemon".into(),
+            "-c".into(),
+            "note=--sandbox".into(),
+            "--".into(),
+            "--sandbox".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            cmd.get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            [
+                "resume",
+                id,
+                "--model",
+                "gpt-5",
+                "--sandbox",
+                "read-only",
+                "--ask-for-approval",
+                "on-request",
+                "--no-daemon",
+                "-c",
+                "note=--sandbox",
+                "--",
+                "--sandbox",
+            ]
+        );
+
+        let mut receipt = json!({});
+        annotate(
+            &mut receipt,
+            &args("--sandbox workspace-write --approval-policy never"),
+        )
+        .unwrap();
+        assert_eq!(
+            receipt["controls"],
+            json!([
+                "launch.control.sandbox",
+                "launch.control.approval_policy"
+            ])
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_and_conflicting_sandbox_or_approval_policy_arguments() {
+        for raw in [
+            "--sandbox",
+            "--sandbox invalid",
+            "--sandbox read-only --sandbox workspace-write",
+            "--approval-policy",
+            "--approval-policy untrusted",
+            "--approval-policy on-request --approval-policy never",
+            "--dangerously-bypass-approvals-and-sandbox",
+            "--yolo",
+            "--approve-for-me",
+            "--sandbox read-only -- --sandbox workspace-write",
+            "--sandbox read-only -- --sandbox=workspace-write",
+            "--sandbox read-only -- -s workspace-write",
+            "--sandbox read-only -- -s=workspace-write",
+            "--sandbox read-only -- -sworkspace-write",
+            "--sandbox read-only -- -c sandbox_mode=workspace-write",
+            "--sandbox read-only -- --config=sandbox_mode=workspace-write",
+            "--sandbox read-only -- -csandbox_mode=workspace-write",
+            "--sandbox read-only -- --approve-for-me",
+            "--sandbox read-only -- --not-so-yolo",
+            "--sandbox read-only -- --dangerously-bypass-approvals-and-sandbox",
+            "--sandbox read-only -- --yolo",
+            "--sandbox read-only -- --cloud",
+            "--sandbox read-only -- --env env_1",
+            "--approval-policy on-request -- --ask-for-approval never",
+            "--approval-policy on-request -- --ask-for-approval=never",
+            "--approval-policy on-request -- -a never",
+            "--approval-policy on-request -- -a=never",
+            "--approval-policy on-request -- -anever",
+            "--approval-policy on-request -- -c approval_policy=never",
+            "--approval-policy on-request -- --config=approval_policy=never",
+            "--approval-policy on-request -- -capproval_policy=never",
+            "--approval-policy on-request -- --approve-for-me",
+            "--approval-policy on-request -- --not-so-yolo",
+            "--approval-policy on-request -- --dangerously-bypass-approvals-and-sandbox",
+            "--approval-policy on-request -- --yolo",
+            "--approval-policy on-request -- --cloud",
+            "--approval-policy on-request -- --env=env_1",
+        ] {
+            assert!(launch(&args(raw)).is_err(), "{raw}");
         }
     }
 }

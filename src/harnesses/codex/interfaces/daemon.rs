@@ -87,6 +87,7 @@ pub struct Config {
     pub max_skipped_messages: usize,
     pub max_notifications: usize,
     pub server_request_policy: ServerRequestPolicy,
+    pub experimental_api: bool,
 }
 
 impl Default for Config {
@@ -99,6 +100,7 @@ impl Default for Config {
             max_skipped_messages: DEFAULT_MAX_SKIPPED_MESSAGES,
             max_notifications: DEFAULT_MAX_NOTIFICATIONS,
             server_request_policy: ServerRequestPolicy::Reject,
+            experimental_api: false,
         }
     }
 }
@@ -426,7 +428,7 @@ impl DaemonClient {
         let init_params = json!({
             "clientInfo": client.config.client_info.to_json(),
             "capabilities": {
-                "experimentalApi": false,
+                "experimentalApi": client.config.experimental_api,
                 "requestAttestation": false,
             },
         });

@@ -7,7 +7,7 @@ use interfaces::native::capture as native;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = "0.179.0";
-pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing, reading, paged turn/item snapshot recovery, parent-scoped subagent discovery, skill discovery (`skills list`), and read-only model catalog listing (`model list`) use a disposable stdio App Server. Loaded thread discovery (`session loaded`), read-only active turn status inspection (`turn status`), bounded observation (`turn events`), idle-thread turn start (`turn start`), and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`. Use `approval` and `user-input` commands with explicit `--attach` on a loaded waiting thread. For discovery, `session loaded --codex-home DIR` resolves the standard control socket and checks its reported home.";
+pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--effort`, `--resume`, `--fork`, `--sandbox`, `--approval-policy`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing, reading, paged turn/item snapshot recovery, parent-scoped subagent discovery, skill discovery (`skills list`), read-only model catalog listing (`model list`), collaboration mode preset listing (`collaboration-mode list`), account status and rate-limit inspection (`account read`, `account rate-limits`), and explicit-home context hook registration (`hooks session-start`, `hooks user-prompt-submit`) use a disposable stdio App Server. Loaded thread discovery (`session loaded`), thread-scoped token usage observation (`session token-usage`), read-only active turn status inspection (`turn status`), bounded observation (`turn events`, `subagents activity`), idle-thread turn start (`turn start`), and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`. Use `approval` (`pending`, `command`, `file-change`, `permissions`) and `user-input` commands with explicit `--attach` on a loaded waiting thread. For discovery, `session loaded --codex-home DIR` resolves the standard control socket and checks its reported home.";
 
 pub const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
@@ -16,18 +16,26 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
     ("launch", &[capabilities::exec::EXEC]),
     ("launch", capabilities::launch::INVENTORY),
     ("protocol", capabilities::protocol::INVENTORY),
+    ("protocol", capabilities::account::INVENTORY),
     ("protocol", capabilities::models::INVENTORY),
+    ("protocol", capabilities::collaboration_modes::INVENTORY),
+    ("protocol", capabilities::rate_limits::INVENTORY),
+    ("protocol", capabilities::mcp::INVENTORY),
     ("protocol", capabilities::skills::INVENTORY),
     ("protocol", capabilities::turn::INVENTORY),
     ("protocol", capabilities::turn_start::OPERATIONS),
     ("protocol", capabilities::status::OPERATIONS),
     ("protocol", capabilities::events::OPERATIONS),
     ("protocol", capabilities::decisions::INVENTORY),
+    ("protocol", capabilities::permissions::OPERATIONS),
     ("protocol", capabilities::user_input::INVENTORY),
     ("hooks", capabilities::hooks::INVENTORY),
     ("session", capabilities::session_read::INVENTORY),
     ("session", capabilities::history::INVENTORY),
     ("session", capabilities::daemon::OPERATIONS),
+    ("session", capabilities::token_usage::OPERATIONS),
+    ("session", capabilities::compact::OPERATIONS),
+    ("session", capabilities::background_terminals::OPERATIONS),
     ("session", capabilities::session::INVENTORY),
     ("interactive", capabilities::interactive::INVENTORY),
     ("subagents", capabilities::subagents::INVENTORY),
@@ -121,14 +129,24 @@ pub fn execute(
                     capabilities::turn::validate_args(selector, parsed)?;
                 } else if capabilities::turn_start::handles(selector) {
                     capabilities::turn_start::validate_args(selector, parsed)?;
+                } else if capabilities::compact::handles(selector) {
+                    capabilities::compact::validate_args(selector, parsed)?;
                 } else if capabilities::user_input::handles(selector) {
                     capabilities::user_input::validate_args(selector, parsed)?;
                 } else if capabilities::decisions::handles(selector) {
                     capabilities::decisions::validate_args(selector, parsed)?;
+                } else if capabilities::permissions::handles(selector) {
+                    capabilities::permissions::validate_args(selector, parsed)?;
                 } else if capabilities::status::handles(selector) {
                     capabilities::status::validate_args(selector, parsed)?;
                 } else if capabilities::events::handles(selector) {
                     capabilities::events::validate_args(selector, parsed)?;
+                } else if capabilities::token_usage::handles(selector) {
+                    capabilities::token_usage::validate_args(selector, parsed)?;
+                } else if capabilities::subagents::activity::handles(selector) {
+                    capabilities::subagents::activity::validate_args(selector, parsed)?;
+                } else if capabilities::background_terminals::handles(selector) {
+                    capabilities::background_terminals::validate_args(selector, parsed)?;
                 } else {
                     capabilities::daemon::parse_query(parsed)?;
                 }
@@ -149,11 +167,17 @@ pub fn execute(
                 if access.installed == Some(TARGET) {
                     let mut config = interfaces::daemon::Config::default();
                     if capabilities::events::handles(selector)
+                        || capabilities::token_usage::handles(selector)
+                        || capabilities::subagents::activity::handles(selector)
                         || capabilities::user_input::handles(selector)
                         || capabilities::decisions::handles(selector)
+                        || capabilities::permissions::handles(selector)
                     {
                         config.server_request_policy =
                             interfaces::daemon::ServerRequestPolicy::PassiveAbort;
+                    }
+                    if capabilities::background_terminals::handles(selector) {
+                        config.experimental_api = true;
                     }
                     let client = interfaces::daemon::DaemonClient::connect(socket, config)?;
                     if let Some(home) = home
@@ -187,14 +211,24 @@ pub fn execute(
                 capabilities::turn::execute(&mut client, selector, parsed)
             } else if capabilities::turn_start::handles(selector) {
                 capabilities::turn_start::execute(&mut client, selector, parsed)
+            } else if capabilities::compact::handles(selector) {
+                capabilities::compact::execute(&mut client, selector, parsed)
             } else if capabilities::user_input::handles(selector) {
                 capabilities::user_input::execute(&mut client, selector, parsed)
             } else if capabilities::decisions::handles(selector) {
                 capabilities::decisions::execute(&mut client, selector, parsed)
+            } else if capabilities::permissions::handles(selector) {
+                capabilities::permissions::execute(&mut client, selector, parsed)
             } else if capabilities::status::handles(selector) {
                 capabilities::status::execute(&mut client, selector, parsed)
             } else if capabilities::events::handles(selector) {
                 capabilities::events::execute(&mut client, selector, parsed)
+            } else if capabilities::token_usage::handles(selector) {
+                capabilities::token_usage::execute(&mut client, selector, parsed)
+            } else if capabilities::subagents::activity::handles(selector) {
+                capabilities::subagents::activity::execute(&mut client, selector, parsed)
+            } else if capabilities::background_terminals::handles(selector) {
+                capabilities::background_terminals::execute(&mut client, selector, parsed)
             } else {
                 capabilities::daemon::execute(&mut client, selector, parsed)
             };

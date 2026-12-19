@@ -2,6 +2,7 @@
   "interactive": "launch.interactive",
   "initial_prompt": "launch.exec",
   "model": "launch.control.model",
+  "effort": "launch.control.effort",
   "resume": "launch.control.resume",
   "fork": "launch.control.fork",
   "tools": ["launch.control.sandbox", "launch.control.approval_policy"],

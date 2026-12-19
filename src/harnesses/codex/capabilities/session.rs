@@ -42,11 +42,7 @@ pub const INVENTORY: &[Operation] = &[
         "Revert a thread's history to exclude a specified turn and all subsequent turns",
         "app-server client->server thread/revert · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRevert",
     ),
-    Operation::discovered(
-        "session.thread.compact.start",
-        "Start context compaction for a thread",
-        "app-server client->server thread/compact/start · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadCompactStart · tui/src/slash_command.rs#SlashCommand::Compact",
-    ),
+    // Implemented guarded context compaction dispatch (`session.thread.compact.start`) lives in `compact.rs`.
     Operation::discovered(
         "session.thread.sample",
         "Generate one model response on an ephemeral fork inheriting source thread context [experimental]",
@@ -265,11 +261,6 @@ pub const INVENTORY: &[Operation] = &[
         "app-server client->server thread/environment/attach · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadEnvironmentAttach · app-server/src/message_processor.rs#MessageProcessor::process_request",
     ),
     Operation::discovered(
-        "session.thread.background_terminals.list",
-        "List background terminals belonging to a thread [experimental]",
-        "app-server client->server thread/backgroundTerminals/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadBackgroundTerminalsList · tui/src/slash_command.rs#SlashCommand::Ps",
-    ),
-    Operation::discovered(
         "session.thread.background_terminals.clean",
         "Stop and clean all background terminals belonging to a thread [experimental]",
         "app-server client->server thread/backgroundTerminals/clean · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadBackgroundTerminalsClean · tui/src/slash_command.rs#SlashCommand::Stop",
@@ -446,11 +437,6 @@ pub const INVENTORY: &[Operation] = &[
         "session.event.thread.settings.updated",
         "Observe notification that a thread's runtime settings changed [experimental]",
         "app-server server->client thread/settings/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadSettingsUpdated",
-    ),
-    Operation::discovered(
-        "session.event.thread.token_usage.updated",
-        "Observe notification that a thread's token usage updated",
-        "app-server server->client thread/tokenUsage/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadTokenUsageUpdated",
     ),
     Operation::discovered(
         "session.event.thread.sample.text_delta",

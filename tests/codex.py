@@ -172,10 +172,13 @@ trust_level = "trusted"
     assert res["installed_version"] == "0.179.0"
     assert res["reference_version"] == "0.179.0"
     assert res["version_match"] is True
-    assert res["counts"]["commands"] == 22
-    assert res["counts"]["implemented"] == 25
-    assert res["counts"]["verified"] == 25
+    assert res["counts"]["commands"] == 33
+    assert res["counts"]["implemented"] == 39
+    assert res["counts"]["verified"] == 39
     assert res["commands"] == {
+        "mcp status": "protocol.mcp_server.status.list",
+        "session compact": "session.thread.compact.start",
+        "session background-terminals list": "session.thread.background_terminals.list",
         "capabilities": "capabilities",
         "launch": "launch.interactive",
         "exec": "launch.exec",
@@ -185,6 +188,7 @@ trust_level = "trusted"
         "session items": "session.thread.items.list",
         "session items read": "session.thread.items.read",
         "session loaded": "session.thread.loaded.list",
+        "session token-usage": "session.event.thread.token_usage.updated",
         "turn start": "protocol.turn.start",
         "turn events": "protocol.turn.events",
         "user-input pending": "protocol.tool.request_user_input.pending",
@@ -192,12 +196,19 @@ trust_level = "trusted"
         "approval pending": "protocol.approval.pending",
         "approval command": "protocol.approval.command",
         "approval file-change": "protocol.approval.file_change",
+        "approval permissions": "protocol.approval.permissions",
         "turn steer": "protocol.turn.steer",
         "turn interrupt": "protocol.turn.interrupt",
         "turn status": "protocol.turn.status",
         "subagents list": "subagents.protocol.list",
+        "subagents activity": "subagents.protocol.observe-activity",
         "model list": "protocol.model.list",
+        "collaboration-mode list": "protocol.collaboration_mode.list",
+        "account read": "protocol.account.read",
+        "account rate-limits": "protocol.account.rate_limits.read",
         "skills list": "protocol.skills.list",
+        "hooks session-start": "hooks.session_start.inject_context",
+        "hooks user-prompt-submit": "hooks.user_prompt_submit.inject_context",
     }
     assert res["reference"]["capabilities"]["implemented"] is True
     assert res["reference"]["capabilities"]["verified"] is True

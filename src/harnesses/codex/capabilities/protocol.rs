@@ -30,11 +30,6 @@ pub const INVENTORY: &[Operation] = &[
     ),
     // Server-initiated requests (approvals, user input, dynamic tools, auth refresh, attestation)
     Operation::discovered(
-        "protocol.approval.permissions",
-        "Handle a server request for additional sandbox or tool permissions and return the grant decision.",
-        "server->client item/permissions/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::PermissionsRequestApproval",
-    ),
-    Operation::discovered(
         "protocol.tool.call",
         "Execute a client-hosted dynamic tool call requested by the server and return its result.",
         "server->client item/tool/call · app-server-protocol/src/protocol/common.rs#ServerRequest::DynamicToolCall",
@@ -61,11 +56,6 @@ pub const INVENTORY: &[Operation] = &[
         "client->server getAuthStatus · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAuthStatus",
     ),
     Operation::discovered(
-        "protocol.account.read",
-        "Read current account and authentication status, optionally refreshing tokens.",
-        "client->server account/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccount",
-    ),
-    Operation::discovered(
         "protocol.account.login.start",
         "Start an account login flow using an API key, ChatGPT OAuth or device code, or experimental external tokens or Bedrock credentials.",
         "client->server account/login/start · app-server-protocol/src/protocol/common.rs#ClientRequest::LoginAccount",
@@ -84,11 +74,6 @@ pub const INVENTORY: &[Operation] = &[
         "protocol.account.security_setup.read",
         "Read account security setup status.",
         "client->server account/securitySetup/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccountSecuritySetup",
-    ),
-    Operation::discovered(
-        "protocol.account.rate_limits.read",
-        "Read current account rate limit snapshots.",
-        "client->server account/rateLimits/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccountRateLimits",
     ),
     Operation::discovered(
         "protocol.account.rate_limit_reset_credit.consume",
@@ -279,11 +264,7 @@ pub const INVENTORY: &[Operation] = &[
         "Read capability metadata for a model provider.",
         "client->server modelProvider/capabilities/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ModelProviderCapabilitiesRead",
     ),
-    Operation::discovered(
-        "protocol.collaboration_mode.list",
-        "List available collaboration mode presets.",
-        "client->server collaborationMode/list (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::CollaborationModeList",
-    ),
+    // protocol.collaboration_mode.list is implemented in capabilities::collaboration_modes::INVENTORY.
     // Skills, marketplaces, plugins and apps
     Operation::discovered(
         "protocol.skills.extra_roots.set",
@@ -396,11 +377,7 @@ pub const INVENTORY: &[Operation] = &[
         "Start an OAuth login flow for a configured MCP server.",
         "client->server mcpServer/oauth/login · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerOauthLogin",
     ),
-    Operation::discovered(
-        "protocol.mcp_server.status.list",
-        "List status, tools and resources of configured MCP servers.",
-        "client->server mcpServerStatus/list · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerStatusList",
-    ),
+    // protocol.mcp_server.status.list is implemented in capabilities::mcp::INVENTORY.
     Operation::discovered(
         "protocol.mcp_server.resource.read",
         "Read a resource from a configured MCP server.",
