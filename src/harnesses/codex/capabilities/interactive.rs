@@ -1,5 +1,26 @@
 use crate::core::Operation;
 
+pub const INVOCATIONS: &[(&str, &str, &str, &str)] = &[
+    (
+        "session.thread.compact.start",
+        "interactive.command.compact",
+        "Compact and summarize the conversation to free context (active idle primary TUI thread; unavailable in side conversations)",
+        "tui/src/slash_command.rs#SlashCommand::Compact",
+    ),
+    (
+        "session.thread.background_terminals.clean",
+        "interactive.command.stop",
+        "Stop and clean all running background terminals (alias /clean; active primary TUI thread, unavailable in side conversations)",
+        "tui/src/slash_command.rs#SlashCommand::Stop",
+    ),
+    (
+        "session.thread.shell_command",
+        "interactive.input.shell-escape",
+        "Prefix a composer prompt with ! to execute a local user shell command (active local non-Cloud TUI thread; default timeout_ms: None)",
+        "tui/src/chatwidget/input_submission.rs#submit_user_message_with_history_and_shell_escape_policy",
+    ),
+];
+
 pub const INVENTORY: &[Operation] = &[
     Operation::discovered(
         "interactive.command.agents",
@@ -35,11 +56,6 @@ pub const INVENTORY: &[Operation] = &[
         "interactive.command.clear",
         "Clear the terminal and start a new chat session",
         "tui/src/slash_command.rs#SlashCommand::Clear, tui/src/chatwidget/slash_dispatch.rs#dispatch_command_from_source",
-    ),
-    Operation::discovered(
-        "interactive.command.compact",
-        "Compact and summarize the conversation to free context",
-        "tui/src/slash_command.rs#SlashCommand::Compact",
     ),
     Operation::discovered(
         "interactive.command.config",
@@ -277,11 +293,6 @@ pub const INVENTORY: &[Operation] = &[
         "tui/src/slash_command.rs#SlashCommand::Statusline, tui/src/slash_command_settings.rs#for_command",
     ),
     Operation::discovered(
-        "interactive.command.stop",
-        "Stop and clean all running background terminals (alias /clean)",
-        "tui/src/slash_command.rs#SlashCommand::Stop",
-    ),
-    Operation::discovered(
         "interactive.command.subagents",
         "Open the interactive subagent switcher picker for the current session",
         "tui/src/slash_command.rs#SlashCommand::MultiAgents · tui/src/app/agent_picker.rs#AGENT_PICKER_VIEW_ID",
@@ -365,11 +376,6 @@ pub const INVENTORY: &[Operation] = &[
         "interactive.input.mouse-select-copy",
         "Select text by mouse drag or multi-click in the transcript or composer and copy on release or explicit copy",
         "tui/src/transcript_view/input.rs#TranscriptView::selection_copy, tui/src/bottom_pane/chat_composer/mouse.rs#ChatComposer::copy_selection",
-    ),
-    Operation::discovered(
-        "interactive.input.shell-escape",
-        "Prefix a composer prompt with ! to execute a local user shell command",
-        "tui/src/chatwidget/input_submission.rs#submit_user_message_with_history_and_shell_escape_policy",
     ),
     Operation::discovered(
         "interactive.input.skill-mention",

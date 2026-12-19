@@ -77,6 +77,11 @@ const OVERLAPS: &[(&str, &str, &str)] = &[
         "Compare interactive launch --fork handoff with App Server thread/fork and CLI fork.",
     ),
     (
+        "session.thread.start",
+        "interactive.command.new",
+        "Compare thread/start with in-session /new (including managed worktree checkout picker).",
+    ),
+    (
         "session.thread.resume",
         "interactive.command.resume",
         "Compare thread/resume and CLI resume with in-session /resume.",
@@ -87,9 +92,29 @@ const OVERLAPS: &[(&str, &str, &str)] = &[
         "Compare thread/fork and CLI fork with in-session /fork.",
     ),
     (
-        "session.thread.compact.start",
-        "interactive.command.compact",
-        "Compare thread/compact/start with in-session /compact.",
+        "session.thread.name.set",
+        "interactive.command.rename",
+        "Compare thread/name/set with in-session /rename prompt and inline rename.",
+    ),
+    (
+        "session.thread.background_terminals.list",
+        "interactive.command.ps",
+        "Compare App Server thread/backgroundTerminals/list with in-session /ps local process display.",
+    ),
+    (
+        "protocol.review.start",
+        "interactive.command.review",
+        "Compare App Server review/start with in-session /review picker and inline custom review.",
+    ),
+    (
+        "protocol.mcp_server.status.list",
+        "interactive.command.mcp",
+        "Compare App Server mcpServerStatus/list (and mcpServer/oauth/login) with in-session /mcp command.",
+    ),
+    (
+        "protocol.windows_sandbox.setup_start",
+        "interactive.command.setup-default-sandbox",
+        "Compare App Server windowsSandbox/setupStart with Windows-only in-session /setup-default-sandbox.",
     ),
     (
         "protocol.turn.interrupt",
@@ -196,6 +221,20 @@ pub(crate) fn report(installed: &str) -> Value {
                 operations.insert(contract.path.into(), json!(op.name));
             }
             reference.insert(op.name.into(), describe(op, group, installed));
+        }
+    }
+    for &(canonical, id, usage, source) in super::capabilities::interactive::INVOCATIONS {
+        if let Some(entry) = reference.get_mut(canonical).and_then(Value::as_object_mut) {
+            let invocations = entry
+                .entry("invocations")
+                .or_insert_with(|| Value::Array(Vec::new()));
+            if let Some(list) = invocations.as_array_mut() {
+                list.push(json!({
+                    "id": id,
+                    "usage": usage,
+                    "source": source,
+                }));
+            }
         }
     }
     let mut access = Map::new();
@@ -865,11 +904,67 @@ mod tests {
         }
         let r = report(TARGET);
         assert_eq!(r["reference"].as_object().unwrap().len(), names.len());
-        for (a, b, _) in OVERLAPS {
+        let mut overlap_pairs = std::collections::BTreeSet::new();
+        for (a, b, question) in OVERLAPS {
+            assert_ne!(a, b, "self-overlap: {a}");
+            assert!(
+                !question.trim().is_empty(),
+                "empty overlap question: {a}, {b}"
+            );
             assert!(
                 names.contains(a) && names.contains(b),
                 "missing overlap pair: {a}, {b}"
             );
+            let pair = if a <= b { (*a, *b) } else { (*b, *a) };
+            assert!(
+                overlap_pairs.insert(pair),
+                "duplicate overlap pair: {a}, {b}"
+            );
+        }
+    }
+
+    #[test]
+    fn interactive_invocations_overlaps_and_counts_are_consistent() {
+        let names: std::collections::BTreeSet<&str> = operations().map(|op| op.name).collect();
+        let r = report(TARGET);
+        let reference = r["reference"].as_object().unwrap();
+
+        assert_eq!(r["counts_provisional"], true);
+        assert_eq!(r["counts"]["known"], reference.len());
+        let mut ids = std::collections::BTreeSet::new();
+        for &(canonical, id, usage, source) in super::super::capabilities::interactive::INVOCATIONS
+        {
+            assert!(names.contains(canonical));
+            assert!(ids.insert(id) && !names.contains(id));
+            assert!(
+                reference[canonical]["invocations"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!({"id": id, "usage": usage, "source": source}))
+            );
+        }
+
+        for (canonical, redundant) in [
+            (
+                "session.thread.compact.start",
+                "interactive.command.compact",
+            ),
+            (
+                "session.thread.background_terminals.clean",
+                "interactive.command.stop",
+            ),
+            (
+                "session.thread.shell_command",
+                "interactive.input.shell-escape",
+            ),
+        ] {
+            let invocations = reference[canonical]["invocations"].as_array().unwrap();
+            assert_eq!(invocations.len(), 1);
+            assert_eq!(invocations[0]["id"], redundant);
+            assert!(!reference.contains_key(redundant));
+            assert!(!OVERLAPS.iter().any(|(a, b, _)| {
+                (*a == canonical && *b == redundant) || (*a == redundant && *b == canonical)
+            }));
         }
     }
 
