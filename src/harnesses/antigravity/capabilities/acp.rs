@@ -64,6 +64,13 @@ pub const INVENTORY: &[Operation] = &[
             ("session_id", Shape::String),
             ("agent_text", Shape::String),
             ("user_text", Shape::String),
+            (
+                "chunks",
+                Shape::Array(&Shape::Object(&[
+                    ("role", Shape::String),
+                    ("text", Shape::String),
+                ])),
+            ),
         ])),
     }),
     Operation::discovered(
@@ -160,7 +167,10 @@ use super::super::{
 };
 use super::{
     acp_fork::{AcpForkWrapper, SessionForkRequest},
-    acp_session::{SessionLoadRequest, SessionNewRequest, SessionResumeRequest, WorkspaceFilter},
+    acp_session::{
+        SessionLoadRequest, SessionNewRequest, SessionResumeRequest, SessionUpdateKind,
+        WorkspaceFilter,
+    },
     acp_turn::{PromptRequest, TurnOutcome},
 };
 use crate::core::{Implementation, Output, Result, Target, contract::*};
@@ -284,9 +294,23 @@ fn load(m: &ArgMatches) -> Result<Output> {
     let loaded = c
         .runtime
         .session_load(&SessionLoadRequest::new(id, c.ws.path()))?;
-    Ok(Output::Json(
-        json!({"session_id":loaded.session_id,"agent_text":loaded.agent_text,"user_text":loaded.user_text,"updates":loaded.replayed_updates.len()}),
-    ))
+    let chunks = loaded
+        .replayed_updates
+        .iter()
+        .filter_map(|item| {
+            let (role, content) = match &item.update {
+                SessionUpdateKind::AgentMessageChunk { content } => ("assistant", content),
+                SessionUpdateKind::UserMessageChunk { content } => ("user", content),
+                _ => return None,
+            };
+            Some(json!({"role": role, "text": content.as_text()?}))
+        })
+        .collect::<Vec<_>>();
+    Ok(Output::Json(json!({
+        "session_id": loaded.session_id, "chunks": chunks,
+        "agent_text": loaded.agent_text, "user_text": loaded.user_text,
+        "updates": loaded.replayed_updates.len()
+    })))
 }
 fn fork(m: &ArgMatches) -> Result<Output> {
     let id = arg(m, "session")?;

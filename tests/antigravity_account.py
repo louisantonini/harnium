@@ -49,6 +49,11 @@ with tempfile.TemporaryDirectory() as work:
     loaded = run("session", "load", *target)
     assert loaded["session_id"] == sid and loaded["agent_text"].strip() == "HARNCTL_OK"
     assert prompt in loaded["user_text"]
+    assert loaded["chunks"][0]["role"] == "user" and loaded["chunks"][-1]["role"] == "assistant"
+    continued = run("turn", "start", *target, "--text", "Reply exactly HARNCTL_RESUMED. No tools.")
+    assert continued["session_id"] == sid and continued["text"].strip() == "HARNCTL_RESUMED"
+    replay = run("session", "load", *target)
+    assert "HARNCTL_OK" in replay["agent_text"] and "HARNCTL_RESUMED" in replay["agent_text"]
     fork = run("session", "fork", *target)
     assert fork["parent_id"] == sid and fork["session_id"] and fork["session_id"] != sid
     run("session", "mode", *target, "--expect", "wrong", "--mode", "plan", expected=False)
