@@ -314,7 +314,7 @@ fn emit_stream_event(out: &mut dyn Write, event: &Value) -> std::result::Result<
 }
 
 /// Check whether `fd` already has unread bytes queued before the permission request is emitted.
-fn has_premature_buffered_input(fd: RawFd) -> bool {
+pub(crate) fn has_premature_buffered_input(fd: RawFd) -> bool {
     let mut available: libc::c_int = 0;
     // SAFETY: `FIONREAD` writes an integer byte count into `available` for a valid descriptor.
     let rc = unsafe { libc::ioctl(fd, libc::FIONREAD, &mut available) };
@@ -323,7 +323,7 @@ fn has_premature_buffered_input(fd: RawFd) -> bool {
 
 /// Read one newline-delimited decision line from `fd` within `timeout`, never blocking past the
 /// deadline and never reading past the first newline.
-fn read_decision_line_with_timeout(
+pub(crate) fn read_decision_line_with_timeout(
     fd: RawFd,
     timeout: Duration,
 ) -> std::result::Result<String, PermissionClientError> {

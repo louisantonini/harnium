@@ -1,3 +1,4 @@
+mod questions;
 use crate::core::Operation;
 
 const fn stdio(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
@@ -72,6 +73,11 @@ pub const INVENTORY: &[Operation] = &[
         response: Response::Json(Shape::Object(&[
             ("session_id", Shape::String),
             ("agent_text", Shape::String),
+            ("tools", Shape::Array(&Shape::Object(&[
+                ("event", Shape::String), ("tool_call_id", Shape::String),
+                ("name", Shape::Nullable(&Shape::String)), ("kind", Shape::Nullable(&Shape::String)),
+                ("status", Shape::Nullable(&Shape::String)),
+            ]))),
             ("user_text", Shape::String),
             (
                 "chunks",
@@ -109,23 +115,29 @@ pub const INVENTORY: &[Operation] = &[
         "Submit a prompt and emit session, turn and usage events without message content",
         "agy acp · session/new · session/resume · session/prompt · session/update",
         &[live_events()],
-    ).bind(Contract{
-        path:"turn events",
-        args:||{
-            let mut args=project_args();
-            args.extend([option("session","ID"),option("text","TEXT").required(true),
+    )
+    .bind(Contract {
+        path: "turn events",
+        args: || {
+            let mut args = project_args();
+            args.extend([
+                option("session", "ID"),
+                option("text", "TEXT").required(true),
                 flag("tools").help("Include tool IDs, kinds and statuses"),
-                flag("close").help("Request and confirm session/close after the turn")]);
+                flag("close").help("Request and confirm session/close after the turn"),
+            ]);
             args
         },
-        effect:Effect::Submit,response:Response::Stream(STREAM_SHAPE),
+        effect: Effect::Submit,
+        response: Response::Stream(STREAM_SHAPE),
     }),
     Operation::new(
         "acp.session.close",
         "Close the ACP session on this connection after the prompt finishes",
         "agy acp · session/close",
         &[live_events()],
-    ).parameter("close"),
+    )
+    .parameter("close"),
     Operation::new(
         "acp.session.mode",
         "Select the mode for the active ACP session",
@@ -185,15 +197,17 @@ pub const INVENTORY: &[Operation] = &[
             a.extend([
                 option("session", "ID"),
                 option("text", "TEXT").required(true),
-                option("model","FAMILY").help("ACP model family ID, applied before effort on this connection"),
-                option("effort","LEVEL"),
-                option("mode","MODE").help("ACP session permission mode for this connection"),
+                option("model", "FAMILY").help("ACP model family ID, applied before effort on this connection"),
+                option("effort", "LEVEL"),
+                option("mode", "MODE").help("ACP session permission mode for this connection"),
                 option("append-system-prompt", "INSTRUCTIONS").conflicts_with("session"),
                 flag("include-context"),
                 option("cancel-grace-ms", "MS"),
             ]);
             for op in INVENTORY {
-                if let Some(name) = op.parameter && super::super::parameter_command("acp",op)==Some("turn start") {
+                if let Some(name) = op.parameter
+                    && super::super::parameter_command("acp", op) == Some("turn start")
+                {
                     let input = a
                         .iter_mut()
                         .find(|arg| arg.get_id() == name)
@@ -315,7 +329,8 @@ pub const INVENTORY: &[Operation] = &[
         "Select an advertised reasoning level before submitting the prompt on this connection",
         "agy acp · session/set_config_option · thought_level",
         &[stdio_scoped(prompt, "ACP thought_level readback and effective model in a SessionStart hook")],
-    ).parameter("effort"),
+    )
+    .parameter("effort"),
     Operation::discovered(
         "acp.session.additional-directories",
         "Attach additional workspace directories to an ACP session on session/new, session/fork, session/prompt, or agy acp --add-dir",
@@ -361,7 +376,8 @@ pub const INVENTORY: &[Operation] = &[
         "Observe tool creation and status updates during a submitted turn",
         "agy acp · session/update.tool_call · session/update.tool_call_update",
         &[live_events()],
-    ).parameter("tools"),
+    )
+    .parameter("tools"),
     Operation::discovered(
         "acp.turn.auto-review",
         "Observe auto-approval and escalation trigger metadata on tool_call and session/request_permission",
@@ -382,11 +398,18 @@ pub const INVENTORY: &[Operation] = &[
         "Observe session title and metadata updates via session/update (session_info_update)",
         "agy acp · session/update.session_info_update",
     ),
-    Operation::discovered(
+    Operation::new(
         "acp.elicitation.question",
-        "Answer agent-initiated structured question forms via server-to-client elicitation/create requests",
+        "Submit a prompt and answer one ACP string-valued form via a request-bound stdin reply",
         "agy acp · elicitation/create · cli/acp/server/elicitation.go",
-    ),
+        &[stdio_unverified(questions::run).tested_on("1.5.31","tests/antigravity_questions.py","Authenticated ACP single-select question and model confirmation")],
+    )
+    .bind(Contract {
+        path: "question prompt",
+        args: questions::args,
+        effect: Effect::Intercept,
+        response: Response::Stream(STREAM_SHAPE),
+    }),
     Operation::discovered(
         "acp.launch.cli-dir-name",
         "Select the settings and log subdirectory under the ACP data directory",
@@ -534,6 +557,17 @@ fn create(m: &ArgMatches) -> Result<Output> {
         json!({"session_id":created.session_id,"project":c.ws.path(),"model":created.models.map(|v|v.current_model_id),"mode":created.modes.map(|v|v.current_mode_id)}),
     ))
 }
+fn tool_event(raw: &serde_json::Value, id: &str) -> serde_json::Value {
+    // Keep tool identity and state. Arguments, titles, output and file locations can contain private text.
+    json!({
+        "event": raw["sessionUpdate"].as_str(),
+        "tool_call_id": id,
+        "name": raw["name"].as_str(),
+        "kind": raw["kind"].as_str(),
+        "status": raw["status"].as_str(),
+    })
+}
+
 fn load(m: &ArgMatches) -> Result<Output> {
     let id = arg(m, "session")?;
     let mut c = Connection::open(m)?;
@@ -553,8 +587,19 @@ fn load(m: &ArgMatches) -> Result<Output> {
             Some(json!({"role": role, "text": content.as_text()?}))
         })
         .collect::<Vec<_>>();
+    let tools = loaded
+        .replayed_updates
+        .iter()
+        .filter_map(|item| match &item.update {
+            SessionUpdateKind::ToolCall { tool_call_id, raw }
+            | SessionUpdateKind::ToolCallUpdate { tool_call_id, raw } => {
+                Some(tool_event(raw, tool_call_id))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
     Ok(Output::Json(json!({
-        "session_id": loaded.session_id, "chunks": chunks,
+        "session_id": loaded.session_id, "chunks": chunks, "tools": tools,
         "agent_text": loaded.agent_text, "user_text": loaded.user_text,
         "updates": loaded.replayed_updates.len()
     })))
@@ -760,27 +805,49 @@ fn events(m: &ArgMatches) -> Result<Output> {
     let tools = m.get_flag("tools");
     let mut failure = None;
     let mut active = false;
-    let outcome=c.runtime.client_mut().request_streaming("session/prompt",Some(request.to_params_json()),Duration::from_secs(120),|notification|{
-        let Some(update)=notification.as_session_update() else{return StreamControl::Continue};
-        if update.session_id.as_deref()!=Some(&id){return StreamControl::Continue;}
-        let result=(||->Result<()>{
-            let parsed=SessionUpdate::from_json(&update.update)?;
-            let event=match parsed{
-                SessionUpdate::AgentMessageChunk(_)|SessionUpdate::AgentThoughtChunk(_)=>None,
-                SessionUpdate::ToolCall{tool_call_id,kind,status,..}|SessionUpdate::ToolCallUpdate{tool_call_id,kind,status,..}=>tools.then(||json!({"event":update.kind,"tool_call_id":tool_call_id,"kind":kind,"status":status})),
-                SessionUpdate::UsageUpdate(v)=>{
-                    if let (Some(used),Some(size))=(v.used,v.size){emit(json!({"event":"context","used":used,"size":size}))?;}
-                    return Ok(())
-                },
-                _=>return Ok(())
-            };
-            if !active{emit(json!({"event":"turn_active"}))?;active=true;}
-            if let Some(v)=event{emit(v)?;}
-            Ok(())
-        })();
-        if let Err(e)=result{failure=Some(e);return StreamControl::Stop;}
-        StreamControl::Continue
-    })?;
+    let mut observe = |update: super::super::interfaces::acp::SessionUpdate| -> Result<()> {
+        if update.session_id.as_deref() != Some(&id) {
+            return Ok(());
+        }
+        let event = match SessionUpdate::from_json(&update.update)? {
+            SessionUpdate::AgentMessageChunk(_) | SessionUpdate::AgentThoughtChunk(_) => None,
+            SessionUpdate::ToolCall {
+                tool_call_id, raw, ..
+            }
+            | SessionUpdate::ToolCallUpdate {
+                tool_call_id, raw, ..
+            } => tools.then(|| tool_event(&raw, &tool_call_id)),
+            SessionUpdate::UsageUpdate(v) => {
+                if let (Some(used), Some(size)) = (v.used, v.size) {
+                    emit(json!({"event": "context", "used": used, "size": size}))?;
+                }
+                return Ok(());
+            }
+            _ => return Ok(()),
+        };
+        if !active {
+            emit(json!({"event":"turn_active"}))?;
+            active = true;
+        }
+        if let Some(v) = event {
+            emit(v)?;
+        }
+        Ok(())
+    };
+    let outcome = c.runtime.client_mut().request_streaming(
+        "session/prompt",
+        Some(request.to_params_json()),
+        Duration::from_secs(120),
+        |notification| {
+            if let Some(update) = notification.as_session_update()
+                && let Err(e) = observe(update)
+            {
+                failure = Some(e);
+                return StreamControl::Stop;
+            }
+            StreamControl::Continue
+        },
+    )?;
     if let Some(e) = failure {
         return Err(e);
     }

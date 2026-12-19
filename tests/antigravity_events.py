@@ -38,6 +38,12 @@ with tempfile.TemporaryDirectory() as work:
     tool = rows[events.index("tool_call")]["tool_call_id"]
     assert any(r.get("tool_call_id") == tool and r.get("status") == "completed" for r in rows), rows
     assert any(r["event"] == "context" and 0 < r["used"] <= r["size"] for r in rows), rows
+    replay = subprocess.run([*cli[:-2], "session", "load", "--project", project, "--session", sid],
+                            cwd=root, env=dict(os.environ, BROWSER="/usr/bin/false"), timeout=30, check=True,
+                            stdin=subprocess.DEVNULL, capture_output=True)
+    calls = json.loads(replay.stdout)["result"]["tools"]
+    assert any(r["tool_call_id"] == tool and r["name"] == "read_file" and r["status"] == "completed" for r in calls), calls
+    assert token not in str(calls) and "example.txt" not in str(calls)
     resume = ["--session", sid, "--text", "Reply OK. No tools."]
     run(root, *resume, fail=True)
     records = run(project, *resume)

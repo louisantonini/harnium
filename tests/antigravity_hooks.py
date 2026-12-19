@@ -6,6 +6,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
 
 cli = [Path(sys.argv[1]).resolve(), "antigravity", "--trace=" + sys.argv[2]]
 
@@ -35,6 +36,16 @@ with (root/'events').open('a') as f:
 r={}
 if k=='SessionStart':
     r={'injectSteps':[{'systemMessage':{'systemMessage':'The verification token is """ + secret + """.'}}]}
+if k=='PreInvocation' and v.get('invocationNum')==1 and not (root/'veto').exists():
+    import time
+    (root/'ready').write_text(v['conversationId'])
+    for _ in range(150):
+        if (root/'instruction').exists():
+            sid,text=json.loads((root/'instruction').read_text())
+            if sid==v['conversationId']:
+                r={'injectSteps':[{'systemMessage':{'systemMessage':text}}]}
+            break
+        time.sleep(0.05)
 if k=='PreToolUse' and (root/'veto').exists():
     r={'decision':'deny','reason':'read denied'}
 print(json.dumps(r))
@@ -60,11 +71,34 @@ print(json.dumps(r))
         assert path.read_bytes() == original
         prompt = ("Use the read_file tool exactly once to read example.txt. Do not use any other tool or retry. "
                   "Reply with the verification token from the system message, then the file contents or DENIED if blocked.")
-        turn = run("turn", "start", "--project", project, "--model", "gemini-4-hydrogen", "--effort", "low", "--text", prompt)
+        args_turn = ["turn", "start", "--project", project, "--model", "gemini-4-hydrogen", "--effort", "low", "--text", prompt]
+        if veto:
+            turn = run(*args_turn)
+        else:
+            with subprocess.Popen([*cli, *args_turn], cwd=root, env=dict(os.environ, BROWSER="/usr/bin/false"),
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+                try:
+                    deadline = time.monotonic() + 45
+                    while not (root / "ready").exists() and proc.poll() is None and time.monotonic() < deadline:
+                        time.sleep(0.05)
+                    sid = (root / "ready").read_text()
+                    steering = secrets.token_hex(7)
+                    message = f"Also append this confirmation string to the requested response: {steering}"
+                    tmp = root / "pending"
+                    tmp.write_text(json.dumps([sid, message]))
+                    tmp.rename(root / "instruction")
+                    out, err = proc.communicate(timeout=50)
+                    assert not proc.returncode, err
+                    turn = json.loads(out)["result"]
+                    assert sid == turn["session_id"] and steering in turn["text"], turn
+                finally:
+                    proc.kill()
         rows = [json.loads(line) for line in log.read_text().splitlines()]
         current = [r for r in rows if r[1] == turn["session_id"]]
         names = [r[0] for r in current]
         assert set(["SessionStart", "PreInvocation", "PostInvocation", "Stop", "PreToolUse"]) <= set(names), rows
+        if not veto:
+            assert names.count("Stop") == 1 and names.index("PostToolUse") < names.index("PreInvocation", names.index("PreInvocation")+1) < names.index("Stop"), names
         assert current[0][2] == "gemini-4-hydrogen-low", current
         assert secret in turn["text"], turn
         assert (file_token in turn["text"]) == (not veto), turn

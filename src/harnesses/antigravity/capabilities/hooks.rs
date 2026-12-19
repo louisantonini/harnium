@@ -7,18 +7,47 @@ use std::{
     path::Path,
 };
 
-const ROUTE:Implementation=Implementation{
- id:"hooks-json", interface:"workspace .agents/hooks.json",custom:false,target:Target::Library(create),tested:None
-}.tested_on("1.5.31","tests/antigravity_hooks.py","Disposable ACP workspace, named command hooks, session context delivery, model invocations, file read veto and allowed control, stop");
+const ROUTE: Implementation = Implementation {
+    id: "hooks-json",
+    interface: "workspace .agents/hooks.json",
+    custom: false,
+    target: Target::Library(create),
+    tested: None,
+}.tested_on(
+    "1.5.31",
+    "tests/antigravity_hooks.py",
+    "Disposable ACP workspace, context delivery, steering via PreInvocation after tool completion, read veto and allowed control, stop",
+);
 
-pub const INVENTORY:&[Operation]=&[
-Operation::new("hooks.register.config","Create .agents/hooks.json in an explicit workspace only if absent","agy-customizations/docs/hooks.md · File Format",&[ROUTE]).bind(Contract{
- path:"hooks create",effect:Effect::Edit,args:||{
- let mut args=vec![option("project","DIR").required(true),option("matcher","REGEX").help("Tool name matcher shared by pre and post tool handlers (default *)")];
- for op in INVENTORY{ if let Some(input)=op.parameter{args.push(option(input,"EXECUTABLE").help(op.usage));}}
- args
- },response:Response::Json(Shape::Object(&[("path",Shape::String),("events",Shape::Array(&Shape::String))]))
-}),
+fn args() -> Vec<clap::Arg> {
+    let mut args = vec![
+        option("project", "DIR").required(true),
+        option("matcher", "REGEX")
+            .help("Tool name matcher shared by pre and post tool handlers (default *)"),
+    ];
+    for op in INVENTORY {
+        if let Some(input) = op.parameter {
+            args.push(option(input, "EXECUTABLE").help(op.usage));
+        }
+    }
+    args
+}
+
+pub const INVENTORY: &[Operation] = &[
+    Operation::new(
+        "hooks.register.config",
+        "Create .agents/hooks.json in an explicit workspace only if absent",
+        "agy-customizations/docs/hooks.md · File Format",
+        &[ROUTE],
+    ).bind(Contract {
+        path:"hooks create",
+        effect:Effect::Edit,
+        args,
+        response:Response::Json(Shape::Object(&[
+            ("path",Shape::String),
+            ("events",Shape::Array(&Shape::String)),
+        ])),
+    }),
     Operation::new(
         "hooks.SessionStart",
         "Run SessionStart command hooks once when a new session starts and optionally inject steps",

@@ -42,9 +42,14 @@ Approval decisions are single-use. A dispatched reply reports `resolved` when th
 ### Antigravity
 
 `harnctl antigravity launch` starts the native TUI. `harnctl antigravity acp` hands stdio to the native ACP server.
-`instance list --project DIR` lists same-user macOS terminal process candidates by exact working directory. Terminal candidates provide no ACP attachment handle.
+`instance list --project DIR` lists same-user macOS processes by exact working directory. A null terminal identifies a headless process. Process discovery provides no ACP attachment handle.
 Session and turn commands use a disposable ACP connection and a canonical `--project` directory. Empty sessions may disappear when the connection closes.
-`turn start` submits to a fresh session or resumes a saved `--session` in the project. Tool permission requests fail closed.
+`turn start` submits to a fresh session or resumes a saved `--session`. Its `--model` family, `--effort` and `--mode` take effect on that connection. SIGINT requests cancellation.
+`turn events` submits a prompt and streams session, turn and context events. `--tools` adds tool calls and `--close` requests session closure after completion.
+`session load` returns conversation text and replayed tool metadata. Live and replayed tool records share call IDs.
+`hooks create --project DIR` creates a new `.agents/hooks.json` with executable handlers. Existing files are preserved. A `--pre-invocation` handler can inject steps before a follow-up model call.
+`permission prompt` and `question prompt` accept one JSON reply on stdin after the matching request. Replies echo `session_id`, `request_id` and `tool_call_id` with their original types.
+Permission replies include a `decision` such as `reject_once`. Question replies include a `content` object mapping form fields to string values from the emitted schema.
 `usage` and authenticated ACP commands require an existing AGY login. The verifier's `--agy-account` option creates conversations and consumes model quota.
 
 ## Design
