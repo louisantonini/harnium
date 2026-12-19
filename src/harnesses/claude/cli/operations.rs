@@ -184,11 +184,7 @@ pub const OPERATIONS: &[Operation] = &[
         "Save plugin configuration supplied on stdin",
         "claude plugin configure --help · --values-stdin",
     ),
-    Operation::discovered(
-        "cli.plugin.details",
-        "Report plugin components and estimated token cost",
-        "claude plugin details --help",
-    ),
+    super::details::OPERATION,
     Operation::discovered(
         "cli.plugin.disable",
         "Disable selected plugins in a given scope",

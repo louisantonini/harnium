@@ -2,6 +2,7 @@ mod available;
 mod config;
 mod configure;
 mod defaults;
+mod details;
 mod marketplaces;
 pub mod operations;
 mod plugins;
