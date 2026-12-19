@@ -1,5 +1,5 @@
 pub mod operations;
-use crate::core::{Operation, Output, Result};
+use crate::core::{Implementation, Operation, Output, Result, Target};
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -9,7 +9,10 @@ pub const LAUNCH: Operation = Operation::new(
     "launch",
     "[--on EVENT EXECUTABLE]... [-- CLAUDE_ARGS...]",
     "claude --help · --settings and --bg",
-    |args| Ok(Output::Exec(launch(args)?)),
+    &[
+        Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
+            .tested_on("2.1.332"),
+    ],
 );
 pub const HELP: &str = "Each --on handler receives Claude hook JSON on stdin and returns native hook output on stdout.";
 fn launch(args: &[String]) -> Result<Command> {

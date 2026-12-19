@@ -9,12 +9,44 @@ pub enum Output {
 
 type Handler = fn(&[String]) -> Result<Output>;
 
+pub enum Target {
+    Global(Handler),
+    Session {
+        include_stopped: bool,
+        accepts: fn(&Value) -> bool,
+        handle: fn(&[String], Value) -> Result<Output>,
+    },
+}
+
+pub struct Implementation {
+    pub id: &'static str,
+    pub interface: &'static str,
+    pub custom: bool,
+    pub target: Target,
+    pub tested: Option<&'static str>,
+}
+
+impl Implementation {
+    pub const fn native(target: Target) -> Self {
+        Self {
+            id: "cli",
+            interface: "native CLI",
+            custom: false,
+            target,
+            tested: None,
+        }
+    }
+    pub const fn tested_on(mut self, revision: &'static str) -> Self {
+        self.tested = Some(revision);
+        self
+    }
+}
+
 pub struct Operation {
     pub name: &'static str,
     pub usage: &'static str,
     pub source: &'static str,
-    pub handler: Option<Handler>,
-    pub accepts: Option<fn(&Value) -> bool>,
+    pub implementations: &'static [Implementation],
 }
 
 impl Operation {
@@ -22,27 +54,37 @@ impl Operation {
         name: &'static str,
         usage: &'static str,
         source: &'static str,
-        handler: Handler,
+        implementations: &'static [Implementation],
     ) -> Self {
         Self {
             name,
             usage,
             source,
-            handler: Some(handler),
-            accepts: None,
+            implementations,
         }
-    }
-    pub const fn targeted(mut self, accepts: fn(&Value) -> bool) -> Self {
-        self.accepts = Some(accepts);
-        self
     }
     pub const fn discovered(name: &'static str, usage: &'static str, source: &'static str) -> Self {
-        Self {
-            name,
-            usage,
-            source,
-            handler: None,
-            accepts: None,
+        Self::new(name, usage, source, &[])
+    }
+
+    pub fn implemented(&self) -> bool {
+        !self.implementations.is_empty()
+    }
+
+    pub fn select(
+        &self,
+        mut eligible: impl FnMut(&Implementation) -> Result<bool>,
+    ) -> Result<&Implementation> {
+        if !self.implemented() {
+            return Err(format!("{} is not implemented", self.name).into());
         }
+        for custom in [false, true] {
+            for implementation in self.implementations {
+                if implementation.custom == custom && eligible(implementation)? {
+                    return Ok(implementation);
+                }
+            }
+        }
+        Err("operation unavailable for this session".into())
     }
 }

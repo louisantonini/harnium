@@ -48,3 +48,35 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
 pub fn operations() -> impl Iterator<Item = &'static Operation> {
     GROUPS.iter().flat_map(|(_, ops)| ops.iter())
 }
+
+pub fn dispatch(op: &Operation, args: &[String]) -> Result<crate::core::Output> {
+    use crate::core::Target;
+    let mut rows = [None, None];
+    let selected = op.select(|implementation| match implementation.target {
+        Target::Session {
+            accepts,
+            include_stopped,
+            ..
+        } => {
+            let row = &mut rows[usize::from(include_stopped)];
+            if row.is_none() {
+                *row = Some(session::one(args, include_stopped)?);
+            }
+            Ok(row.as_ref().is_some_and(accepts))
+        }
+        Target::Global(_) => Ok(true),
+    })?;
+    match selected.target {
+        Target::Session {
+            handle,
+            include_stopped,
+            ..
+        } => handle(
+            args,
+            rows[usize::from(include_stopped)]
+                .take()
+                .ok_or("missing session")?,
+        ),
+        Target::Global(handle) => handle(args),
+    }
+}

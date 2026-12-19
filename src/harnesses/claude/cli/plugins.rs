@@ -1,10 +1,10 @@
-use crate::core::{Operation, Output, Result};
+use crate::core::{Implementation, Operation, Output, Result, Target};
 
 pub(super) const OPERATION: Operation = Operation::new(
     "cli.plugin.list",
     "[--data-size [PLUGIN]]  List installed plugins as JSON",
     "claude plugin list --help",
-    list,
+    &[Implementation::native(Target::Global(list)).tested_on("2.1.332")],
 );
 
 fn list(args: &[String]) -> Result<Output> {
@@ -70,7 +70,6 @@ mod tests {
 
     #[test]
     fn rejects_invalid_arguments_before_provider() {
-        let handler = OPERATION.handler.unwrap();
         for raw in [
             &["--available"][..],
             &["--json"],
@@ -84,7 +83,10 @@ mod tests {
             &["--data-size", "a", "b"],
             &["--data-size=a", "b"],
         ] {
-            assert!(handler(&args(raw)).is_err(), "expected error for {raw:?}");
+            assert!(
+                crate::harnesses::claude::dispatch(&OPERATION, &args(raw)).is_err(),
+                "expected error for {raw:?}"
+            );
         }
     }
 }

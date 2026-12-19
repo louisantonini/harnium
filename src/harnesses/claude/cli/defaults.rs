@@ -1,10 +1,13 @@
-use crate::core::{Operation, Result};
+use crate::core::{Implementation, Operation, Result, Target};
 
 pub(super) const OPERATION: Operation = Operation::new(
     "cli.auto-mode.defaults",
     "[--label PREFIX]  Print default auto mode rules as JSON",
     "claude auto-mode defaults --help",
-    |args| super::native_json(&command_args(args)?),
+    &[Implementation::native(Target::Global(|args| {
+        super::native_json(&command_args(args)?)
+    }))
+    .tested_on("2.1.332")],
 );
 
 fn command_args(args: &[String]) -> Result<Vec<&str>> {

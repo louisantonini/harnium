@@ -6,7 +6,7 @@ use crate::{
 
 fn help() -> Result<()> {
     println!("harnctl {} OPERATION\n", claude::NAME);
-    for op in claude::operations().filter(|op| op.handler.is_some()) {
+    for op in claude::operations().filter(|op| op.implemented()) {
         println!("  {:14}{}", op.name, op.usage);
     }
     println!("\n{}", claude::HELP);
@@ -30,10 +30,7 @@ pub fn run() -> Result<()> {
     let op = claude::operations()
         .find(|op| op.name == name)
         .ok_or("unknown operation, see harnctl --help")?;
-    let handler = op
-        .handler
-        .ok_or_else(|| format!("{name} is not implemented"))?;
-    match handler(params)? {
+    match claude::dispatch(op, params)? {
         Output::Json(value) => {
             println!("{}", serde_json::to_string_pretty(&value)?);
             Ok(())

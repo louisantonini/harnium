@@ -1,10 +1,10 @@
-use crate::core::{Operation, Output, Result};
+use crate::core::{Implementation, Operation, Output, Result, Target};
 
 pub(super) const OPERATION: Operation = Operation::new(
     "cli.plugin.marketplace.list",
     "List registered marketplaces as JSON",
     "claude plugin marketplace list --help",
-    handle,
+    &[Implementation::native(Target::Global(handle)).tested_on("2.1.332")],
 );
 
 fn handle(args: &[String]) -> Result<Output> {
@@ -20,7 +20,6 @@ mod tests {
 
     #[test]
     fn rejects_invalid_args() {
-        let handler = OPERATION.handler.expect("handler should be set");
         for args in [
             vec!["--json".into()],
             vec!["--help".into()],
@@ -28,7 +27,10 @@ mod tests {
             vec!["".into()],
             vec!["a".into(), "b".into()],
         ] {
-            assert!(handler(&args).is_err(), "expected error for args {args:?}");
+            assert!(
+                crate::harnesses::claude::dispatch(&OPERATION, &args).is_err(),
+                "expected error for args {args:?}"
+            );
         }
     }
 }

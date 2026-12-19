@@ -1,5 +1,5 @@
 use super::native;
-use crate::core::{Operation, Output, Result};
+use crate::core::{Implementation, Operation, Output, Result, Target};
 use serde_json::Value;
 use std::process::Command;
 
@@ -7,45 +7,62 @@ pub const LIST: Operation = Operation::new(
     "list",
     "[--all]  Print native session records as JSON",
     "claude agents --help · --json",
-    |args| {
+    &[Implementation::native(Target::Global(|args| {
         let all = match args {
             [] => false,
             [flag] if flag == "--all" => true,
             _ => return Err("expected list [--all]".into()),
         };
         Ok(Output::Json(Value::Array(records(all)?)))
-    },
+    }))
+    .tested_on("2.1.332")],
 );
 
 pub const INSPECT: Operation = Operation::new(
     "inspect",
     "ID  Print one listed session as JSON",
     "claude agents --help · --json --all",
-    |args| Ok(Output::Json(one(args, true)?)),
-)
-.targeted(|_| true);
+    &[Implementation::native(Target::Session {
+        include_stopped: true,
+        accepts: |_| true,
+        handle: |_, row| Ok(Output::Json(row)),
+    })
+    .tested_on("2.1.332")],
+);
 
 pub const LOGS: Operation = Operation::new(
     "logs",
     "ID  Print recent background session output",
     "claude logs --help",
-    |args| native_session(&LOGS, args, true),
-)
-.targeted(background);
+    &[Implementation::native(Target::Session {
+        include_stopped: true,
+        accepts: background,
+        handle: |args, _| native_session("logs", args),
+    })
+    .tested_on("2.1.332")],
+);
 pub const ATTACH: Operation = Operation::new(
     "attach",
     "ID  Open a background session in this terminal",
     "claude attach --help",
-    |args| native_session(&ATTACH, args, true),
-)
-.targeted(background);
+    &[Implementation::native(Target::Session {
+        include_stopped: true,
+        accepts: background,
+        handle: |args, _| native_session("attach", args),
+    })
+    .tested_on("2.1.332")],
+);
 pub const STOP: Operation = Operation::new(
     "stop",
     "ID  Stop a background session",
     "claude stop --help · /stop",
-    |args| native_session(&STOP, args, false),
-)
-.targeted(running);
+    &[Implementation::native(Target::Session {
+        include_stopped: false,
+        accepts: running,
+        handle: |args, _| native_session("stop", args),
+    })
+    .tested_on("2.1.332")],
+);
 
 fn background(row: &Value) -> bool {
     row["kind"] == "background"
@@ -54,13 +71,9 @@ fn running(row: &Value) -> bool {
     background(row) && row["state"] != "stopped" && row["pid"].as_u64().is_some()
 }
 
-fn native_session(op: &Operation, args: &[String], all: bool) -> Result<Output> {
-    let row = one(args, all)?;
-    if !op.accepts.is_some_and(|accepts| accepts(&row)) {
-        return Err("operation unavailable for this session".into());
-    }
+fn native_session(name: &str, args: &[String]) -> Result<Output> {
     let mut cmd = Command::new(super::NAME);
-    cmd.args([op.name, &args[0]]);
+    cmd.args([name, &args[0]]);
     Ok(Output::Exec(cmd))
 }
 
