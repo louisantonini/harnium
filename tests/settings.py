@@ -6,36 +6,10 @@ import subprocess
 import sys
 import tempfile
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
-from fixture import binary, harnctl
-requests = []
-
-
-class Messages(BaseHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-
-    def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        requests.append(body)
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream")
-        self.end_headers()
-
-        def event(kind, **fields):
-            data = json.dumps(dict(type=kind, **fields))
-            self.wfile.write(f"event: {kind}\ndata: {data}\n\n".encode())
-
-        event("message_start", message=dict(id="msg_test", type="message", role="assistant",
-              model=body["model"], content=[], usage=dict(input_tokens=8, output_tokens=0)))
-        event("content_block_start", index=0, content_block=dict(type="text", text=""))
-        event("content_block_delta", index=0, delta=dict(type="text_delta", text="local-ok"))
-        event("content_block_stop", index=0)
-        event("message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None),
-              usage=dict(output_tokens=1))
-        event("message_stop")
+from fixture import Messages, requests, harnctl
 
 
 def check(home, port):

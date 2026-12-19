@@ -17,7 +17,7 @@ import threading
 from http.server import ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
-from claude import Messages, requests
+from fixture import Messages, requests
 
 entered = threading.Event()
 release = threading.Event()
