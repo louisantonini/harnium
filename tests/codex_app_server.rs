@@ -520,3 +520,18 @@ fn verifies_isolated_real_codex_thread_list() {
         "expected codex app-server clean exit, got {status}"
     );
 }
+
+#[test]
+fn neutral_workdirs_are_private_independent_and_removed_on_drop() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let first = app_server::NeutralWorkdir::new().unwrap();
+    let second = app_server::NeutralWorkdir::new().unwrap();
+    let path = first.path().to_owned();
+    assert_ne!(path, second.path());
+    assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
+    assert!(fs::read_dir(&path).unwrap().next().is_none());
+    drop(first);
+    assert!(!path.try_exists().unwrap());
+    assert!(second.path().is_dir());
+}
