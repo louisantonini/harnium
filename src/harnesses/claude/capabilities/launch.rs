@@ -42,6 +42,8 @@ fn arguments() -> Vec<Arg> {
                 "append-system-prompt",
             ])
             .help("Append instructions from a file to the default system prompt"),
+        option("tools", "TOOLS"),
+        option("disallowed-tools", "RULES"),
         option("inspect-socket", "PATH")
             .help("Expose the Bun debugger on an unused private socket"),
         option("on", "EVENT")
@@ -138,6 +140,18 @@ pub const CONTROLS: &[Operation] = &[
         "claude --help · --append-system-prompt --append-system-prompt-file",
         "tests/context.py"
     ),
+    control!(
+        "cli.tools",
+        "tools",
+        "Select available built-in tools",
+        "tests/tools.py"
+    ),
+    control!(
+        "cli.tools.deny",
+        "disallowed-tools",
+        "Supply tool deny rules",
+        "tests/tools.py"
+    ),
     Operation::discovered(
         "cli.continue",
         "Resume the most recent conversation",
@@ -160,6 +174,152 @@ pub(crate) fn uuid(s: &str) -> bool {
                 b.is_ascii_hexdigit()
             }
         })
+}
+
+fn valid_tool_name(name: &str, allow_pattern_chars: bool) -> bool {
+    name.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+        && name.bytes().all(|b| {
+            b.is_ascii_alphanumeric()
+                || matches!(b, b'_' | b'-')
+                || (allow_pattern_chars && matches!(b, b':' | b'*'))
+        })
+}
+
+fn parse_tools(raw: &str) -> Result<Option<Vec<&str>>> {
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    if raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("invalid --tools".into());
+    }
+    let items: Vec<&str> = raw.split(',').collect();
+    if items == ["default"] {
+        return Ok(None);
+    }
+    let mut seen: Vec<&str> = Vec::with_capacity(items.len());
+    for &item in &items {
+        if item.eq_ignore_ascii_case("default") {
+            return Err("conflicting --tools value".into());
+        }
+        if !valid_tool_name(item, false) {
+            return Err("invalid --tools".into());
+        }
+        if seen.iter().any(|prev| prev.eq_ignore_ascii_case(item)) {
+            return Err("duplicate tool in --tools".into());
+        }
+        seen.push(item);
+    }
+    Ok(Some(seen))
+}
+
+fn parse_disallowed_tools(raw: &str) -> Result<Vec<Option<&str>>> {
+    if raw.is_empty() || raw.chars().any(char::is_control) {
+        return Err("invalid --disallowed-tools".into());
+    }
+    let mut rules = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    for (i, ch) in raw.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                if depth == 0 {
+                    return Err("invalid --disallowed-tools".into());
+                }
+                depth -= 1;
+            }
+            ',' if depth == 0 => {
+                rules.push(&raw[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    if depth != 0 {
+        return Err("invalid --disallowed-tools".into());
+    }
+    rules.push(&raw[start..]);
+
+    let mut seen_rules: Vec<&str> = Vec::with_capacity(rules.len());
+    let mut bare_names: Vec<Option<&str>> = Vec::with_capacity(rules.len());
+    for rule in rules {
+        if rule.is_empty() {
+            return Err("invalid --disallowed-tools".into());
+        }
+        if seen_rules.contains(&rule) {
+            return Err("duplicate rule in --disallowed-tools".into());
+        }
+        seen_rules.push(rule);
+        if let Some((name, rest)) = rule.split_once('(') {
+            if !valid_tool_name(name, true) || !rest.ends_with(')') {
+                return Err("invalid --disallowed-tools".into());
+            }
+            let mut d = 1usize;
+            for (idx, ch) in rest.char_indices() {
+                match ch {
+                    '(' => d += 1,
+                    ')' => {
+                        d -= 1;
+                        if d == 0 && idx + 1 != rest.len() {
+                            return Err("invalid --disallowed-tools".into());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let spec = &rest[..rest.len() - 1];
+            if spec.trim().is_empty() {
+                return Err("invalid --disallowed-tools".into());
+            }
+            bare_names.push(None);
+        } else {
+            if !valid_tool_name(rule, true) {
+                return Err("invalid --disallowed-tools".into());
+            }
+            if bare_names
+                .iter()
+                .flatten()
+                .any(|prev| prev.eq_ignore_ascii_case(rule))
+            {
+                return Err("duplicate rule in --disallowed-tools".into());
+            }
+            bare_names.push(Some(rule));
+        }
+    }
+    Ok(bare_names)
+}
+
+fn has_tool_restriction_conflict(forwarded: &[&str], flags: &[&str]) -> bool {
+    if flags.iter().any(|f| {
+        matches!(
+            *f,
+            "--allowedTools"
+                | "--allowed-tools"
+                | "--dangerously-skip-permissions"
+                | "--allow-dangerously-skip-permissions"
+                | "--restricted"
+        )
+    }) {
+        return true;
+    }
+    let before_sep: Vec<&str> = forwarded
+        .iter()
+        .copied()
+        .take_while(|a| *a != "--")
+        .collect();
+    for (i, &arg) in before_sep.iter().enumerate() {
+        let mode = if arg == "--permission-mode" {
+            Some(before_sep.get(i + 1).copied().unwrap_or_default())
+        } else {
+            arg.strip_prefix("--permission-mode=")
+        };
+        if let Some(mode) = mode
+            && matches!(mode, "" | "bypassPermissions" | "auto" | "acceptEdits")
+        {
+            return true;
+        }
+    }
+    false
 }
 
 fn parse(args: &[String]) -> Result<clap::ArgMatches> {
@@ -318,6 +478,40 @@ fn launch(args: &[String]) -> Result<Command> {
             cmd.arg(own_flag).arg(arg_value);
         }
     }
+    let enabled_tools = if let Some(tools) = matches.get_one::<String>("tools") {
+        let parsed = parse_tools(tools)?;
+        if flags.contains(&"--tools") {
+            return Err("cannot override --tools".into());
+        }
+        if has_tool_restriction_conflict(&forwarded, &flags) {
+            return Err("conflicting tool restriction options".into());
+        }
+        cmd.arg(format!("--tools={tools}"));
+        Some(parsed)
+    } else {
+        None
+    };
+    if let Some(disallowed) = matches.get_one::<String>("disallowed-tools") {
+        let denied = parse_disallowed_tools(disallowed)?;
+        if flags
+            .iter()
+            .any(|f| matches!(*f, "--disallowedTools" | "--disallowed-tools"))
+        {
+            return Err("cannot override --disallowed-tools".into());
+        }
+        if has_tool_restriction_conflict(&forwarded, &flags) {
+            return Err("conflicting tool restriction options".into());
+        }
+        if let Some(Some(enabled)) = &enabled_tools
+            && denied
+                .iter()
+                .flatten()
+                .any(|d| enabled.iter().any(|e| e.eq_ignore_ascii_case(d)))
+        {
+            return Err("conflicting tool restriction options".into());
+        }
+        cmd.arg(format!("--disallowedTools={disallowed}"));
+    }
     if let Some(path) = matches.get_one::<String>("inspect-socket") {
         cmd.env("BUN_INSPECT", super::inspector::endpoint(path)?)
             .env("HARNCTL_CLAUDE_REVISION", super::TARGET);
@@ -440,19 +634,9 @@ pub const INVENTORY:&[Operation]=&[
         "claude --help · --add-dir",
     ),
     Operation::discovered(
-        "cli.tools",
-        "Select available built-in tools",
-        "claude --help · --tools",
-    ),
-    Operation::discovered(
         "cli.tools.allow",
         "Supply tool allow rules",
         "claude --help · --allowedTools",
-    ),
-    Operation::discovered(
-        "cli.tools.deny",
-        "Supply tool deny rules",
-        "claude --help · --disallowedTools",
     ),
     Operation::discovered(
         "cli.brief",
@@ -571,6 +755,55 @@ mod tests {
             "--append-system-prompt one -- --system-prompt=two",
             "--append-system-prompt one -- --system-prompt-file /tmp/p",
             "--append-system-prompt-file",
+            "--tools",
+            "--tools Read --tools Grep",
+            "--tools Read,Read",
+            "--tools Read,read",
+            "--tools default,Read",
+            "--tools Read,default",
+            "--tools Default",
+            "--tools Read,",
+            "--tools ,Read",
+            "--tools Read,,Grep",
+            "--tools Bash(rm)",
+            "--tools -p",
+            "--tools Read -- --tools Grep",
+            "--tools Read -- --tools=Grep",
+            "--tools Read -- --allowedTools Write",
+            "--tools Read -- --allowedTools=Write",
+            "--tools Read -- --allowed-tools Write",
+            "--tools Read -- --allowed-tools=Write",
+            "--tools Read -- --dangerously-skip-permissions",
+            "--tools Read -- --allow-dangerously-skip-permissions",
+            "--tools Read -- --permission-mode bypassPermissions",
+            "--tools Read -- --permission-mode=bypassPermissions",
+            "--tools Read -- --permission-mode auto",
+            "--tools Read -- --permission-mode=acceptEdits",
+            "--tools Read -- --restricted",
+            "--disallowed-tools",
+            "--disallowed-tools Bash --disallowed-tools Edit",
+            "--disallowed-tools Bash,Bash",
+            "--disallowed-tools Bash,bash",
+            "--disallowed-tools Bash,",
+            "--disallowed-tools ,Bash",
+            "--disallowed-tools Bash,,Edit",
+            "--disallowed-tools Bash()",
+            "--disallowed-tools Bash(rm",
+            "--disallowed-tools Bash)rm(",
+            "--disallowed-tools -p",
+            "--disallowed-tools Bash -- --disallowedTools Edit",
+            "--disallowed-tools Bash -- --disallowedTools=Edit",
+            "--disallowed-tools Bash -- --disallowed-tools Edit",
+            "--disallowed-tools Bash -- --disallowed-tools=Edit",
+            "--disallowed-tools Bash -- --allowedTools Read",
+            "--disallowed-tools Bash -- --allowed-tools=Read",
+            "--disallowed-tools Bash -- --dangerously-skip-permissions",
+            "--disallowed-tools Bash -- --allow-dangerously-skip-permissions",
+            "--disallowed-tools Bash -- --permission-mode bypassPermissions",
+            "--disallowed-tools Bash -- --permission-mode=auto",
+            "--disallowed-tools Bash -- --restricted",
+            "--tools Read,Edit --disallowed-tools Read",
+            "--tools Read,Edit --disallowed-tools read",
         ] {
             assert!(launch(&args(raw)).is_err(), "{raw}");
         }
@@ -582,6 +815,91 @@ mod tests {
                 );
             }
         }
+        for bad in [" ", "  \t ", "Read Grep", "Read\nGrep", "Read\x1b"] {
+            assert!(
+                launch(&["--tools".into(), bad.into()]).is_err(),
+                "--tools {bad:?}"
+            );
+        }
+        for bad in [
+            "",
+            " ",
+            "Bash Edit",
+            "Bash(   )",
+            "Bash(rm *)extra",
+            "Bash(rm\x1b)",
+            "Bash\nEdit",
+        ] {
+            assert!(
+                launch(&["--disallowed-tools".into(), bad.into()]).is_err(),
+                "--disallowed-tools {bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn tool_restrictions_format_and_compose() {
+        let empty = launch(&[
+            "--tools".into(),
+            "".into(),
+            "--".into(),
+            "-p".into(),
+            "hi".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            empty
+                .get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["--tools=", "-p", "hi"]
+        );
+
+        let composed = launch(&[
+            "--model".into(),
+            "sonnet".into(),
+            "--tools".into(),
+            "Read,Grep,Bash".into(),
+            "--disallowed-tools".into(),
+            "Bash(rm *),Edit".into(),
+            "--".into(),
+            "--permission-mode".into(),
+            "plan".into(),
+            "-p".into(),
+            "hello".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            composed
+                .get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            [
+                "--model",
+                "sonnet",
+                "--tools=Read,Grep,Bash",
+                "--disallowedTools=Bash(rm *),Edit",
+                "--permission-mode",
+                "plan",
+                "-p",
+                "hello",
+            ]
+        );
+
+        let default_minus = launch(&[
+            "--tools".into(),
+            "default".into(),
+            "--disallowed-tools".into(),
+            "Bash".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            default_minus
+                .get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["--tools=default", "--disallowedTools=Bash"]
+        );
     }
 
     #[test]
