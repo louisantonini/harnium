@@ -25,6 +25,7 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
     ("launch", &[launch::LAUNCH]),
     ("launch", launch::CONTROLS),
     ("conversation", capabilities::conversation::OPERATIONS),
+    ("conversation", capabilities::approval::OPERATIONS),
     ("hooks", capabilities::hooks::OPERATIONS),
     ("plugins", capabilities::plugins::INVENTORY),
     ("settings", capabilities::settings::INVENTORY),
@@ -172,6 +173,13 @@ pub fn execute(
             if op.name == capabilities::conversation::interrupt::INTERRUPT.name {
                 capabilities::conversation::interrupt::execute(
                     &mut connection,
+                    selector,
+                    matches.ok_or("missing options")?,
+                )
+            } else if capabilities::approval::handles(op) {
+                capabilities::approval::execute(
+                    &mut connection,
+                    op,
                     selector,
                     matches.ok_or("missing options")?,
                 )

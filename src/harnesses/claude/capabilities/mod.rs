@@ -1,5 +1,6 @@
 use super::{NAME, TARGET, inspector, native};
 pub mod administration;
+pub mod approval;
 pub mod conversation;
 pub mod hooks;
 pub mod interactive;
