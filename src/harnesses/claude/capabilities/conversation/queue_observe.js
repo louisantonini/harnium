@@ -19,7 +19,8 @@ function queueObserve() {
     if (typeof mq.subscribe !== "function") return {error: "queue subscription unavailable"};
 
     function snapshot() {
-        const raw = mq.getCommandQueueSnapshot();
+        let raw;
+        try { raw = mq.getCommandQueueSnapshot(); } catch { return null; }
         if (!Array.isArray(raw)) return null;
         const messages = [];
         for (const item of raw) {
@@ -38,22 +39,22 @@ function queueObserve() {
 
     if (!snapshot()) return {error: "invalid queue snapshot"};
 
-    let pending, lease, wake, last, unsubscribe, closed = false;
+    let pending, lease, wake, last, unsubscribe, closeReason;
     const queue = [];
 
     function close(reason = "subscription ended") {
-        if (closed) return;
-        closed = true;
+        if (closeReason) return;
+        closeReason = reason;
         clearTimeout(lease);
         clearTimeout(wake);
         const unsub = unsubscribe;
         unsubscribe = null;
-        unsub?.();
+        try { unsub?.(); } catch { /* Keep listener errors out of the host. */ }
         pending?.({error: reason});
     }
 
     function push() {
-        if (closed) return;
+        if (closeReason) return;
         const messages = snapshot();
         if (!messages) {
             close("invalid queue snapshot");
@@ -73,7 +74,7 @@ function queueObserve() {
     }
 
     function next() {
-        if (closed) return Promise.resolve({error: "subscription ended"});
+        if (closeReason) return Promise.resolve({error: closeReason});
         renew();
         if (queue.length) return Promise.resolve(queue.shift());
         return new Promise(resolve => {
@@ -89,7 +90,11 @@ function queueObserve() {
         clearTimeout(lease);
         return {error: "queue unsubscribe unavailable"};
     }
-    push();
-    if (closed) return {error: "invalid queue snapshot"};
+    if (closeReason) {
+        try { unsubscribe(); } catch { /* Already closed during subscribe. */ }
+    } else {
+        push();
+    }
+    if (closeReason) return {error: closeReason};
     return {next, close, listener: push};
 }

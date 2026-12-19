@@ -34,22 +34,22 @@ function subagentsObserve() {
 
     if (readRunning() === null) return {error: "invalid subagent count snapshot"};
 
-    let pending, lease, wake, last, unsubscribe, closed = false;
+    let pending, lease, wake, last, unsubscribe, closeReason;
     const queue = [];
 
     function close(reason = "subscription ended") {
-        if (closed) return;
-        closed = true;
+        if (closeReason) return;
+        closeReason = reason;
         clearTimeout(lease);
         clearTimeout(wake);
         const unsub = unsubscribe;
         unsubscribe = null;
-        unsub?.();
+        try { unsub?.(); } catch { /* Keep listener errors out of the host. */ }
         pending?.({error: reason});
     }
 
     function push() {
-        if (closed) return;
+        if (closeReason) return;
         const running = readRunning();
         if (running === null) {
             close("invalid subagent count snapshot");
@@ -69,7 +69,7 @@ function subagentsObserve() {
     }
 
     function next() {
-        if (closed) return Promise.resolve({error: "subscription ended"});
+        if (closeReason) return Promise.resolve({error: closeReason});
         renew();
         if (queue.length) return Promise.resolve(queue.shift());
         return new Promise(resolve => {
@@ -85,7 +85,11 @@ function subagentsObserve() {
         clearTimeout(lease);
         return {error: "subagent unsubscribe unavailable"};
     }
-    push();
-    if (closed) return {error: "invalid subagent count snapshot"};
+    if (closeReason) {
+        try { unsubscribe(); } catch { /* Already closed during subscribe. */ }
+    } else {
+        push();
+    }
+    if (closeReason) return {error: closeReason};
     return {next, close, listener: push};
 }
