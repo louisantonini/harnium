@@ -33,8 +33,31 @@ pub const CURSOR: Operation = Operation::new(
     response: Response::Json(DRAFT_SHAPE),
 });
 
+pub const INSERT: Operation = Operation::new(
+    "draft.insert",
+    "Insert text at the cursor within a matching draft without submitting",
+    "Claude TUI composer · onChange and onChangeCursorOffset",
+    ROUTES,
+)
+.bind(Contract {
+    path: "draft insert",
+    args: || {
+        let mut args = target();
+        args.extend([
+            option("text", "TEXT").required(true),
+            option("expect", "CURRENT").required(true),
+            option("expect-cursor", "UTF16_OFFSET")
+                .required(true)
+                .value_parser(clap::value_parser!(usize)),
+        ]);
+        args
+    },
+    effect: Effect::Edit,
+    response: Response::Json(DRAFT_SHAPE),
+});
+
 pub fn handles(op: &Operation) -> bool {
-    op.name == CURSOR.name
+    op.name == CURSOR.name || op.name == INSERT.name
 }
 
 pub fn utf16_to_byte_index(text: &str, utf16_offset: usize) -> Result<usize> {
@@ -53,6 +76,18 @@ pub fn utf16_to_byte_index(text: &str, utf16_offset: usize) -> Result<usize> {
     } else {
         Err("cursor offset out of range".into())
     }
+}
+
+pub fn insert_at_utf16(expected: &str, cursor: usize, insertion: &str) -> Result<(String, usize)> {
+    let byte_idx = utf16_to_byte_index(expected, cursor)?;
+    let next_cursor = cursor
+        .checked_add(insertion.encode_utf16().count())
+        .ok_or("cursor offset overflow")?;
+    let mut next = String::with_capacity(expected.len() + insertion.len());
+    next.push_str(&expected[..byte_idx]);
+    next.push_str(insertion);
+    next.push_str(&expected[byte_idx..]);
+    Ok((next, next_cursor))
 }
 
 pub fn confirm_draft(conn: &mut Inspector, text: &str, cursor_offset: usize) -> Result<Value> {
@@ -100,6 +135,32 @@ pub fn execute(
             return Err("draft change unconfirmed".into());
         }
         return confirm_draft(conn, expected, offset).map(Output::Json);
+    }
+    if op.name == INSERT.name {
+        let insertion = options.get_one::<String>("text").ok_or("missing text")?;
+        let expected = options
+            .get_one::<String>("expect")
+            .ok_or("missing expect")?;
+        let expected_cursor = *options
+            .get_one::<usize>("expect-cursor")
+            .ok_or("missing expect-cursor")?;
+        let (next_text, next_cursor) = insert_at_utf16(expected, expected_cursor, insertion)?;
+        let edit = invoke(
+            conn,
+            script,
+            json!({
+                "kind": "edit",
+                "text": next_text,
+                "expected": expected,
+                "expectedCursor": expected_cursor,
+                "cursor": next_cursor,
+            }),
+            true,
+        )?;
+        if edit["edited"] != true {
+            return Err("draft change unconfirmed".into());
+        }
+        return confirm_draft(conn, &next_text, next_cursor).map(Output::Json);
     }
     Err("unsupported draft operation".into())
 }
@@ -172,6 +233,71 @@ mod tests {
                         "/tmp/s",
                         "--offset",
                         "0",
+                        "--expect",
+                        "ab",
+                        "--expect-cursor",
+                        bad,
+                    ])
+                    .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn insert_at_utf16_handles_emoji_boundaries() {
+        assert_eq!(
+            insert_at_utf16("a🎨é", 0, "🚀").unwrap(),
+            ("🚀a🎨é".to_owned(), 2)
+        );
+        assert_eq!(
+            insert_at_utf16("a🎨é", 1, "X").unwrap(),
+            ("aX🎨é".to_owned(), 2)
+        );
+        assert_eq!(
+            insert_at_utf16("a🎨é", 3, "🚀").unwrap(),
+            ("a🎨🚀é".to_owned(), 5)
+        );
+        assert_eq!(
+            insert_at_utf16("a🎨é", 4, "!").unwrap(),
+            ("a🎨é!".to_owned(), 5)
+        );
+        assert_eq!(
+            insert_at_utf16("a🎨é", 3, "").unwrap(),
+            ("a🎨é".to_owned(), 3)
+        );
+        assert!(insert_at_utf16("a🎨é", 2, "X").is_err());
+        assert!(insert_at_utf16("a🎨é", 5, "X").is_err());
+    }
+
+    #[test]
+    fn insert_contract_validates_typed_cursor() {
+        let parser = INSERT.contract.unwrap().parser();
+        assert!(
+            parser
+                .clone()
+                .try_get_matches_from([
+                    "draft insert",
+                    "--socket",
+                    "/tmp/s",
+                    "--text",
+                    "hi",
+                    "--expect",
+                    "ab",
+                    "--expect-cursor",
+                    "1",
+                ])
+                .is_ok()
+        );
+        for bad in ["-1", "1.5", "abc", ""] {
+            assert!(
+                parser
+                    .clone()
+                    .try_get_matches_from([
+                        "draft insert",
+                        "--socket",
+                        "/tmp/s",
+                        "--text",
+                        "hi",
                         "--expect",
                         "ab",
                         "--expect-cursor",

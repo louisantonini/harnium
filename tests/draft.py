@@ -229,9 +229,46 @@ def run_test(home: Path, port: int) -> None:
             cur = nxt
         assert not entered.is_set()
 
+        # Draft insertion at cursor with exact expected state and UTF-16 boundaries incl emoji.
+        # Currently draft is "a🎨é" with cursor at 3 (right after 🎨, before é).
+        for bad_cur in ("-1", "abc", "5", "2"):
+            assert invoke("draft", "insert", *target, "--text", "X", "--expect", emoji_draft, "--expect-cursor", bad_cur).returncode != 0
+        assert invoke("draft", "insert", *target, "--text", "X", "--expect", "stale", "--expect-cursor", "3").returncode != 0
+        assert invoke("draft", "insert", *target, "--text", "X", "--expect", emoji_draft, "--expect-cursor", "0").returncode != 0
+        ins1 = invoke("draft", "insert", *target, "--text", "🚀", "--expect", emoji_draft, "--expect-cursor", "3")
+        assert ins1.returncode == 0, (ins1.stderr, ins1.stdout)
+        draft_after_1 = "a🎨🚀é"
+        assert json.loads(ins1.stdout) == {
+            "meta": {"capability": "draft.insert", "implementation": "inspector", "outcome": "confirmed"},
+            "result": {"text": draft_after_1, "cursor_offset": 5},
+        }
+        expect(draft_after_1, 5)
+        # Chain another insert right at cursor (after 🚀, before é).
+        ins2 = invoke("draft", "insert", *target, "--text", "$", "--expect", draft_after_1, "--expect-cursor", "5")
+        assert ins2.returncode == 0, (ins2.stderr, ins2.stdout)
+        draft_after_2 = "a🎨🚀$é"
+        assert json.loads(ins2.stdout)["result"] == {"text": draft_after_2, "cursor_offset": 6}
+        expect(draft_after_2, 6)
+        # Move to start (0) and insert at beginning, then move to end and insert at end.
+        assert invoke("draft", "cursor", *target, "--expect", draft_after_2, "--expect-cursor", "6", "--offset", "0").returncode == 0
+        ins3 = invoke("draft", "insert", *target, "--text", "[", "--expect", draft_after_2, "--expect-cursor", "0")
+        assert ins3.returncode == 0, (ins3.stderr, ins3.stdout)
+        draft_after_3 = "[a🎨🚀$é"
+        end_u16 = len(draft_after_3.encode("utf-16-le")) // 2
+        assert json.loads(ins3.stdout)["result"] == {"text": draft_after_3, "cursor_offset": 1}
+        expect(draft_after_3, 1)
+        assert invoke("draft", "cursor", *target, "--expect", draft_after_3, "--expect-cursor", "1", "--offset", str(end_u16)).returncode == 0
+        ins4 = invoke("draft", "insert", *target, "--text", "]", "--expect", draft_after_3, "--expect-cursor", str(end_u16))
+        assert ins4.returncode == 0, (ins4.stderr, ins4.stdout)
+        draft_final = "[a🎨🚀$é]"
+        assert json.loads(ins4.stdout)["result"] == {"text": draft_final, "cursor_offset": end_u16 + 1}
+        expect(draft_final, end_u16 + 1)
+        assert not entered.is_set()
+
         # Clearing via draft edit --text '' from non-empty draft with mid-string cursor.
+        assert invoke("draft", "cursor", *target, "--expect", draft_final, "--expect-cursor", str(end_u16 + 1), "--offset", "2").returncode == 0
         assert invoke("draft", "edit", *target, "--expect", "wrong", "--text", "").returncode != 0
-        cleared = invoke("draft", "edit", *target, "--expect", emoji_draft, "--text", "")
+        cleared = invoke("draft", "edit", *target, "--expect", draft_final, "--text", "")
         assert cleared.returncode == 0, (cleared.stderr, cleared.stdout)
         assert json.loads(cleared.stdout)["result"] == {"text": "", "cursor_offset": 0}
         expect("", 0)
@@ -311,6 +348,8 @@ def run_test(home: Path, port: int) -> None:
         assert rej_edit.returncode != 0 and "attachments" in rej_edit.stderr, (rej_edit.returncode, rej_edit.stderr)
         rej_cur = invoke("draft", "cursor", *target, "--expect", attached["text"], "--expect-cursor", str(attached["cursor_offset"]), "--offset", "0")
         assert rej_cur.returncode != 0 and "attachments" in rej_cur.stderr, (rej_cur.returncode, rej_cur.stderr)
+        rej_ins = invoke("draft", "insert", *target, "--text", "x", "--expect", attached["text"], "--expect-cursor", str(attached["cursor_offset"]))
+        assert rej_ins.returncode != 0 and "attachments" in rej_ins.stderr, (rej_ins.returncode, rej_ins.stderr)
         expect(attached["text"], attached["cursor_offset"])
         print(f"Draft, {len(actions)} actions, queue and turn status verified.")
 

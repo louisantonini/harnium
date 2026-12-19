@@ -42,6 +42,7 @@ pub const OPERATIONS: &[Operation] = &[
     ),
     control::EDIT,
     draft::CURSOR,
+    draft::INSERT,
     control::SEND,
     control::OBSERVE,
     control::HOLD,
