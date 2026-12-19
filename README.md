@@ -18,6 +18,9 @@ Prefer provider-supported interfaces. Use custom instrumentation only where they
 `harnctl --help` lists command paths. `harnctl claude capabilities` reports contracts, compatibility and verification scope.
 `harnctl claude --trace COMMAND` emits selection and outcome metadata on standard error. `--trace=PATH` appends the same records to an existing file.
 
+Live debugger commands require an explicitly launched private inspector socket. Access to the socket grants debugger control.
+`session list` and `session info` require Node and an explicit `--sdk` directory containing the [pinned Agent SDK](src/harnesses/claude/interfaces/session.mjs).
+
 ## Design
 
 [Architecture](ARCHITECTURE.md) · [Harness maintenance](MAINTENANCE.md) · [Coverage accounting](MAINTENANCE.md#coverage)

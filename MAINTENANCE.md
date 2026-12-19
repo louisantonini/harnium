@@ -51,3 +51,18 @@ Compare the new inventory with the previous target for additions, removals and c
 Update affected operation definitions and implementations.
 Retire custom instrumentation when a verified provider interface covers the same contract and instance types.
 Reverify each implementation against the new target. Verification never transfers between revisions.
+
+## Reference implementations
+
+[Live controls](src/harnesses/claude/capabilities/conversation/control.rs) · [TUI bindings](src/harnesses/claude/capabilities/conversation/control.js) · [PTY checks](tests/draft.py)
+
+Check target identity and expected state before mutation. Confirm edits by readback. Distinguish dispatch from delivery.
+Bound subscription queues and release listeners on disconnect or lease expiry. Restore intercepted handlers only while the installed handler still owns the binding.
+
+[Native hook registration](src/harnesses/claude/capabilities/launch.rs) · [Interception checks](tests/interception.py)
+
+Verify a veto against an allowed control and observe the resulting state in both cases.
+
+[SDK access](src/harnesses/claude/interfaces/sdk.rs) · [Package checks](src/harnesses/claude/interfaces/session.mjs) · [Session checks](tests/sdk.py)
+
+Resolve optional runtimes only for requests that use them. Verify package identity before loading code.
