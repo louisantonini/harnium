@@ -212,8 +212,15 @@ fn two_stage_multi_select_protocol_waits_for_submit_tab_and_confirms_clear() {
         String::from_utf8_lossy(&out.stderr)
     );
     let record: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(record["meta"]["capability"], "question.answer-multi");
-    assert_eq!(record["meta"]["outcome"], "dispatched");
+    assert_eq!(
+        record["meta"],
+        json!({
+            "harness": "claude",
+            "capability": "question.answer-multi",
+            "implementation": "inspector",
+            "outcome": "dispatched"
+        })
+    );
     assert_eq!(
         record["result"],
         json!({

@@ -229,9 +229,12 @@ def run_default_and_switching(port: int) -> None:
             insp = invoke("inspect", "model", "--socket", str(sock))
             assert insp.returncode == 0, (insp.returncode, insp.stderr)
             rec = json.loads(insp.stdout)
-            assert rec["meta"]["capability"] == "model"
-            assert rec["meta"]["implementation"] == "inspector"
-            assert rec["meta"]["outcome"] == "observed"
+            assert rec["meta"] == {
+                "harness": "claude",
+                "capability": "model",
+                "implementation": "inspector",
+                "outcome": "observed",
+            }
             state = rec["result"]
             assert state["effective"] is None
             assert state["configured"] is None
@@ -269,9 +272,12 @@ def run_default_and_switching(port: int) -> None:
             )
             assert sw1.returncode == 0, (sw1.returncode, sw1.stderr, sw1.stdout)
             sw1_rec = json.loads(sw1.stdout)
-            assert sw1_rec["meta"]["capability"] == "model.set"
-            assert sw1_rec["meta"]["implementation"] == "inspector"
-            assert sw1_rec["meta"]["outcome"] == "confirmed"
+            assert sw1_rec["meta"] == {
+                "harness": "claude",
+                "capability": "model.set",
+                "implementation": "inspector",
+                "outcome": "confirmed",
+            }
             assert sw1_rec["result"] == {
                 "effective": "haiku",
                 "configured": None,
