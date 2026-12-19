@@ -8,6 +8,7 @@ pub mod permission_mode;
 pub mod question;
 pub mod queue;
 pub mod reply;
+pub mod runtime;
 use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Target};
 
@@ -66,6 +67,8 @@ pub const OPERATIONS: &[Operation] = &[
     question::ANSWER_MULTI,
     model::INSPECT,
     model::SET,
+    runtime::MODEL_CHOICES,
+    runtime::EFFORT,
     agent_details::INSPECT,
     context::INSPECT,
     permission_mode::INSPECT,

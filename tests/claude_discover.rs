@@ -1,0 +1,264 @@
+use serde_json::{Value, json};
+use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::net::UnixListener;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+use std::time::{SystemTime, UNIX_EPOCH};
+use tungstenite::{Message, accept};
+
+fn temp_dir(prefix: &str) -> PathBuf {
+    static COUNTER: AtomicUsize = AtomicUsize::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let dir = PathBuf::from(format!("/tmp/{prefix}-{}-{n}-{nanos}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+    dir.canonicalize().unwrap()
+}
+
+fn harnctl_bin() -> &'static str {
+    env!("CARGO_BIN_EXE_harnctl")
+}
+
+fn run_discover(config_dir: &Path, cwd: &Path, args: &[&str]) -> std::process::Output {
+    Command::new(harnctl_bin())
+        .args(["claude", "session", "discover"])
+        .args(args)
+        .current_dir(cwd)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", config_dir)
+        .env("TMPDIR", config_dir)
+        .env("CLAUDE_CONFIG_DIR", config_dir)
+        .output()
+        .unwrap()
+}
+
+fn spawn_mock_inspector(
+    socket_path: &Path,
+    revision: Option<&str>,
+    pid: Option<u64>,
+) -> thread::JoinHandle<()> {
+    let listener = UnixListener::bind(socket_path).unwrap();
+    let rev = revision.map(str::to_owned);
+    thread::spawn(move || {
+        let Ok((stream, _)) = listener.accept() else {
+            return;
+        };
+        let Ok(mut ws) = accept(stream) else {
+            return;
+        };
+        while let Ok(msg) = ws.read() {
+            if msg.is_close() {
+                break;
+            }
+            let Ok(text) = msg.to_text() else {
+                continue;
+            };
+            let req: Value = serde_json::from_str(text).unwrap();
+            let id = req["id"].as_u64().unwrap();
+            let value = json!({
+                "revision": rev,
+                "pid": pid,
+            });
+            let reply = json!({
+                "id": id,
+                "result": {
+                    "result": {
+                        "type": "object",
+                        "value": value,
+                    }
+                }
+            });
+            let _ = ws.send(Message::text(reply.to_string()));
+        }
+    })
+}
+
+#[test]
+fn discover_empty_and_sanitized_stale_registry() {
+    let root = temp_dir("cl-disc-empty");
+    let config = root.join("cfg");
+    let proj = root.join("proj");
+    fs::create_dir_all(&config).unwrap();
+    fs::create_dir_all(&proj).unwrap();
+
+    // Missing sessions/ directory returns an empty list cleanly.
+    let out = run_discover(&config, &proj, &["--project", proj.to_str().unwrap()]);
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let body: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        body["meta"],
+        json!({
+            "harness": "claude",
+            "capability": "session.discover",
+            "implementation": "sessions-registry",
+            "outcome": "observed"
+        })
+    );
+    assert_eq!(body["result"]["project"], proj.to_string_lossy().as_ref());
+    assert_eq!(body["result"]["sessions"], json!([]));
+
+    // Populate stale, malformed, symlink, background, and sensitive .key files.
+    let sessions = config.join("sessions");
+    fs::create_dir_all(&sessions).unwrap();
+    fs::write(
+        sessions.join("999999.deadbeef.key"),
+        r#"{"peerToken":"secret-key-token"}"#,
+    )
+    .unwrap();
+    fs::write(sessions.join("111111.json"), "not-json").unwrap();
+    fs::write(
+        sessions.join("999998.json"),
+        json!({
+            "pid": 999998,
+            "sessionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "cwd": proj,
+            "procStart": "Sat Dec 19 21:00:00 2026",
+            "kind": "interactive",
+            "messagingSocketPath": "/tmp/cc-socks/999998.sock"
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        sessions.join("999997.json"),
+        json!({
+            "pid": 999997,
+            "sessionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            "cwd": proj,
+            "procStart": "Sat Dec 19 21:00:00 2026",
+            "kind": "background"
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let target = root.join("outside.json");
+    fs::write(&target, "{}").unwrap();
+    symlink(&target, sessions.join("999996.json")).unwrap();
+
+    let out = run_discover(&config, &proj, &["--project", proj.to_str().unwrap()]);
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(!stdout.contains("secret-key-token"));
+    assert!(!stdout.contains("/tmp/cc-socks/"));
+    let body: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(body["result"]["sessions"], json!([]));
+    assert_eq!(body["result"]["skipped"]["stale"], 1);
+    assert_eq!(body["result"]["skipped"]["invalid"], 2);
+    assert_eq!(body["result"]["skipped"]["other_kind"], 1);
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn discover_fails_closed_on_invalid_project_and_socket_guards() {
+    let root = temp_dir("cl-disc-guard");
+    let config = root.join("cfg");
+    let proj = root.join("proj");
+    fs::create_dir_all(&config).unwrap();
+    fs::create_dir_all(&proj).unwrap();
+
+    // Nonexistent project dir
+    let missing_proj = root.join("missing");
+    let out = run_discover(
+        &config,
+        &proj,
+        &["--project", missing_proj.to_str().unwrap()],
+    );
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+
+    // Project path that is a file
+    let file_proj = root.join("not-a-dir");
+    fs::write(&file_proj, "hi").unwrap();
+    let out = run_discover(&config, &proj, &["--project", file_proj.to_str().unwrap()]);
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+
+    // Missing socket
+    let missing_sock = root.join("missing.sock");
+    let out = run_discover(
+        &config,
+        &proj,
+        &["--socket", missing_sock.to_str().unwrap()],
+    );
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+
+    // Regular file instead of socket
+    let not_sock = root.join("file.sock");
+    fs::write(&not_sock, "not-a-socket").unwrap();
+    let out = run_discover(&config, &proj, &["--socket", not_sock.to_str().unwrap()]);
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+
+    // Non-0700 directory for socket
+    let open_dir = root.join("open");
+    fs::create_dir_all(&open_dir).unwrap();
+    fs::set_permissions(&open_dir, fs::Permissions::from_mode(0o755)).unwrap();
+    let open_sock = open_dir.join("s.sock");
+    let handle = spawn_mock_inspector(&open_sock, Some("2.1.332"), Some(424242));
+    let out = run_discover(&config, &proj, &["--socket", open_sock.to_str().unwrap()]);
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    drop(handle);
+
+    // Wrong launch revision fails closed
+    let bad_rev_sock = root.join("badrev.sock");
+    let handle = spawn_mock_inspector(&bad_rev_sock, Some("2.1.331"), Some(424242));
+    let out = run_discover(
+        &config,
+        &proj,
+        &["--socket", bad_rev_sock.to_str().unwrap()],
+    );
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    handle.join().unwrap();
+
+    // Missing PID fails closed
+    let no_pid_sock = root.join("nopid.sock");
+    let handle = spawn_mock_inspector(&no_pid_sock, Some("2.1.332"), None);
+    let out = run_discover(&config, &proj, &["--socket", no_pid_sock.to_str().unwrap()]);
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    handle.join().unwrap();
+
+    // Valid mock inspector succeeds with empty sessions list
+    let ok_sock = root.join("ok.sock");
+    let handle = spawn_mock_inspector(&ok_sock, Some("2.1.332"), Some(424242));
+    let out = run_discover(
+        &config,
+        &proj,
+        &[
+            "--project",
+            proj.to_str().unwrap(),
+            "--socket",
+            ok_sock.to_str().unwrap(),
+        ],
+    );
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let body: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(body["result"]["sessions"], json!([]));
+    handle.join().unwrap();
+
+    let _ = fs::remove_dir_all(&root);
+}

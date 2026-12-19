@@ -34,6 +34,11 @@ const HOOKS: &[(&str, &str, &str)] = &[
         "tests/claude.py",
     ),
     (
+        "SessionStart",
+        "observe startup, resume and fork continuation with exact session identity, deliver additionalContext to model input and fail closed on missing resume session",
+        "tests/claude_session_start_resume.py",
+    ),
+    (
         "UserPromptSubmit",
         "additional context reached model input",
         "tests/claude.py",
@@ -47,6 +52,11 @@ const HOOKS: &[(&str, &str, &str)] = &[
         "PreToolUse",
         "allow, deny and revise Write input before execution",
         "tests/interception.py",
+    ),
+    (
+        "PermissionRequest",
+        "allow, deny with message and revise Write input via updatedInput for pending tool requests",
+        "tests/claude_permission_request.py",
     ),
     (
         "PostToolUse",
@@ -77,6 +87,11 @@ const HOOKS: &[(&str, &str, &str)] = &[
         "InstructionsLoaded",
         "observe User, Project, Local, include, nested and path-scoped instruction loads and distinguish them from system prompt edits",
         "tests/claude_instructions_loaded.py",
+    ),
+    (
+        "PreCompact",
+        "veto or allow manual /compact with trigger, custom_instructions and compaction side-effect verification",
+        "tests/claude_pre_compact.py",
     ),
     (
         "SessionEnd",
@@ -249,6 +264,7 @@ fn report(
             "Hook checks verify specific responses through launch. Other event responses remain unverified.",
             "Inspector availability confirms access and launch revision only. UI state can change.",
             "The inspector socket grants full debugger access to anyone who can connect.",
+            "Interactive session discovery reads the Claude sessions registry and cannot attach to sessions started without an opt-in --inspect-socket.",
             "SDK query methods require an SDK session."
         ]
     })
@@ -469,6 +485,144 @@ mod tests {
                 .unwrap()
                 .contains(&json!("InstructionsLoaded"))
         );
+    }
+
+    #[test]
+    fn session_start_resume_hook_check_is_scoped_and_version_gated() {
+        let current = report(TARGET, None, None, None);
+        let expected_verified = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        let entry = current["hook_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| {
+                item["event"] == "SessionStart"
+                    && item["test"] == "tests/claude_session_start_resume.py"
+            })
+            .expect("SessionStart resume hook check present");
+        assert_eq!(entry["command"], "launch");
+        assert_eq!(entry["implementation"], "cli");
+        assert_eq!(entry["verified"], expected_verified);
+        assert_eq!(
+            current["checked_hooks"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("SessionStart")),
+            expected_verified
+        );
+
+        let other = report("other", None, None, None);
+        let other_entry = other["hook_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| {
+                item["event"] == "SessionStart"
+                    && item["test"] == "tests/claude_session_start_resume.py"
+            })
+            .expect("SessionStart resume hook check present");
+        assert_eq!(other_entry["verified"], false);
+        assert!(
+            !other["checked_hooks"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("SessionStart"))
+        );
+    }
+
+    #[test]
+    fn permission_request_hook_check_is_scoped_and_version_gated() {
+        let current = report(TARGET, None, None, None);
+        let expected_verified = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        let entry = current["hook_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["event"] == "PermissionRequest")
+            .expect("PermissionRequest hook check present");
+        assert_eq!(entry["test"], "tests/claude_permission_request.py");
+        assert_eq!(entry["command"], "launch");
+        assert_eq!(entry["implementation"], "cli");
+        assert_eq!(entry["verified"], expected_verified);
+        assert_eq!(
+            current["checked_hooks"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("PermissionRequest")),
+            expected_verified
+        );
+
+        let other = report("other", None, None, None);
+        let other_entry = other["hook_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["event"] == "PermissionRequest")
+            .expect("PermissionRequest hook check present");
+        assert_eq!(other_entry["verified"], false);
+        assert!(
+            !other["checked_hooks"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("PermissionRequest"))
+        );
+    }
+
+    #[test]
+    fn pre_compact_hook_check_is_scoped_and_version_gated() {
+        let current = report(TARGET, None, None, None);
+        let expected_verified = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        let entry = current["hook_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["event"] == "PreCompact")
+            .expect("PreCompact hook check present");
+        assert_eq!(entry["test"], "tests/claude_pre_compact.py");
+        assert_eq!(entry["command"], "launch");
+        assert_eq!(entry["implementation"], "cli");
+        assert_eq!(entry["verified"], expected_verified);
+        assert_eq!(
+            current["checked_hooks"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("PreCompact")),
+            expected_verified
+        );
+
+        let other = report("other", None, None, None);
+        let other_entry = other["hook_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["event"] == "PreCompact")
+            .expect("PreCompact hook check present");
+        assert_eq!(other_entry["verified"], false);
+        assert!(
+            !other["checked_hooks"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("PreCompact"))
+        );
+    }
+
+    #[test]
+    fn session_discover_is_scoped_and_version_gated() {
+        let current = report(TARGET, None, None, None);
+        let expected_verified = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        let entry = &current["reference"]["session.discover"];
+        assert_eq!(entry["command"], "session discover");
+        assert_eq!(entry["implemented"], true);
+        assert_eq!(entry["available"], true);
+        assert_eq!(entry["verified"], expected_verified);
+        assert_eq!(entry["implementations"][0]["id"], "sessions-registry");
+        assert_eq!(
+            entry["implementations"][0]["test"],
+            "tests/claude_discover.py"
+        );
+
+        let other = report("other", None, None, None);
+        assert_eq!(other["reference"]["session.discover"]["verified"], false);
     }
 }
 

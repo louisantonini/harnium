@@ -20,6 +20,7 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
             session::LOGS,
             session::ATTACH,
             session::STOP,
+            capabilities::discover::DISCOVER,
         ],
     ),
     ("launch", &[launch::LAUNCH]),
@@ -211,6 +212,8 @@ pub fn execute(
                     selector,
                     matches.ok_or("missing options")?,
                 )
+            } else if capabilities::conversation::runtime::handles(op) {
+                capabilities::conversation::runtime::execute(&mut connection, op, selector)
             } else if capabilities::conversation::agent_details::handles(op) {
                 capabilities::conversation::agent_details::execute(
                     &mut connection,

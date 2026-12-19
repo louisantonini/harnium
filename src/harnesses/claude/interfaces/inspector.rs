@@ -14,13 +14,23 @@ pub fn probe(socket: &str, pid: Option<u64>) -> Result<()> {
     Ok(())
 }
 
+pub fn probe_identity(socket: &str) -> Result<(PathBuf, u64)> {
+    let (mut inspector, path, actual_pid) = connect_with_identity(socket, None)?;
+    let _ = inspector.ws.close(None);
+    Ok((path, actual_pid))
+}
+
 pub fn connect(socket: &str, pid: Option<u64>) -> Result<Inspector> {
+    connect_with_identity(socket, pid).map(|(inspector, _, _)| inspector)
+}
+
+fn connect_with_identity(socket: &str, pid: Option<u64>) -> Result<(Inspector, PathBuf, u64)> {
     let path = private_path(socket)?;
     let metadata = path.symlink_metadata()?;
     if !metadata.file_type().is_socket() || metadata.uid() != uid() {
         return Err("expected an owned inspector socket".into());
     }
-    let stream = UnixStream::connect(path)?;
+    let stream = UnixStream::connect(&path)?;
     let timeout = Some(Duration::from_secs(2));
     stream.set_read_timeout(timeout)?;
     stream.set_write_timeout(timeout)?;
@@ -36,8 +46,9 @@ pub fn connect(socket: &str, pid: Option<u64>) -> Result<Inspector> {
     if revision["result"]["value"]["revision"] != super::super::TARGET {
         return Err("missing or unsupported launch revision".into());
     }
-    check_pid(pid, revision["result"]["value"]["pid"].as_u64())?;
-    Ok(inspector)
+    let actual_pid = revision["result"]["value"]["pid"].as_u64();
+    check_pid(pid, actual_pid)?;
+    Ok((inspector, path, actual_pid.unwrap()))
 }
 
 fn check_pid(expected: Option<u64>, actual: Option<u64>) -> Result<()> {
