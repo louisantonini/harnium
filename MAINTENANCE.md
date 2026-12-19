@@ -37,6 +37,21 @@ Report three independent properties per capability.
 - Verified means at least one applicable implementation has passed [verification](#verification) in scope.
 - Available means at least one implementation is eligible for the specified live instance. Report unknown when eligibility cannot be established.
 
+### Fundamentals
+
+`python3 tools/fundamentals.py target/debug/harnctl [--harness NAME] [--json]` compares recorded claims against installed revisions.
+The [matrix](tools/fundamentals.py) defines common outcomes.
+Each adapter's `fundamentals.json` maps an outcome to one operation ID, a list of required IDs or an object with `operations` and `limited_to`.
+An `operation#input` mapping requires a declared input. Verification requires independent evidence for its effect.
+
+- Verified means all required operations have matching evidence within their recorded scopes.
+- Partial means a narrower outcome, incomplete implementation or mixed verification.
+- Unverified means all required operations are implemented and none have matching evidence.
+- Gap means no mapped operation is implemented.
+- Unmapped means the adapter has no mapping for the outcome.
+
+JSON reports implementation, verification and availability for the mapped scope. Availability is unknown when runtime eligibility is unresolved and no required operation is known to be unavailable.
+
 ## Verification
 
 [Verification](tools/verify.py) matches each applicable claim against the implementation exercised by its declared test.
