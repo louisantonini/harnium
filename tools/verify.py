@@ -22,7 +22,7 @@ def verify(test, expected, binary):
         seen = set()
         for line in trace.read_text().splitlines():
             record = json.loads(line)
-            if record["outcome"] in ("observed", "handoff_requested"):
+            if record["outcome"] in ("observed", "handoff_requested", "confirmed", "dispatched", "streamed"):
                 for key in [record["capability"], *record.get("controls", [])]:
                     seen.add((key, record["implementation"]))
                 for event in record.get("hooks", []):

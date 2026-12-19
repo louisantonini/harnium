@@ -97,13 +97,14 @@ impl Access<'_> {
 
 #[cfg(test)]
 pub fn dispatch(op: &Operation, args: &[String]) -> Result<Output> {
-    execute(op, args, None)
+    execute(op, args, None, None)
 }
 
 pub fn execute(
     op: &Operation,
     args: &[String],
     trace: Option<Box<dyn std::io::Write>>,
+    matches: Option<&clap::ArgMatches>,
 ) -> Result<Output> {
     let mut rows = [None, None];
     let mut version = None;
@@ -150,10 +151,21 @@ pub fn execute(
                 .ok_or("missing session")?,
         ),
         Target::Global(handle) => handle(args),
-        Target::Socket(selector) => connection
-            .ok_or("missing inspector")?
-            .read(selector)
-            .map(Output::Json),
+        Target::Socket(selector) => {
+            let mut connection = connection.ok_or("missing inspector")?;
+            if let Some(contract) = op.contract
+                && !matches!(contract.effect, crate::core::contract::Effect::Read)
+            {
+                capabilities::conversation::control::execute(
+                    &mut connection,
+                    op,
+                    selector,
+                    matches.ok_or("missing options")?,
+                )
+            } else {
+                connection.read(selector).map(Output::Json)
+            }
+        }
     };
     let outcome = outcome.and_then(|value| {
         use crate::core::contract::Response;
@@ -161,12 +173,19 @@ pub fn execute(
             (Some(Response::Json(shape)), Output::Json(result)) if shape.accepts(result) => {
                 Ok(value)
             }
-            (Some(Response::Native(_)), Output::Exec(_)) | (None, _) => Ok(value),
+            (Some(Response::Stream(_)), Output::Streamed)
+            | (Some(Response::Native(_)), Output::Exec(_))
+            | (None, _) => Ok(value),
             _ => Err(format!("{} returned an unexpected response shape", op.name).into()),
         }
     });
     let status = match &outcome {
-        Ok(Output::Json(_)) => "observed",
+        Ok(Output::Streamed) => "streamed",
+        Ok(Output::Json(_)) => match op.contract.map(|c| c.effect) {
+            Some(crate::core::contract::Effect::Edit) => "confirmed",
+            Some(crate::core::contract::Effect::Submit) => "dispatched",
+            _ => "observed",
+        },
         Ok(Output::Exec(_)) => "handoff_requested",
         Err(_) => "unknown",
     };

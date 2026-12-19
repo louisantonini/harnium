@@ -25,7 +25,10 @@ pub fn connect(socket: &str, pid: Option<u64>) -> Result<Inspector> {
     stream.set_read_timeout(timeout)?;
     stream.set_write_timeout(timeout)?;
     let (ws, _) = tungstenite::client("ws://localhost/", stream)?;
-    let mut inspector = Inspector { ws, id: 0 };
+    let mut inspector = Inspector {
+        ws,
+        id: std::process::id() % 100_000,
+    };
     let revision = inspector.call(
         "Runtime.evaluate",
         json!({"expression":"({revision:process.env.HARNCTL_CLAUDE_REVISION,pid:process.pid})","returnByValue":true}),
@@ -97,8 +100,9 @@ pub struct Inspector {
     id: u32,
 }
 impl Inspector {
-    fn call(&mut self, method: &str, params: Value) -> Result<Value> {
-        self.id += 1;
+    pub(crate) fn call(&mut self, method: &str, params: Value) -> Result<Value> {
+        // Concurrent Bun clients can receive each other's replies. Reserve the low digits for the process.
+        self.id = (self.id + 100_000) % 2_000_000_000;
         self.ws.send(Message::text(
             json!({"id":self.id,"method":method,"params":params}).to_string(),
         ))?;
@@ -141,7 +145,7 @@ impl Inspector {
         ))
     }
 
-    pub fn read(&mut self, selector: &str) -> Result<Value> {
+    pub(crate) fn renderer(&mut self) -> Result<Value> {
         let expression = "process.stdin.listeners('readable').find(f=>f.name==='handleReadable')";
         let listener = self.call("Runtime.evaluate", json!({"expression":expression}))?;
         let terminal = self.receiver(&listener)?;
@@ -151,7 +155,21 @@ impl Inspector {
                 "objectId":terminal, "functionDeclaration":"function(){return this.host.onInput}"
             }),
         )?;
-        let renderer = self.receiver(&input)?;
+        self.receiver(&input)
+    }
+
+    pub(crate) fn wait_for_event(&mut self, promise: Value, timeout: Duration) -> Result<Value> {
+        self.ws.get_mut().set_read_timeout(Some(timeout))?;
+        let reply = self.call(
+            "Runtime.awaitPromise",
+            json!({"promiseObjectId":promise,"returnByValue":true}),
+        )?;
+        self.call("Runtime.releaseObject", json!({"objectId":promise}))?;
+        Ok(reply["result"]["value"].clone())
+    }
+
+    pub fn read(&mut self, selector: &str) -> Result<Value> {
+        let renderer = self.renderer()?;
         let mut reply=self.call("Runtime.callFunctionOn",json!({
             "objectId":renderer, "functionDeclaration":include_str!("read.js").replace("SELECTOR",selector), "returnByValue":true
         }))?;

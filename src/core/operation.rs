@@ -4,6 +4,7 @@ use std::process::Command;
 
 pub enum Output {
     Json(Value),
+    Streamed,
     Exec(Command),
 }
 

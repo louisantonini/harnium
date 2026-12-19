@@ -1,0 +1,125 @@
+function control(input) {
+    const renderer = this;
+    function find() {
+        const stack = [renderer.container.current];
+        const targets = {};
+        let steps = 0;
+        function add(name, value) {
+            if (targets[name] && targets[name] !== value) targets.ambiguous = true;
+            targets[name] = value;
+        }
+        while (stack.length && ++steps <= 10000) {
+            const node = stack.pop();
+            if (!node) continue;
+            stack.push(node.sibling);
+            const p = node.memoizedProps;
+            if (p && typeof p === "object") {
+                if (p.turn?.getSnapshot && "promptMounted" in p) add("turn", p.turn);
+                if (p.messageQueue?.getCommandQueueSnapshot) add("queue", p.messageQueue);
+                if (p.value?.runAction && p.value?.hasHandler) add("chat", p.value);
+                if (p.focus === true && p.onSubmit && p.onChangeCursorOffset && p.getInputMode && p.getPastedContents) {
+                    if (!targets.draft || targets.draft.onSubmit !== p.onSubmit) add("draft", p);
+                    // The inner text field repeats composer props.
+                    if (input.kind !== "hold") continue;
+                }
+            }
+            const el = node.stateNode;
+            if (el?.attributes && "textEntry" in el.attributes && el._eventHandlers?.onKeyDown)
+                add("field", el._eventHandlers);
+            stack.push(node.child);
+        }
+        if (stack.length || targets.ambiguous) return null;
+        return targets;
+    }
+    const ui = find();
+    if (!ui?.turn) return {error:"ambiguous or missing turn"};
+    if (input.kind === "observe") return observe(ui.turn);
+    const draft = ui.draft;
+    if (!draft || draft.getInputMode() !== "prompt" || Object.keys(draft.getPastedContents() ?? {}).length)
+        return {error:"requires a focused prompt without attachments"};
+    if (draft.value !== input.expected) return {error:"draft changed"};
+    if (input.kind === "hold") return hold(ui.field);
+    const turn = ui.turn.getSnapshot();
+    if (input.kind !== "edit" && (turn.isQueryActive || turn.isLoading ||
+        ui.queue?.getCommandQueueSnapshot().length !== 0 || !ui.chat?.hasHandler("chat:submit")))
+        return {error:"requires idle chat with an empty queue"};
+    if (input.kind === "submit") {
+        if (draft.cursorOffset !== input.expected.length) return {error:"cursor moved"};
+        return {accepted:ui.chat.runAction("chat:submit") === true};
+    }
+    if (typeof draft.onChange !== "function") return {error:"draft is not editable"};
+    draft.onChange(input.text);
+    draft.onChangeCursorOffset(input.text.length);
+    return {edited:true};
+
+    function hold(field) {
+        if (!field || field.onKeyDown.harnctlHold) return {error:"no unique unguarded text field"};
+        const original = field.onKeyDown;
+        let finish;
+        const done = new Promise(resolve => {finish = resolve;});
+        function close(reason) {
+            clearTimeout(timer);
+            if (field.onKeyDown === guard) field.onKeyDown = original;
+            finish({event:reason});
+        }
+        function guard(event) {
+            if (event.name === "return" && !event.ctrl && !event.shift && !event.meta && !event.defaultPrevented) {
+                const current = find();
+                if (current?.field === field && current.draft?.value === input.expected &&
+                    current.draft.getInputMode() === "prompt") {
+                    event.preventDefault();
+                    event.stopImmediatePropagation?.();
+                    close("held");
+                    return;
+                }
+                close("changed");
+            }
+            return original.call(this, event);
+        }
+        guard.harnctlHold = true;
+        const timer = setTimeout(() => close("expired"), input.timeout);
+        field.onKeyDown = guard;
+        return {next:()=>done, close:()=>close("closed")};
+    }
+
+    function observe(turn) {
+        if (typeof turn.subscribe !== "function") return {error:"turn subscription unavailable"};
+        let pending, lease, wake, last, unsubscribe, closed = false;
+        const queue = [];
+        function close() {
+            if (closed) return;
+            closed = true;
+            clearTimeout(lease);
+            clearTimeout(wake);
+            unsubscribe?.();
+            pending?.({error:"subscription ended"});
+        }
+        function push() {
+            const s = turn.getSnapshot();
+            if (last && last.query_active === s.isQueryActive && last.loading === s.isLoading) return;
+            const item = {event:last ? "change" : "snapshot",query_active:s.isQueryActive,loading:s.isLoading};
+            last = item;
+            if (pending) pending(item);
+            else if (queue.length < 128) queue.push(item);
+            else close();
+        }
+        function renew() {
+            clearTimeout(lease);
+            lease = setTimeout(close, 3000);
+        }
+        function next() {
+            if (closed) return Promise.resolve({error:"subscription ended"});
+            renew();
+            if (queue.length) return Promise.resolve(queue.shift());
+            return new Promise(resolve => {
+                pending = item => {clearTimeout(wake); pending = null; resolve(item);};
+                // Renew a bounded lease without reading the turn state.
+                wake = setTimeout(() => pending({heartbeat:true}), 750);
+            });
+        }
+        renew();
+        unsubscribe = turn.subscribe(push);
+        push();
+        return {next,close,listener:push};
+    }
+}

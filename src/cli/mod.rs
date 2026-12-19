@@ -83,11 +83,12 @@ pub fn run() -> Result<()> {
     } else {
         &normalized
     };
-    match claude::execute(op, params, trace)? {
+    match claude::execute(op, params, trace, Some(&matches))? {
         Output::Json(value) => {
             println!("{}", serde_json::to_string_pretty(&value)?);
             Ok(())
         }
+        Output::Streamed => Ok(()),
         Output::Exec(command) => process::replace(command),
     }
 }

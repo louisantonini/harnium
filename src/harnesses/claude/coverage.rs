@@ -99,7 +99,7 @@ fn describe(
         };
         routes.push(json!({
             "id":route.id, "interface":route.interface, "custom":route.custom,
-            "access":target, "observation":matches!(route.target,Target::Socket(_)).then_some("snapshot"),
+            "access":target, "observation":match op.contract.map(|c|c.effect){Some(Effect::Read) if matches!(route.target,Target::Socket(_))=>Some("snapshot"),Some(Effect::Observe)=>Some("subscription"),_=>None},
             "requires_instance":!matches!(route.target,Target::Global(_)),
             "tested_version":evidence.map(|e|e.version),
             "test":evidence.map(|e|e.test), "scope":evidence.map(|e|e.scope),

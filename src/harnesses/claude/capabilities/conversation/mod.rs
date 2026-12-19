@@ -1,3 +1,4 @@
+pub mod control;
 use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Target};
 
@@ -38,11 +39,10 @@ pub const OPERATIONS: &[Operation] = &[
         Shape::Object(&[("text", Shape::String), ("cursor_offset", Shape::Integer)]),
         "tests/draft.py"
     ),
-    Operation::discovered(
-        "draft.edit",
-        "Edit the current draft without submitting",
-        "Claude TUI composer · onChange",
-    ),
+    control::EDIT,
+    control::SEND,
+    control::OBSERVE,
+    control::HOLD,
     live!(
         "queue",
         "Inspect pending messages",

@@ -7,11 +7,16 @@ pub enum Effect {
     Launch,
     Attach,
     Stop,
+    Edit,
+    Submit,
+    Observe,
+    Intercept,
 }
 
 #[derive(Clone, Copy)]
 pub enum Response {
     Json(Shape),
+    Stream(Shape),
     Native(&'static str),
 }
 
@@ -46,10 +51,15 @@ impl Contract {
             .map(input_descriptor)
             .collect::<Vec<_>>();
         let output = match self.response {
+            Response::Stream(shape) => json!({"mode":"ndjson","schema":shape.schema()}),
             Response::Json(shape) => json!({"mode":"json","schema":shape.schema()}),
             Response::Native(format) => json!({"mode":"handoff","format":format}),
         };
         let effect = match self.effect {
+            Effect::Edit => "edit",
+            Effect::Submit => "submit",
+            Effect::Observe => "observe",
+            Effect::Intercept => "intercept",
             Effect::Read => "read",
             Effect::Launch => "launch",
             Effect::Attach => "attach",

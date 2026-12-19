@@ -87,6 +87,7 @@ def run_test(home: Path, port: int) -> None:
 
     master, slave = pty.openpty()
     output = bytearray()
+    streams = []
     proc = None
     try:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
@@ -177,11 +178,55 @@ def run_test(home: Path, port: int) -> None:
         assert connected["reference"]["draft"]["available"] is True
         assert read("turn.status") == idle
         assert read("queue") == {"messages": []}
-        os.write(master, b"\r")
+        def stream(*command):
+            client = subprocess.Popen([*harnctl, *command, *target], cwd=home, env=env,
+                                      stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, text=True)
+            streams.append(client)
+            return client
+
+        def event(client):
+            assert select.select([client.stdout], [], [], 4)[0], "no event"
+            line = client.stdout.readline()
+            assert line, client.communicate(timeout=2)
+            return json.loads(line)["result"]
+
+        assert invoke("draft","edit",*target,"--text","stale").returncode != 0
+        assert invoke("send",*target,"--text","overwrite").returncode != 0
+        expect("café",4)
+        value = "O'Brien $probe 🎨"
+        edit = invoke("draft","edit",*target,"--text",value,"--expect","café")
+        assert edit.returncode == 0, (edit.stderr, edit.stdout)
+        expect(value,len(value.encode("utf-16-le"))//2)
+        assert not entered.is_set()
+        held = stream("intercept","enter","--expect",value,"--timeout-ms","3000")
+        assert event(held)["event"] == "armed"
+        os.write(master,b"\r")
+        drain(.15)
+        assert event(held)["event"] == "held"
+        assert held.wait(timeout=3) == 0
+        expect(value,len(value.encode("utf-16-le"))//2)
+        assert not entered.is_set()
+        expiry = invoke("intercept","enter","--expect",value,"--timeout-ms","120",*target)
+        assert [json.loads(line)["result"]["event"] for line in expiry.stdout.splitlines()] == ["armed","expired"], expiry.stderr
+        assert invoke("draft","edit",*target,"--expect",value,"--text","").returncode == 0
+        expect("",0)
+        watch = stream("observe","turn","--limit","2")
+        assert event(watch) == dict(event="snapshot", **idle)
+        drain(1.05)
+        for rejected in ("", "!", "/exit"):
+            assert invoke("send",*target,"--text",rejected).returncode != 0
+        assert not entered.is_set()
+        sent = invoke("send",*target,"--text","submission-probe")
+        assert sent.returncode == 0 and json.loads(sent.stdout)["result"]["accepted"], sent.stderr
+        first = event(watch)
+        assert first["event"] == "change" and (first["query_active"] or first["loading"]), first
+        assert watch.wait(timeout=4) == 0
         deadline = time.monotonic() + 6
         while not entered.is_set() and time.monotonic() < deadline:
             drain()
         assert entered.is_set()
+        assert invoke("send",*target,"--text","busy").returncode != 0
         assert read("turn.status") == {"query_active": True, "loading": True}
         os.write(master, b"second-probe")
         expect("second-probe", 12)
@@ -196,12 +241,17 @@ def run_test(home: Path, port: int) -> None:
             drain(.1)
             if len(requests) >= 2 and read("turn.status") == idle:
                 break
+        assert len(requests)==2 and "submission-probe" in json.dumps(requests[0]["messages"])
         assert len(requests) >= 2 and "second-probe" in json.dumps(requests[1]["messages"])
         assert read("queue") == {"messages": []}
         assert read("turn.status") == idle
         print(f"Draft, {len(actions)} actions, queue and turn status verified.")
 
     finally:
+        for client in streams:
+            if client.poll() is None:
+                client.kill()
+                client.wait(timeout=3)
         if slave != -1:
             os.close(slave)
         if proc is not None and proc.poll() is None:
