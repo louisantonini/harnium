@@ -86,6 +86,8 @@ def check(home, port):
     defaults = compare(rules, ["auto-mode", "defaults"])
     filtered = compare(rules, ["auto-mode", "defaults"], "--label", "Test")
     assert filtered != defaults and filtered == json.loads(cli(rules, "--label=test"))
+    auto_config = compare("cli.auto-mode.config", ["auto-mode", "config"])
+    assert isinstance(auto_config, dict) and auto_config
     compare("cli.plugin.marketplace.list", ["plugin", "marketplace", "list", "--json"])
     plugins = "cli.plugin.list"
     native = ["plugin", "list", "--json"]
@@ -93,7 +95,9 @@ def check(home, port):
     root = config / "plugins"
     plugin = root / "cache/test/iris/1"
     (plugin / ".claude-plugin").mkdir(parents=True)
-    (plugin / ".claude-plugin/plugin.json").write_text(json.dumps(dict(name="iris", version="1.0.0")))
+    (plugin / ".claude-plugin/plugin.json").write_text(json.dumps(dict(
+        name="iris", version="1.0.0",
+        description="Synthetic test plugin", author=dict(name="Test"))))
     entry = dict(scope="user", installPath=str(plugin), version="1.0.0")
     (root / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {"iris@test": [entry]}}))
     compare(plugins, native)
@@ -102,7 +106,32 @@ def check(home, port):
     assert sized == json.loads(cli(plugins, "--data-size=iris@test"))
     missing = invoke(binary, "claude", plugins, "--data-size", "missing-test-plugin")
     assert missing.returncode != 0 and not missing.stdout
-    print("Default rules, plugin and marketplace outputs matched Claude CLI.")
+    available = compare("cli.plugin.available", ["plugin", "list", "--available", "--json"])
+    assert any(p["id"] == "iris@test" for p in available["installed"]) and "available" in available
+    configured = compare("cli.plugin.configure", ["plugin", "configure", "--json"], "cc-plugin-agents-md@builtin")
+    assert configured["pluginId"] == "cc-plugin-agents-md@builtin"
+    validate = "cli.plugin.validate"
+    valid = compare(validate, ["plugin", "validate", "--json"], str(plugin))
+    assert valid["success"] is True and valid["strict"] is False
+    strict_valid = compare(validate, ["plugin", "validate", "--json"], str(plugin), "--strict")
+    assert strict_valid["success"] is True and strict_valid["strict"] is True
+    warn = home / "warn-plugin"
+    (warn / ".claude-plugin").mkdir(parents=True)
+    (warn / ".claude-plugin/plugin.json").write_text(json.dumps(dict(name="warn", version="1.0.0")))
+    strict_expected = invoke("claude", "plugin", "validate", "--json", str(warn), "--strict")
+    strict_actual = invoke(binary, "claude", validate, str(warn), "--strict")
+    assert strict_expected.returncode != 0 and strict_actual.returncode == strict_expected.returncode
+    assert json.loads(strict_actual.stdout) == json.loads(strict_expected.stdout)
+    assert json.loads(strict_actual.stdout)["success"] is False
+    prune = "cli.plugin.prune.preview"
+    for options in ([], ["--scope", "user"], ["--scope", "project"], ["--scope", "local"]):
+        expected = invoke("claude", "plugin", "prune", "--dry-run", *options)
+        assert expected.returncode == 0, expected.stderr
+        actual = json.loads(cli(prune, *options))
+        assert actual == {"output": expected.stdout} and actual["output"], options
+    assert json.loads(cli(prune, "--scope=user")) == json.loads(cli(prune, "--scope", "user"))
+    assert invoke(binary, "claude", prune, "--yes").returncode != 0
+    print("Default rules, config, plugin, validate, configure, prune and marketplace outputs matched Claude CLI.")
     hook = home / "user's hook"
     hook.write_text("""#!/usr/bin/env python3
 import sys, json
@@ -168,9 +197,10 @@ print(json.dumps({"hookSpecificOutput":{"hookEventName":event,"additionalContext
         invoke("claude", "daemon", "stop", "--any")
 
 
-with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Messages) as server:
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        check(Path(tmp).resolve(), server.server_port)
-    finally:
-        server.shutdown()
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Messages) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            check(Path(tmp).resolve(), server.server_port)
+        finally:
+            server.shutdown()

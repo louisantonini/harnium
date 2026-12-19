@@ -21,11 +21,7 @@ pub const OPERATIONS: &[Operation] = &[
         "Report authentication status",
         "claude auth status --help",
     ),
-    Operation::discovered(
-        "cli.auto-mode.config",
-        "Read effective auto mode rules",
-        "claude auto-mode config --help",
-    ),
+    super::config::OPERATION,
     Operation::discovered(
         "cli.auto-mode.critique",
         "Request model feedback on custom auto mode rules",
@@ -182,11 +178,7 @@ pub const OPERATIONS: &[Operation] = &[
         "Run Claude Code as an MCP server",
         "claude mcp serve --help",
     ),
-    Operation::discovered(
-        "cli.plugin.configure",
-        "Inspect plugin options and unset values",
-        "claude plugin configure --help",
-    ),
+    super::configure::OPERATION,
     Operation::discovered(
         "cli.plugin.configure.save",
         "Save plugin configuration supplied on stdin",
@@ -233,21 +225,13 @@ pub const OPERATIONS: &[Operation] = &[
         "claude plugin install --help",
     ),
     super::plugins::OPERATION,
-    Operation::discovered(
-        "cli.plugin.available",
-        "List plugins available through marketplaces",
-        "claude plugin list --help · --available",
-    ),
+    super::available::OPERATION,
     Operation::discovered(
         "cli.plugin.prune",
         "Remove unneeded automatic dependencies",
         "claude plugin prune --help",
     ),
-    Operation::discovered(
-        "cli.plugin.prune.preview",
-        "Preview unneeded automatic dependencies",
-        "claude plugin prune --help · --dry-run",
-    ),
+    super::prune::OPERATION,
     Operation::discovered(
         "cli.plugin.restore-set-aside",
         "Restore plugin options and secrets set aside after a source change",
@@ -288,11 +272,7 @@ pub const OPERATIONS: &[Operation] = &[
         "Update an installed plugin for the next launch",
         "claude plugin update --help",
     ),
-    Operation::discovered(
-        "cli.plugin.validate",
-        "Validate manifests or a directory of plugin components",
-        "claude plugin validate --help",
-    ),
+    super::validate::OPERATION,
     Operation::discovered(
         "cli.plugin.marketplace.add",
         "Register a marketplace source",

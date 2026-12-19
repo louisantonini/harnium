@@ -1,7 +1,12 @@
+mod available;
+mod config;
+mod configure;
 mod defaults;
 mod marketplaces;
 pub mod operations;
 mod plugins;
+mod prune;
+mod validate;
 
 use crate::core::{Output, Result};
 

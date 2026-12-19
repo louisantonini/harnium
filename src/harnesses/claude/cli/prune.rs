@@ -1,0 +1,85 @@
+use crate::core::{Implementation, Operation, Output, Result, Target};
+use serde_json::json;
+
+pub(super) const OPERATION: Operation = Operation::new(
+    "cli.plugin.prune.preview",
+    "[--scope user|project|local]  Preview unneeded automatic dependencies",
+    "claude plugin prune --help · --dry-run",
+    &[Implementation::native(Target::Global(handle)).tested_on("2.1.332")],
+);
+
+fn handle(args: &[String]) -> Result<Output> {
+    let args = build_args(args)?;
+    Ok(Output::Json(json!({
+        "output": super::super::native(&args)?,
+    })))
+}
+
+fn build_args(args: &[String]) -> Result<Vec<&str>> {
+    let mut native = vec!["plugin", "prune", "--dry-run"];
+    let scope = match args {
+        [] => None,
+        [flag, scope] if flag == "--scope" => Some(scope.as_str()),
+        [arg] => Some(
+            arg.strip_prefix("--scope=")
+                .ok_or("expected cli.plugin.prune.preview [--scope user|project|local]")?,
+        ),
+        _ => return Err("expected cli.plugin.prune.preview [--scope user|project|local]".into()),
+    };
+    if let Some(scope) = scope {
+        if !matches!(scope, "user" | "project" | "local") {
+            return Err("expected --scope to be one of: user, project, local".into());
+        }
+        native.extend(["--scope", scope]);
+    }
+    Ok(native)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn builds_valid_native_args() {
+        assert_eq!(build_args(&[]).unwrap(), ["plugin", "prune", "--dry-run"]);
+        for scope in ["user", "project", "local"] {
+            assert_eq!(
+                build_args(&args(&["--scope", scope])).unwrap(),
+                ["plugin", "prune", "--dry-run", "--scope", scope]
+            );
+            let combined = format!("--scope={scope}");
+            assert_eq!(
+                build_args(&[combined]).unwrap(),
+                ["plugin", "prune", "--dry-run", "--scope", scope]
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_args() {
+        for raw in [
+            &["--yes"][..],
+            &["-y"],
+            &["--dry-run"],
+            &["--scope"],
+            &["--scope="],
+            &["--scope", ""],
+            &["--scope", "managed"],
+            &["--scope=global"],
+            &["--scope", "user", "--yes"],
+            &["--scope=user", "--yes"],
+            &["--scope", "user", "extra"],
+            &["--help"],
+            &["extra"],
+        ] {
+            assert!(
+                crate::harnesses::claude::dispatch(&OPERATION, &args(raw)).is_err(),
+                "expected error for {raw:?}"
+            );
+        }
+    }
+}
