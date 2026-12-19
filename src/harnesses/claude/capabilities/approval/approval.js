@@ -3,6 +3,7 @@ function approval(input) {
     function walkDialogs() {
         const stack = [renderer.container.current];
         const dialogs = [];
+        let turn = null;
         let steps = 0;
         while (stack.length && ++steps <= 10000) {
             const node = stack.pop();
@@ -11,6 +12,12 @@ function approval(input) {
             stack.push(node.child);
             const p = node.memoizedProps;
             if (!p || typeof p !== "object") continue;
+            if (p.turn?.getSnapshot && "promptMounted" in p) {
+                if (turn !== null && turn !== p.turn) {
+                    return {error: "ambiguous turn controller"};
+                }
+                turn = p.turn;
+            }
             if (typeof p.answer !== "function" || typeof p.wouldTakeAnswer !== "function") continue;
             const payload = p.payload;
             if (!payload || typeof payload !== "object") continue;
@@ -27,7 +34,8 @@ function approval(input) {
             }
         }
         if (stack.length) return {error: "UI tree traversal exceeded limit"};
-        return {dialogs};
+        if (!turn) return {error: "missing or ambiguous turn controller"};
+        return {dialogs, turn};
     }
 
     function findSelect(dialogNode) {
@@ -64,12 +72,32 @@ function approval(input) {
     const controls = findSelect(dialog.node);
     if (controls.error) return controls;
 
-    const options = controls.select.options;
+    const select = controls.select;
+    const selectorDisabled = select.isDisabled === true || select.disabled === true;
+    const inTextInput = dialog.props.state?.isInTextInput === true ||
+        select.isInTextInput === true ||
+        select.isEditing === true ||
+        select.focusedOption?.type === "input" ||
+        select.selectedOption?.type === "input";
+
+    const options = select.options;
     const allowMatches = options.filter(
-        o => o && o.value === "yes" && o.label === "Yes" && (!o.option || o.option.type === "accept-once")
+        o => o && typeof o === "object" &&
+            o.value === "yes" &&
+            o.label === "Yes" &&
+            o.disabled !== true &&
+            o.isDisabled !== true &&
+            o.option && typeof o.option === "object" &&
+            o.option.type === "accept-once"
     );
     const denyMatches = options.filter(
-        o => o && o.value === "no" && o.label === "No" && (!o.option || o.option.type === "reject")
+        o => o && typeof o === "object" &&
+            o.value === "no" &&
+            o.label === "No" &&
+            o.disabled !== true &&
+            o.isDisabled !== true &&
+            o.option && typeof o.option === "object" &&
+            o.option.type === "reject"
     );
     if (allowMatches.length > 1 || denyMatches.length > 1) {
         return {error: "ambiguous permission prompt options"};
@@ -83,7 +111,7 @@ function approval(input) {
 
     let ready = false;
     try {
-        ready = dialog.props.wouldTakeAnswer() === true;
+        ready = dialog.props.wouldTakeAnswer() === true && !selectorDisabled && !inTextInput;
     } catch {
         return {error: "failed to check permission prompt readiness"};
     }
@@ -117,6 +145,12 @@ function approval(input) {
     if (summary.id !== input.id) {
         return {error: "pending permission prompt id does not match"};
     }
+    if (selectorDisabled) {
+        return {error: "permission prompt selector is disabled"};
+    }
+    if (inTextInput) {
+        return {error: "permission prompt is in text input mode"};
+    }
     const option = input.decision === "allow"
         ? allowMatches[0]
         : input.decision === "deny"
@@ -130,7 +164,7 @@ function approval(input) {
     }
     let accepted;
     try {
-        accepted = controls.select.onChange(option.value);
+        accepted = select.onChange(option.value);
     } catch {
         return {error: "permission prompt rejected decision"};
     }

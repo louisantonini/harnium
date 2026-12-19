@@ -22,7 +22,22 @@ from fixture import Messages, harnctl, requests
 
 class ApprovalServer(Messages):
     def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        path = self.path.split("?", 1)[0]
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length) if length else b"{}"
+        if path == "/v1/messages/count_tokens":
+            payload = json.dumps({"input_tokens": 8}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+        if path != "/v1/messages":
+            self.send_response(404)
+            self.end_headers()
+            return
+        body = json.loads(raw)
         requests.append(body)
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -33,10 +48,15 @@ class ApprovalServer(Messages):
             self.wfile.write(f"event: {kind}\ndata: {data}\n\n".encode())
             self.wfile.flush()
 
-        # Inspect only the latest user turn and skip any tool_use_id already answered.
+        # Inspect all trailing user messages since the last assistant message,
+        # and skip any tool_use_id already answered.
         messages = body.get("messages", [])
-        latest = messages[-1] if messages else {}
-        latest_text = json.dumps(latest)
+        turn_msgs = []
+        for msg in reversed(messages):
+            if msg.get("role") == "assistant":
+                break
+            turn_msgs.append(msg)
+        latest_text = json.dumps(turn_msgs)
         resolved_ids = {
             b.get("tool_use_id")
             for m in messages
@@ -311,14 +331,22 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         assert inspect_approval() is None
         assert invoke("approval", "resolve", *target, "--id", "toolu_none", "--decision", "deny").returncode != 0
 
-        # 1. Clarification question (AskUserQuestion) must be excluded
+        # 1. Clarification question (AskUserQuestion) must be excluded (prove mounted via inspect question)
         before_q = len(requests)
         submit("probe-question")
-        deadline = time.monotonic() + 8
-        while time.monotonic() < deadline and len(requests) <= before_q:
+        deadline = time.monotonic() + 10
+        mounted_q = None
+        last_q = None
+        while time.monotonic() < deadline:
             drain(0.05)
-        assert len(requests) > before_q, "AskUserQuestion request did not arrive"
-        drain(1.0)
+            q_res = invoke("inspect", "question", *target)
+            last_q = (q_res.returncode, q_res.stdout, q_res.stderr)
+            if q_res.returncode == 0:
+                q_body = json.loads(q_res.stdout)["result"]
+                if q_body["pending"] and q_body["question"]["request_id"] == "toolu_q_01":
+                    mounted_q = q_body["question"]
+                    break
+        assert mounted_q is not None, f"AskUserQuestion dialog did not mount: reqs={len(requests)-before_q} last_q={last_q}"
         assert inspect_approval() is None
         assert invoke("approval", "resolve", *target, "--id", "toolu_q_01", "--decision", "allow").returncode != 0
         assert invoke("approval", "resolve", *target, "--id", "toolu_q_01", "--decision", "deny").returncode != 0
@@ -391,22 +419,26 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         wait_idle()
         assert not allowed_file_2.exists()
 
-        # 4. Bash permission prompt: inspect and allow once
+        # 4. Bash permission prompt lacks explicit single-shot option metadata -> fails closed without running command
+        before_bash = len(requests)
         submit("probe-bash-allow")
-        pending_bash = wait_pending("toolu_bash_allow")
-        assert pending_bash["tool"] == "Bash", pending_bash
-        assert pending_bash["decisions"] == ["allow", "deny"], pending_bash
-        assert not bash_file.exists()
-        bash_proc = invoke("approval", "resolve", *target, "--id", "toolu_bash_allow", "--decision", "allow")
-        assert bash_proc.returncode == 0, (bash_proc.stderr, bash_proc.stdout)
-        assert json.loads(bash_proc.stdout)["result"] == {
-            "id": "toolu_bash_allow",
-            "tool": "Bash",
-            "decision": "allow",
-            "resolved": True,
-        }
+        deadline = time.monotonic() + 10
+        rejected_bash = None
+        while time.monotonic() < deadline:
+            drain(0.05)
+            if len(requests) > before_bash:
+                r = invoke("inspect", "approval", *target)
+                if r.returncode != 0 and "no supported single-shot permission options" in r.stderr:
+                    rejected_bash = r
+                    break
+        assert rejected_bash is not None, "Bash prompt without explicit option metadata should fail closed"
+        assert (
+            invoke("approval", "resolve", *target, "--id", "toolu_bash_allow", "--decision", "allow").returncode
+            != 0
+        )
+        os.write(master, b"\x1b")
         wait_idle()
-        assert bash_file.exists()
+        assert not bash_file.exists()
 
         print("Interactive tool permission inspection and single-shot allow/deny verified.")
     finally:
