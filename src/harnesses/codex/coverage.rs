@@ -230,8 +230,8 @@ pub(crate) fn report(installed: &str) -> Value {
         "hook_checks": [],
         "tested_platform": "macOS arm64", "tested_version": TESTED,
         "limits": [
-            "Implemented operations are capabilities discovery, interactive launch (launch.interactive), guarded launch controls (--model, --resume, --fork), typed non-interactive exec (launch.exec), persisted session listing/reading (session.thread.list, session.thread.read) over a disposable stdio App Server, and read-only loaded thread discovery via an explicitly targeted local daemon socket (session.thread.loaded.list, no auto-start or live user daemon access); live App Server mutations, hooks, interactive TUI controls, and subagent operations remain unimplemented.",
-            "Verification is scoped to the exercised implementation and fixture. Interactive launch, --model, --resume, and --fork handoffs are verified in a disposable isolated PTY with a local mock provider and no live model requests (handoff does not claim turn delivery); non-interactive exec is verified against a local mock Responses endpoint; persisted session reads are verified against isolated local Codex sessions with cross-project isolation checks; loaded daemon thread discovery is verified against a disposable local mock daemon socket. Native passthrough alone earns no coverage.",
+            "Implemented operations are capabilities discovery, interactive launch (launch.interactive), guarded launch controls (--model, --resume, --fork), typed non-interactive exec (launch.exec), persisted session listing/reading (session.thread.list, session.thread.read) over a disposable stdio App Server, read-only loaded thread discovery (session.thread.loaded.list), and explicitly targeted live turn steering and interruption (protocol.turn.steer, protocol.turn.interrupt) over an explicitly targeted local daemon socket (no auto-start or live user daemon access); other live App Server operations, hooks, interactive TUI controls, and subagent operations remain unimplemented.",
+            "Verification is scoped to the exercised implementation and fixture. Interactive launch, --model, --resume, and --fork handoffs are verified in a disposable isolated PTY with a local mock provider and no live model requests (handoff does not claim turn delivery); non-interactive exec is verified against a local mock Responses endpoint; persisted session reads are verified against isolated local Codex sessions with cross-project isolation checks; loaded daemon thread discovery and live turn steer/interrupt controls are verified against an owned temporary isolated Codex daemon socket with a fake local Responses endpoint. Native passthrough alone earns no coverage.",
             "Sources describe the reference revision (rust-v0.179.0). Cross-interface overlaps remain provisional until contracts are implemented and compared."
         ]
     })
@@ -247,7 +247,7 @@ mod tests {
         let r = report("0.178.0");
         assert_eq!(r["version_match"], false);
         assert_eq!(r["counts"]["verified"], 0);
-        assert_eq!(r["counts"]["implemented"], 9);
+        assert_eq!(r["counts"]["implemented"], 11);
         assert_eq!(r["reference"]["capabilities"]["verified"], false);
         assert_eq!(r["reference"]["launch.interactive"]["implemented"], true);
         assert_eq!(r["reference"]["launch.interactive"]["verified"], false);
@@ -279,6 +279,18 @@ mod tests {
             r["reference"]["session.thread.loaded.list"]["available"],
             false
         );
+        assert_eq!(r["reference"]["protocol.turn.steer"]["implemented"], true);
+        assert_eq!(r["reference"]["protocol.turn.steer"]["verified"], false);
+        assert_eq!(r["reference"]["protocol.turn.steer"]["available"], false);
+        assert_eq!(
+            r["reference"]["protocol.turn.interrupt"]["implemented"],
+            true
+        );
+        assert_eq!(r["reference"]["protocol.turn.interrupt"]["verified"], false);
+        assert_eq!(
+            r["reference"]["protocol.turn.interrupt"]["available"],
+            false
+        );
         assert_eq!(r["reference"]["launch.exec"]["implemented"], true);
         assert_eq!(r["reference"]["launch.exec"]["verified"], false);
         assert_eq!(r["reference"]["launch.exec"]["available"], true);
@@ -289,13 +301,15 @@ mod tests {
         let r = report(TARGET);
         assert_eq!(r["version_match"], true);
         assert_eq!(r["harness"], "codex");
-        assert_eq!(r["counts"]["commands"], 6);
-        assert_eq!(r["counts"]["implemented"], 9);
+        assert_eq!(r["counts"]["commands"], 8);
+        assert_eq!(r["counts"]["implemented"], 11);
         assert_eq!(r["commands"]["launch"], "launch.interactive");
         assert_eq!(r["commands"]["exec"], "launch.exec");
         assert_eq!(r["commands"]["session list"], "session.thread.list");
         assert_eq!(r["commands"]["session read"], "session.thread.read");
         assert_eq!(r["commands"]["session loaded"], "session.thread.loaded.list");
+        assert_eq!(r["commands"]["turn steer"], "protocol.turn.steer");
+        assert_eq!(r["commands"]["turn interrupt"], "protocol.turn.interrupt");
         assert_eq!(r["reference"]["launch.control.model"]["command"], "launch");
         assert_eq!(r["reference"]["launch.control.model"]["parameter"], "model");
         assert_eq!(r["reference"]["launch.control.resume"]["command"], "launch");
@@ -315,8 +329,21 @@ mod tests {
             r["reference"]["session.thread.loaded.list"]["requires_instance"],
             true
         );
+        assert_eq!(r["reference"]["protocol.turn.steer"]["available"], Value::Null);
+        assert_eq!(
+            r["reference"]["protocol.turn.steer"]["requires_instance"],
+            true
+        );
+        assert_eq!(
+            r["reference"]["protocol.turn.interrupt"]["available"],
+            Value::Null
+        );
+        assert_eq!(
+            r["reference"]["protocol.turn.interrupt"]["requires_instance"],
+            true
+        );
         if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            assert_eq!(r["counts"]["verified"], 9);
+            assert_eq!(r["counts"]["verified"], 11);
             assert_eq!(r["reference"]["capabilities"]["verified"], true);
             assert_eq!(r["reference"]["launch.interactive"]["verified"], true);
             assert_eq!(r["reference"]["launch.control.model"]["verified"], true);
@@ -329,6 +356,8 @@ mod tests {
                 r["reference"]["session.thread.loaded.list"]["verified"],
                 true
             );
+            assert_eq!(r["reference"]["protocol.turn.steer"]["verified"], true);
+            assert_eq!(r["reference"]["protocol.turn.interrupt"]["verified"], true);
         } else {
             assert_eq!(r["counts"]["verified"], 0);
         }

@@ -1,43 +1,79 @@
-//! Codex turn steering and interruption capability via provider App Server (`0.179.0`).
-//!
-//! Public CLI routes are intentionally withheld until an implemented live App Server target
-//! transport is available; `INVENTORY` preserves the discovered `protocol.turn.steer` and
-//! `protocol.turn.interrupt` entries without making unverified support claims.
+//! Codex turn steering and interruption capability via explicit local daemon socket (`0.179.0`).
 
+pub mod daemon;
 #[allow(dead_code)]
 pub mod rpc;
 
-use crate::core::Operation;
+pub use daemon::{execute, handles, validate_args};
 
-pub const INVENTORY: &[Operation] = &[
-    Operation::discovered(
-        "protocol.turn.steer",
-        "Append steering input to an in-flight turn without interrupting it (context and client metadata require experimentalApi).",
-        "client->server turn/steer · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnSteer",
-    ),
-    Operation::discovered(
-        "protocol.turn.interrupt",
-        "Interrupt an in-flight turn on a thread.",
-        "client->server turn/interrupt · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnInterrupt",
-    ),
-];
+use crate::core::{Implementation, Operation, Target, contract::*};
+
+pub const STEER: Operation = Operation::new(
+    "protocol.turn.steer",
+    "Append steering input to an in-flight turn without interrupting it (context and client metadata require experimentalApi).",
+    "client->server turn/steer · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnSteer · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
+    &[Implementation {
+        id: "daemon",
+        interface: "App Server daemon socket",
+        custom: false,
+        target: Target::Socket(daemon::STEER_SELECTOR),
+        tested: None,
+    }
+    .tested_on(
+        "0.179.0",
+        "tests/codex_turn_daemon.py",
+        "owned temporary isolated local daemon socket with fake local Responses",
+    )],
+)
+.bind(Contract {
+    path: "turn steer",
+    args: daemon::steer_args,
+    effect: Effect::Submit,
+    response: Response::Json(daemon::STEER_RESPONSE_SHAPE),
+});
+
+pub const INTERRUPT: Operation = Operation::new(
+    "protocol.turn.interrupt",
+    "Interrupt an in-flight turn on a thread.",
+    "client->server turn/interrupt · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnInterrupt · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
+    &[Implementation {
+        id: "daemon",
+        interface: "App Server daemon socket",
+        custom: false,
+        target: Target::Socket(daemon::INTERRUPT_SELECTOR),
+        tested: None,
+    }
+    .tested_on(
+        "0.179.0",
+        "tests/codex_turn_daemon.py",
+        "owned temporary isolated local daemon socket with fake local Responses",
+    )],
+)
+.bind(Contract {
+    path: "turn interrupt",
+    args: daemon::interrupt_args,
+    effect: Effect::Stop,
+    response: Response::Json(daemon::INTERRUPT_RESPONSE_SHAPE),
+});
+
+pub const INVENTORY: &[Operation] = &[STEER, INTERRUPT];
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn turn_inventory_declares_steer_and_interrupt_without_unsupported_public_routes() {
+    fn turn_inventory_binds_steer_and_interrupt_to_daemon_socket_contracts() {
         let names: Vec<&str> = INVENTORY.iter().map(|op| op.name).collect();
         assert_eq!(names, vec!["protocol.turn.steer", "protocol.turn.interrupt"]);
+        assert_eq!(STEER.contract.unwrap().path, "turn steer");
+        assert_eq!(INTERRUPT.contract.unwrap().path, "turn interrupt");
         for op in INVENTORY {
-            assert!(
-                !op.implemented(),
-                "{} must remain unimplemented until a live App Server target exists",
-                op.name
-            );
-            assert!(op.contract.is_none());
+            assert!(op.implemented(), "{} should be implemented", op.name);
             assert!(op.parameter.is_none());
+            assert_eq!(op.implementations.len(), 1);
+            assert_eq!(op.implementations[0].id, "daemon");
+            assert!(matches!(op.implementations[0].target, Target::Socket(_)));
         }
     }
 }

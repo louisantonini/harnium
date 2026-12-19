@@ -1,4 +1,4 @@
-//! Safe read-only client for an explicitly targeted local Codex App Server daemon socket (`0.179.0`).
+//! Safe client for an explicitly targeted local Codex App Server daemon socket (`0.179.0`).
 //!
 //! Connects exclusively to a caller-supplied local Unix domain socket path without auto-starting
 //! a daemon or probing default user socket locations. Verifies socket ownership, permissions,
@@ -450,7 +450,6 @@ impl DaemonClient {
     }
 
     /// Drain notifications buffered while awaiting responses (oldest first).
-    #[allow(dead_code)]
     pub fn drain_notifications(&mut self) -> Vec<Notification> {
         self.notifications.drain(..).collect()
     }
@@ -485,9 +484,14 @@ impl DaemonClient {
                     timeout: self.config.timeout,
                 });
             };
-            self.ws
+            if let Err(err) = self
+                .ws
                 .get_mut()
-                .set_read_timeout(Some(remaining.max(Duration::from_millis(1))))?;
+                .set_read_timeout(Some(remaining.max(Duration::from_millis(1))))
+                && err.kind() != io::ErrorKind::InvalidInput
+            {
+                return Err(Error::Io(err));
+            }
 
             let frame = match self.ws.read() {
                 Ok(msg) => msg,

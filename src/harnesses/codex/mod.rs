@@ -7,7 +7,7 @@ use interfaces::native::capture as native;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = "0.179.0";
-pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing and reading use a disposable stdio App Server scoped to an explicit `--project` directory. Loaded thread discovery targets an explicit local daemon `--socket PATH`.";
+pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing and reading use a disposable stdio App Server scoped to an explicit `--project` directory. Loaded thread discovery (`session loaded`) and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`.";
 
 pub const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
@@ -104,9 +104,13 @@ pub fn execute(
         let mut access = Access::default();
         match route.target {
             Target::Global(_) => {}
-            Target::Socket(_) => {
+            Target::Socket(selector) => {
                 let parsed = matches.ok_or("missing daemon options")?;
-                capabilities::daemon::parse_query(parsed)?;
+                if capabilities::turn::handles(selector) {
+                    capabilities::turn::validate_args(selector, parsed)?;
+                } else {
+                    capabilities::daemon::parse_query(parsed)?;
+                }
                 let socket = parsed
                     .get_one::<String>("socket")
                     .ok_or("expected --socket PATH")?;
@@ -137,11 +141,12 @@ pub fn execute(
         Target::Library(handle) => handle(matches.ok_or("missing library options")?),
         Target::Socket(selector) => {
             let mut client = daemon_client.ok_or("missing daemon connection")?;
-            let result = capabilities::daemon::execute(
-                &mut client,
-                selector,
-                matches.ok_or("missing daemon options")?,
-            );
+            let parsed = matches.ok_or("missing daemon options")?;
+            let result = if capabilities::turn::handles(selector) {
+                capabilities::turn::execute(&mut client, selector, parsed)
+            } else {
+                capabilities::daemon::execute(&mut client, selector, parsed)
+            };
             client.close();
             result
         }
@@ -162,7 +167,9 @@ pub fn execute(
     let status = match &outcome {
         Ok(Output::Streamed) => "streamed",
         Ok(Output::Json(_)) => match op.contract.map(|c| c.effect) {
-            Some(crate::core::contract::Effect::Edit) => "confirmed",
+            Some(crate::core::contract::Effect::Edit | crate::core::contract::Effect::Stop) => {
+                "confirmed"
+            }
             Some(crate::core::contract::Effect::Submit) => "dispatched",
             _ => "observed",
         },
