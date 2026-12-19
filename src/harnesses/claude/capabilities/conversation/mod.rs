@@ -1,6 +1,7 @@
 pub mod control;
 pub mod draft;
 pub mod interrupt;
+pub mod question;
 pub mod reply;
 use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Target};
@@ -54,6 +55,8 @@ pub const OPERATIONS: &[Operation] = &[
     reply::REPLY,
     interrupt::ACTIVE,
     interrupt::INTERRUPT,
+    question::INSPECT,
+    question::ANSWER,
     live!(
         "queue",
         "Inspect pending messages",

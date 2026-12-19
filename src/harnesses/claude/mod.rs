@@ -183,6 +183,15 @@ pub fn execute(
                     selector,
                     matches.ok_or("missing options")?,
                 )
+            } else if op.name == capabilities::conversation::question::INSPECT.name
+                || op.name == capabilities::conversation::question::ANSWER.name
+            {
+                capabilities::conversation::question::execute(
+                    &mut connection,
+                    op,
+                    selector,
+                    matches.ok_or("missing options")?,
+                )
             } else if let Some(contract) = op.contract
                 && !matches!(contract.effect, crate::core::contract::Effect::Read)
             {
