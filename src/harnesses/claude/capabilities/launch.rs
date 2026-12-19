@@ -14,7 +14,34 @@ fn arguments() -> Vec<Arg> {
         option("session-id", "UUID")
             .requires("fork-session")
             .help("Set a distinct ID for the fork"),
-        option("append-system-prompt", "TEXT"),
+        option("system-prompt", "TEXT")
+            .conflicts_with_all([
+                "system-prompt-file",
+                "append-system-prompt",
+                "append-system-prompt-file",
+            ])
+            .help("Replace the session system prompt"),
+        option("system-prompt-file", "PATH")
+            .conflicts_with_all([
+                "system-prompt",
+                "append-system-prompt",
+                "append-system-prompt-file",
+            ])
+            .help("Replace the session system prompt from a file"),
+        option("append-system-prompt", "TEXT")
+            .conflicts_with_all([
+                "system-prompt",
+                "system-prompt-file",
+                "append-system-prompt-file",
+            ])
+            .help("Append instructions to the default system prompt"),
+        option("append-system-prompt-file", "PATH")
+            .conflicts_with_all([
+                "system-prompt",
+                "system-prompt-file",
+                "append-system-prompt",
+            ])
+            .help("Append instructions from a file to the default system prompt"),
         option("inspect-socket", "PATH")
             .help("Expose the Bun debugger on an unused private socket"),
         option("on", "EVENT")
@@ -51,10 +78,19 @@ pub const LAUNCH: Operation = Operation::new(
 
 macro_rules! control {
     ($id:literal,$name:literal,$effect:literal,$test:literal) => {
+        control!(
+            $id,
+            $name,
+            $effect,
+            concat!("claude --help · --", $name),
+            $test
+        )
+    };
+    ($id:literal,$name:literal,$effect:literal,$source:expr,$test:literal) => {
         Operation::new(
             $id,
             $effect,
-            concat!("claude --help · --", $name),
+            $source,
             &[
                 Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
                     .tested_on("2.1.332", $test, "print mode with local Messages endpoint"),
@@ -89,9 +125,17 @@ pub const CONTROLS: &[Operation] = &[
         "tests/session.py"
     ),
     control!(
+        "cli.system-prompt",
+        "system-prompt",
+        "Replace the session system prompt",
+        "claude --help · --system-prompt --system-prompt-file",
+        "tests/context.py"
+    ),
+    control!(
         "cli.system-prompt.append",
         "append-system-prompt",
         "Append instructions to the default system prompt",
+        "claude --help · --append-system-prompt --append-system-prompt-file",
         "tests/context.py"
     ),
     Operation::discovered(
@@ -126,17 +170,59 @@ fn parse(args: &[String]) -> Result<clap::ArgMatches> {
         .try_get_matches_from(std::iter::once("launch").chain(args.iter().map(String::as_str)))?)
 }
 
+const SYSTEM_PROMPT_FLAGS: &[(&str, &str, bool)] = &[
+    ("system-prompt", "cli.system-prompt", false),
+    ("system-prompt-file", "cli.system-prompt", true),
+    ("append-system-prompt", "cli.system-prompt.append", false),
+    ("append-system-prompt-file", "cli.system-prompt.append", true),
+];
+
+fn validate_prompt_text(name: &str, prompt: &str) -> Result<()> {
+    if prompt.trim().is_empty()
+        || prompt
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+    {
+        return Err(format!("invalid --{name}").into());
+    }
+    Ok(())
+}
+
+fn validate_prompt_file(name: &str, raw: &str) -> Result<std::path::PathBuf> {
+    if raw.trim().is_empty() || raw.chars().any(|c| c.is_control()) {
+        return Err(format!("invalid --{name}").into());
+    }
+    let path = Path::new(raw)
+        .canonicalize()
+        .map_err(|e| format!("invalid --{name}: {e}"))?;
+    if !path.is_file() {
+        return Err(format!("invalid --{name}: expected a file").into());
+    }
+    let content = std::fs::read_to_string(&path).map_err(|e| format!("invalid --{name}: {e}"))?;
+    validate_prompt_text(name, &content)?;
+    Ok(path)
+}
+
 pub fn annotate(receipt: &mut Value, args: &[String]) -> Result<()> {
     let matches = parse(args)?;
-    receipt["controls"] = json!(
-        CONTROLS
-            .iter()
-            .filter(|op| op.parameter.is_some_and(
-                |p| matches.value_source(p) == Some(clap::parser::ValueSource::CommandLine)
-            ))
-            .map(|op| op.name)
-            .collect::<Vec<_>>()
-    );
+    let mut controls: Vec<_> = CONTROLS
+        .iter()
+        .filter(|op| {
+            op.parameter.is_some_and(|p| {
+                matches.value_source(p) == Some(clap::parser::ValueSource::CommandLine)
+            })
+        })
+        .map(|op| op.name)
+        .collect();
+    for &(flag, capability, is_file) in SYSTEM_PROMPT_FLAGS {
+        if is_file
+            && matches.value_source(flag) == Some(clap::parser::ValueSource::CommandLine)
+            && !controls.contains(&capability)
+        {
+            controls.push(capability);
+        }
+    }
+    receipt["controls"] = json!(controls);
     receipt["hooks"] = json!(
         matches
             .get_occurrences::<String>("on")
@@ -206,26 +292,27 @@ fn launch(args: &[String]) -> Result<Command> {
         }
         cmd.args(["--session-id", id]);
     }
-    if let Some(prompt) = matches.get_one::<String>("append-system-prompt") {
-        if prompt.trim().is_empty()
-            || prompt
-                .chars()
-                .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
-        {
-            return Err("invalid --append-system-prompt".into());
+    for &(name, _, is_file) in SYSTEM_PROMPT_FLAGS {
+        if let Some(value) = matches.get_one::<String>(name) {
+            let arg_value: std::ffi::OsString = if is_file {
+                validate_prompt_file(name, value)?.into_os_string()
+            } else {
+                validate_prompt_text(name, value)?;
+                value.into()
+            };
+            let own_flag = format!("--{name}");
+            if flags.contains(&own_flag.as_str()) {
+                return Err(format!("cannot override --{name}").into());
+            }
+            if flags.iter().any(|f| {
+                SYSTEM_PROMPT_FLAGS
+                    .iter()
+                    .any(|(other, _, _)| *other != name && *f == format!("--{other}"))
+            }) {
+                return Err("conflicting system prompt options".into());
+            }
+            cmd.arg(own_flag).arg(arg_value);
         }
-        if flags.contains(&"--append-system-prompt") {
-            return Err("cannot override --append-system-prompt".into());
-        }
-        if flags.iter().any(|f| {
-            matches!(
-                *f,
-                "--append-system-prompt-file" | "--system-prompt" | "--system-prompt-file"
-            )
-        }) {
-            return Err("conflicting system prompt options".into());
-        }
-        cmd.args(["--append-system-prompt", prompt]);
     }
     if let Some(path) = matches.get_one::<String>("inspect-socket") {
         cmd.env("BUN_INSPECT", super::inspector::endpoint(path)?)
@@ -322,11 +409,6 @@ pub const INVENTORY:&[Operation]=&[
         "cli.fallback-model",
         "Set fallback models for print mode",
         "claude --help · --fallback-model",
-    ),
-    Operation::discovered(
-        "cli.system-prompt",
-        "Replace the session system prompt",
-        "claude --help · --system-prompt",
     ),
     Operation::discovered(
         "cli.system-prompt.snapshot",
@@ -461,49 +543,190 @@ mod tests {
             "--on Stop /",
             "--bg",
             "--on Stop /bin/echo -- --settings={}",
+            "--system-prompt",
+            "--system-prompt one --system-prompt two",
+            "--system-prompt one --append-system-prompt two",
+            "--system-prompt one --system-prompt-file /tmp/p",
+            "--system-prompt one --append-system-prompt-file /tmp/p",
+            "--system-prompt one -- --system-prompt two",
+            "--system-prompt one -- --system-prompt=two",
+            "--system-prompt one -- --system-prompt-file /tmp/p",
+            "--system-prompt one -- --append-system-prompt two",
+            "--system-prompt one -- --append-system-prompt=two",
+            "--system-prompt one -- --append-system-prompt-file /tmp/p",
+            "--system-prompt-file",
             "--append-system-prompt",
             "--append-system-prompt one --append-system-prompt two",
+            "--append-system-prompt one --system-prompt two",
+            "--append-system-prompt one --system-prompt-file /tmp/p",
+            "--append-system-prompt one --append-system-prompt-file /tmp/p",
             "--append-system-prompt one -- --append-system-prompt two",
             "--append-system-prompt one -- --append-system-prompt=two",
             "--append-system-prompt one -- --append-system-prompt-file /tmp/p",
             "--append-system-prompt one -- --system-prompt two",
             "--append-system-prompt one -- --system-prompt=two",
             "--append-system-prompt one -- --system-prompt-file /tmp/p",
+            "--append-system-prompt-file",
         ] {
             assert!(launch(&args(raw)).is_err(), "{raw}");
         }
-        for blank in ["", "   \n\t ", "bad\x00text", "bad\x1btext"] {
-            assert!(
-                launch(&["--append-system-prompt".into(), blank.into()]).is_err(),
-                "{blank:?}"
-            );
+        for flag in ["--system-prompt", "--append-system-prompt"] {
+            for blank in ["", "   \n\t ", "bad\x00text", "bad\x1btext"] {
+                assert!(
+                    launch(&[flag.into(), blank.into()]).is_err(),
+                    "{flag} {blank:?}"
+                );
+            }
         }
     }
 
     #[test]
-    fn append_system_prompt_preserves_text_and_composes() {
-        let cmd = launch(&[
-            "--model".into(),
-            "sonnet".into(),
-            "--append-system-prompt".into(),
-            "line one\n\tline $two".into(),
-            "--".into(),
-            "-p".into(),
-            "hello".into(),
-        ])
-        .unwrap();
-        assert_eq!(
-            cmd.get_args()
-                .map(|arg| arg.to_str().unwrap())
-                .collect::<Vec<_>>(),
-            [
-                "--model",
-                "sonnet",
+    fn system_prompt_file_validation_and_conflicts() {
+        let dir = std::env::temp_dir().join(format!(
+            "harnctl-sp-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let spaced = dir.join("dir with space");
+        std::fs::create_dir_all(&spaced).unwrap();
+        let valid = spaced.join("prompt file.txt");
+        let empty = dir.join("empty.txt");
+        let blank = dir.join("blank.txt");
+        let ctrl = dir.join("ctrl.txt");
+        let non_utf8 = dir.join("non_utf8.bin");
+        let missing = dir.join("missing.txt");
+        std::fs::write(&valid, "line one\n\tline $two 'quotes'").unwrap();
+        std::fs::write(&empty, "").unwrap();
+        std::fs::write(&blank, "  \n\t ").unwrap();
+        std::fs::write(&ctrl, "bad\x1btext").unwrap();
+        std::fs::write(&non_utf8, [0xff, 0xfe, 0xfd]).unwrap();
+
+        let valid_str = valid.to_str().unwrap().to_owned();
+        let canonical = valid.canonicalize().unwrap();
+
+        for (flag, capability) in [
+            ("--system-prompt-file", "cli.system-prompt"),
+            ("--append-system-prompt-file", "cli.system-prompt.append"),
+        ] {
+            let cmd = launch(&[
+                "--model".into(),
+                "sonnet".into(),
+                flag.into(),
+                valid_str.clone(),
+                "--".into(),
+                "-p".into(),
+                "hello".into(),
+            ])
+            .unwrap();
+            let argv: Vec<_> = cmd.get_args().map(|a| a.to_os_string()).collect();
+            assert_eq!(
+                argv,
+                vec![
+                    std::ffi::OsString::from("--model"),
+                    std::ffi::OsString::from("sonnet"),
+                    std::ffi::OsString::from(flag),
+                    canonical.clone().into_os_string(),
+                    std::ffi::OsString::from("-p"),
+                    std::ffi::OsString::from("hello"),
+                ]
+            );
+
+            let mut receipt = json!({});
+            annotate(&mut receipt, &[flag.into(), valid_str.clone()]).unwrap();
+            assert_eq!(receipt["controls"], json!([capability]));
+
+            for bad_path in [
+                "".to_owned(),
+                "   ".to_owned(),
+                "bad\x1bpath".to_owned(),
+                dir.to_str().unwrap().to_owned(),
+                missing.to_str().unwrap().to_owned(),
+                empty.to_str().unwrap().to_owned(),
+                blank.to_str().unwrap().to_owned(),
+                ctrl.to_str().unwrap().to_owned(),
+                non_utf8.to_str().unwrap().to_owned(),
+            ] {
+                assert!(
+                    launch(&[flag.into(), bad_path.clone()]).is_err(),
+                    "{flag} {bad_path:?}"
+                );
+            }
+
+            for native_conflict in [
+                "--system-prompt",
+                "--system-prompt-file",
                 "--append-system-prompt",
-                "line one\n\tline $two",
-                "-p",
-                "hello",
-            ]
+                "--append-system-prompt-file",
+            ] {
+                assert!(
+                    launch(&[
+                        flag.into(),
+                        valid_str.clone(),
+                        "--".into(),
+                        native_conflict.into(),
+                        "x".into(),
+                    ])
+                    .is_err(),
+                    "{flag} vs {native_conflict}"
+                );
+                assert!(
+                    launch(&[
+                        flag.into(),
+                        valid_str.clone(),
+                        "--".into(),
+                        format!("{native_conflict}=x"),
+                    ])
+                    .is_err(),
+                    "{flag} vs {native_conflict}=x"
+                );
+            }
+        }
+
+        assert!(
+            launch(&[
+                "--system-prompt-file".into(),
+                valid_str.clone(),
+                "--append-system-prompt-file".into(),
+                valid_str,
+            ])
+            .is_err()
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn system_prompt_and_append_preserve_text_and_compose() {
+        for (flag, capability) in [
+            ("--system-prompt", "cli.system-prompt"),
+            ("--append-system-prompt", "cli.system-prompt.append"),
+        ] {
+            let input = [
+                "--model".into(),
+                "sonnet".into(),
+                flag.into(),
+                "line one\n\tline $two".into(),
+                "--".into(),
+                "-p".into(),
+                "hello".into(),
+            ];
+            let cmd = launch(&input).unwrap();
+            assert_eq!(
+                cmd.get_args()
+                    .map(|arg| arg.to_str().unwrap())
+                    .collect::<Vec<_>>(),
+                [
+                    "--model",
+                    "sonnet",
+                    flag,
+                    "line one\n\tline $two",
+                    "-p",
+                    "hello",
+                ]
+            );
+            let mut receipt = json!({});
+            annotate(&mut receipt, &input).unwrap();
+            assert_eq!(receipt["controls"], json!(["cli.model", capability]));
+        }
     }
 }
