@@ -8,8 +8,8 @@ pub const OPERATIONS: &[Operation] = &[
     ),
     Operation::discovered(
         "cli.auth.login",
-        "Sign in with a selected account provider",
-        "claude auth login --help",
+        "Sign in to Claude",
+        "claude auth login --help · /login",
     ),
     Operation::discovered(
         "cli.auth.logout",
@@ -322,7 +322,7 @@ pub const OPERATIONS: &[Operation] = &[
     Operation::discovered(
         "cli.resume",
         "Continue an existing conversation by recency, session or pull request",
-        "claude --help · --continue --resume --from-pr · /resume /continue",
+        "claude --help · --continue --resume --from-pr",
     ),
     Operation::discovered(
         "cli.fork",
@@ -361,13 +361,28 @@ pub const OPERATIONS: &[Operation] = &[
     ),
     Operation::discovered(
         "cli.agent",
-        "Select the session agent and supply custom agent definitions",
-        "claude --help · --agent --agents",
+        "Select the primary session agent",
+        "claude --help · --agent",
+    ),
+    Operation::discovered(
+        "cli.agent.define",
+        "Supply custom agent definitions at launch",
+        "claude --help · --agents",
     ),
     Operation::discovered(
         "cli.model",
-        "Configure the model, effort and fallback selection",
-        "claude --help · --model --effort --fallback-model",
+        "Select the initial model",
+        "claude --help · --model",
+    ),
+    Operation::discovered(
+        "cli.effort",
+        "Set the initial effort level",
+        "claude --help · --effort",
+    ),
+    Operation::discovered(
+        "cli.fallback-model",
+        "Set fallback models for print mode",
+        "claude --help · --fallback-model",
     ),
     Operation::discovered(
         "cli.system-prompt",
@@ -396,18 +411,78 @@ pub const OPERATIONS: &[Operation] = &[
     ),
     Operation::discovered(
         "cli.permissions",
-        "Configure session permission mode, available directories and prompt handling",
-        "claude --help · --permission-mode --permission-prompts --add-dir --allow-dangerously-skip-permissions --dangerously-skip-permissions",
+        "Set the initial permission mode",
+        "claude --help · --permission-mode",
+    ),
+    Operation::discovered(
+        "cli.permission-prompts",
+        "Choose who answers permission prompts in print mode",
+        "claude --help · --permission-prompts",
+    ),
+    Operation::discovered(
+        "cli.add-dir",
+        "Grant access to additional directories at launch",
+        "claude --help · --add-dir",
+    ),
+    Operation::discovered(
+        "cli.permissions.enable-bypass",
+        "Make permission bypass available without activating it",
+        "claude --help · --allow-dangerously-skip-permissions",
+    ),
+    Operation::discovered(
+        "cli.permissions.bypass",
+        "Start with permission checks bypassed",
+        "claude --help · --dangerously-skip-permissions",
     ),
     Operation::discovered(
         "cli.tools",
-        "Configure tool exposure and allow or deny rules",
-        "claude --help · --tools --allowedTools --disallowedTools --brief",
+        "Select available built-in tools",
+        "claude --help · --tools",
+    ),
+    Operation::discovered(
+        "cli.tools.allow",
+        "Supply tool allow rules",
+        "claude --help · --allowedTools",
+    ),
+    Operation::discovered(
+        "cli.tools.deny",
+        "Supply tool deny rules",
+        "claude --help · --disallowedTools",
+    ),
+    Operation::discovered(
+        "cli.brief",
+        "Enable the SendUserMessage tool at launch",
+        "claude --help · --brief",
     ),
     Operation::discovered(
         "cli.settings",
-        "Set session configuration and select settings sources",
-        "claude --help · --settings --setting-sources --bare --safe-mode --restricted --disable-slash-commands",
+        "Supply session settings",
+        "claude --help · --settings",
+    ),
+    Operation::discovered(
+        "cli.settings.sources",
+        "Choose settings sources",
+        "claude --help · --setting-sources",
+    ),
+    Operation::discovered(
+        "cli.bare",
+        "Start in minimal mode",
+        "claude --help · --bare",
+    ),
+    Operation::discovered(
+        "cli.safe-mode",
+        "Start with customizations disabled subject to managed policy",
+        "claude --help · --safe-mode",
+    ),
+    Operation::discovered(
+        "cli.restricted",
+        "Restrict code execution tools and settings sources",
+        "claude --help · --restricted",
+    ),
+    Operation::discovered(
+        "cli.disable-slash-commands",
+        "Disable skills and commands",
+        "claude --help · --disable-slash-commands",
     ),
     Operation::discovered(
         "cli.mcp.load",

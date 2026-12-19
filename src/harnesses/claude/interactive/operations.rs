@@ -54,7 +54,7 @@ pub const OPERATIONS: &[Operation] = &[
     ),
     Operation::discovered(
         "interactive.command.brief",
-        "Toggle brief responses",
+        "Toggle brief mode",
         "/brief app:toggleBrief",
     ),
     Operation::discovered(
@@ -213,11 +213,6 @@ pub const OPERATIONS: &[Operation] = &[
         "/list-agents /peers",
     ),
     Operation::discovered(
-        "interactive.command.login",
-        "Authenticate interactively",
-        "/login",
-    ),
-    Operation::discovered(
         "interactive.command.mcp",
         "Manage MCP servers in the current session",
         "/mcp",
@@ -234,7 +229,7 @@ pub const OPERATIONS: &[Operation] = &[
     ),
     Operation::discovered(
         "interactive.command.model",
-        "Open the model picker or switch models",
+        "Open the model picker",
         "/model chat:modelPicker",
     ),
     Operation::discovered(
@@ -316,6 +311,11 @@ pub const OPERATIONS: &[Operation] = &[
         "interactive.command.rename",
         "Rename the current conversation",
         "/rename /name",
+    ),
+    Operation::discovered(
+        "interactive.command.resume",
+        "Resume another conversation from the running client",
+        "/resume /continue",
     ),
     Operation::discovered(
         "interactive.command.restart",
@@ -565,7 +565,12 @@ pub const OPERATIONS: &[Operation] = &[
     Operation::discovered(
         "interactive.key.chat.clear-input",
         "Clear the current input",
-        "chat:clearInput, chat:clearScreen",
+        "chat:clearInput",
+    ),
+    Operation::discovered(
+        "interactive.key.chat.clear-screen",
+        "Clear the terminal display",
+        "chat:clearScreen",
     ),
     Operation::discovered(
         "interactive.key.autocomplete.accept",

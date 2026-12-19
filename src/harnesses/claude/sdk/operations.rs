@@ -53,7 +53,7 @@ pub const OPERATIONS:&[Operation]=&[
     query!("turn.interrupt",interrupt,"Interrupt the current query and return a receipt when supported"),
     query!("permissions.mode",setPermissionMode,"Change the running session's permission mode and report the effective mode"),
     query!("permissions.mcp-override",setMcpPermissionModeOverride,"Tighten or clear a named MCP server's permission override"),
-    query!("model.select",setModel,"Change the model for subsequent responses or restore the default"),
+    query!("model.select",setModel,"Change the model for subsequent responses or restore the default","/model <model>"),
     query!("model.thinking",setMaxThinkingTokens,"Adjust the thinking budget and display for this session (deprecated)"),
     query!("settings.apply",applyFlagSettings,"Merge runtime settings into the session flag layer"),
     query!("settings.update",updateSettings,"Persist allowed settings to the selected settings file"),
