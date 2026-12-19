@@ -14,7 +14,7 @@ pub const INVENTORY:&[Operation]=&[
     ),
     Operation::discovered(
         "cli.mcp.get",
-        "Inspect a named MCP server and check health where approved",
+        "Show configuration including possible secrets and health-check enabled approved servers by running their commands or contacting endpoints",
         "claude mcp get --help",
     ),
     Operation::discovered(
