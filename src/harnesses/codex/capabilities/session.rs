@@ -58,45 +58,19 @@ pub const INVENTORY: &[Operation] = &[
         "app-server client->server thread/sample/cancel · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSampleCancel",
     ),
     // Thread discovery, retrieval, pagination, and search
-    Operation::discovered(
-        "session.thread.list",
-        "List persisted threads with filtering, sorting, and cursor pagination (project and thread relationship filters and readStates response field experimental)",
-        "app-server client->server thread/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadList",
-    ),
-    Operation::discovered(
-        "session.thread.loaded.list",
-        "List currently loaded in-memory thread IDs on the server",
-        "app-server client->server thread/loaded/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadLoadedList",
-    ),
-    Operation::discovered(
-        "session.thread.read",
-        "Read a thread's metadata and optionally its turns (readState field experimental)",
-        "app-server client->server thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead",
-    ),
+    // Implemented persisted session reads (`session.thread.list`, `session.thread.read`) live in `session_read.rs`,
+    // paged turn/item snapshot recovery (`session.thread.turns.list`, `session.thread.items.list`,
+    // `session.thread.items.read`) lives in `history.rs`,
+    // and loaded daemon thread discovery (`session.thread.loaded.list`) lives in `daemon.rs`.
     Operation::discovered(
         "session.thread.read_state.update",
         "Update a thread's read/unread state with an optimistic revision check [experimental; requires durable thread read state]",
         "app-server client->server thread/readState/update · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadReadStateUpdate",
     ),
     Operation::discovered(
-        "session.thread.turns.list",
-        "List paginated turns for a thread (deferImages/metadata fields experimental; requires paginated thread store support)",
-        "app-server client->server thread/turns/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadTurnsList",
-    ),
-    Operation::discovered(
         "session.thread.metadata.list",
         "List paginated turn and thread metadata records for a thread [experimental]",
         "app-server client->server thread/metadata/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadMetadataList",
-    ),
-    Operation::discovered(
-        "session.thread.items.list",
-        "List paginated items for a thread or turn (deferImages/deferOutput fields experimental; requires paginated thread store support)",
-        "app-server client->server thread/items/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadItemsList",
-    ),
-    Operation::discovered(
-        "session.thread.items.read",
-        "Read full deferred item payloads by item ID from persisted thread history [experimental; requires paginated thread store support]",
-        "app-server client->server thread/items/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadItemsRead",
     ),
     Operation::discovered(
         "session.thread.images.read",

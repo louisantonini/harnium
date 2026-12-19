@@ -1,0 +1,390 @@
+//! Daemon socket transport adapter for Codex turn steering and interruption (`0.179.0`).
+//!
+//! Connects the typed `turn/steer` and `turn/interrupt` RPC definitions in [`super::rpc`] to the
+//! explicit local Unix daemon socket client ([`DaemonClient`]) without auto-starting a daemon or
+//! probing default user socket paths.
+
+use super::rpc::{
+    TurnControlError, TurnInterruptOutcome, TurnInterruptRequest, TurnInterruptResponse,
+    TurnLifecycleEvent, TurnStatus, TurnSteerOutcome, TurnSteerRequest, TurnSteerResponse,
+    TurnTarget, parse_turn_notification,
+};
+use crate::core::{Output, Result, contract::*};
+use crate::harnesses::codex::interfaces::app_server::{
+    Notification as AppServerNotification, RpcRequest, RpcResponse,
+};
+use crate::harnesses::codex::interfaces::daemon::{
+    DaemonClient, Error as DaemonError, Notification as DaemonNotification,
+};
+use clap::{Arg, ArgMatches};
+use serde_json::{Value, json};
+use std::fmt;
+
+pub const STEER_SELECTOR: &str = "turn/steer";
+pub const INTERRUPT_SELECTOR: &str = "turn/interrupt";
+
+const STRING_SHAPE: Shape = Shape::String;
+const NULLABLE_STRING: Shape = Shape::Nullable(&STRING_SHAPE);
+const DAEMON_SHAPE: Shape = Shape::Object(&[
+    ("socket", Shape::String),
+    ("version", Shape::String),
+    ("user_agent", Shape::String),
+    ("codex_home", Shape::String),
+    ("platform_family", Shape::String),
+    ("platform_os", Shape::String),
+]);
+
+pub const STEER_RESPONSE_SHAPE: Shape = Shape::Object(&[
+    ("thread_id", Shape::String),
+    ("turn_id", Shape::String),
+    ("daemon", DAEMON_SHAPE),
+]);
+
+pub const INTERRUPT_RESPONSE_SHAPE: Shape = Shape::Object(&[
+    ("thread_id", Shape::String),
+    ("turn_id", Shape::String),
+    ("terminal_status", NULLABLE_STRING),
+    ("daemon", DAEMON_SHAPE),
+]);
+
+/// Errors produced when executing typed turn controls over [`DaemonClient`].
+#[derive(Debug)]
+pub enum DaemonTurnError {
+    Control(TurnControlError),
+    Daemon(DaemonError),
+}
+
+impl fmt::Display for DaemonTurnError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Control(err) => write!(f, "{err}"),
+            Self::Daemon(err) => write!(f, "{err}"),
+        }
+    }
+}
+
+impl std::error::Error for DaemonTurnError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Control(err) => Some(err),
+            Self::Daemon(err) => Some(err),
+        }
+    }
+}
+
+impl From<TurnControlError> for DaemonTurnError {
+    fn from(err: TurnControlError) -> Self {
+        Self::Control(err)
+    }
+}
+
+impl From<DaemonError> for DaemonTurnError {
+    fn from(err: DaemonError) -> Self {
+        Self::Daemon(err)
+    }
+}
+
+pub fn handles(selector: &str) -> bool {
+    matches!(selector, STEER_SELECTOR | INTERRUPT_SELECTOR)
+}
+
+pub fn steer_args() -> Vec<Arg> {
+    vec![
+        option("socket", "PATH").required(true),
+        option("thread", "THREAD_ID").required(true),
+        option("turn", "TURN_ID").required(true),
+        option("client-message-id", "ID"),
+        positional("INPUT"),
+    ]
+}
+
+pub fn interrupt_args() -> Vec<Arg> {
+    vec![
+        option("socket", "PATH").required(true),
+        option("thread", "THREAD_ID").required(true),
+        option("turn", "TURN_ID").required(true),
+    ]
+}
+
+pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+    match selector {
+        STEER_SELECTOR => {
+            let _ = parse_steer_request(matches)?;
+            Ok(())
+        }
+        INTERRUPT_SELECTOR => {
+            let _ = parse_interrupt_request(matches)?;
+            Ok(())
+        }
+        other => Err(format!("unsupported daemon turn selector `{other}`").into()),
+    }
+}
+
+pub fn parse_steer_request(matches: &ArgMatches) -> Result<TurnSteerRequest> {
+    let target = parse_target(matches)?;
+    let input = matches
+        .get_one::<String>("INPUT")
+        .ok_or("missing steering INPUT")?;
+    let mut request = TurnSteerRequest::text(target, input.clone());
+    if let Some(client_id) = matches.get_one::<String>("client-message-id") {
+        request = request.with_client_user_message_id(client_id.clone());
+    }
+    request.validate()?;
+    Ok(request)
+}
+
+pub fn parse_interrupt_request(matches: &ArgMatches) -> Result<TurnInterruptRequest> {
+    let target = parse_target(matches)?;
+    let request = TurnInterruptRequest::new(target);
+    request.validate()?;
+    Ok(request)
+}
+
+fn parse_target(matches: &ArgMatches) -> Result<TurnTarget> {
+    let thread_id = matches
+        .get_one::<String>("thread")
+        .ok_or("missing --thread THREAD_ID")?;
+    let turn_id = matches
+        .get_one::<String>("turn")
+        .ok_or("missing --turn TURN_ID")?;
+    Ok(TurnTarget::new(thread_id.clone(), turn_id.clone())?)
+}
+
+/// Steer an explicitly targeted active turn over an explicit local daemon socket (`turn/steer`).
+///
+/// Validates target and input locally before issuing the RPC, and verifies that the daemon's
+/// acknowledged `turnId` matches `request.target.expected_turn_id`.
+pub fn steer_turn_daemon(
+    client: &mut DaemonClient,
+    request: &TurnSteerRequest,
+) -> std::result::Result<TurnSteerOutcome, DaemonTurnError> {
+    request.validate()?;
+    let raw = client.request_raw(TurnSteerRequest::METHOD, request.params())?;
+    let response = TurnSteerResponse::from_json(raw).map_err(TurnControlError::from)?;
+    if response.turn_id != request.target.expected_turn_id {
+        return Err(TurnControlError::TurnIdMismatch {
+            expected: request.target.expected_turn_id.clone(),
+            actual: response.turn_id,
+        }
+        .into());
+    }
+    Ok(TurnSteerOutcome {
+        thread_id: request.target.thread_id.clone(),
+        turn_id: response.turn_id,
+    })
+}
+
+/// Interrupt an explicitly targeted active turn over an explicit local daemon socket (`turn/interrupt`).
+///
+/// Validates target locally (rejecting empty `turn_id` so Codex's untargeted startup interrupt
+/// fallback can never be triggered), sends `turn/interrupt`, strictly validates the empty response
+/// object, and inspects any buffered notifications for a matching `turn/completed` status.
+pub fn interrupt_turn_daemon(
+    client: &mut DaemonClient,
+    request: &TurnInterruptRequest,
+) -> std::result::Result<TurnInterruptOutcome, DaemonTurnError> {
+    request.validate()?;
+    let raw = client.request_raw(TurnInterruptRequest::METHOD, request.params())?;
+    let _ = TurnInterruptResponse::from_json(raw).map_err(TurnControlError::from)?;
+    let terminal_status = find_terminal_status(
+        &client.drain_notifications(),
+        &request.target.thread_id,
+        &request.target.expected_turn_id,
+    )
+    .map_err(TurnControlError::from)?;
+    Ok(TurnInterruptOutcome {
+        thread_id: request.target.thread_id.clone(),
+        turn_id: request.target.expected_turn_id.clone(),
+        terminal_status,
+    })
+}
+
+fn find_terminal_status(
+    notifications: &[DaemonNotification],
+    thread_id: &str,
+    turn_id: &str,
+) -> std::result::Result<Option<TurnStatus>, crate::harnesses::codex::interfaces::app_server::Error> {
+    for notification in notifications {
+        let converted = AppServerNotification {
+            method: notification.method.clone(),
+            params: notification.params.clone(),
+        };
+        if let Some(TurnLifecycleEvent::Completed(done)) = parse_turn_notification(&converted)?
+            && done.thread_id == thread_id
+            && done.turn_id == turn_id
+        {
+            return Ok(Some(done.status));
+        }
+    }
+    Ok(None)
+}
+
+fn daemon_metadata(client: &DaemonClient) -> Value {
+    let init = client.initialize_response();
+    json!({
+        "socket": client.socket_path().display().to_string(),
+        "version": init.version,
+        "user_agent": init.user_agent,
+        "codex_home": init.codex_home,
+        "platform_family": init.platform_family,
+        "platform_os": init.platform_os,
+    })
+}
+
+pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+    match selector {
+        STEER_SELECTOR => {
+            let request = parse_steer_request(matches)?;
+            let outcome = steer_turn_daemon(client, &request)?;
+            Ok(Output::Json(json!({
+                "thread_id": outcome.thread_id,
+                "turn_id": outcome.turn_id,
+                "daemon": daemon_metadata(client),
+            })))
+        }
+        INTERRUPT_SELECTOR => {
+            let request = parse_interrupt_request(matches)?;
+            let outcome = interrupt_turn_daemon(client, &request)?;
+            Ok(Output::Json(json!({
+                "thread_id": outcome.thread_id,
+                "turn_id": outcome.turn_id,
+                "terminal_status": outcome.terminal_status.map(TurnStatus::as_str),
+                "daemon": daemon_metadata(client),
+            })))
+        }
+        other => Err(format!("unsupported daemon turn selector `{other}`").into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{INTERRUPT, STEER};
+    use super::*;
+
+    fn parse_steer(args: &[&str]) -> Result<ArgMatches> {
+        Ok(STEER
+            .contract
+            .unwrap()
+            .parser()
+            .try_get_matches_from(std::iter::once("turn steer").chain(args.iter().copied()))?)
+    }
+
+    fn parse_interrupt(args: &[&str]) -> Result<ArgMatches> {
+        Ok(INTERRUPT
+            .contract
+            .unwrap()
+            .parser()
+            .try_get_matches_from(std::iter::once("turn interrupt").chain(args.iter().copied()))?)
+    }
+
+    #[test]
+    fn steer_contract_requires_explicit_socket_thread_turn_and_input() {
+        assert!(parse_steer(&[]).is_err());
+        assert!(parse_steer(&["--socket", "/tmp/d.sock"]).is_err());
+        assert!(parse_steer(&["--socket", "/tmp/d.sock", "--thread", "t1"]).is_err());
+        assert!(
+            parse_steer(&["--socket", "/tmp/d.sock", "--thread", "t1", "--turn", "u1"]).is_err()
+        );
+
+        let ok = parse_steer(&[
+            "--socket",
+            "/tmp/d.sock",
+            "--thread",
+            "t1",
+            "--turn",
+            "u1",
+            "--client-message-id",
+            "msg_1",
+            "focus on tests",
+        ])
+        .unwrap();
+        let req = parse_steer_request(&ok).unwrap();
+        assert_eq!(req.target.thread_id, "t1");
+        assert_eq!(req.target.expected_turn_id, "u1");
+        assert_eq!(req.client_user_message_id.as_deref(), Some("msg_1"));
+        assert!(validate_args(STEER_SELECTOR, &ok).is_ok());
+
+        for bad in [
+            ["--socket", "/tmp/d.sock", "--thread", "", "--turn", "u1", "hi"],
+            ["--socket", "/tmp/d.sock", "--thread", "t1", "--turn", "", "hi"],
+            ["--socket", "/tmp/d.sock", "--thread", "t1", "--turn", "u1", "   "],
+            ["--socket", "/tmp/d.sock", "--thread", " t1", "--turn", "u1", "hi"],
+        ] {
+            let m = parse_steer(&bad).unwrap();
+            assert!(validate_args(STEER_SELECTOR, &m).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn interrupt_contract_requires_explicit_socket_thread_and_non_empty_turn() {
+        assert!(parse_interrupt(&[]).is_err());
+        assert!(parse_interrupt(&["--socket", "/tmp/d.sock", "--thread", "t1"]).is_err());
+
+        let ok = parse_interrupt(&[
+            "--socket",
+            "/tmp/d.sock",
+            "--thread",
+            "t1",
+            "--turn",
+            "u1",
+        ])
+        .unwrap();
+        let req = parse_interrupt_request(&ok).unwrap();
+        assert_eq!(req.target.thread_id, "t1");
+        assert_eq!(req.target.expected_turn_id, "u1");
+        assert!(validate_args(INTERRUPT_SELECTOR, &ok).is_ok());
+
+        for bad in [
+            ["--socket", "/tmp/d.sock", "--thread", "", "--turn", "u1"],
+            ["--socket", "/tmp/d.sock", "--thread", "t1", "--turn", ""],
+            ["--socket", "/tmp/d.sock", "--thread", "t1", "--turn", "u1\n"],
+        ] {
+            let m = parse_interrupt(&bad).unwrap();
+            assert!(validate_args(INTERRUPT_SELECTOR, &m).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn response_shapes_accept_expected_and_reject_malformed() {
+        let daemon = json!({
+            "socket": "/tmp/daemon.sock",
+            "version": "0.179.0",
+            "user_agent": "harnctl/0.179.0",
+            "codex_home": "/tmp/codex_home",
+            "platform_family": "unix",
+            "platform_os": "macos",
+        });
+
+        let steer_ok = json!({
+            "thread_id": "thr-1",
+            "turn_id": "turn-1",
+            "daemon": daemon,
+        });
+        assert!(STEER_RESPONSE_SHAPE.accepts(&steer_ok));
+        assert!(!STEER_RESPONSE_SHAPE.accepts(&json!({"thread_id": "thr-1"})));
+
+        let interrupt_null = json!({
+            "thread_id": "thr-1",
+            "turn_id": "turn-1",
+            "terminal_status": null,
+            "daemon": daemon,
+        });
+        assert!(INTERRUPT_RESPONSE_SHAPE.accepts(&interrupt_null));
+
+        let interrupt_status = json!({
+            "thread_id": "thr-1",
+            "turn_id": "turn-1",
+            "terminal_status": "interrupted",
+            "daemon": daemon,
+        });
+        assert!(INTERRUPT_RESPONSE_SHAPE.accepts(&interrupt_status));
+
+        let interrupt_bad = json!({
+            "thread_id": "thr-1",
+            "turn_id": "turn-1",
+            "terminal_status": 42,
+            "daemon": daemon,
+        });
+        assert!(!INTERRUPT_RESPONSE_SHAPE.accepts(&interrupt_bad));
+    }
+}

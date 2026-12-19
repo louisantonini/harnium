@@ -1,3 +1,6 @@
+#[path = "launch_resume.rs"]
+mod resume;
+
 use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
 use clap::Arg;
 use serde_json::{Value, json};
@@ -45,14 +48,16 @@ const INTERNAL_ARG1_FLAGS: &[&str] = &[
 ];
 
 fn arguments() -> Vec<Arg> {
-    vec![
-        option("model", "MODEL"),
+    let mut args = vec![option("model", "MODEL")];
+    args.extend(resume::arguments());
+    args.push(
         Arg::new("native")
             .last(true)
             .num_args(0..)
             .allow_hyphen_values(true)
             .value_name("CODEX_ARGS"),
-    ]
+    );
+    args
 }
 
 pub const LAUNCH: Operation = Operation::new(
@@ -74,19 +79,50 @@ pub const LAUNCH: Operation = Operation::new(
     response: Response::Native("Codex streams and exit status"),
 });
 
-pub const CONTROLS: &[Operation] = &[Operation::new(
-    "launch.control.model",
-    "Select the model for the session or turn via `-m`/`--model`",
-    "utils/cli/src/shared_options.rs#SharedCliOptions::model",
-    &[
-        Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?)))).tested_on(
-            "0.179.0",
-            "tests/codex.py",
-            "disposable isolated PTY handoff without live model requests",
-        ),
-    ],
-)
-.parameter("model")];
+pub const CONTROLS: &[Operation] = &[
+    Operation::new(
+        "launch.control.model",
+        "Select the model for the session or turn via `-m`/`--model`",
+        "utils/cli/src/shared_options.rs#SharedCliOptions::model",
+        &[
+            Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
+                .tested_on(
+                    "0.179.0",
+                    "tests/codex.py",
+                    "disposable isolated PTY handoff without live model requests",
+                ),
+        ],
+    )
+    .parameter("model"),
+    Operation::new(
+        "launch.control.resume",
+        "Resume a saved interactive session by explicit UUID via `codex resume <SESSION_ID>`",
+        "cli/src/main.rs#Subcommand::Resume, cli/src/main.rs#ResumeCommand",
+        &[
+            Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
+                .tested_on(
+                    "0.179.0",
+                    "tests/codex_resume.py",
+                    "disposable isolated PTY handoff against a seeded local mock session",
+                ),
+        ],
+    )
+    .parameter("resume"),
+    Operation::new(
+        "launch.control.fork",
+        "Fork a saved interactive session by explicit UUID via `codex fork <SESSION_ID>`",
+        "cli/src/main.rs#Subcommand::Fork, cli/src/main.rs#ForkCommand",
+        &[
+            Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
+                .tested_on(
+                    "0.179.0",
+                    "tests/codex_resume.py",
+                    "disposable isolated PTY handoff against a seeded local mock session",
+                ),
+        ],
+    )
+    .parameter("fork"),
+];
 
 fn parse(args: &[String]) -> Result<clap::ArgMatches> {
     Ok(LAUNCH
@@ -159,6 +195,7 @@ fn launch(args: &[String]) -> Result<Command> {
     {
         return Err("invalid --model".into());
     }
+    let session = resume::parse_target(&matches)?;
 
     let mut i = 0;
     let mut saw_positional = false;
@@ -179,6 +216,9 @@ fn launch(args: &[String]) -> Result<Command> {
                 Some((f, v)) => (f, Some(v)),
                 None => (arg, None),
             };
+            if let Some(target) = session {
+                resume::check_flag_conflict(target, flag)?;
+            }
             if model.is_some() {
                 if flag == "--model"
                     || flag == "-m"
@@ -223,6 +263,9 @@ fn launch(args: &[String]) -> Result<Command> {
         i += 1;
     }
 
+    if let Some(target) = session {
+        resume::apply(&mut cmd, target);
+    }
     if let Some(value) = model {
         cmd.args(["--model", value]);
     }
@@ -235,11 +278,6 @@ pub const INVENTORY: &[Operation] = &[
         "launch.agents",
         "Open the interactive agent command center to browse, switch, and manage top-level agent sessions",
         "cli/src/main.rs#Subcommand::Agents, cli/src/main.rs#AgentsCommand, tui/src/app/agents_overview.rs",
-    ),
-    Operation::discovered(
-        "launch.exec",
-        "Run Codex non-interactively from a prompt argument or stdin (reconciles `exec` and alias `e`)",
-        "cli/src/main.rs#Subcommand::Exec, exec/src/cli.rs#Cli",
     ),
     Operation::discovered(
         "launch.review",
@@ -836,5 +874,99 @@ mod tests {
 
         annotate(&mut receipt, &args("--model gpt-5 -- --no-daemon")).unwrap();
         assert_eq!(receipt["controls"], json!(["launch.control.model"]));
+
+        let id = "019e72f4-e09a-70f2-b2c2-a153a57b8cc0";
+        annotate(&mut receipt, &args(&format!("--resume {id}"))).unwrap();
+        assert_eq!(receipt["controls"], json!(["launch.control.resume"]));
+
+        annotate(&mut receipt, &args(&format!("--model gpt-5 --fork {id}"))).unwrap();
+        assert_eq!(
+            receipt["controls"],
+            json!(["launch.control.model", "launch.control.fork"])
+        );
+    }
+
+    #[test]
+    fn resume_and_fork_compose_with_model_and_native_passthrough() {
+        let id = "019e72f4-e09a-70f2-b2c2-a153a57b8cc0";
+        let resumed = launch(&[
+            "--resume".into(),
+            id.into(),
+            "--model".into(),
+            "gpt-5".into(),
+            "--".into(),
+            "--no-daemon".into(),
+            "-c".into(),
+            "note=--last".into(),
+            "--".into(),
+            "--last".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            resumed
+                .get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            [
+                "resume",
+                id,
+                "--model",
+                "gpt-5",
+                "--no-daemon",
+                "-c",
+                "note=--last",
+                "--",
+                "--last",
+            ]
+        );
+
+        let forked = launch(&[
+            "--fork".into(),
+            id.into(),
+            "--".into(),
+            "--worktree".into(),
+            "--no-daemon".into(),
+            "follow up $var".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            forked
+                .get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["fork", id, "--worktree", "--no-daemon", "follow up $var"]
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_and_conflicting_resume_or_fork_arguments() {
+        let id = "019e72f4-e09a-70f2-b2c2-a153a57b8cc0";
+        let id2 = "019e72f4-e09a-70f2-b2c2-a153a57b8cc1";
+        for raw in [
+            "--resume".to_owned(),
+            "--fork".to_owned(),
+            "--resume not-a-uuid".to_owned(),
+            "--fork not-a-uuid".to_owned(),
+            format!("--resume {id} --fork {id2}"),
+            format!("--resume {id} --resume {id2}"),
+            format!("--fork {id} --fork {id2}"),
+            format!("--resume {id} -- --last"),
+            format!("--fork {id} -- --last"),
+            format!("--resume {id} -- --all"),
+            format!("--fork {id} -- --all"),
+            format!("--resume {id} -- --include-non-interactive"),
+            format!("--fork {id} -- --include-non-interactive"),
+            format!("--resume {id} -- --worktree"),
+            format!("--fork {id} -- --cloud"),
+            format!("--fork {id} -- --env env_1"),
+            format!("--fork {id} -- --env=env_1"),
+            format!("--resume {id} -- resume"),
+            format!("--fork {id} -- fork"),
+            format!("--resume {id} -- --resume"),
+            format!("--fork {id} -- --fork"),
+            format!("--resume {id} --model gpt-5 -- -m o3"),
+        ] {
+            assert!(launch(&args(&raw)).is_err(), "{raw}");
+        }
     }
 }

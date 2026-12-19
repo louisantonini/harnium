@@ -1,6 +1,12 @@
+pub mod daemon;
+pub mod decisions;
+pub mod exec;
+pub mod history;
 pub mod hooks;
 pub mod interactive;
 pub mod launch;
 pub mod protocol;
 pub mod session;
+pub mod session_read;
 pub mod subagents;
+pub mod turn;

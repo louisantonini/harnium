@@ -7,15 +7,21 @@ use interfaces::native::capture as native;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = "0.179.0";
-pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with native passthrough after `--`. Session resume/fork and App Server operations remain unimplemented.";
+pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing, reading, paged turn/item snapshot recovery, and parent-scoped subagent discovery use a disposable stdio App Server scoped to an explicit `--project` directory. Loaded thread discovery (`session loaded`) and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`.";
 
 pub const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
     ("launch", &[capabilities::launch::LAUNCH]),
     ("launch", capabilities::launch::CONTROLS),
+    ("launch", &[capabilities::exec::EXEC]),
     ("launch", capabilities::launch::INVENTORY),
     ("protocol", capabilities::protocol::INVENTORY),
+    ("protocol", capabilities::turn::INVENTORY),
+    ("protocol", capabilities::decisions::INVENTORY),
     ("hooks", capabilities::hooks::INVENTORY),
+    ("session", capabilities::session_read::INVENTORY),
+    ("session", capabilities::history::INVENTORY),
+    ("session", capabilities::daemon::OPERATIONS),
     ("session", capabilities::session::INVENTORY),
     ("interactive", capabilities::interactive::INVENTORY),
     ("subagents", capabilities::subagents::INVENTORY),
@@ -54,13 +60,25 @@ pub fn require_target_version(installed: &str) -> Result<()> {
 #[derive(Default)]
 struct Access<'a> {
     installed: Option<&'a str>,
+    socket: Option<bool>,
 }
 
 impl Access<'_> {
     fn eligible(&self, route: &Implementation) -> (Option<bool>, Option<&'static str>) {
         match route.target {
             Target::Global(_) => (Some(true), None),
-            Target::Library(_) | Target::Session { .. } | Target::Socket(_) => {
+            Target::Library(_) => match self.installed {
+                Some(v) if v == TARGET => (Some(true), None),
+                Some(_) => (Some(false), Some("unsupported Codex revision")),
+                None => (None, Some("installed Codex revision unknown")),
+            },
+            Target::Socket(_) => match (self.installed, self.socket) {
+                (Some(v), _) if v != TARGET => (Some(false), Some("unsupported Codex revision")),
+                (_, Some(true)) => (Some(true), None),
+                (_, Some(false)) => (Some(false), Some("unavailable daemon socket")),
+                _ => (None, Some("requires an explicit local daemon --socket PATH")),
+            },
+            Target::Session { .. } => {
                 if self.installed.is_some_and(|v| v != TARGET) {
                     (Some(false), Some("unsupported Codex revision"))
                 } else {
@@ -83,13 +101,39 @@ pub fn execute(
     matches: Option<&clap::ArgMatches>,
 ) -> Result<Output> {
     let mut version = None;
+    let mut daemon_client = None;
     let selected = op.select(|route| {
         let mut access = Access::default();
-        if !matches!(route.target, Target::Global(_)) {
-            if version.is_none() {
-                version = Some(installed()?);
+        match route.target {
+            Target::Global(_) => {}
+            Target::Socket(selector) => {
+                let parsed = matches.ok_or("missing daemon options")?;
+                if capabilities::turn::handles(selector) {
+                    capabilities::turn::validate_args(selector, parsed)?;
+                } else {
+                    capabilities::daemon::parse_query(parsed)?;
+                }
+                let socket = parsed
+                    .get_one::<String>("socket")
+                    .ok_or("expected --socket PATH")?;
+                if version.is_none() {
+                    version = Some(installed()?);
+                }
+                access.installed = version.as_deref();
+                if access.installed == Some(TARGET) {
+                    daemon_client = Some(interfaces::daemon::DaemonClient::connect(
+                        socket,
+                        interfaces::daemon::Config::default(),
+                    )?);
+                    access.socket = Some(true);
+                }
             }
-            access.installed = version.as_deref();
+            Target::Library(_) | Target::Session { .. } => {
+                if version.is_none() {
+                    version = Some(installed()?);
+                }
+                access.installed = version.as_deref();
+            }
         }
         let (ok, reason) = access.eligible(route);
         ok.ok_or_else(|| reason.unwrap_or("eligibility unknown").into())
@@ -97,9 +141,18 @@ pub fn execute(
     let outcome = match selected.target {
         Target::Global(handle) => handle(args),
         Target::Library(handle) => handle(matches.ok_or("missing library options")?),
-        Target::Session { .. } | Target::Socket(_) => {
-            Err("runtime target is not implemented for codex".into())
+        Target::Socket(selector) => {
+            let mut client = daemon_client.ok_or("missing daemon connection")?;
+            let parsed = matches.ok_or("missing daemon options")?;
+            let result = if capabilities::turn::handles(selector) {
+                capabilities::turn::execute(&mut client, selector, parsed)
+            } else {
+                capabilities::daemon::execute(&mut client, selector, parsed)
+            };
+            client.close();
+            result
         }
+        Target::Session { .. } => Err("runtime target is not implemented for codex".into()),
     };
     let outcome = outcome.and_then(|value| {
         use crate::core::contract::Response;
@@ -116,7 +169,9 @@ pub fn execute(
     let status = match &outcome {
         Ok(Output::Streamed) => "streamed",
         Ok(Output::Json(_)) => match op.contract.map(|c| c.effect) {
-            Some(crate::core::contract::Effect::Edit) => "confirmed",
+            Some(crate::core::contract::Effect::Edit | crate::core::contract::Effect::Stop) => {
+                "confirmed"
+            }
             Some(crate::core::contract::Effect::Submit) => "dispatched",
             _ => "observed",
         },

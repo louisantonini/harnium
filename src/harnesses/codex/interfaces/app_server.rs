@@ -552,6 +552,58 @@ impl AppServerClient {
         self.notifications.drain(..).collect()
     }
 
+    /// Return the next server notification (oldest buffered first), or read from stdout up to
+    /// `timeout` until a notification arrives.
+    ///
+    /// Fails closed if the server sends a JSON-RPC request while waiting.
+    #[allow(dead_code)]
+    pub fn read_notification(&mut self, timeout: Duration) -> Result<Notification, Error> {
+        if let Some(notification) = self.notifications.pop_front() {
+            return Ok(notification);
+        }
+        if self.closed {
+            return Err(Error::Closed);
+        }
+        let deadline = Instant::now() + timeout;
+        let mut skipped = 0usize;
+        loop {
+            let line = match self.read_line_until("notification", deadline) {
+                Ok(line) => line,
+                Err(Error::Timeout { method, .. }) => {
+                    return Err(Error::Timeout { method, timeout });
+                }
+                Err(err) => return Err(err),
+            };
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            match parse_incoming(trimmed)? {
+                IncomingMessage::Notification(notification) => return Ok(notification),
+                IncomingMessage::ServerRequest { id, method, params } => {
+                    let reject = json!({
+                        "id": id.to_json(),
+                        "error": {
+                            "code": SERVER_REQUEST_REJECT_CODE,
+                            "message": SERVER_REQUEST_REJECT_MESSAGE,
+                        }
+                    });
+                    let _ = self.write_frame(&reject);
+                    return Err(Error::ServerRequest { id, method, params });
+                }
+                IncomingMessage::Response { .. } | IncomingMessage::Error { .. } => {
+                    skipped += 1;
+                    if skipped > self.config.max_skipped_messages {
+                        return Err(Error::SkippedMessageLimit {
+                            method: "notification".to_string(),
+                            limit: self.config.max_skipped_messages,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
     /// Cleanly shut down the child by closing stdin (EOF) and waiting up to
     /// `config.shutdown_timeout`. If the child does not exit in time, sends `SIGTERM` and then
     /// `SIGKILL`, reaps the child, and returns [`Error::ShutdownTimeout`].
