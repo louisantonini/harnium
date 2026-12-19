@@ -17,7 +17,7 @@ Map equivalent invocations to one operation and retain an addressable source for
 Separate operations when they promise different observable results or side effects.
 Record differences in launch requirements and runtime access on the [implementations](ARCHITECTURE.md#interfaces-and-implementations).
 Keep unresolved overlaps explicit until the contracts can be compared.
-Include known operations without an implementation. Add another implementation only to cover a gap in supported instances or guarantees.
+Include known capabilities without an implementation. Add another implementation only to cover a gap in supported instances or guarantees.
 Maintain reusable discovery commands separately from the runtime CLI. Discard raw discovery output after reconciliation.
 
 ## Coverage
@@ -28,7 +28,7 @@ Count independently testable effects once across commands, parameters, interface
 Count commands separately. Values, spelling variants and unverified native passthrough add no coverage.
 Report gaps by instance type. Count a capability as fully covered only when verified implementations cover every applicable instance type in scope.
 Label counts provisional while overlaps remain unresolved.
-Keep inventory completeness explicit even when every inventoried operation is verified.
+Keep inventory completeness explicit even when every inventoried capability is verified.
 
 Report three independent properties per capability.
 

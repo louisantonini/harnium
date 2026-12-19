@@ -1,7 +1,6 @@
 # Harness CLI architecture
 
-The [Claude Code registry](src/harnesses/claude/mod.rs) binds zero or more implementations to each operation.
-The [compatibility report](src/harnesses/claude/coverage.rs) counts registry entries. Distinct operation counts require [reconciliation](MAINTENANCE.md#inventory).
+[Claude Code registry](src/harnesses/claude/mod.rs) · [Compatibility report](src/harnesses/claude/coverage.rs) · [Coverage rules](MAINTENANCE.md#coverage)
 
 ## Ownership
 
