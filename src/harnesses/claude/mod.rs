@@ -169,7 +169,13 @@ pub fn execute(
         Target::Global(handle) => handle(args),
         Target::Socket(selector) => {
             let mut connection = connection.ok_or("missing inspector")?;
-            if let Some(contract) = op.contract
+            if op.name == capabilities::conversation::interrupt::INTERRUPT.name {
+                capabilities::conversation::interrupt::execute(
+                    &mut connection,
+                    selector,
+                    matches.ok_or("missing options")?,
+                )
+            } else if let Some(contract) = op.contract
                 && !matches!(contract.effect, crate::core::contract::Effect::Read)
             {
                 capabilities::conversation::control::execute(
@@ -198,7 +204,9 @@ pub fn execute(
     let status = match &outcome {
         Ok(Output::Streamed) => "streamed",
         Ok(Output::Json(_)) => match op.contract.map(|c| c.effect) {
-            Some(crate::core::contract::Effect::Edit) => "confirmed",
+            Some(crate::core::contract::Effect::Edit | crate::core::contract::Effect::Stop) => {
+                "confirmed"
+            }
             Some(crate::core::contract::Effect::Submit) => "dispatched",
             _ => "observed",
         },
