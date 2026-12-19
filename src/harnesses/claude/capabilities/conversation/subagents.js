@@ -20,17 +20,18 @@ function readSubagents(props) {
         const isAgent = typeof task.agentId === "string" ||
             (typeof task.type === "string" && task.type.includes("agent"));
         if (!isAgent || task.status !== "running") continue;
-        if (typeof task.id !== "string" || typeof task.type !== "string" ||
-            typeof task.description !== "string") {
+        if (typeof task.id !== "string" || typeof task.type !== "string") {
             return null;
         }
         const item = {
             id: task.id,
             type: task.type,
             status: task.status,
-            description: task.description,
             background: task.isBackgrounded === true,
         };
+        if (typeof task.description === "string") {
+            item.description = task.description;
+        }
         if (typeof task.agentType === "string") {
             item.agent_type = task.agentType;
         }
