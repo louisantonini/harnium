@@ -11,14 +11,14 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def verify(test, expected, binary):
+def verify(test, expected, binary, extra):
     path = (ROOT / test).resolve(strict=True)
     if path.parent != ROOT / "tests" or path.suffix != ".py":
         raise ValueError(f"Invalid test {test}")
     with tempfile.TemporaryDirectory() as tmp:
         trace = Path(tmp) / "trace"
         trace.touch(mode=0o600)
-        subprocess.run([sys.executable, "-B", path, binary, trace], cwd=ROOT, timeout=180, check=True)
+        subprocess.run([sys.executable, "-B", path, binary, trace, *extra], cwd=ROOT, timeout=180, check=True)
         seen = set()
         for line in trace.read_text().splitlines():
             record = json.loads(line)
@@ -36,6 +36,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("tests", nargs="*", help="Limit verification to named test paths")
+    parser.add_argument("--sdk", type=Path, help="Local Claude Agent SDK package directory")
     args = parser.parse_args()
     binary = args.binary.resolve(strict=True)
     subprocess.run([sys.executable, "-B", ROOT / "tests/contracts.py", binary], check=True)
@@ -46,9 +47,12 @@ def main():
         caps = json.loads(subprocess.check_output([binary, "claude", "capabilities"],
                           cwd=home, env=env, timeout=20))["result"]
     by_test = {}
+    sdk_tests = set()
     for key, entry in caps["reference"].items():
         for route in entry["implementations"]:
             if route["verified"]:
+                if route["access"] == "sdk_package":
+                    sdk_tests.add(route["test"])
                 by_test.setdefault(route["test"], set()).add((key, route["id"]))
     for hook in caps["hook_checks"]:
         if hook["verified"]:
@@ -58,7 +62,15 @@ def main():
     if unknown := set(args.tests) - by_test.keys():
         parser.error(f"No verification claims for {sorted(unknown)}")
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        jobs = [pool.submit(verify, test, by_test[test], binary) for test in args.tests or by_test]
+        jobs = []
+        for test in args.tests or by_test:
+            if test in sdk_tests and not args.sdk:
+                if args.tests:
+                    parser.error(f"{test} requires --sdk PACKAGE_DIR")
+                print(f"Skipped {test} without --sdk PACKAGE_DIR")
+                continue
+            extra = [args.sdk.resolve(strict=True)] if test in sdk_tests else []
+            jobs.append(pool.submit(verify, test, by_test[test], binary, extra))
         for job in jobs:
             job.result()
 

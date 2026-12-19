@@ -73,7 +73,7 @@ pub fn run() -> Result<()> {
         Err(e) => return Err(e.into()),
     };
     let mut normalized = Vec::new();
-    for key in ["instance", "socket"] {
+    for key in ["instance", "socket", "sdk"] {
         if let Ok(Some(value)) = matches.try_get_one::<String>(key) {
             normalized.extend([format!("--{key}"), value.to_owned()]);
         }

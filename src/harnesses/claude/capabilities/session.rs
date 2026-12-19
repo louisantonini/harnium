@@ -143,6 +143,31 @@ fn lookup(rows: &[Value], id: &str) -> Result<Value> {
     Ok(row.clone())
 }
 
+const SESSION_INFO: Shape = Shape::Object(&[
+    ("sessionId", Shape::String),
+    ("summary", Shape::String),
+    ("lastModified", Shape::Integer),
+]);
+const SDK: &[Implementation] = &[Implementation {
+    id: "sdk",
+    interface: "Claude Agent SDK 0.3.332 via Node",
+    custom: false,
+    target: Target::Library(crate::harnesses::claude::interfaces::sdk::session),
+    tested: None,
+}
+.tested_on(
+    "2.1.332",
+    "tests/sdk.py",
+    "SDK 0.3.332 local project transcripts",
+)];
+
+fn sdk_inputs() -> Vec<clap::Arg> {
+    vec![
+        option("sdk", "PACKAGE_DIR").required(true),
+        option("project", "DIR").required(true),
+    ]
+}
+
 #[rustfmt::skip]
 pub const INVENTORY:&[Operation]=&[
     Operation::discovered(
@@ -253,8 +278,10 @@ pub const INVENTORY:&[Operation]=&[
     export!("session.query",query,"Start an SDK query session with a prompt or message stream"),
     export!("session.startup",startup,"Pre-warm a Claude Code subprocess for a known SDK session configuration"),
     export!("session.prewarm",prewarm,"Start a parked spare Claude Code process to claim later for a session"),
-    export!("sessions.list",listSessions,"List persisted sessions with metadata for a project or across all projects"),
-    export!("session.info",getSessionInfo,"Read metadata for one persisted session by ID"),
+    Operation::new("sessions.list","List persisted sessions for one project","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#listSessions",SDK)
+        .bind(Contract::read("session list",sdk_inputs,Shape::Array(&SESSION_INFO))),
+    Operation::new("session.info","Read persisted session metadata by ID","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSessionInfo",SDK)
+        .bind(Contract::read("session info",||{let mut args=sdk_inputs();args.push(positional("SESSION_ID"));args},SESSION_INFO)),
     export!("session.messages",getSessionMessages,"Read chronological conversation messages from a persisted session transcript"),
     export!("session.subagents",listSubagents,"List subagent IDs recorded under a persisted session"),
     export!("session.subagent-messages",getSubagentMessages,"Read chronological conversation messages from a subagent transcript"),

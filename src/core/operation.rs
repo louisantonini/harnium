@@ -12,6 +12,7 @@ type Handler = fn(&[String]) -> Result<Output>;
 
 pub enum Target {
     Global(Handler),
+    Library(fn(&clap::ArgMatches) -> Result<Output>),
     Session {
         include_stopped: bool,
         accepts: fn(&Value) -> bool,

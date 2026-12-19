@@ -75,11 +75,20 @@ struct Access<'a> {
     row: Option<&'a serde_json::Value>,
     installed: Option<&'a str>,
     socket: Option<bool>,
+    sdk: Option<bool>,
 }
 impl Access<'_> {
     fn eligible(&self, route: &Implementation) -> (Option<bool>, Option<&'static str>) {
         match route.target {
             Target::Global(_) => (Some(true), None),
+            Target::Library(_) => match self.sdk {
+                None => (
+                    None,
+                    Some("supply --sdk PACKAGE_DIR to verify SDK availability"),
+                ),
+                Some(true) => (Some(true), None),
+                Some(false) => (Some(false), Some("Node or pinned SDK unavailable")),
+            },
             Target::Session { accepts, .. } => match self.row {
                 None => (None, Some("requires an instance ID")),
                 Some(row) if accepts(row) => (Some(true), None),
@@ -134,6 +143,12 @@ pub fn execute(
                 }
                 access.socket = Some(true);
             }
+            Target::Library(_) => {
+                let dir = matches
+                    .and_then(|m| m.get_one::<String>("sdk"))
+                    .ok_or("missing SDK directory")?;
+                access.sdk = Some(interfaces::sdk::available(dir));
+            }
             Target::Global(_) => {}
         }
         let (ok, reason) = access.eligible(route);
@@ -150,6 +165,7 @@ pub fn execute(
                 .take()
                 .ok_or("missing session")?,
         ),
+        Target::Library(handle) => handle(matches.ok_or("missing SDK options")?),
         Target::Global(handle) => handle(args),
         Target::Socket(selector) => {
             let mut connection = connection.ok_or("missing inspector")?;

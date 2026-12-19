@@ -51,19 +51,31 @@ pub const CAPABILITIES: Operation = Operation::new(
     "claude --version and adapter registry",
     &[Implementation::native(Target::Global(|args| {
         let installed = super::installed()?;
+        let (args, sdk) = match args {
+            [rest @ .., flag, dir] if flag == "--sdk" => {
+                (rest, Some(super::interfaces::sdk::available(dir)))
+            }
+            _ => (args, None),
+        };
         let (row, path) = super::resolve(args)?;
         let socket = path.map(|path| {
             installed == TARGET
                 && super::inspector::probe(path, row.as_ref().and_then(|r| r["pid"].as_u64()))
                     .is_ok()
         });
-        Ok(Output::Json(report(&installed, row.as_ref(), socket)))
+        Ok(Output::Json(report(&installed, row.as_ref(), socket, sdk)))
     }))
     .tested_on("2.1.332", "tests/claude.py", "native CLI")],
 )
 .bind(Contract::read(
     "capabilities",
-    || vec![option("instance", "ID"), option("socket", "PATH")],
+    || {
+        vec![
+            option("instance", "ID"),
+            option("socket", "PATH"),
+            option("sdk", "PACKAGE_DIR"),
+        ]
+    },
     Shape::Object(&[]),
 ));
 
@@ -73,6 +85,7 @@ fn describe(
     installed: &str,
     instance: Option<&Value>,
     socket: Option<bool>,
+    sdk: Option<bool>,
 ) -> Value {
     let mut available = Some(false);
     let mut verified = false;
@@ -82,6 +95,7 @@ fn describe(
             row: instance,
             installed: Some(installed),
             socket,
+            sdk,
         }
         .eligible(route);
         let evidence = route.tested.as_ref();
@@ -94,13 +108,14 @@ fn describe(
         verified |= checked;
         let target = match route.target {
             Target::Global(_) => "global",
+            Target::Library(_) => "sdk_package",
             Target::Session { .. } => "listed_instance",
             Target::Socket(_) => "interactive_socket",
         };
         routes.push(json!({
             "id":route.id, "interface":route.interface, "custom":route.custom,
             "access":target, "observation":match op.contract.map(|c|c.effect){Some(Effect::Read) if matches!(route.target,Target::Socket(_))=>Some("snapshot"),Some(Effect::Observe)=>Some("subscription"),_=>None},
-            "requires_instance":!matches!(route.target,Target::Global(_)),
+            "requires_instance":matches!(route.target,Target::Session{..}|Target::Socket(_)),
             "tested_version":evidence.map(|e|e.version),
             "test":evidence.map(|e|e.test), "scope":evidence.map(|e|e.scope),
             "verified":checked, "available":eligible, "reason":reason,
@@ -123,7 +138,12 @@ fn describe(
     })
 }
 
-fn report(installed: &str, instance: Option<&Value>, socket: Option<bool>) -> Value {
+fn report(
+    installed: &str,
+    instance: Option<&Value>,
+    socket: Option<bool>,
+    sdk: Option<bool>,
+) -> Value {
     let tested = installed == TESTED
         && installed == TARGET
         && cfg!(all(target_os = "macos", target_arch = "aarch64"));
@@ -143,7 +163,7 @@ fn report(installed: &str, instance: Option<&Value>, socket: Option<bool>) -> Va
             }
             reference.insert(
                 op.name.into(),
-                describe(op, group, installed, instance, socket),
+                describe(op, group, installed, instance, socket, sdk),
             );
         }
     }
@@ -163,7 +183,7 @@ fn report(installed: &str, instance: Option<&Value>, socket: Option<bool>) -> Va
         .count();
     json!({
         "contract_version":CONTRACT_VERSION,"harness":NAME,"installed_version":installed,"reference_version":TARGET,
-        "version_match":installed==TARGET,"coverage":"partial","interface":"native CLI with opt-in live inspection",
+        "version_match":installed==TARGET,"coverage":"partial","interface":"native CLI, optional Agent SDK and opt-in Bun inspection",
         "counts_provisional":true,
         "unresolved_overlaps":OVERLAPS.iter().map(|(a,b,question)|json!({"operations":[a,b],"question":question})).collect::<Vec<_>>(),
         "counts":{"known":reference.len(),"commands":operations.len(),"implemented":reference.values().filter(|v|v["implemented"]==true).count(),"verified":verified},
@@ -192,7 +212,7 @@ mod tests {
     use super::*;
     #[test]
     fn another_version_does_not_inherit_verification() {
-        let r = report("other", None, None);
+        let r = report("other", None, None, None);
         assert_eq!(r["counts"]["verified"], 0);
         assert_eq!(r["checked_hooks"], json!([]));
         assert_eq!(r["reference"]["inspect"]["available"], Value::Null);
@@ -245,7 +265,7 @@ mod tests {
                 op.name
             );
         }
-        let r = report(TARGET, None, None);
+        let r = report(TARGET, None, None, None);
         assert_eq!(r["reference"].as_object().unwrap().len(), names.len());
         for (a, b, _) in OVERLAPS {
             assert!(names.contains(a) && names.contains(b));
@@ -300,7 +320,7 @@ mod selection_tests {
 
     #[test]
     fn one_operation_has_independent_evidence() {
-        let entry = describe(&DUAL, "fixture", TARGET, None, None);
+        let entry = describe(&DUAL, "fixture", TARGET, None, None, None);
         assert!(entry["interface"].is_null());
         assert_eq!(entry["implementations"].as_array().unwrap().len(), 2);
         assert_eq!(entry["implementations"][0]["verified"], false);
