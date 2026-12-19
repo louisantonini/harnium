@@ -174,7 +174,11 @@ const SYSTEM_PROMPT_FLAGS: &[(&str, &str, bool)] = &[
     ("system-prompt", "cli.system-prompt", false),
     ("system-prompt-file", "cli.system-prompt", true),
     ("append-system-prompt", "cli.system-prompt.append", false),
-    ("append-system-prompt-file", "cli.system-prompt.append", true),
+    (
+        "append-system-prompt-file",
+        "cli.system-prompt.append",
+        true,
+    ),
 ];
 
 fn validate_prompt_text(name: &str, prompt: &str) -> Result<()> {
@@ -582,10 +586,7 @@ mod tests {
 
     #[test]
     fn system_prompt_file_validation_and_conflicts() {
-        let dir = std::env::temp_dir().join(format!(
-            "harnctl-sp-test-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("harnctl-sp-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let spaced = dir.join("dir with space");
         std::fs::create_dir_all(&spaced).unwrap();
