@@ -36,6 +36,7 @@ def main():
     parser.add_argument("tests", nargs="*", help="Limit verification to named test paths")
     args = parser.parse_args()
     binary = args.binary.resolve(strict=True)
+    subprocess.run([sys.executable, "-B", ROOT / "tests/contracts.py", binary], check=True)
     with tempfile.TemporaryDirectory() as home:
         env = dict(PATH=os.environ["PATH"], HOME=home, CLAUDE_CONFIG_DIR=home,
                    DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",

@@ -1,0 +1,40 @@
+"""Adapter failure semantics with a controlled native executable. No harness evidence."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+binary = Path(sys.argv[1]).resolve(strict=True)
+with tempfile.TemporaryDirectory() as work:
+    home = Path(work)
+    fake = home / "claude"
+    fake.write_text("""#!/bin/sh
+case "$1" in
+--version) echo 'other (Claude Code)' ;;
+agents) echo '[{"kind":"background","id":"abc","state":"running","pid":77}]' ;;
+stop) echo attempted >> calls; exit 42 ;;
+*) exit 99 ;;
+esac
+""")
+    fake.chmod(0o700)
+
+    def invoke(*args):
+        return subprocess.run([binary, "claude", "--trace", *args], cwd=work, timeout=5,
+                              env=dict(PATH=work, HOME=work), capture_output=True, text=True)
+
+    discovery = json.loads(invoke("capabilities").stdout)["result"]
+    assert not discovery["version_match"] and discovery["counts"]["verified"] == 0
+    assert discovery["reference"]["draft"]["available"] is False
+    assert invoke("inspect", "draft", "--socket", str(home / "test")).returncode != 0
+    assert invoke("launch", "--inspect-socket", str(home / "test")).returncode != 0
+    for extra in ("--fork-session=true", "-cp", "--from-pr=123", "-rfoo"):
+        invalid = invoke("launch", "--resume", "11111111-2222-4333-8444-555555555555", "--", extra)
+        assert invalid.returncode == 1 and "conflicting session" in invalid.stderr
+    # After exec the adapter cannot infer whether a failed command already changed state.
+    failed = invoke("stop", "abc")
+    assert failed.returncode == 42 and not failed.stdout
+    assert json.loads(failed.stderr) == dict(capability="stop", implementation="cli", outcome="handoff_requested")
+    assert (home / "calls").read_text().splitlines() == ["attempted"]
+    print("Unsupported revision, conflicting controls and uncertain handoff passed.")
