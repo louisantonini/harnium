@@ -604,26 +604,6 @@ pub const INVENTORY: &[Operation] = &[
         "client->server project/delete (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProjectDelete",
     ),
     Operation::discovered(
-        "protocol.thread_section.list",
-        "List thread organization sections.",
-        "client->server threadSection/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSectionList",
-    ),
-    Operation::discovered(
-        "protocol.thread_section.create",
-        "Create a thread organization section.",
-        "client->server threadSection/create · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSectionCreate",
-    ),
-    Operation::discovered(
-        "protocol.thread_section.update",
-        "Update a thread organization section.",
-        "client->server threadSection/update · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSectionUpdate",
-    ),
-    Operation::discovered(
-        "protocol.thread_section.delete",
-        "Delete a thread organization section.",
-        "client->server threadSection/delete · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSectionDelete",
-    ),
-    Operation::discovered(
         "protocol.environment.add",
         "Add or replace a remote execution environment by identifier.",
         "client->server environment/add (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::EnvironmentAdd",
@@ -675,29 +655,9 @@ pub const INVENTORY: &[Operation] = &[
     ),
     // Memory, rollout, git, feedback, Windows sandbox, legacy summary and test mock
     Operation::discovered(
-        "protocol.memory.status",
-        "Read global memory store status.",
-        "client->server memory/status (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::MemoryStatus",
-    ),
-    Operation::discovered(
-        "protocol.memory.reset",
-        "Reset stored global memory state.",
-        "client->server memory/reset (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::MemoryReset",
-    ),
-    Operation::discovered(
-        "protocol.rollout.compress",
-        "Start a best-effort background compression pass for cold local rollouts.",
-        "client->server rollout/compress (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::RolloutCompress",
-    ),
-    Operation::discovered(
         "protocol.git.diff_to_remote",
         "Compute the git diff between a local working tree and its remote tracking state.",
         "client->server gitDiffToRemote · app-server-protocol/src/protocol/common.rs#ClientRequest::GitDiffToRemote",
-    ),
-    Operation::discovered(
-        "protocol.conversation.summary",
-        "Read a legacy conversation summary by conversationId or rollout path.",
-        "client->server getConversationSummary (deprecated v1) · app-server-protocol/src/protocol/common.rs#ClientRequest::GetConversationSummary",
     ),
     Operation::discovered(
         "protocol.feedback.upload",

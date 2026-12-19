@@ -8,8 +8,8 @@ pub const INVENTORY: &[Operation] = &[
     ),
     Operation::discovered(
         "launch.agents",
-        "Open the interactive agent command center to browse and switch sessions",
-        "cli/src/main.rs#Subcommand::Agents, cli/src/main.rs#AgentsCommand",
+        "Open the interactive agent command center to browse, switch, and manage top-level agent sessions",
+        "cli/src/main.rs#Subcommand::Agents, cli/src/main.rs#AgentsCommand, tui/src/app/agents_overview.rs",
     ),
     Operation::discovered(
         "launch.exec",
@@ -103,8 +103,8 @@ pub const INVENTORY: &[Operation] = &[
     ),
     Operation::discovered(
         "launch.control.dangerously_bypass_hook_trust",
-        "Run enabled hooks without persisted hook trust for this invocation via `--dangerously-bypass-hook-trust` (incompatible with `--cloud`)",
-        "utils/cli/src/shared_options.rs#SharedCliOptions::bypass_hook_trust",
+        "Run enabled hooks without persisted hook trust for this invocation via `--dangerously-bypass-hook-trust` or `bypass_hook_trust` config override (incompatible with `--cloud`; still honors explicit `enabled = false`)",
+        "utils/cli/src/shared_options.rs#SharedCliOptions::bypass_hook_trust, cli/src/main.rs#bypass_hook_trust, hooks/src/engine/discovery.rs#append_matcher_groups",
     ),
     Operation::discovered(
         "launch.control.web_search",
@@ -445,11 +445,6 @@ pub const INVENTORY: &[Operation] = &[
         "launch.debug.trace_reduce",
         "Replay a rollout trace bundle and write reduced state JSON (`codex debug trace-reduce`; hidden)",
         "cli/src/main.rs#DebugSubcommand::TraceReduce",
-    ),
-    Operation::discovered(
-        "launch.debug.clear_memories",
-        "Reset local memory state for a fresh start (`codex debug clear-memories`; hidden internal; overlaps App Server `client->server memory/reset`)",
-        "cli/src/main.rs#DebugSubcommand::ClearMemories",
     ),
     Operation::discovered(
         "launch.internal.responses_api_proxy",

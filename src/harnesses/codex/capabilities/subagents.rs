@@ -67,11 +67,6 @@ pub const INVENTORY: &[Operation] = &[
         "tui/src/app/sidebar_subagents.rs#Overview · tui/src/multi_agents.rs#CollabHistoryCell",
     ),
     Operation::discovered(
-        "subagents.tui.command-center",
-        "Open the Agent Command Center (codex agents, /agents, or open_agents keybind) to browse, switch, create, fork, rename, stop, pin, archive, and delete top-level agent sessions/tasks",
-        "cli/src/main.rs#Subcommand::Agents · tui/src/slash_command.rs#SlashCommand::Agents · tui/src/app/agents_overview.rs",
-    ),
-    Operation::discovered(
         "subagents.tool.spawn",
         "Model-only tool: spawn a subagent thread with optional role (agent_type), model/reasoning/service-tier overrides, and history fork (multi_agent_v1.spawn_agent in V1; spawn_agent with task_name, canonical path, fork_turns, and optional environment_ids in V2/V3)",
         "core/src/tools/handlers/multi_agents/spawn.rs#Handler · core/src/tools/handlers/multi_agents_v2/spawn.rs#Handler · core/src/tools/spec_plan.rs",

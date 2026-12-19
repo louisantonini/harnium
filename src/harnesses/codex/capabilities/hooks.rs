@@ -47,11 +47,6 @@ pub const INVENTORY: &[Operation] = &[
         "hooks/src/engine/discovery.rs#hook_trust_status; app-server/src/config_manager_service.rs#persist_user_edits",
     ),
     Operation::discovered(
-        "hooks.trust.bypass",
-        "Bypass persisted hook trust checks for enabled hooks in the current invocation via --dangerously-bypass-hook-trust or bypass_hook_trust config override while still honoring explicit enabled = false.",
-        "cli/src/main.rs#bypass_hook_trust; hooks/src/engine/discovery.rs#append_matcher_groups",
-    ),
-    Operation::discovered(
         "hooks.execution.async_command",
         "Run a command hook asynchronously (async: true) without blocking the triggering turn; control effects are ignored, pending tasks are aborted and joined on shutdown, SessionEnd coerces async to sync with a warning, and async is incompatible with onFailure: \"block\".",
         "hooks/src/engine/mod.rs#ConfiguredHandler::execution_mode; hooks/src/engine/dispatcher.rs#execute_handlers_with_progress",
