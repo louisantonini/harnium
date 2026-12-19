@@ -54,7 +54,7 @@ pub const OPERATIONS: &[Operation] = &[
     control::HOLD_BACKSPACE,
     reply::REPLY,
     interrupt::ACTIVE,
-    interrupt::INTERRUPT,
+    interrupt::CANCEL,
     question::INSPECT,
     question::ANSWER,
     live!(
@@ -154,6 +154,7 @@ pub const INVENTORY:&[Operation]=&[
         "Inspect session costs, activity and usage limits",
         "/usage /cost /stats",
     ),
+    query!("turn.interrupt",interrupt,"Interrupt the current query and return a receipt when supported"),
     query!("context",getContextUsage,"Read context usage by category","/context"),
     query!("usage",usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET,"Read structured cost and usage data (experimental)"),
     query!("files.rewind",rewindFiles,"Preview or restore tracked files at a user message checkpoint"),

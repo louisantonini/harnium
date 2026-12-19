@@ -40,10 +40,10 @@ pub const ACTIVE: Operation = Operation::new(
     ]),
 ));
 
-pub const INTERRUPT: Operation = Operation::new(
-    "turn.interrupt",
-    "Cancel a specific active interactive turn by generation and confirm idle state",
-    "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.interrupt · Claude TUI · turn.cancel and turn.guard",
+pub const CANCEL: Operation = Operation::new(
+    "turn.cancel",
+    "Cancel a specific active interactive turn by generation and confirm idle state (experimental)",
+    "Claude TUI · turn.cancel and turn.guard",
     &[Implementation {
         id: "inspector",
         interface: "Bun inspector over private Unix socket",
@@ -58,7 +58,7 @@ pub const INTERRUPT: Operation = Operation::new(
     )],
 )
 .bind(Contract {
-    path: "turn interrupt",
+    path: "turn cancel",
     args: || {
         let mut args = target();
         args.push(option("generation", "GENERATION").required(true));
@@ -169,12 +169,12 @@ mod tests {
                 .is_err()
         );
 
-        let interrupt = INTERRUPT.contract.unwrap().parser();
+        let cancel = CANCEL.contract.unwrap().parser();
         assert!(
-            interrupt
+            cancel
                 .clone()
                 .try_get_matches_from([
-                    "turn interrupt",
+                    "turn cancel",
                     "--socket",
                     "/tmp/a.sock",
                     "--generation",
@@ -183,8 +183,8 @@ mod tests {
                 .is_ok()
         );
         assert!(
-            interrupt
-                .try_get_matches_from(["turn interrupt", "--socket", "/tmp/a.sock"])
+            cancel
+                .try_get_matches_from(["turn cancel", "--socket", "/tmp/a.sock"])
                 .is_err()
         );
     }

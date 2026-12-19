@@ -35,13 +35,45 @@ class InterruptMessages(BaseHTTPRequestHandler):
         self.wfile.write(f"event: {kind}\ndata: {data}\n\n".encode())
         self.wfile.flush()
 
-    def do_POST(self) -> None:
-        length = int(self.headers.get("Content-Length", "0"))
-        body = json.loads(self.rfile.read(length))
-        requests.append(body)
-        messages_json = json.dumps(body.get("messages", []))
+    def _latest_user_text(self, body: dict) -> str:
+        messages = body.get("messages", [])
+        for msg in reversed(messages):
+            if msg.get("role") != "user":
+                continue
+            content = msg.get("content", "")
+            if isinstance(content, str):
+                return content
+            if isinstance(content, list):
+                parts = [
+                    b.get("text", "")
+                    for b in content
+                    if isinstance(b, dict) and b.get("type") == "text"
+                ]
+                if parts:
+                    return "\n".join(parts)
+        return ""
 
-        if "prestream-turn-to-interrupt" in messages_json and "follow-up-after-interrupt" not in messages_json:
+    def do_POST(self) -> None:
+        path = self.path.split("?", 1)[0]
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length) if length else b"{}"
+        if path == "/v1/messages/count_tokens":
+            payload = json.dumps({"input_tokens": 8}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+        if path != "/v1/messages":
+            self.send_response(404)
+            self.end_headers()
+            return
+        body = json.loads(raw)
+        requests.append(body)
+        latest_user = self._latest_user_text(body)
+
+        if "prestream-turn-to-interrupt" in latest_user:
             prestream_entered.set()
             if not prestream_release.wait(timeout=15):
                 return
@@ -62,7 +94,7 @@ class InterruptMessages(BaseHTTPRequestHandler):
                 ),
             )
             self._event("content_block_start", index=0, content_block=dict(type="text", text=""))
-            if "streaming-turn-to-interrupt" in messages_json and "prestream-turn-to-interrupt" not in messages_json and "follow-up-after-interrupt" not in messages_json:
+            if "streaming-turn-to-interrupt" in latest_user:
                 self._event("content_block_delta", index=0, delta=dict(type="text_delta", text="partial-stream-"))
                 stream_started.set()
                 if not stream_release.wait(timeout=15):
@@ -114,18 +146,20 @@ def run_test(home: Path, port: int) -> None:
     caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"], caps["installed_version"]
 
-    for op in ("turn.active", "turn.interrupt"):
+    for op in ("turn.active", "turn.cancel"):
         assert caps["reference"][op]["implemented"] is True, op
         assert caps["reference"][op]["verified"] is True, op
         assert caps["reference"][op]["available"] is None, op
+    # SDK Query.interrupt inventory must remain distinct from interactive TUI turn.cancel
+    assert caps["reference"]["turn.interrupt"]["implemented"] is False
 
     # Pre-launch negative cases
     assert invoke("inspect", "turn.active").returncode != 0
     assert invoke("inspect", "turn.active", "--socket", str(sock)).returncode != 0
-    assert invoke("turn", "interrupt", "--socket", str(sock)).returncode != 0
-    assert invoke("turn", "interrupt", "--socket", str(sock), "--generation", "1").returncode != 0
+    assert invoke("turn", "cancel", "--socket", str(sock)).returncode != 0
+    assert invoke("turn", "cancel", "--socket", str(sock), "--generation", "1").returncode != 0
     for bad in ("0", "-1", "abc", ""):
-        assert invoke("turn", "interrupt", "--socket", str(sock), "--generation", bad).returncode != 0
+        assert invoke("turn", "cancel", "--socket", str(sock), "--generation", bad).returncode != 0
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
@@ -192,7 +226,7 @@ def run_test(home: Path, port: int) -> None:
         connected = json.loads(invoke("capabilities", *target).stdout)["result"]
         assert connected["instance_id"] == instance
         assert connected["reference"]["turn.active"]["available"] is True
-        assert connected["reference"]["turn.interrupt"]["available"] is True
+        assert connected["reference"]["turn.cancel"]["available"] is True
 
         def read_active():
             res = invoke("inspect", "turn.active", *target)
@@ -214,7 +248,7 @@ def run_test(home: Path, port: int) -> None:
 
         # Wrong instance rejected
         assert invoke("inspect", "turn.active", "--socket", str(sock), "--instance", "unknown").returncode != 0
-        assert invoke("turn", "interrupt", "--socket", str(sock), "--instance", "unknown", "--generation", "1").returncode != 0
+        assert invoke("turn", "cancel", "--socket", str(sock), "--instance", "unknown", "--generation", "1").returncode != 0
 
         # Initial idle state
         assert read_active() == {
@@ -224,7 +258,7 @@ def run_test(home: Path, port: int) -> None:
             "submit_count": 0,
             "last_turn_end": None,
         }
-        assert invoke("turn", "interrupt", *target, "--generation", "1").returncode != 0
+        assert invoke("turn", "cancel", *target, "--generation", "1").returncode != 0
 
         # Turn 1: complete normally to establish a completed generation (1)
         sent1 = invoke("send", *target, "--text", "baseline-turn")
@@ -244,7 +278,7 @@ def run_test(home: Path, port: int) -> None:
             "last_turn_end": "completed",
         }, after1
         # Completed turn must not be interruptible
-        assert invoke("turn", "interrupt", *target, "--generation", "1").returncode != 0
+        assert invoke("turn", "cancel", *target, "--generation", "1").returncode != 0
 
         # Turn 2: streaming turn held mid-stream
         sent2 = invoke("send", *target, "--text", "streaming-turn-to-interrupt")
@@ -268,17 +302,17 @@ def run_test(home: Path, port: int) -> None:
 
         # Stale, future, and invalid generations must fail closed without cancelling Turn 2
         for bad_gen in ("0", "1", "99", "-1", "abc"):
-            rejected = invoke("turn", "interrupt", *target, "--generation", bad_gen)
+            rejected = invoke("turn", "cancel", *target, "--generation", bad_gen)
             assert rejected.returncode != 0, (bad_gen, rejected.stdout)
         still_active = read_active()
         assert still_active["active"] is True and still_active["generation"] == gen2, still_active
 
         # Guarded cancellation of Turn 2 with exact generation
-        cancelled2 = invoke("turn", "interrupt", *target, "--generation", str(gen2))
+        cancelled2 = invoke("turn", "cancel", *target, "--generation", str(gen2))
         assert cancelled2.returncode == 0, (cancelled2.stderr, cancelled2.stdout)
         rec2 = json.loads(cancelled2.stdout)
         assert rec2["meta"] == {
-            "capability": "turn.interrupt",
+            "capability": "turn.cancel",
             "implementation": "inspector",
             "outcome": "confirmed",
         }, rec2
@@ -302,8 +336,8 @@ def run_test(home: Path, port: int) -> None:
         }, settled2
 
         # Replay of cancelled generation or current idle generation must fail closed
-        assert invoke("turn", "interrupt", *target, "--generation", str(gen2)).returncode != 0
-        assert invoke("turn", "interrupt", *target, "--generation", str(next_gen2)).returncode != 0
+        assert invoke("turn", "cancel", *target, "--generation", str(gen2)).returncode != 0
+        assert invoke("turn", "cancel", *target, "--generation", str(next_gen2)).returncode != 0
 
         # Clear draft if any, then Turn 3: pre-stream held turn
         draft2 = json.loads(invoke("inspect", "draft", *target).stdout)["result"]["text"]
@@ -329,7 +363,7 @@ def run_test(home: Path, port: int) -> None:
         gen3 = active3["generation"]
         assert gen3 > next_gen2 and active3["submit_count"] == 3, active3
 
-        cancelled3 = invoke("turn", "interrupt", *target, "--generation", str(gen3))
+        cancelled3 = invoke("turn", "cancel", *target, "--generation", str(gen3))
         assert cancelled3.returncode == 0, (cancelled3.stderr, cancelled3.stdout)
         rec3 = json.loads(cancelled3.stdout)
         assert rec3["meta"]["outcome"] == "confirmed", rec3
@@ -358,7 +392,7 @@ def run_test(home: Path, port: int) -> None:
         assert read_status() == idle
         assert any("follow-up-after-interrupt" in json.dumps(r.get("messages", [])) for r in requests[before_reqs:]), requests[before_reqs:]
         assert proc.poll() is None
-        print("Guarded turn.active and turn.interrupt (streaming, pre-stream, stale rejection, subsequent usability) verified.")
+        print("Guarded turn.active and turn.cancel (streaming, pre-stream, stale rejection, subsequent usability) verified.")
     finally:
         stream_release.set()
         prestream_release.set()
@@ -375,7 +409,7 @@ def run_test(home: Path, port: int) -> None:
 
     # Post-exit negative cases
     assert invoke("inspect", "turn.active", "--socket", str(sock)).returncode != 0
-    assert invoke("turn", "interrupt", "--socket", str(sock), "--generation", "1").returncode != 0
+    assert invoke("turn", "cancel", "--socket", str(sock), "--generation", "1").returncode != 0
 
 
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-") as tmp, ThreadingHTTPServer(
