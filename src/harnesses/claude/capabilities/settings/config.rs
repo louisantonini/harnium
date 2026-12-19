@@ -17,7 +17,7 @@ fn handle(args: &[String]) -> Result<Output> {
     if !args.is_empty() {
         return Err("expected no arguments".into());
     }
-    super::native_json(&["auto-mode", "config"])
+    crate::harnesses::claude::interfaces::native::json(&["auto-mode", "config"])
 }
 
 #[cfg(test)]

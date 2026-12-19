@@ -21,7 +21,7 @@ pub(super) const OPERATION: Operation = Operation::new(
 fn handle(args: &[String]) -> Result<Output> {
     let args = build_args(args)?;
     Ok(Output::Json(json!({
-        "output": super::super::native(&args)?,
+        "output": crate::harnesses::claude::interfaces::native::capture(&args)?,
     })))
 }
 

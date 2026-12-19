@@ -43,8 +43,7 @@ pub const CAPABILITIES: Operation = Operation::new(
                 row = Some(session::one(std::slice::from_ref(id), true)?)
             }
             [flag, path] if flag == "--socket" => {
-                socket =
-                    Some(installed == TARGET && super::conversation::inspector::probe(path).is_ok())
+                socket = Some(installed == TARGET && super::inspector::probe(path).is_ok())
             }
             _ => return Err("expected --instance ID or --socket PATH".into()),
         }
@@ -115,7 +114,12 @@ fn report(installed: &str, instance: Option<&Value>, socket: Option<bool>) -> Va
     let mut reference = Map::new();
     let mut groups = Map::new();
     for &(group, entries) in GROUPS {
-        groups.insert(group.into(), json!(entries.len()));
+        let total = groups
+            .get(group)
+            .and_then(Value::as_u64)
+            .unwrap_or_default()
+            + entries.len() as u64;
+        groups.insert(group.into(), json!(total));
         for op in entries {
             if let Some(contract) = op.contract {
                 operations.insert(contract.path.into(), json!(op.name));

@@ -1,0 +1,10 @@
+use super::{NAME, TARGET, inspector, native};
+pub mod administration;
+pub mod conversation;
+pub mod hooks;
+pub mod interactive;
+pub mod launch;
+pub mod mcp;
+pub mod plugins;
+pub mod session;
+pub mod settings;

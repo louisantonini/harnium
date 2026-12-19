@@ -1,4 +1,3 @@
-pub mod operations;
 use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
 use clap::{Arg, ArgAction};
 use serde_json::{Value, json};
@@ -170,11 +169,8 @@ fn launch(args: &[String]) -> Result<Command> {
         cmd.args(["--session-id", id]);
     }
     if let Some(path) = matches.get_one::<String>("inspect-socket") {
-        cmd.env(
-            "BUN_INSPECT",
-            super::conversation::inspector::endpoint(path)?,
-        )
-        .env("HARNCTL_CLAUDE_REVISION", super::TARGET);
+        cmd.env("BUN_INSPECT", super::inspector::endpoint(path)?)
+            .env("HARNCTL_CLAUDE_REVISION", super::TARGET);
     }
     let mut hooks = std::collections::BTreeMap::<String, Vec<Value>>::new();
     for pair in matches
@@ -215,6 +211,160 @@ fn launch(args: &[String]) -> Result<Command> {
     cmd.args(forwarded);
     Ok(cmd)
 }
+
+#[rustfmt::skip]
+pub const INVENTORY:&[Operation]=&[
+    Operation::discovered(
+        "cli.print",
+        "Run a prompt noninteractively and exit with the formatted result",
+        "claude --help · --print --input-format --output-format --json-schema --max-budget-usd --no-session-persistence",
+    ),
+    Operation::discovered(
+        "cli.print.stream",
+        "Stream prompt events and partial responses in print mode",
+        "claude --help · --include-hook-events --include-partial-messages --forward-subagent-text --replay-user-messages",
+    ),
+    Operation::discovered(
+        "cli.teleport",
+        "Resume a teleport session locally",
+        "claude --help · --teleport · /teleport /tp",
+    ),
+    Operation::discovered(
+        "cli.cloud.create",
+        "Start a cloud session from a description and optional environment",
+        "claude --help · --cloud --environment",
+    ),
+    Operation::discovered(
+        "cli.cloud.attach",
+        "Attach to a cloud session by ID or URL",
+        "claude --help · --cloud",
+    ),
+    Operation::discovered(
+        "cli.desktop",
+        "Open the session in Claude Desktop",
+        "claude --help · --desktop · /desktop /app",
+    ),
+    Operation::discovered(
+        "cli.worktree",
+        "Create a Git worktree for a session, optionally with tmux",
+        "claude --help · --worktree --tmux",
+    ),
+    Operation::discovered(
+        "cli.agent",
+        "Select the primary session agent",
+        "claude --help · --agent",
+    ),
+    Operation::discovered(
+        "cli.agent.define",
+        "Supply custom agent definitions at launch",
+        "claude --help · --agents",
+    ),
+    Operation::discovered(
+        "cli.fallback-model",
+        "Set fallback models for print mode",
+        "claude --help · --fallback-model",
+    ),
+    Operation::discovered(
+        "cli.system-prompt",
+        "Replace the session system prompt",
+        "claude --help · --system-prompt",
+    ),
+    Operation::discovered(
+        "cli.system-prompt.append",
+        "Append instructions to the default system prompt",
+        "claude --help · --append-system-prompt",
+    ),
+    Operation::discovered(
+        "cli.system-prompt.snapshot",
+        "Control recording of the session system prompt",
+        "claude --help · --system-prompt-snapshot",
+    ),
+    Operation::discovered(
+        "cli.system-prompt.dynamic",
+        "Move dynamic instructions into the first user message",
+        "claude --help · --exclude-dynamic-system-prompt-sections",
+    ),
+    Operation::discovered(
+        "cli.autocompact",
+        "Select an automatic or explicit compaction window",
+        "claude --help · --autocompact",
+    ),
+    Operation::discovered(
+        "cli.permission-prompts",
+        "Choose who answers permission prompts in print mode",
+        "claude --help · --permission-prompts",
+    ),
+    Operation::discovered(
+        "cli.add-dir",
+        "Grant access to additional directories at launch",
+        "claude --help · --add-dir",
+    ),
+    Operation::discovered(
+        "cli.tools",
+        "Select available built-in tools",
+        "claude --help · --tools",
+    ),
+    Operation::discovered(
+        "cli.tools.allow",
+        "Supply tool allow rules",
+        "claude --help · --allowedTools",
+    ),
+    Operation::discovered(
+        "cli.tools.deny",
+        "Supply tool deny rules",
+        "claude --help · --disallowedTools",
+    ),
+    Operation::discovered(
+        "cli.brief",
+        "Enable the SendUserMessage tool at launch",
+        "claude --help · --brief",
+    ),
+    Operation::discovered(
+        "cli.bare",
+        "Start in minimal mode",
+        "claude --help · --bare",
+    ),
+    Operation::discovered(
+        "cli.safe-mode",
+        "Start with customizations disabled subject to managed policy",
+        "claude --help · --safe-mode",
+    ),
+    Operation::discovered(
+        "cli.restricted",
+        "Restrict code execution tools and settings sources",
+        "claude --help · --restricted",
+    ),
+    Operation::discovered(
+        "cli.disable-slash-commands",
+        "Disable skills and commands",
+        "claude --help · --disable-slash-commands",
+    ),
+    Operation::discovered(
+        "cli.file",
+        "Download specified files at startup",
+        "claude --help · --file",
+    ),
+    Operation::discovered(
+        "cli.chrome",
+        "Control the Chrome integration at startup",
+        "claude --help · --chrome --no-chrome",
+    ),
+    Operation::discovered(
+        "cli.ide",
+        "Connect to an IDE at startup",
+        "claude --help · --ide",
+    ),
+    Operation::discovered(
+        "cli.debug",
+        "Enable diagnostic logging with optional filtering and file output",
+        "claude --help · --debug --debug-file --verbose",
+    ),
+    Operation::discovered(
+        "cli.prompt-suggestions",
+        "Configure predicted prompts after each turn",
+        "claude --help · --prompt-suggestions",
+    ),
+];
 
 #[cfg(test)]
 mod tests {

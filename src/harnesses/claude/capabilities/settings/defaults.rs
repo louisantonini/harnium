@@ -6,7 +6,7 @@ pub(super) const OPERATION: Operation = Operation::new(
     "[--label PREFIX]  Print default auto mode rules as JSON",
     "claude auto-mode defaults --help",
     &[Implementation::native(Target::Global(|args| {
-        super::native_json(&command_args(args)?)
+        crate::harnesses::claude::interfaces::native::json(&command_args(args)?)
     }))
     .tested_on("2.1.332", "tests/claude.py", "native CLI")],
 )

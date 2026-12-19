@@ -1,30 +1,14 @@
-mod cli;
-mod conversation {
-    pub mod inspector;
-    pub mod operations;
-}
-mod interactive {
-    pub mod operations;
-}
-mod sdk {
-    pub mod operations;
-}
+#[macro_use]
+mod interfaces;
+mod capabilities;
 mod coverage;
-mod lifecycle;
-mod session;
-
-use crate::{
-    core::{Implementation, Operation, Output, Result, Target},
-    transports::process,
-};
+use crate::core::{Implementation, Operation, Output, Result, Target};
+use capabilities::{launch, session};
+use interfaces::{inspector, native::capture as native};
 
 pub const NAME: &str = "claude";
 const TARGET: &str = "2.1.332";
-pub const HELP: &str = lifecycle::HELP;
-
-fn native(args: &[&str]) -> Result<String> {
-    process::capture(NAME, args)
-}
+pub const HELP: &str = launch::HELP;
 
 pub const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
@@ -38,13 +22,18 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
             session::STOP,
         ],
     ),
-    ("launch", &[lifecycle::LAUNCH]),
-    ("launch-options", lifecycle::CONTROLS),
-    ("conversation", conversation::operations::OPERATIONS),
-    ("sdk", sdk::operations::OPERATIONS),
-    ("cli", cli::operations::OPERATIONS),
-    ("lifecycle", lifecycle::operations::OPERATIONS),
-    ("interactive", interactive::operations::OPERATIONS),
+    ("launch", &[launch::LAUNCH]),
+    ("launch", launch::CONTROLS),
+    ("conversation", capabilities::conversation::OPERATIONS),
+    ("hooks", capabilities::hooks::OPERATIONS),
+    ("plugins", capabilities::plugins::INVENTORY),
+    ("settings", capabilities::settings::INVENTORY),
+    ("mcp", capabilities::mcp::INVENTORY),
+    ("session", capabilities::session::INVENTORY),
+    ("conversation", capabilities::conversation::INVENTORY),
+    ("launch", capabilities::launch::INVENTORY),
+    ("interactive", capabilities::interactive::INVENTORY),
+    ("administration", capabilities::administration::INVENTORY),
 ];
 
 pub fn operations() -> impl Iterator<Item = &'static Operation> {
@@ -117,7 +106,7 @@ pub fn execute(op: &Operation, args: &[String], trace: bool) -> Result<Output> {
                 }
                 access.installed = version.as_deref();
                 if access.installed == Some(TARGET) {
-                    connection = Some(conversation::inspector::connect(path)?);
+                    connection = Some(inspector::connect(path)?);
                 }
                 access.socket = Some(true);
             }

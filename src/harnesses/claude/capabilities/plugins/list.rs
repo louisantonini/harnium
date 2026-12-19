@@ -19,7 +19,7 @@ pub(super) const OPERATION: Operation = Operation::new(
 
 fn list(args: &[String]) -> Result<Output> {
     let native_args = build_args(args)?;
-    super::native_json(&native_args)
+    crate::harnesses::claude::interfaces::native::json(&native_args)
 }
 
 fn build_args(args: &[String]) -> Result<Vec<&str>> {

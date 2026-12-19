@@ -19,7 +19,7 @@ pub(super) const OPERATION: Operation = Operation::new(
 
 fn handle(args: &[String]) -> Result<Output> {
     let id = parse_plugin_id(args)?;
-    super::native_json(&["plugin", "configure", "--json", id])
+    crate::harnesses::claude::interfaces::native::json(&["plugin", "configure", "--json", id])
 }
 
 fn parse_plugin_id(args: &[String]) -> Result<&str> {

@@ -17,7 +17,7 @@ fn handle(args: &[String]) -> Result<Output> {
     if !args.is_empty() {
         return Err("expected no arguments".into());
     }
-    super::native_json(&["plugin", "list", "--available", "--json"])
+    crate::harnesses::claude::interfaces::native::json(&["plugin", "list", "--available", "--json"])
 }
 
 #[cfg(test)]

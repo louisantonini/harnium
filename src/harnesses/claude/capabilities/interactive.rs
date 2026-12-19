@@ -1,7 +1,7 @@
 use crate::core::Operation;
 
-// Native identifiers are relative to the adapter target. Entries may be mode or account dependent.
-pub const OPERATIONS: &[Operation] = &[
+#[rustfmt::skip]
+pub const INVENTORY:&[Operation]=&[
     Operation::discovered(
         "interactive.command.access",
         "View account verification program membership",
@@ -16,11 +16,6 @@ pub const OPERATIONS: &[Operation] = &[
         "interactive.command.advisor",
         "Configure consultation with an advisor model",
         "/advisor",
-    ),
-    Operation::discovered(
-        "interactive.command.agents",
-        "Display the migration notice for subagent management",
-        "/agents",
     ),
     Operation::discovered(
         "interactive.command.artifacts",
@@ -43,16 +38,6 @@ pub const OPERATIONS: &[Operation] = &[
         "/autofix-pr",
     ),
     Operation::discovered(
-        "interactive.command.background",
-        "Move the current foreground session into the background",
-        "/background /bg",
-    ),
-    Operation::discovered(
-        "interactive.command.branch",
-        "Branch from the current conversation point",
-        "/branch",
-    ),
-    Operation::discovered(
         "interactive.command.brief",
         "Toggle brief mode",
         "/brief app:toggleBrief",
@@ -68,11 +53,6 @@ pub const OPERATIONS: &[Operation] = &[
         "/cd",
     ),
     Operation::discovered(
-        "interactive.command.clear",
-        "Start a fresh conversation while retaining loops",
-        "/clear /new /reset",
-    ),
-    Operation::discovered(
         "interactive.command.cloud-plugins",
         "Set whether cloud sessions use local plugin selections",
         "/cloud-plugins",
@@ -83,24 +63,9 @@ pub const OPERATIONS: &[Operation] = &[
         "/color",
     ),
     Operation::discovered(
-        "interactive.command.compact",
-        "Summarize the conversation with optional instructions",
-        "/compact",
-    ),
-    Operation::discovered(
-        "interactive.command.config",
-        "Edit settings interactively or by key",
-        "/config /settings",
-    ),
-    Operation::discovered(
         "interactive.command.copy",
         "Copy a selected assistant reply to the clipboard",
         "/copy",
-    ),
-    Operation::discovered(
-        "interactive.command.daemon",
-        "Manage background services and routines interactively",
-        "/daemon",
     ),
     Operation::discovered(
         "interactive.command.design-consent",
@@ -121,11 +86,6 @@ pub const OPERATIONS: &[Operation] = &[
         "interactive.command.diff",
         "Review working tree changes",
         "/diff",
-    ),
-    Operation::discovered(
-        "interactive.command.effort",
-        "Set the current model’s effort level",
-        "/effort",
     ),
     Operation::discovered(
         "interactive.command.exit",
@@ -151,11 +111,6 @@ pub const OPERATIONS: &[Operation] = &[
         "interactive.command.focus",
         "Toggle the focused conversation view",
         "/focus",
-    ),
-    Operation::discovered(
-        "interactive.command.fork",
-        "Start a background copy while retaining this session",
-        "/fork",
     ),
     Operation::discovered(
         "interactive.command.goal",
@@ -213,11 +168,6 @@ pub const OPERATIONS: &[Operation] = &[
         "/list-agents /peers",
     ),
     Operation::discovered(
-        "interactive.command.mcp",
-        "Manage MCP servers in the current session",
-        "/mcp",
-    ),
-    Operation::discovered(
         "interactive.command.memory",
         "Edit instruction files and memory preferences",
         "/memory",
@@ -226,11 +176,6 @@ pub const OPERATIONS: &[Operation] = &[
         "interactive.command.mobile",
         "Display the mobile application download code",
         "/mobile",
-    ),
-    Operation::discovered(
-        "interactive.command.model",
-        "Open the model picker",
-        "/model chat:modelPicker",
     ),
     Operation::discovered(
         "interactive.command.output-style",
@@ -248,19 +193,9 @@ pub const OPERATIONS: &[Operation] = &[
         "/pause-memory",
     ),
     Operation::discovered(
-        "interactive.command.permissions",
-        "Edit tool permission rules",
-        "/permissions /allowed-tools",
-    ),
-    Operation::discovered(
         "interactive.command.plan",
         "Enter planning mode or inspect the current plan",
         "/plan",
-    ),
-    Operation::discovered(
-        "interactive.command.plugin",
-        "Manage plugins and marketplaces interactively",
-        "/plugin /plugins /marketplace",
     ),
     Operation::discovered(
         "interactive.command.powerup",
@@ -298,24 +233,9 @@ pub const OPERATIONS: &[Operation] = &[
         "/release-notes",
     ),
     Operation::discovered(
-        "interactive.command.remote-control",
-        "Connect or disconnect remote access to the current session",
-        "/remote-control /rc",
-    ),
-    Operation::discovered(
         "interactive.command.remote-env",
         "Select the default environment for cloud agents",
         "/remote-env",
-    ),
-    Operation::discovered(
-        "interactive.command.rename",
-        "Rename the current conversation",
-        "/rename /name",
-    ),
-    Operation::discovered(
-        "interactive.command.resume",
-        "Resume another conversation from the running client",
-        "/resume /continue",
     ),
     Operation::discovered(
         "interactive.command.restart",
@@ -323,19 +243,9 @@ pub const OPERATIONS: &[Operation] = &[
         "/restart /update",
     ),
     Operation::discovered(
-        "interactive.command.rewind",
-        "Restore code, conversation or both from a checkpoint",
-        "/rewind /checkpoint /undo",
-    ),
-    Operation::discovered(
         "interactive.command.scroll-speed",
         "Set mouse wheel scrolling speed",
         "/scroll-speed",
-    ),
-    Operation::discovered(
-        "interactive.command.session",
-        "Display this cloud session’s URL and QR code",
-        "/session",
     ),
     Operation::discovered(
         "interactive.command.setup-bedrock",
@@ -406,11 +316,6 @@ pub const OPERATIONS: &[Operation] = &[
         "interactive.command.upgrade",
         "Review plan upgrades",
         "/upgrade",
-    ),
-    Operation::discovered(
-        "interactive.command.usage",
-        "Inspect session costs, activity and usage limits",
-        "/usage /cost /stats",
     ),
     Operation::discovered(
         "interactive.command.usage-credits",
