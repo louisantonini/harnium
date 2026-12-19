@@ -32,16 +32,6 @@ pub const INVENTORY:&[Operation]=&[
         "claude --help · --dangerously-skip-permissions",
     ),
     Operation::discovered(
-        "cli.settings",
-        "Supply session settings",
-        "claude --help · --settings",
-    ),
-    Operation::discovered(
-        "cli.settings.sources",
-        "Choose settings sources",
-        "claude --help · --setting-sources",
-    ),
-    Operation::discovered(
         "interactive.command.config",
         "Edit settings interactively or by key",
         "/config /settings",

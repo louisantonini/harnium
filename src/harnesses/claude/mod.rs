@@ -197,15 +197,29 @@ pub fn execute(
                     selector,
                     matches.ok_or("missing options")?,
                 )
-            } else if op.name == capabilities::conversation::question::INSPECT.name
-                || op.name == capabilities::conversation::question::ANSWER.name
-            {
+            } else if capabilities::conversation::question::handles(op) {
                 capabilities::conversation::question::execute(
                     &mut connection,
                     op,
                     selector,
                     matches.ok_or("missing options")?,
                 )
+            } else if capabilities::conversation::model::handles(op) {
+                capabilities::conversation::model::execute(
+                    &mut connection,
+                    op,
+                    selector,
+                    matches.ok_or("missing options")?,
+                )
+            } else if capabilities::conversation::agent_details::handles(op) {
+                capabilities::conversation::agent_details::execute(
+                    &mut connection,
+                    op,
+                    selector,
+                    matches.ok_or("missing options")?,
+                )
+            } else if capabilities::conversation::context::handles(op) {
+                capabilities::conversation::context::execute(&mut connection, selector)
             } else if let Some(contract) = op.contract
                 && !matches!(contract.effect, crate::core::contract::Effect::Read)
             {
