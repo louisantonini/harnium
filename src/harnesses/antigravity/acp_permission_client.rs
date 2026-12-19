@@ -1,0 +1,414 @@
+//! Adapter-local integration connecting the bounded ACP stdio client (`interfaces::acp`) with
+//! typed `session/request_permission` validation and once-only selection
+//! (`capabilities::acp_permission`).
+//!
+//! # Security and verification boundary
+//!
+//! - Fail-closed default: [`PermissionHandlingPolicy::FailClosed`] refuses every server-initiated
+//!   client request with JSON-RPC `-32601` and aborts without sending any permission outcome.
+//! - No automatic grants: answering a `session/request_permission` request requires an explicit
+//!   caller-supplied [`ExplicitPermissionDecision`] bound to an exact `request_id`, exact
+//!   `session_id`, optional exact `tool_call_id`, and an explicit once-only or cancel
+//!   [`PermissionDecision`].
+//! - One-shot enforcement: a decision is consumed by value for a single ACP RPC and can answer at
+//!   most one matching request. Duplicate requests, second requests, mismatched IDs, persistent
+//!   options (`allow_always`, `reject_always`), malformed frames, and non-permission client
+//!   requests all fail closed.
+//! - Verification scope: synthetic ACP stdio mock subprocesses only. Antigravity CLI `1.5.31`
+//!   remains `cfg(test)`-only by design today; no live CLI execution, account access, or TUI
+//!   synchrony is claimed.
+
+use serde_json::{Map, Value};
+use std::fmt;
+use std::time::Duration;
+
+use super::capabilities::acp_permission::{
+    JSONRPC_VERSION, METHOD_SESSION_REQUEST_PERMISSION, PermissionDecision, PermissionError,
+    PermissionRequest, PermissionResponse, PermissionTracker, RequestId as PermissionRequestId,
+    validate_jsonrpc_response,
+};
+use super::capabilities::acp_turn::{METHOD_SESSION_PROMPT, PromptRequest};
+use super::interfaces::acp::{
+    AcpClient, ClientRequest, ClientRequestAction, Error as RpcError, RequestId as RpcRequestId,
+};
+
+/// Truthful verification boundary for this permission client integration module.
+pub const VERIFICATION_SCOPE: &str = "synthetic ACP stdio mock subprocess only (no live Antigravity CLI process, no account/user session access, no automatic grants, no TUI synchrony guarantee)";
+
+/// Explicit opt-in, one-shot permission decision bound to an exact server-initiated
+/// `session/request_permission` request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExplicitPermissionDecision {
+    request_id: PermissionRequestId,
+    session_id: String,
+    tool_call_id: Option<String>,
+    decision: PermissionDecision,
+}
+
+impl ExplicitPermissionDecision {
+    /// Construct a validated one-shot decision matching exact `request_id` and `session_id`.
+    pub fn new(
+        request_id: impl Into<PermissionRequestId>,
+        session_id: impl Into<String>,
+        decision: PermissionDecision,
+    ) -> Result<Self, PermissionError> {
+        let request_id = request_id.into();
+        if let PermissionRequestId::String(ref id) = request_id
+            && id.trim().is_empty()
+        {
+            return Err(PermissionError::InvalidInput(
+                "request_id string must not be empty".into(),
+            ));
+        }
+
+        let session_id = session_id.into();
+        if session_id.trim().is_empty() {
+            return Err(PermissionError::InvalidInput(
+                "session_id must not be empty".into(),
+            ));
+        }
+
+        if let PermissionDecision::SelectOnceOption { ref option_id } = decision
+            && option_id.trim().is_empty()
+        {
+            return Err(PermissionError::InvalidInput(
+                "option_id must not be empty".into(),
+            ));
+        }
+
+        Ok(Self {
+            request_id,
+            session_id,
+            tool_call_id: None,
+            decision,
+        })
+    }
+
+    /// Further bind this one-shot decision to an exact `toolCallId`.
+    pub fn with_tool_call_id(
+        mut self,
+        tool_call_id: impl Into<String>,
+    ) -> Result<Self, PermissionError> {
+        let tool_call_id = tool_call_id.into();
+        if tool_call_id.trim().is_empty() {
+            return Err(PermissionError::InvalidInput(
+                "tool_call_id must not be empty".into(),
+            ));
+        }
+        self.tool_call_id = Some(tool_call_id);
+        Ok(self)
+    }
+
+    pub fn request_id(&self) -> &PermissionRequestId {
+        &self.request_id
+    }
+
+    pub fn session_id(&self) -> &str {
+        &self.session_id
+    }
+
+    pub fn tool_call_id(&self) -> Option<&str> {
+        self.tool_call_id.as_deref()
+    }
+
+    pub fn decision(&self) -> &PermissionDecision {
+        &self.decision
+    }
+}
+
+/// Explicit per-RPC policy for server-initiated client requests.
+///
+/// Defaults to [`Self::FailClosed`]: no server-initiated request is ever answered without explicit
+/// caller opt-in.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum PermissionHandlingPolicy {
+    /// Default fail-closed behavior: refuse every server-initiated client request with JSON-RPC
+    /// `-32601` and abort.
+    #[default]
+    FailClosed,
+    /// Explicit opt-in one-shot exact-request matcher: answer at most one
+    /// `session/request_permission` request matching the exact `request_id`, `session_id`, and
+    /// optional `tool_call_id`. Every other request, mismatch, duplicate, persistent option, or
+    /// subsequent request fails closed.
+    OneShotExact(ExplicitPermissionDecision),
+}
+
+/// Truthful evidence of the single `session/request_permission` request handled during an RPC.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HandledPermission {
+    pub request: PermissionRequest,
+    pub response: PermissionResponse,
+}
+
+/// Outcome of an ACP RPC executed with an explicit [`PermissionHandlingPolicy`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct PermissionRpcOutcome {
+    /// Raw JSON-RPC `result` returned for the outer client request.
+    pub result: Value,
+    /// `Some` if and only if an exact matching `session/request_permission` request was received,
+    /// validated, and answered during this RPC; `None` if no permission request occurred.
+    pub handled_permission: Option<HandledPermission>,
+}
+
+/// Errors produced by permission-aware ACP RPC execution.
+#[derive(Debug)]
+pub enum PermissionClientError {
+    /// Underlying ACP stdio transport or JSON-RPC error.
+    Transport(RpcError),
+    /// Permission frame validation, exact-scope check, staleness check, or once-only policy
+    /// violation. When triggered by an inbound server request, the client already sent a
+    /// `-32601` JSON-RPC rejection frame and aborted fail-closed.
+    Permission(PermissionError),
+    /// Server sent a non-permission client request, which is always refused fail-closed even when
+    /// a one-shot permission decision is configured.
+    UnexpectedClientRequest {
+        id: RpcRequestId,
+        method: String,
+        params: Option<Value>,
+    },
+    /// Server sent a second distinct `session/request_permission` after the one-shot decision was
+    /// already consumed; refused fail-closed with no automatic grant or reuse.
+    OneShotAlreadyConsumed {
+        consumed_request_id: PermissionRequestId,
+        incoming_request_id: PermissionRequestId,
+    },
+}
+
+impl fmt::Display for PermissionClientError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Transport(err) => write!(f, "ACP transport error: {err}"),
+            Self::Permission(err) => write!(f, "ACP permission error: {err}"),
+            Self::UnexpectedClientRequest { id, method, .. } => write!(
+                f,
+                "refused unexpected server-initiated client request `{method}` (id {id}); only exact `{METHOD_SESSION_REQUEST_PERMISSION}` opt-in is permitted"
+            ),
+            Self::OneShotAlreadyConsumed {
+                consumed_request_id,
+                incoming_request_id,
+            } => write!(
+                f,
+                "refused second `{METHOD_SESSION_REQUEST_PERMISSION}` (id {incoming_request_id}); one-shot decision was already consumed by id {consumed_request_id}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for PermissionClientError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Transport(err) => Some(err),
+            Self::Permission(err) => Some(err),
+            Self::UnexpectedClientRequest { .. } | Self::OneShotAlreadyConsumed { .. } => None,
+        }
+    }
+}
+
+impl From<RpcError> for PermissionClientError {
+    fn from(err: RpcError) -> Self {
+        Self::Transport(err)
+    }
+}
+
+impl From<PermissionError> for PermissionClientError {
+    fn from(err: PermissionError) -> Self {
+        Self::Permission(err)
+    }
+}
+
+/// Execute an ACP JSON-RPC request on [`AcpClient`] using the client's configured default timeout
+/// and an explicit [`PermissionHandlingPolicy`].
+///
+/// The policy is consumed by value for this single RPC and never persisted on [`AcpClient`].
+pub fn request_with_permission_policy(
+    client: &mut AcpClient,
+    method: &str,
+    params: Option<Value>,
+    policy: PermissionHandlingPolicy,
+) -> Result<PermissionRpcOutcome, PermissionClientError> {
+    let timeout = client.default_timeout();
+    request_with_timeout_and_permission_policy(client, method, params, timeout, policy)
+}
+
+/// Execute an ACP JSON-RPC request on [`AcpClient`] with an explicit wall-clock deadline and
+/// [`PermissionHandlingPolicy`].
+///
+/// The policy is consumed by value for this single RPC and never persisted on [`AcpClient`].
+pub fn request_with_timeout_and_permission_policy(
+    client: &mut AcpClient,
+    method: &str,
+    params: Option<Value>,
+    timeout: Duration,
+    policy: PermissionHandlingPolicy,
+) -> Result<PermissionRpcOutcome, PermissionClientError> {
+    match policy {
+        PermissionHandlingPolicy::FailClosed => {
+            let result = client.request_with_timeout(method, params, timeout)?;
+            Ok(PermissionRpcOutcome {
+                result,
+                handled_permission: None,
+            })
+        }
+        PermissionHandlingPolicy::OneShotExact(rule) => {
+            let mut tracker = PermissionTracker::for_session(rule.session_id())?;
+            let mut remaining_rule = Some(rule);
+            let mut consumed_request_id: Option<PermissionRequestId> = None;
+            let mut handled_permission: Option<HandledPermission> = None;
+            let mut handler_error: Option<PermissionClientError> = None;
+
+            let rpc_result = client.request_with_client_request_handler(
+                method,
+                params,
+                timeout,
+                |incoming| {
+                    handle_client_request(
+                        incoming,
+                        &mut tracker,
+                        &mut remaining_rule,
+                        &mut consumed_request_id,
+                        &mut handled_permission,
+                        &mut handler_error,
+                    )
+                },
+            );
+
+            if let Some(err) = handler_error {
+                return Err(err);
+            }
+            let result = rpc_result?;
+            Ok(PermissionRpcOutcome {
+                result,
+                handled_permission,
+            })
+        }
+    }
+}
+
+/// Execute a typed `session/prompt` request on [`AcpClient`] with an explicit
+/// [`PermissionHandlingPolicy`].
+///
+/// When [`PermissionHandlingPolicy::OneShotExact`] is supplied, verifies upfront before sending
+/// any wire frame that the decision's `session_id` matches `prompt.session_id`.
+pub fn prompt_with_permission_policy(
+    client: &mut AcpClient,
+    prompt: &PromptRequest,
+    policy: PermissionHandlingPolicy,
+) -> Result<PermissionRpcOutcome, PermissionClientError> {
+    if let PermissionHandlingPolicy::OneShotExact(ref rule) = policy
+        && rule.session_id() != prompt.session_id
+    {
+        return Err(PermissionClientError::Permission(
+            PermissionError::SessionIdMismatch {
+                expected: prompt.session_id.clone(),
+                actual: rule.session_id().to_owned(),
+            },
+        ));
+    }
+    request_with_permission_policy(
+        client,
+        METHOD_SESSION_PROMPT,
+        Some(prompt.to_params_json()),
+        policy,
+    )
+}
+
+fn handle_client_request(
+    incoming: ClientRequest,
+    tracker: &mut PermissionTracker,
+    remaining_rule: &mut Option<ExplicitPermissionDecision>,
+    consumed_request_id: &mut Option<PermissionRequestId>,
+    handled_permission: &mut Option<HandledPermission>,
+    handler_error: &mut Option<PermissionClientError>,
+) -> ClientRequestAction {
+    if incoming.method != METHOD_SESSION_REQUEST_PERMISSION {
+        *handler_error = Some(PermissionClientError::UnexpectedClientRequest {
+            id: incoming.id,
+            method: incoming.method,
+            params: incoming.params,
+        });
+        return ClientRequestAction::Refuse;
+    }
+
+    let raw_frame = client_request_to_jsonrpc_value(&incoming);
+    let parsed = match PermissionRequest::from_jsonrpc_request(&raw_frame) {
+        Ok(req) => req,
+        Err(err) => {
+            *handler_error = Some(PermissionClientError::Permission(err));
+            return ClientRequestAction::Refuse;
+        }
+    };
+
+    if let Err(err) = tracker.register_request(parsed.clone()) {
+        *handler_error = Some(PermissionClientError::Permission(err));
+        return ClientRequestAction::Refuse;
+    }
+
+    let Some(rule) = remaining_rule.as_ref() else {
+        let consumed = consumed_request_id
+            .clone()
+            .expect("consumed_request_id recorded when one-shot rule was consumed");
+        *handler_error = Some(PermissionClientError::OneShotAlreadyConsumed {
+            consumed_request_id: consumed,
+            incoming_request_id: parsed.request_id,
+        });
+        return ClientRequestAction::Refuse;
+    };
+
+    if &parsed.request_id != rule.request_id() {
+        *handler_error = Some(PermissionClientError::Permission(
+            PermissionError::RequestIdMismatch {
+                expected: rule.request_id().clone(),
+                actual: parsed.request_id,
+            },
+        ));
+        return ClientRequestAction::Refuse;
+    }
+
+    let response = match rule.tool_call_id() {
+        Some(tool_call_id) => tracker.decide_for_tool_call(
+            rule.request_id(),
+            rule.session_id(),
+            tool_call_id,
+            rule.decision(),
+        ),
+        None => tracker.decide(rule.request_id(), rule.session_id(), rule.decision()),
+    };
+
+    let response = match response {
+        Ok(resp) => resp,
+        Err(err) => {
+            *handler_error = Some(PermissionClientError::Permission(err));
+            return ClientRequestAction::Refuse;
+        }
+    };
+
+    if let Err(err) =
+        validate_jsonrpc_response(&response.to_jsonrpc_response(), &parsed, rule.session_id())
+    {
+        *handler_error = Some(PermissionClientError::Permission(err));
+        return ClientRequestAction::Refuse;
+    }
+
+    *consumed_request_id = Some(parsed.request_id.clone());
+    *remaining_rule = None;
+    let result_json = response.to_result_json();
+    *handled_permission = Some(HandledPermission {
+        request: parsed,
+        response,
+    });
+    ClientRequestAction::RespondResult(result_json)
+}
+
+fn client_request_to_jsonrpc_value(incoming: &ClientRequest) -> Value {
+    let mut map = Map::new();
+    map.insert(
+        "jsonrpc".to_string(),
+        Value::String(JSONRPC_VERSION.to_string()),
+    );
+    map.insert("id".to_string(), incoming.id.to_json());
+    map.insert("method".to_string(), Value::String(incoming.method.clone()));
+    if let Some(params) = &incoming.params {
+        map.insert("params".to_string(), params.clone());
+    }
+    Value::Object(map)
+}

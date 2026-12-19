@@ -143,7 +143,7 @@ impl RequestId {
         }
     }
 
-    fn to_json(&self) -> Value {
+    pub fn to_json(&self) -> Value {
         match self {
             Self::Integer(n) => Value::from(*n),
             Self::String(s) => Value::String(s.clone()),
@@ -323,6 +323,27 @@ impl fmt::Display for RpcError {
 pub struct Notification {
     pub method: String,
     pub params: Option<Value>,
+}
+
+/// Server-initiated JSON-RPC 2.0 client request observed while waiting for a response.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClientRequest {
+    pub id: RequestId,
+    pub method: String,
+    pub params: Option<Value>,
+}
+
+/// Action returned by an explicit opt-in handler in
+/// [`AcpClient::request_with_client_request_handler`].
+#[allow(dead_code)]
+#[derive(Debug, Clone, PartialEq)]
+pub enum ClientRequestAction {
+    /// Send a JSON-RPC 2.0 `result` response for the server-initiated request and continue
+    /// waiting for the outer request's response.
+    RespondResult(Value),
+    /// Refuse the server-initiated request with the standard `-32601` JSON-RPC error and abort
+    /// fail-closed with [`Error::ClientRequestRefused`].
+    Refuse,
 }
 
 impl Notification {
@@ -612,20 +633,51 @@ impl AcpClient {
         self.child.id()
     }
 
+    /// Return the configured default per-request I/O timeout.
+    #[allow(dead_code)]
+    pub fn default_timeout(&self) -> Duration {
+        self.config.timeout
+    }
+
     /// Send a JSON-RPC 2.0 request with the next monotonic integer ID using the configured
     /// default timeout and return the matched `result` JSON value.
+    ///
+    /// Fails closed on any server-initiated client request.
     pub fn request(&mut self, method: &str, params: Option<Value>) -> Result<Value, Error> {
         self.request_with_timeout(method, params, self.config.timeout)
     }
 
     /// Send a JSON-RPC 2.0 request with an explicit wall-clock deadline and return the matched
     /// `result` JSON value.
+    ///
+    /// Fails closed on any server-initiated client request.
     pub fn request_with_timeout(
         &mut self,
         method: &str,
         params: Option<Value>,
         timeout: Duration,
     ) -> Result<Value, Error> {
+        self.request_with_client_request_handler(method, params, timeout, |_| {
+            ClientRequestAction::Refuse
+        })
+    }
+
+    /// Send a JSON-RPC 2.0 request with an explicit wall-clock deadline and an opt-in handler
+    /// for server-initiated client requests observed while awaiting the response.
+    ///
+    /// Returning [`ClientRequestAction::Refuse`] preserves the fail-closed default by writing a
+    /// `-32601` JSON-RPC error response and aborting with [`Error::ClientRequestRefused`].
+    /// Handled client requests count toward `config.max_interleaved_messages`.
+    pub fn request_with_client_request_handler<F>(
+        &mut self,
+        method: &str,
+        params: Option<Value>,
+        timeout: Duration,
+        mut on_client_request: F,
+    ) -> Result<Value, Error>
+    where
+        F: FnMut(ClientRequest) -> ClientRequestAction,
+    {
         if self.closed {
             return Err(Error::Closed);
         }
@@ -675,18 +727,43 @@ impl AcpClient {
                     self.push_notification(notification);
                     interleaved += 1;
                 }
-                IncomingMessage::ClientRequest { id, method, params } => {
-                    // Fail closed: explicitly refuse the server-initiated request and abort.
-                    let reject = json!({
-                        "jsonrpc": JSONRPC_VERSION,
-                        "id": id.to_json(),
-                        "error": {
-                            "code": CLIENT_REQUEST_REJECT_CODE,
-                            "message": CLIENT_REQUEST_REJECT_MESSAGE,
+                IncomingMessage::ClientRequest {
+                    id,
+                    method: req_method,
+                    params,
+                } => {
+                    match on_client_request(ClientRequest {
+                        id: id.clone(),
+                        method: req_method.clone(),
+                        params: params.clone(),
+                    }) {
+                        ClientRequestAction::RespondResult(result) => {
+                            let reply = json!({
+                                "jsonrpc": JSONRPC_VERSION,
+                                "id": id.to_json(),
+                                "result": result,
+                            });
+                            self.write_frame(&reply)?;
+                            interleaved += 1;
                         }
-                    });
-                    let _ = self.write_frame(&reject);
-                    return Err(Error::ClientRequestRefused { id, method, params });
+                        ClientRequestAction::Refuse => {
+                            // Fail closed: explicitly refuse the server-initiated request and abort.
+                            let reject = json!({
+                                "jsonrpc": JSONRPC_VERSION,
+                                "id": id.to_json(),
+                                "error": {
+                                    "code": CLIENT_REQUEST_REJECT_CODE,
+                                    "message": CLIENT_REQUEST_REJECT_MESSAGE,
+                                }
+                            });
+                            let _ = self.write_frame(&reject);
+                            return Err(Error::ClientRequestRefused {
+                                id,
+                                method: req_method,
+                                params,
+                            });
+                        }
+                    }
                 }
             }
             if interleaved > self.config.max_interleaved_messages {
