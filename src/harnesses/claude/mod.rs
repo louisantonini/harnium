@@ -115,6 +115,19 @@ pub fn execute(
     trace: Option<Box<dyn std::io::Write>>,
     matches: Option<&clap::ArgMatches>,
 ) -> Result<Output> {
+    let mut selectors = Vec::new();
+    if let Some(parsed) = matches {
+        for key in ["instance", "socket", "sdk"] {
+            if let Ok(Some(value)) = parsed.try_get_one::<String>(key) {
+                selectors.extend([format!("--{key}"), value.to_owned()]);
+            }
+        }
+    }
+    let target_args = if matches.is_some() {
+        selectors.as_slice()
+    } else {
+        args
+    };
     let mut rows = [None, None];
     let mut version = None;
     let mut connection = None;
@@ -131,7 +144,7 @@ pub fn execute(
                 access.row = row.as_ref();
             }
             Target::Socket(_) => {
-                let (target, path) = resolve(args)?;
+                let (target, path) = resolve(target_args)?;
                 let path = path.ok_or("expected --socket PATH")?;
                 let pid = target.as_ref().and_then(|r| r["pid"].as_u64());
                 if version.is_none() {
@@ -166,6 +179,7 @@ pub fn execute(
                 .ok_or("missing session")?,
         ),
         Target::Library(handle) => handle(matches.ok_or("missing SDK options")?),
+        Target::Global(handle) if op.name == coverage::CAPABILITIES.name => handle(target_args),
         Target::Global(handle) => handle(args),
         Target::Socket(selector) => {
             let mut connection = connection.ok_or("missing inspector")?;

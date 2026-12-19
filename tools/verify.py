@@ -34,17 +34,21 @@ def verify(test, expected, binary, extra):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--harness", choices=("claude", "codex"), default="claude")
     parser.add_argument("binary", type=Path)
     parser.add_argument("tests", nargs="*", help="Limit verification to named test paths")
     parser.add_argument("--sdk", type=Path, help="Local Claude Agent SDK package directory")
     args = parser.parse_args()
     binary = args.binary.resolve(strict=True)
-    subprocess.run([sys.executable, "-B", ROOT / "tests/contracts.py", binary], check=True)
+    if args.harness == "claude":
+        subprocess.run([sys.executable, "-B", ROOT / "tests/contracts.py", binary], check=True)
     with tempfile.TemporaryDirectory() as home:
         env = dict(PATH=os.environ["PATH"], HOME=home, CLAUDE_CONFIG_DIR=home,
                    DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
                    ANTHROPIC_BASE_URL="http://127.0.0.1:1")
-        caps = json.loads(subprocess.check_output([binary, "claude", "capabilities"],
+        if args.harness == "codex":
+            env = dict(PATH=os.environ["PATH"], HOME=home, CODEX_HOME=home)
+        caps = json.loads(subprocess.check_output([binary, args.harness, "capabilities"],
                           cwd=home, env=env, timeout=20))["result"]
     by_test = {}
     sdk_tests = set()
@@ -54,7 +58,7 @@ def main():
                 if route["access"] == "sdk_package":
                     sdk_tests.add(route["test"])
                 by_test.setdefault(route["test"], set()).add((key, route["id"]))
-    for hook in caps["hook_checks"]:
+    for hook in caps.get("hook_checks", []):
         if hook["verified"]:
             by_test.setdefault(hook["test"], set()).add(("hook." + hook["event"], hook["implementation"]))
     if not by_test or not caps["version_match"]:

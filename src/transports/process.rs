@@ -12,7 +12,12 @@ pub fn capture(program: &str, args: &[&str]) -> Result<String> {
         .stderr(Stdio::inherit())
         .output()?;
     if !output.status.success() {
-        return Err(format!("{program} {} failed ({})", args[0], output.status).into());
+        return Err(format!(
+            "{program} {} failed ({})",
+            args.first().copied().unwrap_or_default(),
+            output.status
+        )
+        .into());
     }
     Ok(String::from_utf8(output.stdout)?)
 }

@@ -4,17 +4,19 @@ use crate::{
     transports::process,
 };
 
+type Execute = fn(
+    &Operation,
+    &[String],
+    Option<Box<dyn std::io::Write>>,
+    Option<&clap::ArgMatches>,
+) -> Result<Output>;
+
 struct Adapter {
     name: &'static str,
     summary: &'static str,
     help: &'static str,
     operations: fn() -> Box<dyn Iterator<Item = &'static Operation>>,
-    execute: fn(
-        &Operation,
-        &[String],
-        Option<Box<dyn std::io::Write>>,
-        Option<&clap::ArgMatches>,
-    ) -> Result<Output>,
+    execute: Execute,
 }
 
 const ADAPTERS: &[Adapter] = &[
@@ -119,17 +121,6 @@ pub fn run() -> Result<()> {
             return Ok(());
         }
         Err(e) => return Err(e.into()),
-    };
-    let mut normalized = Vec::new();
-    for key in ["instance", "socket", "sdk"] {
-        if let Ok(Some(value)) = matches.try_get_one::<String>(key) {
-            normalized.extend([format!("--{key}"), value.to_owned()]);
-        }
-    }
-    let params = if normalized.is_empty() {
-        params
-    } else {
-        &normalized
     };
     match (adapter.execute)(op, params, trace, Some(&matches))? {
         Output::Json(value) => {
