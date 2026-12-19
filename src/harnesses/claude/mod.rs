@@ -214,6 +214,7 @@ pub fn execute(
         Ok(Output::Json(_)) => match op.contract.map(|c| c.effect) {
             Some(crate::core::contract::Effect::Edit) => "confirmed",
             Some(crate::core::contract::Effect::Submit) => "dispatched",
+            Some(crate::core::contract::Effect::Queue) => "queued",
             _ => "observed",
         },
         Ok(Output::Exec(_)) => "handoff_requested",

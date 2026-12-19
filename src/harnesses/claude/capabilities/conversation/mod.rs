@@ -1,5 +1,6 @@
 pub mod control;
 pub mod draft;
+pub mod queue;
 use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Target};
 
@@ -44,6 +45,7 @@ pub const OPERATIONS: &[Operation] = &[
     draft::CURSOR,
     draft::INSERT,
     control::SEND,
+    queue::SUBMIT,
     control::OBSERVE,
     control::QUEUE_OBSERVE,
     control::SUBAGENTS_OBSERVE,

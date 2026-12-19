@@ -24,7 +24,7 @@ def verify(test, expected, binary, extra, harness):
             record = json.loads(line)
             if record.get("harness") != harness:
                 raise RuntimeError(f"{test} emitted evidence for a different harness")
-            if record["outcome"] in ("observed", "handoff_requested", "confirmed", "dispatched", "streamed"):
+            if record["outcome"] in ("observed", "handoff_requested", "confirmed", "dispatched", "queued", "streamed"):
                 for key in [record["capability"], *record.get("controls", [])]:
                     seen.add((key, record["implementation"]))
                 for event in record.get("hooks", []):

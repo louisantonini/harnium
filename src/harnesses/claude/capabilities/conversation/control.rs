@@ -336,6 +336,9 @@ pub fn execute(
     if super::draft::handles(op) {
         return super::draft::execute(conn, op, script, options);
     }
+    if super::queue::handles(op) {
+        return super::queue::execute(conn, op, script, options);
+    }
     let text = options.get_one::<String>("text").ok_or("missing text")?;
     let send = op.name == SEND.name;
     if send && (text.trim().is_empty() || text.trim_start().starts_with(['/', '!'])) {

@@ -9,6 +9,7 @@ pub enum Effect {
     Stop,
     Edit,
     Submit,
+    Queue,
     Observe,
     Intercept,
 }
@@ -58,6 +59,7 @@ impl Contract {
         let effect = match self.effect {
             Effect::Edit => "edit",
             Effect::Submit => "submit",
+            Effect::Queue => "queue",
             Effect::Observe => "observe",
             Effect::Intercept => "intercept",
             Effect::Read => "read",
