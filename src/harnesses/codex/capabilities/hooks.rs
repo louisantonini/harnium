@@ -1,3 +1,10 @@
+#[path = "hook_agents.rs"]
+mod hook_agents;
+#[path = "hook_compact.rs"]
+pub mod hook_compact;
+#[path = "hook_control.rs"]
+mod hook_control;
+
 use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
@@ -8,10 +15,10 @@ use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const DEFAULT_TIMEOUT_SEC: u64 = 10;
+pub(super) const DEFAULT_TIMEOUT_SEC: u64 = 10;
 const MAX_TIMEOUT_SEC: u64 = 3600;
 
-const HOOK_REGISTRATION_RESPONSE: Shape = Shape::Object(&[
+pub(super) const HOOK_REGISTRATION_RESPONSE: Shape = Shape::Object(&[
     ("event", Shape::String),
     ("key", Shape::String),
     ("command", Shape::String),
@@ -50,27 +57,33 @@ const APP_SERVER_USER_PROMPT_SUBMIT: &[Implementation] = &[Implementation {
     "disposable stdio App Server hook registration/approval and isolated Codex 0.179.0 context delivery against local mock Responses endpoint",
 )];
 
-fn session_start_args() -> Vec<Arg> {
-    vec![
+pub(super) fn hook_registration_args(supports_matcher: bool) -> Vec<Arg> {
+    let mut args = vec![
         option("codex-home", "DIR").required(true),
         option("command", "CMD").required(true),
-        option("matcher", "REGEX"),
+    ];
+    if supports_matcher {
+        args.push(option("matcher", "REGEX"));
+    }
+    args.extend([
         option("timeout", "SECONDS"),
         option("project", "DIR"),
         option("expected-version", "VERSION"),
         flag("trust"),
-    ]
+    ]);
+    args
+}
+
+pub(super) fn matcher_hook_args() -> Vec<Arg> {
+    hook_registration_args(true)
+}
+
+pub(super) fn session_start_args() -> Vec<Arg> {
+    hook_registration_args(true)
 }
 
 fn user_prompt_submit_args() -> Vec<Arg> {
-    vec![
-        option("codex-home", "DIR").required(true),
-        option("command", "CMD").required(true),
-        option("timeout", "SECONDS"),
-        option("project", "DIR"),
-        option("expected-version", "VERSION"),
-        flag("trust"),
-    ]
+    hook_registration_args(false)
 }
 
 pub const INVENTORY: &[Operation] = &[
@@ -152,7 +165,7 @@ pub const INVENTORY: &[Operation] = &[
     )
     .bind(Contract {
         path: "hooks session-start",
-        args: session_start_args,
+        args: matcher_hook_args,
         effect: Effect::Edit,
         response: Response::Json(HOOK_REGISTRATION_RESPONSE),
     }),
@@ -161,11 +174,7 @@ pub const INVENTORY: &[Operation] = &[
         "Stop turn processing on SessionStart via synchronous JSON continue: false (with optional stopReason) or onFailure: \"block\", preserving any emitted context for later turns.",
         "hooks/src/events/session_start.rs#parse_completed; core/src/hook_runtime.rs#run_pending_session_start_hooks",
     ),
-    Operation::discovered(
-        "hooks.session_end.observe",
-        "Observe session teardown on SessionEnd (matched against \"other\") via synchronous command hooks with timeout clamped to 1..=3s (default 1s); no veto or context injection; mcp_tool and async are unsupported.",
-        "hooks/src/events/session_end.rs#run; core/src/hook_runtime.rs#run_session_end_hooks",
-    ),
+    hook_control::SESSION_END_OBSERVE,
     Operation::new(
         "hooks.user_prompt_submit.inject_context",
         "Register and confirm a UserPromptSubmit command hook that injects additionalContext into model input via disposable stdio App Server.",
@@ -183,11 +192,7 @@ pub const INVENTORY: &[Operation] = &[
         "Veto or stop a submitted user prompt before processing via synchronous decision: \"block\" with non-empty reason, exit code 2 with stderr reason, continue: false with optional stopReason, or onFailure: \"block\".",
         "hooks/src/events/user_prompt_submit.rs#parse_completed; hooks/src/engine/output_parser.rs#parse_user_prompt_submit",
     ),
-    Operation::discovered(
-        "hooks.pre_tool_use.veto",
-        "Veto a tool call before execution on PreToolUse (matched on canonical tool_name and compatibility aliases such as Write/Edit for apply_patch and Agent for spawn_agent) via synchronous permissionDecision: \"deny\", legacy decision: \"block\", exit code 2 with stderr reason, or onFailure: \"block\".",
-        "hooks/src/events/pre_tool_use.rs#parse_completed; core/src/tools/registry.rs#apply_pre_tool_use",
-    ),
+    hook_control::PRE_TOOL_USE_VETO,
     Operation::discovered(
         "hooks.pre_tool_use.rewrite_input",
         "Rewrite tool call arguments before execution via synchronous PreToolUse permissionDecision: \"allow\" with updatedInput (latest-completing handler wins; supported on Bash/exec, apply_patch, MCP, extension, request_permissions, and environment_info tools; bare allow, ask, continue: false, stopReason, and suppressOutput are rejected).",
@@ -218,21 +223,19 @@ pub const INVENTORY: &[Operation] = &[
         "Flag a completed tool call and deliver model-visible feedback on PostToolUse via synchronous decision: \"block\" with non-empty reason, exit code 2 with stderr feedback, continue: false with stopReason/reason, or onFailure: \"block\".",
         "hooks/src/events/post_tool_use.rs#parse_completed; hooks/src/engine/output_parser.rs#parse_post_tool_use",
     ),
-    Operation::discovered(
-        "hooks.pre_compact.veto",
-        "Observe or abort context compaction before it runs on PreCompact (matched on compaction trigger such as manual or auto) via synchronous continue: false or onFailure: \"block\", aborting compaction with TurnAborted (no additionalContext).",
-        "hooks/src/events/compact.rs#run_pre; core/src/compact.rs#run_pre_compact_hooks",
-    ),
+    hook_compact::PRE_COMPACT_VETO,
     Operation::discovered(
         "hooks.post_compact.stop",
         "Observe completed context compaction on PostCompact (matched on compaction trigger) and optionally stop the turn afterward via synchronous continue: false or onFailure: \"block\", returning TurnAborted (no additionalContext).",
         "hooks/src/events/compact.rs#run_post; core/src/compact.rs#run_post_compact_hooks",
     ),
+    hook_agents::SUBAGENT_START_OBSERVE,
     Operation::discovered(
         "hooks.subagent_start.inject_context",
         "Inject additionalContext (JSON or plain stdout) into a newly spawned or forked subagent on SubagentStart matched against agent_type (context-injection-only; continue: false is ignored; internal/system subagents skipped).",
         "hooks/src/events/session_start.rs#parse_completed; core/src/hook_runtime.rs#run_pending_session_start_hooks",
     ),
+    hook_agents::SUBAGENT_STOP_OBSERVE,
     Operation::discovered(
         "hooks.subagent_stop.continue_work",
         "Keep a subagent running with a continuation prompt fragment on SubagentStop (matched against agent_type) via synchronous decision: \"block\" with non-empty reason, exit code 2 with stderr prompt, or onFailure: \"block\".",
@@ -291,16 +294,26 @@ pub const INVENTORY: &[Operation] = &[
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ContextHookEvent {
+pub(super) enum HookEvent {
     SessionStart,
     UserPromptSubmit,
+    PreToolUse,
+    SessionEnd,
+    PreCompact,
+    SubagentStart,
+    SubagentStop,
 }
 
-impl ContextHookEvent {
+impl HookEvent {
     const fn toml_name(self) -> &'static str {
         match self {
             Self::SessionStart => "SessionStart",
             Self::UserPromptSubmit => "UserPromptSubmit",
+            Self::PreToolUse => "PreToolUse",
+            Self::SessionEnd => "SessionEnd",
+            Self::PreCompact => "PreCompact",
+            Self::SubagentStart => "SubagentStart",
+            Self::SubagentStop => "SubagentStop",
         }
     }
 
@@ -308,6 +321,11 @@ impl ContextHookEvent {
         match self {
             Self::SessionStart => "sessionStart",
             Self::UserPromptSubmit => "userPromptSubmit",
+            Self::PreToolUse => "preToolUse",
+            Self::SessionEnd => "sessionEnd",
+            Self::PreCompact => "preCompact",
+            Self::SubagentStart => "subagentStart",
+            Self::SubagentStop => "subagentStop",
         }
     }
 
@@ -315,31 +333,56 @@ impl ContextHookEvent {
         match self {
             Self::SessionStart => "hooks.SessionStart",
             Self::UserPromptSubmit => "hooks.UserPromptSubmit",
+            Self::PreToolUse => "hooks.PreToolUse",
+            Self::SessionEnd => "hooks.SessionEnd",
+            Self::PreCompact => "hooks.PreCompact",
+            Self::SubagentStart => "hooks.SubagentStart",
+            Self::SubagentStop => "hooks.SubagentStop",
+        }
+    }
+
+    const fn supports_matcher(self) -> bool {
+        !matches!(self, Self::UserPromptSubmit)
+    }
+
+    const fn default_timeout_sec(self) -> u64 {
+        match self {
+            Self::SessionEnd => 1,
+            _ => DEFAULT_TIMEOUT_SEC,
+        }
+    }
+
+    const fn max_timeout_sec(self) -> u64 {
+        match self {
+            Self::SessionEnd => 3,
+            _ => MAX_TIMEOUT_SEC,
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct RegistrationSpec {
-    event: ContextHookEvent,
-    codex_home: PathBuf,
-    command: String,
-    matcher: Option<String>,
-    timeout_sec: u64,
-    project: PathBuf,
-    expected_version: Option<String>,
-    trust: bool,
+pub(super) struct RegistrationSpec {
+    pub(super) event: HookEvent,
+    pub(super) codex_home: PathBuf,
+    pub(super) command: String,
+    pub(super) matcher: Option<String>,
+    pub(super) timeout_sec: u64,
+    pub(super) project: PathBuf,
+    pub(super) expected_version: Option<String>,
+    pub(super) trust: bool,
 }
 
 impl RegistrationSpec {
-    fn from_matches(event: ContextHookEvent, args: &ArgMatches) -> Result<Self> {
+    pub(super) fn from_matches(event: HookEvent, args: &ArgMatches) -> Result<Self> {
         let codex_home = parse_required_dir(args, "codex-home")?;
         let command = parse_command(args)?;
-        let matcher = match event {
-            ContextHookEvent::SessionStart => parse_optional_matcher(args)?,
-            ContextHookEvent::UserPromptSubmit => None,
+        let matcher = if event.supports_matcher() {
+            parse_optional_matcher(args)?
+        } else {
+            None
         };
-        let timeout_sec = parse_timeout(args)?;
+        let timeout_sec =
+            parse_timeout(args, event.default_timeout_sec(), event.max_timeout_sec())?;
         let project = parse_project(args)?;
         let expected_version = parse_optional_expected_version(args)?;
         let trust = args.get_flag("trust");
@@ -379,7 +422,9 @@ fn parse_optional_expected_version(args: &ArgMatches) -> Result<Option<String>> 
     match args.get_one::<String>("expected-version") {
         Some(raw) => {
             if raw.trim().is_empty() || raw.chars().any(char::is_control) {
-                return Err("expected non-empty --expected-version without control characters".into());
+                return Err(
+                    "expected non-empty --expected-version without control characters".into(),
+                );
             }
             Ok(Some(raw.clone()))
         }
@@ -415,20 +460,18 @@ fn parse_optional_matcher(args: &ArgMatches) -> Result<Option<String>> {
     }
 }
 
-fn parse_timeout(args: &ArgMatches) -> Result<u64> {
+fn parse_timeout(args: &ArgMatches, default_sec: u64, max_sec: u64) -> Result<u64> {
     match args.get_one::<String>("timeout") {
         Some(raw) => {
             let parsed: u64 = raw
                 .parse()
                 .map_err(|_| "expected positive integer for --timeout")?;
-            if parsed == 0 || parsed > MAX_TIMEOUT_SEC {
-                return Err(
-                    format!("expected --timeout between 1 and {MAX_TIMEOUT_SEC} seconds").into(),
-                );
+            if parsed == 0 || parsed > max_sec {
+                return Err(format!("expected --timeout between 1 and {max_sec} seconds").into());
             }
             Ok(parsed)
         }
-        None => Ok(DEFAULT_TIMEOUT_SEC),
+        None => Ok(default_sec),
     }
 }
 
@@ -454,17 +497,24 @@ fn parse_project(args: &ArgMatches) -> Result<PathBuf> {
     Ok(canonical)
 }
 
-pub fn register_session_start(args: &ArgMatches) -> Result<Output> {
-    let spec = RegistrationSpec::from_matches(ContextHookEvent::SessionStart, args)?;
+pub(super) fn register_event(event: HookEvent, args: &ArgMatches) -> Result<Output> {
+    let spec = RegistrationSpec::from_matches(event, args)?;
     run_registration(&spec)
+}
+
+pub(super) fn register_hook_event(event: HookEvent, args: &ArgMatches) -> Result<Output> {
+    register_event(event, args)
+}
+
+pub fn register_session_start(args: &ArgMatches) -> Result<Output> {
+    register_event(HookEvent::SessionStart, args)
 }
 
 pub fn register_user_prompt_submit(args: &ArgMatches) -> Result<Output> {
-    let spec = RegistrationSpec::from_matches(ContextHookEvent::UserPromptSubmit, args)?;
-    run_registration(&spec)
+    register_event(HookEvent::UserPromptSubmit, args)
 }
 
-fn run_registration(spec: &RegistrationSpec) -> Result<Output> {
+pub(super) fn run_registration(spec: &RegistrationSpec) -> Result<Output> {
     let mut cmd = codex_stdio_command(super::super::NAME);
     cmd.current_dir(&spec.project);
     cmd.env("CODEX_HOME", &spec.codex_home);
@@ -485,16 +535,16 @@ fn register_with_command(
     Ok(value)
 }
 
-struct UserConfigSnapshot {
-    file_path: Option<String>,
-    version: Option<String>,
-    existing_groups: Vec<Value>,
-    hooks_explicitly_disabled: bool,
+pub(super) struct UserConfigSnapshot {
+    pub(super) file_path: Option<String>,
+    pub(super) version: Option<String>,
+    pub(super) existing_groups: Vec<Value>,
+    pub(super) hooks_explicitly_disabled: bool,
 }
 
-fn extract_user_config_snapshot(
+pub(super) fn extract_user_config_snapshot(
     raw: &Value,
-    event: ContextHookEvent,
+    event: HookEvent,
 ) -> Result<UserConfigSnapshot> {
     let obj = raw
         .as_object()
@@ -576,7 +626,7 @@ fn build_matcher_group(spec: &RegistrationSpec) -> Value {
     Value::Object(group)
 }
 
-fn hook_state_key_path(hook_key: &str, field: &str) -> String {
+pub(super) fn hook_state_key_path(hook_key: &str, field: &str) -> String {
     let escaped = hook_key.replace('\\', "\\\\").replace('"', "\\\"");
     format!(r#"hooks.state."{escaped}".{field}"#)
 }
@@ -606,20 +656,20 @@ fn parse_write_receipt(raw: &Value) -> Result<WriteReceipt> {
 }
 
 #[derive(Debug, Clone)]
-struct ListedHook {
-    key: String,
-    event_name: String,
-    command: String,
-    matcher: Option<String>,
-    timeout_sec: i64,
-    source_path: String,
-    display_order: i64,
-    enabled: bool,
-    current_hash: String,
-    trust_status: String,
+pub(super) struct ListedHook {
+    pub(super) key: String,
+    pub(super) event_name: String,
+    pub(super) command: String,
+    pub(super) matcher: Option<String>,
+    pub(super) timeout_sec: i64,
+    pub(super) source_path: String,
+    pub(super) display_order: i64,
+    pub(super) enabled: bool,
+    pub(super) current_hash: String,
+    pub(super) trust_status: String,
 }
 
-fn parse_listed_hook(value: &Value) -> Option<ListedHook> {
+pub(super) fn parse_listed_hook(value: &Value) -> Option<ListedHook> {
     let obj = value.as_object()?;
     if obj.get("handlerType").and_then(Value::as_str) != Some("command") {
         return None;
@@ -711,7 +761,7 @@ fn extract_hooks_for_project(
     Ok((hooks, diagnostics))
 }
 
-fn find_registered_hook(
+pub(super) fn find_registered_hook(
     hooks: &[ListedHook],
     spec: &RegistrationSpec,
     written_file: &str,
@@ -899,12 +949,10 @@ mod tests {
             .iter()
             .find(|o| o.name == "hooks.session_start.inject_context")
             .unwrap();
-        let matches = op
-            .contract
-            .unwrap()
-            .parser()
-            .try_get_matches_from(std::iter::once("hooks session-start").chain(argv.iter().copied()))?;
-        RegistrationSpec::from_matches(ContextHookEvent::SessionStart, &matches)
+        let matches = op.contract.unwrap().parser().try_get_matches_from(
+            std::iter::once("hooks session-start").chain(argv.iter().copied()),
+        )?;
+        RegistrationSpec::from_matches(HookEvent::SessionStart, &matches)
     }
 
     fn parse_user_prompt_submit(argv: &[&str]) -> Result<RegistrationSpec> {
@@ -915,7 +963,7 @@ mod tests {
         let matches = op.contract.unwrap().parser().try_get_matches_from(
             std::iter::once("hooks user-prompt-submit").chain(argv.iter().copied()),
         )?;
-        RegistrationSpec::from_matches(ContextHookEvent::UserPromptSubmit, &matches)
+        RegistrationSpec::from_matches(HookEvent::UserPromptSubmit, &matches)
     }
 
     #[test]
@@ -933,12 +981,8 @@ mod tests {
             ])
             .is_err()
         );
-        assert!(
-            parse_session_start(&["--codex-home", tmp_str, "--command", "   "]).is_err()
-        );
-        assert!(
-            parse_session_start(&["--codex-home", tmp_str, "--command", "echo\nhi"]).is_err()
-        );
+        assert!(parse_session_start(&["--codex-home", tmp_str, "--command", "   "]).is_err());
+        assert!(parse_session_start(&["--codex-home", tmp_str, "--command", "echo\nhi"]).is_err());
         assert!(
             parse_session_start(&[
                 "--codex-home",
@@ -1005,9 +1049,7 @@ mod tests {
             ])
             .is_err()
         );
-        assert!(
-            parse_user_prompt_submit(&["--codex-home", tmp_str, "--command", ""]).is_err()
-        );
+        assert!(parse_user_prompt_submit(&["--codex-home", tmp_str, "--command", ""]).is_err());
         assert!(
             parse_user_prompt_submit(&[
                 "--codex-home",
@@ -1040,7 +1082,7 @@ mod tests {
             "v1",
         ])
         .unwrap();
-        assert_eq!(ss.event, ContextHookEvent::SessionStart);
+        assert_eq!(ss.event, HookEvent::SessionStart);
         assert_eq!(ss.command, "python3 hook.py");
         assert_eq!(ss.matcher.as_deref(), Some("^startup$"));
         assert_eq!(ss.timeout_sec, 15);
@@ -1057,7 +1099,7 @@ mod tests {
             "--trust",
         ])
         .unwrap();
-        assert_eq!(ups.event, ContextHookEvent::UserPromptSubmit);
+        assert_eq!(ups.event, HookEvent::UserPromptSubmit);
         assert_eq!(ups.command, "python3 prompt.py");
         assert_eq!(ups.matcher, None);
         assert_eq!(ups.timeout_sec, DEFAULT_TIMEOUT_SEC);
@@ -1096,7 +1138,7 @@ mod tests {
                 }
             ]
         });
-        let snap = extract_user_config_snapshot(&raw, ContextHookEvent::SessionStart).unwrap();
+        let snap = extract_user_config_snapshot(&raw, HookEvent::SessionStart).unwrap();
         assert_eq!(snap.file_path.as_deref(), Some("/tmp/codex/config.toml"));
         assert_eq!(snap.version.as_deref(), Some("v1"));
         assert_eq!(snap.existing_groups.len(), 1);

@@ -23,13 +23,17 @@ Prefer provider-supported interfaces. Use custom instrumentation only where they
 
 `session discover` lists live interactive sessions from the Claude sessions registry. `--project` scopes discovery to one directory.
 Live debugger commands require an explicitly launched private inspector socket. Access to the socket grants debugger control.
+`account usage` reads plan windows through the headless Claude usage request. It requires no inspector or model turn.
 Persisted session commands require Node and an explicit `--sdk` directory containing the [pinned Agent SDK](src/harnesses/claude/interfaces/session.mjs).
 
 ### Codex
 
+`exec --instructions TEXT` sets base instructions. If Codex has a configured instructions file, use `--instructions-file FILE` to override it.
+`instance list` discovers same-user processes on macOS by project, Codex home or socket. The result distinguishes process visibility from daemon access.
 `session loaded` targets an existing App Server daemon by `--socket` or resolves its standard control socket under an explicit `--codex-home`.
 Live turn operations require the daemon socket and a loaded thread ID. The idle guard for `turn start` is a preflight check. Codex may steer a turn that starts concurrently.
 `turn events` joins an already-loaded thread through `thread/resume` for a bounded observation window.
+`turn events stream` follows a specified active turn as NDJSON. `session model` changes the loaded thread’s model for subsequent turns.
 `user-input` and `approval` commands require `--attach`. Replies require the pending request ID and payload digest. Numeric string IDs use JSON quotes.
 Approval decisions are single-use. A dispatched reply reports `resolved` when the matching resolution event arrives.
 

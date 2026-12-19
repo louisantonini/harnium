@@ -172,13 +172,15 @@ trust_level = "trusted"
     assert res["installed_version"] == "0.179.0"
     assert res["reference_version"] == "0.179.0"
     assert res["version_match"] is True
-    assert res["counts"]["commands"] == 33
-    assert res["counts"]["implemented"] == 39
-    assert res["counts"]["verified"] == 39
+    assert res["counts"]["commands"] == 41
+    assert res["counts"]["implemented"] == 48
+    assert res["counts"]["verified"] == 48
     assert res["commands"] == {
         "mcp status": "protocol.mcp_server.status.list",
         "session compact": "session.thread.compact.start",
         "session background-terminals list": "session.thread.background_terminals.list",
+        "session model": "session.thread.model.set",
+        "instance list": "instance.process.list",
         "capabilities": "capabilities",
         "launch": "launch.interactive",
         "exec": "launch.exec",
@@ -191,6 +193,7 @@ trust_level = "trusted"
         "session token-usage": "session.event.thread.token_usage.updated",
         "turn start": "protocol.turn.start",
         "turn events": "protocol.turn.events",
+        "turn events stream": "protocol.turn.events.stream",
         "user-input pending": "protocol.tool.request_user_input.pending",
         "user-input reply": "protocol.tool.request_user_input",
         "approval pending": "protocol.approval.pending",
@@ -208,7 +211,12 @@ trust_level = "trusted"
         "account rate-limits": "protocol.account.rate_limits.read",
         "skills list": "protocol.skills.list",
         "hooks session-start": "hooks.session_start.inject_context",
+        "hooks session-end": "hooks.session_end.observe",
         "hooks user-prompt-submit": "hooks.user_prompt_submit.inject_context",
+        "hooks pre-tool-use": "hooks.pre_tool_use.veto",
+        "hooks pre-compact": "hooks.pre_compact.veto",
+        "hooks subagent-start": "hooks.subagent_start.observe",
+        "hooks subagent-stop": "hooks.subagent_stop.observe",
     }
     assert res["reference"]["capabilities"]["implemented"] is True
     assert res["reference"]["capabilities"]["verified"] is True
@@ -269,6 +277,7 @@ trust_level = "trusted"
         "protocol",
         "hooks",
         "session",
+        "instance",
         "interactive",
         "subagents",
     }

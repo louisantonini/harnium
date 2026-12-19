@@ -341,6 +341,13 @@ fn launch(args: &[String]) -> Result<Command> {
     Ok(cmd)
 }
 
+pub const INVOCATIONS: &[(&str, &str, &str, &str)] = &[(
+    "subagents.config.enable",
+    "launch.exec.subagents",
+    "Enable or disable default subagent tools for a fresh local `exec` thread via `--subagents` / `--no-subagents` (local prompt only; incompatible with subcommands, `--remote`, and `--cloud`)",
+    "exec/src/launch_flags.rs#ExecLaunchFlags",
+)];
+
 pub const INVENTORY: &[Operation] = &[
     Operation::discovered(
         "launch.agents",
@@ -448,11 +455,6 @@ pub const INVENTORY: &[Operation] = &[
         "utils/cli/src/cloud_options.rs#CloudOptions",
     ),
     Operation::discovered(
-        "launch.exec.subagents",
-        "Enable or disable default subagent tools for a fresh local `exec` thread via `--subagents` / `--no-subagents` (local prompt only; incompatible with subcommands, `--remote`, and `--cloud`)",
-        "exec/src/launch_flags.rs#ExecLaunchFlags",
-    ),
-    Operation::discovered(
         "launch.exec.thread_source",
         "Set the thread source classification for newly created or forked `exec` threads via `--thread-source`",
         "exec/src/cli.rs#Cli::thread_source",
@@ -514,13 +516,13 @@ pub const INVENTORY: &[Operation] = &[
     ),
     Operation::discovered(
         "launch.auth.status",
-        "Print current authentication status (`codex login status`; overlaps App Server `client->server account/read`, `client->server getAuthStatus`)",
+        "Print current authentication status (`codex login status`",
         "cli/src/main.rs#LoginSubcommand::Status",
     ),
     Operation::discovered(
         "launch.auth.logout",
-        "Remove stored authentication credentials (`codex logout`; overlaps App Server `client->server account/logout`)",
-        "cli/src/main.rs#Subcommand::Logout, cli/src/main.rs#LogoutCommand",
+        "Remove stored credentials and log out of the remote configuration server (`codex logout`)",
+        "cli/src/login.rs#run_logout",
     ),
     Operation::discovered(
         "launch.auth.git_credential",
@@ -544,7 +546,7 @@ pub const INVENTORY: &[Operation] = &[
     ),
     Operation::discovered(
         "launch.mcp.list",
-        "List configured external MCP servers with optional `--json` (`codex mcp list`; overlaps App Server `client->server mcpServerStatus/list`, `client->server config/read`)",
+        "List configured external MCP servers with optional `--json` (`codex mcp list`",
         "cli/src/mcp_cmd.rs#McpSubcommand::List",
     ),
     Operation::discovered(
@@ -744,7 +746,7 @@ pub const INVENTORY: &[Operation] = &[
     ),
     Operation::discovered(
         "launch.debug.models",
-        "Render the raw model catalog as JSON (`codex debug models`, optional `--bundled`; overlaps App Server `client->server model/list`)",
+        "Render the raw model catalog as JSON (`codex debug models`, optional `--bundled`",
         "cli/src/main.rs#DebugSubcommand::Models",
     ),
     Operation::discovered(
@@ -1160,10 +1162,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             receipt["controls"],
-            json!([
-                "launch.control.sandbox",
-                "launch.control.approval_policy"
-            ])
+            json!(["launch.control.sandbox", "launch.control.approval_policy"])
         );
     }
 

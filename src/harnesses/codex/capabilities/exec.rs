@@ -38,6 +38,14 @@ fn arguments() -> Vec<Arg> {
         option("sandbox", "MODE").value_parser(SANDBOX_MODES),
         option("cd", "DIR"),
         option("output-schema", "FILE"),
+        option("instructions", "TEXT")
+            .conflicts_with("instructions-file")
+            .help("Set base instructions unless model_instructions_file is configured. Use --instructions-file to override that file."),
+        option("instructions-file", "FILE")
+            .conflicts_with("instructions")
+            .help(
+                "Replace base system instructions from a file via `-c model_instructions_file=...`",
+            ),
         flag("ephemeral"),
         flag("skip-git-repo-check"),
         flag("strict-config"),
@@ -61,6 +69,32 @@ pub const EXEC: Operation = Operation::new(
     effect: Effect::Submit,
     response: Response::Json(RESULT_SHAPE),
 });
+
+pub const CONTROLS: &[Operation] = &[Operation::new(
+    "launch.exec.instructions",
+    "Set base system instructions for non-interactive exec. A configured model_instructions_file takes precedence over --instructions. Use --instructions-file to override it.",
+    "core/src/config/mod.rs#Config::base_instructions, utils/cli/src/legacy_fields.rs#instructions, utils/cli/src/legacy_fields.rs#model_instructions_file",
+    &[Implementation::native(Target::Global(run)).tested_on(
+        "0.179.0",
+        "tests/codex_instructions.py",
+        "isolated non-interactive exec with local fake Responses endpoint confirming base system instructions delivery",
+    )],
+)
+.parameter("instructions")];
+
+pub fn annotate(receipt: &mut Value, args: &[String]) -> Result<()> {
+    let matches = parse(args)?;
+    let mut controls = Vec::new();
+    if matches.value_source("instructions") == Some(clap::parser::ValueSource::CommandLine)
+        || matches.value_source("instructions-file") == Some(clap::parser::ValueSource::CommandLine)
+    {
+        controls.push("launch.exec.instructions");
+    }
+    if !controls.is_empty() {
+        receipt["controls"] = json!(controls);
+    }
+    Ok(())
+}
 
 fn parse(args: &[String]) -> Result<clap::ArgMatches> {
     Ok(EXEC
@@ -121,6 +155,64 @@ fn validate_output_schema(raw: &str) -> Result<()> {
     Ok(())
 }
 
+fn validate_instructions(text: &str) -> Result<()> {
+    if text.trim().is_empty() {
+        return Err("invalid --instructions: must not be empty".into());
+    }
+    if text.contains('\0') {
+        return Err("invalid --instructions: must not contain NUL bytes".into());
+    }
+    Ok(())
+}
+
+fn validate_instructions_file(raw: &str) -> Result<String> {
+    if raw.trim().is_empty() || raw.chars().any(char::is_control) {
+        return Err("invalid --instructions-file".into());
+    }
+    let path = Path::new(raw);
+    if !path.is_file() {
+        return Err(format!("invalid --instructions-file: '{raw}' is not an existing file").into());
+    }
+    let content =
+        std::fs::read_to_string(path).map_err(|e| format!("invalid --instructions-file: {e}"))?;
+    if content.trim().is_empty() {
+        return Err(format!("invalid --instructions-file: '{raw}' is empty").into());
+    }
+    if content.contains('\0') {
+        return Err(format!("invalid --instructions-file: '{raw}' contains NUL bytes").into());
+    }
+    let canonical = path
+        .canonicalize()
+        .map_err(|e| format!("invalid --instructions-file: {e}"))?;
+    let resolved = canonical
+        .to_str()
+        .ok_or("invalid --instructions-file: path is not valid UTF-8")?;
+    Ok(resolved.to_owned())
+}
+
+fn toml_basic_string(value: &str) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\u{0008}' => out.push_str("\\b"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\u{000C}' => out.push_str("\\f"),
+            '\r' => out.push_str("\\r"),
+            c if (c as u32) < 0x20 || c == '\u{007F}' => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 fn build_command(args: &[String]) -> Result<Command> {
     let matches = parse(args)?;
     let prompt = matches
@@ -145,6 +237,20 @@ fn build_command(args: &[String]) -> Result<Command> {
     if let Some(schema) = matches.get_one::<String>("output-schema") {
         validate_output_schema(schema)?;
         cmd.args(["--output-schema", schema]);
+    }
+    if let Some(instructions) = matches.get_one::<String>("instructions") {
+        validate_instructions(instructions)?;
+        cmd.args([
+            "-c",
+            &format!("instructions={}", toml_basic_string(instructions)),
+        ]);
+    }
+    if let Some(path) = matches.get_one::<String>("instructions-file") {
+        let resolved = validate_instructions_file(path)?;
+        cmd.args([
+            "-c",
+            &format!("model_instructions_file={}", toml_basic_string(&resolved)),
+        ]);
     }
     if matches.get_flag("ephemeral") {
         cmd.arg("--ephemeral");
@@ -521,5 +627,121 @@ mod tests {
 
         let nonzero = parse_exec_output("", "boom", fail_status(1)).unwrap_err();
         assert!(nonzero.to_string().contains("boom"));
+    }
+
+    #[test]
+    fn instructions_and_file_emit_toml_config_overrides_and_annotate_trace() {
+        let dir = std::env::temp_dir();
+        let instr_path = dir.join(format!("harnctl-exec-instr-{}.txt", std::process::id()));
+        std::fs::write(&instr_path, "File base instructions\nline 2").unwrap();
+        let canonical_instr = instr_path.canonicalize().unwrap();
+
+        let tricky = "true\nline2 = \"quoted\" [sec] # hash \\ slash";
+        let cmd =
+            build_command(&s(&["--instructions", tricky, "--strict-config", "hello"])).unwrap();
+        let args: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(
+            args,
+            vec![
+                "exec",
+                "--json",
+                "-c",
+                r#"instructions="true\nline2 = \"quoted\" [sec] # hash \\ slash""#,
+                "--strict-config",
+                "--",
+                "hello",
+            ]
+        );
+
+        let cmd_file = build_command(&s(&[
+            "--instructions-file",
+            instr_path.to_str().unwrap(),
+            "--ephemeral",
+            "hello",
+        ]))
+        .unwrap();
+        let file_args: Vec<_> = cmd_file.get_args().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(
+            file_args,
+            vec![
+                "exec",
+                "--json",
+                "-c",
+                &format!(
+                    "model_instructions_file={}",
+                    toml_basic_string(canonical_instr.to_str().unwrap())
+                ),
+                "--ephemeral",
+                "--",
+                "hello",
+            ]
+        );
+
+        let mut plain_receipt = json!({"capability": "launch.exec"});
+        annotate(&mut plain_receipt, &s(&["hello"])).unwrap();
+        assert!(plain_receipt.get("controls").is_none());
+
+        let mut inline_receipt = json!({"capability": "launch.exec"});
+        annotate(
+            &mut inline_receipt,
+            &s(&["--instructions", tricky, "hello"]),
+        )
+        .unwrap();
+        assert_eq!(
+            inline_receipt["controls"],
+            json!(["launch.exec.instructions"])
+        );
+
+        let mut file_receipt = json!({"capability": "launch.exec"});
+        annotate(
+            &mut file_receipt,
+            &s(&["--instructions-file", instr_path.to_str().unwrap(), "hello"]),
+        )
+        .unwrap();
+        assert_eq!(
+            file_receipt["controls"],
+            json!(["launch.exec.instructions"])
+        );
+
+        let _ = std::fs::remove_file(&instr_path);
+    }
+
+    #[test]
+    fn rejects_invalid_or_conflicting_instructions_before_spawn() {
+        let dir = std::env::temp_dir();
+        let empty_file = dir.join(format!("harnctl-empty-instr-{}.txt", std::process::id()));
+        std::fs::write(&empty_file, "   \n\t  ").unwrap();
+        let nul_file = dir.join(format!("harnctl-nul-instr-{}.txt", std::process::id()));
+        std::fs::write(&nul_file, "hello\0world").unwrap();
+        let valid_file = dir.join(format!("harnctl-valid-instr-{}.txt", std::process::id()));
+        std::fs::write(&valid_file, "Valid instructions").unwrap();
+
+        for bad in [
+            s(&["--instructions", "", "hi"]),
+            s(&["--instructions", "   \n\t ", "hi"]),
+            s(&["--instructions", "bad\0text", "hi"]),
+            s(&["--instructions-file", "", "hi"]),
+            s(&["--instructions-file", dir.to_str().unwrap(), "hi"]),
+            s(&[
+                "--instructions-file",
+                "/nonexistent/harnctl-instr-does-not-exist.txt",
+                "hi",
+            ]),
+            s(&["--instructions-file", empty_file.to_str().unwrap(), "hi"]),
+            s(&["--instructions-file", nul_file.to_str().unwrap(), "hi"]),
+            s(&[
+                "--instructions",
+                "inline",
+                "--instructions-file",
+                valid_file.to_str().unwrap(),
+                "hi",
+            ]),
+        ] {
+            assert!(build_command(&bad).is_err(), "{bad:?}");
+        }
+
+        let _ = std::fs::remove_file(&empty_file);
+        let _ = std::fs::remove_file(&nul_file);
+        let _ = std::fs::remove_file(&valid_file);
     }
 }

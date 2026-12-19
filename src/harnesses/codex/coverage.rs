@@ -5,21 +5,15 @@ use serde_json::{Map, Value, json};
 
 // Evidence is pinned independently of the rolling target. Changing TARGET cannot renew it.
 const TESTED: &str = "0.179.0";
+// CLI status reports credential type, MCP list reads configuration, and debug models
+// exposes the raw catalog. Their protocol counterparts return account details,
+// live server status and selectable models. Launch resume/fork also start a client
+// process, unlike thread RPCs operating inside a running server.
 const OVERLAPS: &[(&str, &str, &str)] = &[
     (
         "launch.auth.login",
         "protocol.account.login.start",
         "Compare CLI OAuth/API-key login with App Server account/login/start.",
-    ),
-    (
-        "launch.auth.status",
-        "protocol.account.read",
-        "Compare CLI login status output with App Server account/read.",
-    ),
-    (
-        "launch.auth.logout",
-        "protocol.account.logout",
-        "Compare CLI logout with App Server account/logout.",
     ),
     (
         "launch.features.list",
@@ -42,39 +36,14 @@ const OVERLAPS: &[(&str, &str, &str)] = &[
         "Compare CLI plugin remove with App Server plugin/uninstall.",
     ),
     (
-        "launch.mcp.list",
-        "protocol.mcp_server.status.list",
-        "Compare CLI mcp list with App Server mcpServerStatus/list.",
-    ),
-    (
         "launch.mcp.login",
         "protocol.mcp_server.oauth.login",
         "Compare CLI mcp login with App Server mcpServer/oauth/login.",
     ),
     (
-        "launch.debug.models",
-        "protocol.model.list",
-        "Compare CLI debug models with App Server model/list.",
-    ),
-    (
         "launch.agents",
         "interactive.command.agents",
         "Compare codex agents launch mode with in-session /agents command.",
-    ),
-    (
-        "launch.exec.subagents",
-        "subagents.config.enable",
-        "Compare exec --subagents/--no-subagents launch flag with config/feature toggles.",
-    ),
-    (
-        "launch.control.resume",
-        "session.thread.resume",
-        "Compare interactive launch --resume handoff with App Server thread/resume and CLI resume.",
-    ),
-    (
-        "launch.control.fork",
-        "session.thread.fork",
-        "Compare interactive launch --fork handoff with App Server thread/fork and CLI fork.",
     ),
     (
         "session.thread.start",
@@ -92,34 +61,14 @@ const OVERLAPS: &[(&str, &str, &str)] = &[
         "Compare thread/fork and CLI fork with in-session /fork.",
     ),
     (
-        "session.thread.name.set",
-        "interactive.command.rename",
-        "Compare thread/name/set with in-session /rename prompt and inline rename.",
-    ),
-    (
         "session.thread.background_terminals.list",
         "interactive.command.ps",
         "Compare App Server thread/backgroundTerminals/list with in-session /ps local process display.",
     ),
     (
-        "protocol.review.start",
-        "interactive.command.review",
-        "Compare App Server review/start with in-session /review picker and inline custom review.",
-    ),
-    (
         "protocol.mcp_server.status.list",
         "interactive.command.mcp",
         "Compare App Server mcpServerStatus/list (and mcpServer/oauth/login) with in-session /mcp command.",
-    ),
-    (
-        "protocol.windows_sandbox.setup_start",
-        "interactive.command.setup-default-sandbox",
-        "Compare App Server windowsSandbox/setupStart with Windows-only in-session /setup-default-sandbox.",
-    ),
-    (
-        "protocol.turn.interrupt",
-        "interactive.key.chat.interrupt-turn",
-        "Compare App Server turn/interrupt with interactive TUI interrupt keybinding.",
     ),
     (
         "subagents.protocol.direct-input",
@@ -175,6 +124,7 @@ fn describe(op: &Operation, group: &str, installed: &str) -> Value {
         verified |= checked;
         let target = match route.target {
             Target::Global(_) => "global",
+            Target::Library(_) if route.id == "local-process" => "process",
             Target::Library(_) => "app_server_stdio",
             Target::Session { .. } => "listed_instance",
             Target::Socket(_) => "app_server",
@@ -198,7 +148,7 @@ fn describe(op: &Operation, group: &str, installed: &str) -> Value {
     json!({
         "group": group, "source": op.source, "usage": op.usage,
         "contract": op.contract.map(|s| s.describe()), "parameter": op.parameter,
-        "command": op.contract.map(|s| s.path).or(op.parameter.map(|_| "launch")),
+        "command": op.contract.map(|s| s.path).or_else(|| super::parameter_command(op)),
         "interface": interface, "implemented": op.implemented(),
         "verified": verified, "available": available,
         "requires_instance": requires_instance, "implementations": routes
@@ -223,7 +173,10 @@ pub(crate) fn report(installed: &str) -> Value {
             reference.insert(op.name.into(), describe(op, group, installed));
         }
     }
-    for &(canonical, id, usage, source) in super::capabilities::interactive::INVOCATIONS {
+    for &(canonical, id, usage, source) in super::capabilities::interactive::INVOCATIONS
+        .iter()
+        .chain(super::capabilities::launch::INVOCATIONS)
+    {
         if let Some(entry) = reference.get_mut(canonical).and_then(Value::as_object_mut) {
             let invocations = entry
                 .entry("invocations")
@@ -269,8 +222,8 @@ pub(crate) fn report(installed: &str) -> Value {
         "hook_checks": [],
         "tested_platform": "macOS arm64", "tested_version": TESTED,
         "limits": [
-            "Implemented operations are capabilities discovery, interactive launch (launch.interactive), guarded launch controls (--model, --effort, --resume, --fork, --sandbox, --approval-policy), typed non-interactive exec (launch.exec), persisted session listing/reading (session.thread.list, session.thread.read), paged turn/item snapshot recovery (session.thread.turns.list, session.thread.items.list, session.thread.items.read), read-only parent-scoped subagent discovery (subagents.protocol.list), read-only sanitised account status inspection (protocol.account.read, refreshToken=false), read-only model catalog listing (protocol.model.list), read-only collaboration mode preset listing (protocol.collaboration_mode.list), read-only project-scoped skill discovery (protocol.skills.list), account rate-limit inspection (protocol.account.rate_limits.read), and explicit-home SessionStart/UserPromptSubmit context hook registration (hooks.session_start.inject_context, hooks.user_prompt_submit.inject_context) over a disposable stdio App Server, plus read-only loaded thread discovery (session.thread.loaded.list), thread-scoped token usage observation (session.event.thread.token_usage.updated), read-only active turn status inspection (protocol.turn.status), ordinary once-only command/file-change and turn-scoped permissions approvals (protocol.approval.pending, protocol.approval.command, protocol.approval.file_change, protocol.approval.permissions), guarded pending user input discovery and exact-ID replies, bounded turn observation (protocol.turn.events), bounded subagent activity observation (subagents.protocol.observe-activity), idle loaded thread turn start (protocol.turn.start), and explicitly targeted live turn steering and interruption (protocol.turn.steer, protocol.turn.interrupt) over an explicitly targeted local daemon socket (no auto-start or live user daemon access); other live App Server operations, remaining hooks, interactive TUI controls, and remaining subagent operations remain unimplemented.",
-            "Verification is scoped to the exercised implementation and fixture. Interactive launch, --model, --resume, --fork, --sandbox, and --approval-policy handoffs are verified in a disposable isolated PTY with a local mock provider and no live model requests (handoff does not claim turn delivery); --effort handoff is verified in a disposable isolated PTY against a local fake Responses endpoint confirming the emitted reasoning effort; non-interactive exec is verified against a local mock Responses endpoint; persisted session reads, paged turn/item snapshot recovery, parent-scoped subagent discovery, and project-scoped skill discovery are verified against isolated local Codex fixtures with cross-project isolation, parent-child linkage, and experimental gating checks (persisted snapshots are not event replay); sanitised account status inspection (protocol.account.read) is verified against isolated local Codex and mock App Server fixtures with refreshToken=false and zero live account or network access; model catalog listing and collaboration mode preset listing are verified against isolated local-only Codex provider fixtures with pagination, supported reasoning effort, and experimentalApi gating checks; account rate-limit inspection is verified via disposable stdio App Server against an isolated local mock ChatGPT usage backend with fake credentials; SessionStart and UserPromptSubmit context hook registration, explicit opt-in trust approval, readback, and model-input delivery are verified against an isolated local Codex config and fake Responses endpoint; loaded daemon thread discovery, thread-scoped token usage observation, read-only active turn status inspection, guarded command/file-change/permissions approvals and user input on waiting threads, bounded observation via thread/resume on loaded threads (turn events and subagent activity with multi_agent_v2), idle-thread turn start, and live turn steer/interrupt controls are verified against an owned temporary isolated Codex daemon socket with a fake local Responses endpoint. Native passthrough alone earns no coverage.",
+            "Discovery can list same-user processes. Live thread control requires a compatible App Server socket and a loaded thread.",
+            "Verification covers the version, platform and fixture recorded on each route. Launch hooks apply to the child process.",
             "Sources describe the reference revision (rust-v0.179.0). Cross-interface overlaps remain provisional until contracts are implemented and compared."
         ]
     })
@@ -286,7 +239,7 @@ mod tests {
         let r = report("0.178.0");
         assert_eq!(r["version_match"], false);
         assert_eq!(r["counts"]["verified"], 0);
-        assert_eq!(r["counts"]["implemented"], 39);
+        assert_eq!(r["counts"]["implemented"], 48);
         assert_eq!(r["reference"]["capabilities"]["verified"], false);
         assert_eq!(r["reference"]["launch.interactive"]["implemented"], true);
         assert_eq!(r["reference"]["launch.interactive"]["verified"], false);
@@ -505,10 +458,12 @@ mod tests {
         let r = report(TARGET);
         assert_eq!(r["version_match"], true);
         assert_eq!(r["harness"], "codex");
-        assert_eq!(r["counts"]["commands"], 33);
-        assert_eq!(r["counts"]["implemented"], 39);
+        assert_eq!(r["counts"]["commands"], 41);
+        assert_eq!(r["counts"]["implemented"], 48);
         assert_eq!(r["commands"]["launch"], "launch.interactive");
         assert_eq!(r["commands"]["exec"], "launch.exec");
+        assert_eq!(r["commands"]["instance list"], "instance.process.list");
+        assert_eq!(r["commands"]["session model"], "session.thread.model.set");
         assert_eq!(r["commands"]["session list"], "session.thread.list");
         assert_eq!(r["commands"]["session read"], "session.thread.read");
         assert_eq!(r["commands"]["session turns"], "session.thread.turns.list");
@@ -538,6 +493,10 @@ mod tests {
         assert_eq!(r["commands"]["turn status"], "protocol.turn.status");
         assert_eq!(r["commands"]["turn start"], "protocol.turn.start");
         assert_eq!(r["commands"]["turn events"], "protocol.turn.events");
+        assert_eq!(
+            r["commands"]["turn events stream"],
+            "protocol.turn.events.stream"
+        );
         assert_eq!(
             r["commands"]["user-input pending"],
             "protocol.tool.request_user_input.pending"
@@ -589,6 +548,31 @@ mod tests {
         assert_eq!(
             r["commands"]["hooks user-prompt-submit"],
             "hooks.user_prompt_submit.inject_context"
+        );
+        assert_eq!(
+            r["commands"]["hooks pre-tool-use"],
+            "hooks.pre_tool_use.veto"
+        );
+        assert_eq!(
+            r["commands"]["hooks session-end"],
+            "hooks.session_end.observe"
+        );
+        assert_eq!(r["commands"]["hooks pre-compact"], "hooks.pre_compact.veto");
+        assert_eq!(
+            r["commands"]["hooks subagent-start"],
+            "hooks.subagent_start.observe"
+        );
+        assert_eq!(
+            r["commands"]["hooks subagent-stop"],
+            "hooks.subagent_stop.observe"
+        );
+        assert_eq!(
+            r["reference"]["launch.exec.instructions"]["command"],
+            "exec"
+        );
+        assert_eq!(
+            r["reference"]["launch.exec.instructions"]["parameter"],
+            "instructions"
         );
         assert_eq!(r["reference"]["launch.control.model"]["command"], "launch");
         assert_eq!(r["reference"]["launch.control.model"]["parameter"], "model");
@@ -747,7 +731,7 @@ mod tests {
             true
         );
         if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            assert_eq!(r["counts"]["verified"], 39);
+            assert_eq!(r["counts"]["verified"], 48);
             assert_eq!(r["reference"]["capabilities"]["verified"], true);
             assert_eq!(r["reference"]["launch.interactive"]["verified"], true);
             assert_eq!(r["reference"]["launch.control.model"]["verified"], true);
@@ -847,6 +831,20 @@ mod tests {
                 r["reference"]["hooks.user_prompt_submit.inject_context"]["verified"],
                 true
             );
+            for op_name in [
+                "launch.exec.instructions",
+                "instance.process.list",
+                "session.thread.model.set",
+                "protocol.turn.events.stream",
+                "hooks.pre_tool_use.veto",
+                "hooks.session_end.observe",
+                "hooks.pre_compact.veto",
+                "hooks.subagent_start.observe",
+                "hooks.subagent_stop.observe",
+            ] {
+                assert_eq!(r["reference"][op_name]["implemented"], true, "{op_name}");
+                assert_eq!(r["reference"][op_name]["verified"], true, "{op_name}");
+            }
         } else {
             assert_eq!(r["counts"]["verified"], 0);
         }
@@ -869,7 +867,7 @@ mod tests {
     fn inventory_has_unique_names_and_checked_handlers() {
         let mut names = std::collections::BTreeSet::new();
         let mut commands = std::collections::BTreeSet::new();
-        for op in operations() {
+        for op in GROUPS.iter().flat_map(|(_, ops)| ops.iter()) {
             if let Some(contract) = op.contract {
                 assert!(commands.insert(contract.path));
                 contract.parser().debug_assert();
@@ -933,6 +931,8 @@ mod tests {
         assert_eq!(r["counts"]["known"], reference.len());
         let mut ids = std::collections::BTreeSet::new();
         for &(canonical, id, usage, source) in super::super::capabilities::interactive::INVOCATIONS
+            .iter()
+            .chain(super::super::capabilities::launch::INVOCATIONS)
         {
             assert!(names.contains(canonical));
             assert!(ids.insert(id) && !names.contains(id));
@@ -944,6 +944,9 @@ mod tests {
             );
         }
 
+        for id in ["launch.auth.logout", "protocol.account.logout"] {
+            assert!(reference.contains_key(id));
+        }
         for (canonical, redundant) in [
             (
                 "session.thread.compact.start",
@@ -957,6 +960,17 @@ mod tests {
                 "session.thread.shell_command",
                 "interactive.input.shell-escape",
             ),
+            ("session.thread.name.set", "interactive.command.rename"),
+            ("protocol.review.start", "interactive.command.review"),
+            (
+                "protocol.windows_sandbox.setup_start",
+                "interactive.command.setup-default-sandbox",
+            ),
+            (
+                "protocol.turn.interrupt",
+                "interactive.key.chat.interrupt-turn",
+            ),
+            ("subagents.config.enable", "launch.exec.subagents"),
         ] {
             let invocations = reference[canonical]["invocations"].as_array().unwrap();
             assert_eq!(invocations.len(), 1);

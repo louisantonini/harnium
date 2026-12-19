@@ -19,6 +19,30 @@ pub const INVOCATIONS: &[(&str, &str, &str, &str)] = &[
         "Prefix a composer prompt with ! to execute a local user shell command (active local non-Cloud TUI thread; default timeout_ms: None)",
         "tui/src/chatwidget/input_submission.rs#submit_user_message_with_history_and_shell_escape_policy",
     ),
+    (
+        "session.thread.name.set",
+        "interactive.command.rename",
+        "Rename the current thread via prompt or inline argument",
+        "tui/src/slash_command.rs#SlashCommand::Rename, tui/src/app_server_session.rs#ThreadSetNameParams",
+    ),
+    (
+        "protocol.review.start",
+        "interactive.command.review",
+        "Open the interactive code review picker or start a custom review",
+        "tui/src/slash_command.rs#SlashCommand::Review, tui/src/app_server_session.rs#ReviewStartParams",
+    ),
+    (
+        "protocol.windows_sandbox.setup_start",
+        "interactive.command.setup-default-sandbox",
+        "Set up the elevated Windows agent sandbox (Windows only; unavailable on macOS arm64)",
+        "tui/src/slash_command.rs#SlashCommand::ElevateSandbox, tui/src/chatwidget/slash_dispatch.rs#builtin_command_flags, tui/src/app/platform_actions.rs#WindowsSandboxSetupStartParams",
+    ),
+    (
+        "protocol.turn.interrupt",
+        "interactive.key.chat.interrupt-turn",
+        "Interrupt the active agent turn",
+        "tui/src/keymap/bindings.rs#chat.interrupt_turn, tui/src/app/thread_routing.rs#TurnInterruptParams",
+    ),
 ];
 
 pub const INVENTORY: &[Operation] = &[
@@ -243,19 +267,9 @@ pub const INVENTORY: &[Operation] = &[
         "tui/src/slash_command.rs#SlashCommand::Recap",
     ),
     Operation::discovered(
-        "interactive.command.rename",
-        "Rename the current thread via prompt or inline argument",
-        "tui/src/slash_command.rs#SlashCommand::Rename",
-    ),
-    Operation::discovered(
         "interactive.command.resume",
         "Open the session resume picker or resume a saved chat by id or name",
         "tui/src/slash_command.rs#SlashCommand::Resume, tui/src/keymap/bindings.rs#agents.resume",
-    ),
-    Operation::discovered(
-        "interactive.command.review",
-        "Open the interactive code review picker or start a custom review",
-        "tui/src/slash_command.rs#SlashCommand::Review",
     ),
     Operation::discovered(
         "interactive.command.rollout",
@@ -266,11 +280,6 @@ pub const INVENTORY: &[Operation] = &[
         "interactive.command.service-tier",
         "Toggle a model-advertised service tier such as /fast (conditional on model service tiers and Feature::FastMode)",
         "tui/src/bottom_pane/slash_commands.rs#SlashCommandItem::ServiceTier, tui/src/keymap/bindings.rs#global.toggle_fast_mode",
-    ),
-    Operation::discovered(
-        "interactive.command.setup-default-sandbox",
-        "Set up the elevated Windows agent sandbox (Windows only; unavailable on macOS arm64)",
-        "tui/src/slash_command.rs#SlashCommand::ElevateSandbox, tui/src/chatwidget/slash_dispatch.rs#builtin_command_flags",
     ),
     Operation::discovered(
         "interactive.command.side",
@@ -481,11 +490,6 @@ pub const INVENTORY: &[Operation] = &[
         "interactive.key.chat.collaboration-mode",
         "Cycle collaboration mode with Shift+Tab while idle (conditional on collaboration modes enabled)",
         "tui/src/chatwidget/interaction.rs#KeyCode::BackTab",
-    ),
-    Operation::discovered(
-        "interactive.key.chat.interrupt-turn",
-        "Interrupt the active agent turn",
-        "tui/src/keymap/bindings.rs#chat.interrupt_turn",
     ),
     Operation::discovered(
         "interactive.key.chat.jump-boundary",

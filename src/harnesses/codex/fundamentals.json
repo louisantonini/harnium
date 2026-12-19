@@ -5,8 +5,9 @@
   "effort": "launch.control.effort",
   "resume": "launch.control.resume",
   "fork": "launch.control.fork",
+  "instructions": "launch.exec.instructions",
   "tools": ["launch.control.sandbox", "launch.control.approval_policy"],
-  "instances": {"operations": ["session.thread.loaded.list"], "limited_to": "Loaded threads on an explicitly targeted local daemon."},
+  "instances": ["instance.process.list", "session.thread.loaded.list"],
   "capabilities": "capabilities",
   "sessions": "session.thread.list",
   "history": ["session.thread.read", "session.thread.turns.list", "session.thread.items.list"],
@@ -14,11 +15,11 @@
   "steer": "protocol.turn.steer",
   "interrupt": "protocol.turn.interrupt",
   "state": "protocol.turn.status",
-  "output": {"operations": ["protocol.turn.events"], "limited_to": "Bounded batches of live turn events."},
+  "output": ["protocol.turn.events", "protocol.turn.events.stream"],
   "permissions": ["protocol.approval.pending", "protocol.approval.command", "protocol.approval.file_change", "protocol.approval.permissions"],
   "questions": ["protocol.tool.request_user_input.pending", "protocol.tool.request_user_input"],
   "context": "session.event.thread.token_usage.updated",
-  "switch_model": "interactive.command.model",
+  "switch_model": "session.thread.model.set",
   "agents": "subagents.protocol.list",
   "agent_activity": ["subagents.protocol.list", "subagents.protocol.observe-activity"],
   "quota": "protocol.account.rate_limits.read",
@@ -27,5 +28,5 @@
   "tool_interception": ["protocol.approval.command", "protocol.approval.file_change", "hooks.pre_tool_use.veto"],
   "context_injection": ["hooks.session_start.inject_context", "hooks.user_prompt_submit.inject_context"],
   "compaction": "hooks.pre_compact.veto",
-  "agent_events": ["hooks.subagent_start.inject_context", "hooks.subagent_stop.continue_work"]
+  "agent_events": ["hooks.subagent_start.observe", "hooks.subagent_stop.observe"]
 }

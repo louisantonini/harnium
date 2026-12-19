@@ -7,13 +7,14 @@ use interfaces::native::capture as native;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = "0.179.0";
-pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--effort`, `--resume`, `--fork`, `--sandbox`, `--approval-policy`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing, reading, paged turn/item snapshot recovery, parent-scoped subagent discovery, skill discovery (`skills list`), read-only model catalog listing (`model list`), collaboration mode preset listing (`collaboration-mode list`), account status and rate-limit inspection (`account read`, `account rate-limits`), and explicit-home context hook registration (`hooks session-start`, `hooks user-prompt-submit`) use a disposable stdio App Server. Loaded thread discovery (`session loaded`), thread-scoped token usage observation (`session token-usage`), read-only active turn status inspection (`turn status`), bounded observation (`turn events`, `subagents activity`), idle-thread turn start (`turn start`), and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`. Use `approval` (`pending`, `command`, `file-change`, `permissions`) and `user-input` commands with explicit `--attach` on a loaded waiting thread. For discovery, `session loaded --codex-home DIR` resolves the standard control socket and checks its reported home.";
+pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nUse launch for an interactive session or exec for a non-interactive request. Use instance list to find local processes. Live control requires an explicit App Server socket. See capabilities for route requirements and verification scope.";
 
 pub const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
     ("launch", &[capabilities::launch::LAUNCH]),
     ("launch", capabilities::launch::CONTROLS),
     ("launch", &[capabilities::exec::EXEC]),
+    ("launch", capabilities::exec::CONTROLS),
     ("launch", capabilities::launch::INVENTORY),
     ("protocol", capabilities::protocol::INVENTORY),
     ("protocol", capabilities::account::INVENTORY),
@@ -36,13 +37,30 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
     ("session", capabilities::token_usage::OPERATIONS),
     ("session", capabilities::compact::OPERATIONS),
     ("session", capabilities::background_terminals::OPERATIONS),
+    ("session", capabilities::switch_model::OPERATIONS),
     ("session", capabilities::session::INVENTORY),
+    ("instance", capabilities::instances::OPERATIONS),
     ("interactive", capabilities::interactive::INVENTORY),
     ("subagents", capabilities::subagents::INVENTORY),
 ];
 
+pub(crate) fn parameter_command(op: &Operation) -> Option<&'static str> {
+    op.parameter?;
+    if op.name.starts_with("launch.exec.") {
+        Some("exec")
+    } else {
+        Some("launch")
+    }
+}
+
 pub fn operations() -> impl Iterator<Item = &'static Operation> {
-    GROUPS.iter().flat_map(|(_, ops)| ops.iter())
+    // The shared CLI binds every exposed parameter in operations() to `launch`.
+    // Keep non-launch parameters (such as `exec` instructions) in GROUPS for coverage/tracing,
+    // while excluding them from operations() so `launch --help` only sees launch inputs.
+    GROUPS.iter().flat_map(|(_, ops)| {
+        ops.iter()
+            .filter(|op| op.parameter.is_none() || parameter_command(op) == Some("launch"))
+    })
 }
 
 pub fn parse_version(raw: &str) -> Result<String> {
@@ -147,6 +165,8 @@ pub fn execute(
                     capabilities::subagents::activity::validate_args(selector, parsed)?;
                 } else if capabilities::background_terminals::handles(selector) {
                     capabilities::background_terminals::validate_args(selector, parsed)?;
+                } else if capabilities::switch_model::handles(selector) {
+                    capabilities::switch_model::validate_args(selector, parsed)?;
                 } else {
                     capabilities::daemon::parse_query(parsed)?;
                 }
@@ -176,7 +196,9 @@ pub fn execute(
                         config.server_request_policy =
                             interfaces::daemon::ServerRequestPolicy::PassiveAbort;
                     }
-                    if capabilities::background_terminals::handles(selector) {
+                    if capabilities::background_terminals::handles(selector)
+                        || capabilities::switch_model::handles(selector)
+                    {
                         config.experimental_api = true;
                     }
                     let client = interfaces::daemon::DaemonClient::connect(socket, config)?;
@@ -229,6 +251,8 @@ pub fn execute(
                 capabilities::subagents::activity::execute(&mut client, selector, parsed)
             } else if capabilities::background_terminals::handles(selector) {
                 capabilities::background_terminals::execute(&mut client, selector, parsed)
+            } else if capabilities::switch_model::handles(selector) {
+                capabilities::switch_model::execute(&mut client, selector, parsed)
             } else {
                 capabilities::daemon::execute(&mut client, selector, parsed)
             };
@@ -266,6 +290,8 @@ pub fn execute(
         let mut receipt = meta.clone();
         if op.name == capabilities::launch::LAUNCH.name && outcome.is_ok() {
             capabilities::launch::annotate(&mut receipt, args)?;
+        } else if op.name == capabilities::exec::EXEC.name && outcome.is_ok() {
+            capabilities::exec::annotate(&mut receipt, args)?;
         }
         // Concurrent clients can append to the same trace. Keep the newline with the JSON.
         trace.write_all(format!("{receipt}\n").as_bytes())?;

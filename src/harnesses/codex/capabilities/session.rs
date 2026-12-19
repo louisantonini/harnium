@@ -119,6 +119,8 @@ pub const INVENTORY: &[Operation] = &[
         "Update persisted thread metadata (projectId and daybreakEnabled fields experimental)",
         "app-server client->server thread/metadata/update · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadMetadataUpdate",
     ),
+    // Implemented guarded model switch for subsequent turns of a loaded thread
+    // (`session.thread.model.set`) via `thread/settings/update` (`model`) lives in `switch_model.rs`.
     Operation::discovered(
         "session.thread.settings.update",
         "Update runtime settings on a thread [experimental]",

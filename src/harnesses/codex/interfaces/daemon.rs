@@ -899,9 +899,9 @@ impl Drop for DaemonClient {
     }
 }
 
-struct ValidatedSocket {
-    advertised_path: PathBuf,
-    connect_path: PathBuf,
+pub(crate) struct ValidatedSocket {
+    pub(crate) advertised_path: PathBuf,
+    pub(crate) connect_path: PathBuf,
 }
 
 fn current_euid() -> u32 {
@@ -909,7 +909,7 @@ fn current_euid() -> u32 {
     unsafe { libc::geteuid() }
 }
 
-fn validate_socket_path(raw: &str) -> Result<ValidatedSocket, Error> {
+pub(crate) fn validate_socket_path(raw: &str) -> Result<ValidatedSocket, Error> {
     if raw.is_empty() || raw.contains('\0') {
         return Err(Error::InvalidSocket(
             "socket path must be a non-empty filesystem path".into(),
