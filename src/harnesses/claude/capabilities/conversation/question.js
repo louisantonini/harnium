@@ -60,6 +60,8 @@ function questionControl(input) {
             if (
                 !opt ||
                 typeof opt !== "object" ||
+                opt.disabled === true ||
+                opt.isDisabled === true ||
                 typeof opt.value !== "string" ||
                 !opt.value.length ||
                 opt.value === "__other__" ||
@@ -130,9 +132,15 @@ function questionControl(input) {
         return {error: "invalid or ambiguous AskUserQuestion choices"};
     }
 
+    const selectorDisabled = ui.view.isDisabled === true || ui.view.disabled === true;
+    const inTextInput = ui.host.state?.isInTextInput === true;
+
     let ready;
     try {
-        ready = ui.host.wouldTakeAnswer() === true && ui.view.wouldTakeAnswer() === true;
+        ready = ui.host.wouldTakeAnswer() === true &&
+            ui.view.wouldTakeAnswer() === true &&
+            !selectorDisabled &&
+            !inTextInput;
     } catch {
         return {error: "unable to verify AskUserQuestion readiness"};
     }
@@ -156,6 +164,12 @@ function questionControl(input) {
         return {error: "unsupported question operation"};
     }
 
+    if (selectorDisabled) {
+        return {error: "pending AskUserQuestion selector is disabled"};
+    }
+    if (inTextInput) {
+        return {error: "pending AskUserQuestion is in custom text input mode"};
+    }
     if (!ready) {
         return {error: "pending AskUserQuestion is not ready to accept an answer"};
     }
@@ -165,13 +179,10 @@ function questionControl(input) {
     if (ui.view.questions.length !== 1 || ui.view.currentQuestionIndex !== 0) {
         return {error: "only single-question single-select clarifications are supported"};
     }
-    if (ui.host.state?.isInTextInput === true) {
-        return {error: "pending AskUserQuestion is in custom text input mode"};
-    }
     if (Object.keys(ui.view.answers).length !== 0) {
         return {error: "pending AskUserQuestion already has recorded answers"};
     }
-    if (typeof input.request_id === "string" && requestId !== input.request_id) {
+    if (typeof input.request_id !== "string" || !input.request_id.length || requestId !== input.request_id) {
         return {error: "pending AskUserQuestion request_id mismatch"};
     }
     if (q.key !== input.expected) {

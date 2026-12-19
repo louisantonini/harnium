@@ -92,7 +92,22 @@ class QuestionMessages(BaseHTTPRequestHandler):
         self._event("message_stop")
 
     def do_POST(self) -> None:
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        path = self.path.split("?", 1)[0]
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length) if length else b"{}"
+        if path == "/v1/messages/count_tokens":
+            payload = json.dumps({"input_tokens": 8}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+        if path != "/v1/messages":
+            self.send_response(404)
+            self.end_headers()
+            return
+        body = json.loads(raw)
         requests_log.append(body)
         messages = body.get("messages", [])
         turn_msgs = []
@@ -405,13 +420,27 @@ def run_test(home: Path, port: int) -> None:
                 sent.stdout,
             )
 
-        # 1. Idle state: no pending question, answer fails closed, wrong instance fails closed
+        # 1. Idle state: no pending question, answer fails closed (both with and without request-id), wrong instance fails closed
         assert inspect_question() == {"pending": False, "question": None}
         assert (
             invoke(
                 "question",
                 "answer",
                 *target,
+                "--expect",
+                "Which storage backend should we use?",
+                "--choice",
+                "Postgres",
+            ).returncode
+            != 0
+        )
+        assert (
+            invoke(
+                "question",
+                "answer",
+                *target,
+                "--request-id",
+                "toolu_none",
                 "--expect",
                 "Which storage backend should we use?",
                 "--choice",
@@ -449,13 +478,15 @@ def run_test(home: Path, port: int) -> None:
             ],
         }, q
 
-        # Fail-closed checks while pending
+        # Fail-closed checks while pending (including missing and stale --request-id)
         for bad_args in (
-            ["--expect", "Wrong prompt?", "--choice", "Postgres"],
-            ["--expect", "Which storage backend should we use?", "--choice", "MySQL"],
-            ["--expect", "Which storage backend should we use?", "--choice", "__other__"],
-            ["--expect", "Which storage backend should we use?", "--choice", ""],
-            ["--expect", "", "--choice", "Postgres"],
+            ["--expect", "Which storage backend should we use?", "--choice", "Postgres"],
+            ["--request-id", "", "--expect", "Which storage backend should we use?", "--choice", "Postgres"],
+            ["--request-id", "toolu_q_single", "--expect", "Wrong prompt?", "--choice", "Postgres"],
+            ["--request-id", "toolu_q_single", "--expect", "Which storage backend should we use?", "--choice", "MySQL"],
+            ["--request-id", "toolu_q_single", "--expect", "Which storage backend should we use?", "--choice", "__other__"],
+            ["--request-id", "toolu_q_single", "--expect", "Which storage backend should we use?", "--choice", ""],
+            ["--request-id", "toolu_q_single", "--expect", "", "--choice", "Postgres"],
             [
                 "--request-id",
                 "toolu_stale",
@@ -579,19 +610,28 @@ def run_test(home: Path, port: int) -> None:
         os.write(master, b"\x1b")
         wait_idle()
 
-        # 5. Tool permission decision exclusion: Write prompt is NOT exposed or answerable as a question
+        # 5. Tool permission decision exclusion: prove Write prompt mounted via inspect approval,
+        # then verify it is NOT exposed or answerable as a question
         submit_prompt("trigger-write-permission")
         deadline = time.monotonic() + 10
-        while not events["write_sent"].is_set() and time.monotonic() < deadline:
+        mounted_approval = None
+        while time.monotonic() < deadline:
             drain(0.05)
-        assert events["write_sent"].is_set(), "Write tool_use not sent"
-        drain(0.8)
+            ap_res = invoke("inspect", "approval", *target)
+            if ap_res.returncode == 0:
+                ap_pending = json.loads(ap_res.stdout)["result"]["pending"]
+                if ap_pending is not None and ap_pending["id"] == "toolu_write_perm":
+                    mounted_approval = ap_pending
+                    break
+        assert mounted_approval is not None, "Write tool permission dialog did not mount"
         assert inspect_question() == {"pending": False, "question": None}
         assert (
             invoke(
                 "question",
                 "answer",
                 *target,
+                "--request-id",
+                "toolu_write_perm",
                 "--expect",
                 "Create file",
                 "--choice",

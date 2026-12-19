@@ -72,9 +72,9 @@ pub const ANSWER: Operation = Operation::new(
     args: || {
         let mut args = target();
         args.extend([
+            option("request-id", "ID").required(true),
             option("expect", "PROMPT").required(true),
             option("choice", "CHOICE").required(true),
-            option("request-id", "ID"),
         ]);
         args
     },
@@ -82,17 +82,15 @@ pub const ANSWER: Operation = Operation::new(
     response: Response::Json(ANSWER_SHAPE),
 });
 
-fn validate_answer_inputs(expected: &str, choice: &str, request_id: Option<&str>) -> Result<()> {
+fn validate_answer_inputs(expected: &str, choice: &str, request_id: &str) -> Result<()> {
+    if request_id.trim().is_empty() || request_id.trim() != request_id {
+        return Err("request-id must not be empty".into());
+    }
     if expected.is_empty() {
         return Err("expected prompt must not be empty".into());
     }
     if choice.is_empty() || choice == "__other__" {
         return Err("choice must be a valid declared option".into());
-    }
-    if let Some(id) = request_id
-        && id.is_empty()
-    {
-        return Err("request-id must not be empty".into());
     }
     Ok(())
 }
@@ -134,23 +132,23 @@ pub fn execute(
     if op.name != ANSWER.name {
         return Err(format!("unsupported question operation {}", op.name).into());
     }
+    let request_id = options
+        .get_one::<String>("request-id")
+        .ok_or("missing request-id")?;
     let expected = options
         .get_one::<String>("expect")
         .ok_or("missing expected prompt")?;
     let choice = options
         .get_one::<String>("choice")
         .ok_or("missing choice")?;
-    let request_id = options.get_one::<String>("request-id").map(String::as_str);
     validate_answer_inputs(expected, choice, request_id)?;
 
-    let mut payload = json!({
+    let payload = json!({
         "kind": "answer",
+        "request_id": request_id,
         "expected": expected,
         "choice": choice,
     });
-    if let Some(id) = request_id {
-        payload["request_id"] = json!(id);
-    }
 
     let reply = invoke(conn, script, payload)?;
     if reply["dispatched"] != true {
@@ -196,12 +194,42 @@ mod tests {
 
     #[test]
     fn rejects_invalid_answer_inputs() {
-        assert!(validate_answer_inputs("", "Blue", None).is_err());
-        assert!(validate_answer_inputs("Pick one?", "", None).is_err());
-        assert!(validate_answer_inputs("Pick one?", "__other__", None).is_err());
-        assert!(validate_answer_inputs("Pick one?", "Blue", Some("")).is_err());
-        assert!(validate_answer_inputs("Pick one?", "Blue", None).is_ok());
-        assert!(validate_answer_inputs("Pick one?", "Blue", Some("toolu_1")).is_ok());
+        assert!(validate_answer_inputs("", "Blue", "toolu_1").is_err());
+        assert!(validate_answer_inputs("Pick one?", "", "toolu_1").is_err());
+        assert!(validate_answer_inputs("Pick one?", "__other__", "toolu_1").is_err());
+        assert!(validate_answer_inputs("Pick one?", "Blue", "").is_err());
+        assert!(validate_answer_inputs("Pick one?", "Blue", " toolu_1").is_err());
+        assert!(validate_answer_inputs("Pick one?", "Blue", "toolu_1").is_ok());
+        let parser = ANSWER.contract.unwrap().parser();
+        assert!(
+            parser
+                .clone()
+                .try_get_matches_from([
+                    "question answer",
+                    "--socket",
+                    "/tmp/s",
+                    "--expect",
+                    "Pick one?",
+                    "--choice",
+                    "Blue",
+                ])
+                .is_err()
+        );
+        assert!(
+            parser
+                .try_get_matches_from([
+                    "question answer",
+                    "--socket",
+                    "/tmp/s",
+                    "--request-id",
+                    "toolu_1",
+                    "--expect",
+                    "Pick one?",
+                    "--choice",
+                    "Blue",
+                ])
+                .is_ok()
+        );
     }
 
     #[test]

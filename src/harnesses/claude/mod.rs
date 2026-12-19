@@ -184,7 +184,7 @@ pub fn execute(
         Target::Global(handle) => handle(args),
         Target::Socket(selector) => {
             let mut connection = connection.ok_or("missing inspector")?;
-            if op.name == capabilities::conversation::interrupt::INTERRUPT.name {
+            if op.name == capabilities::conversation::interrupt::CANCEL.name {
                 capabilities::conversation::interrupt::execute(
                     &mut connection,
                     selector,
