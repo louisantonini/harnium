@@ -37,6 +37,14 @@ Report three independent properties per capability.
 - Verified means at least one applicable implementation has passed [verification](#verification) in scope.
 - Available means at least one implementation is eligible for the specified live instance. Report unknown when eligibility cannot be established.
 
+### Non-TUI coverage
+
+`python3 tools/surface.py [binary] [--harness NAME] [--json]` reports the scoped inventory for adapters with a `surface.json`.
+Include native launch and independent harness effects. Exclude presentation, navigation and composer-only operations.
+Each adapter lists exceptions to the `interactive.*` exclusion under `runtime` and other interface exclusions under `interface_only`.
+Count each included operation once, including events with separate hook evidence. Access requirements apply even when an operation has a nonvisual effect.
+The JSON report lists the included and excluded operations, access requirements and unresolved pairs within scope.
+
 ### Fundamentals
 
 `python3 tools/fundamentals.py target/debug/harnctl [--harness NAME] [--json]` compares recorded claims against installed revisions.
