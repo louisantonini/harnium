@@ -62,8 +62,15 @@ with tempfile.TemporaryDirectory() as work:
     assert prompt in loaded["user_text"]
     assert loaded["chunks"][0]["role"] == "user" and loaded["chunks"][-1]["role"] == "assistant"
     run("turn", "start", *target, "--text", prompt, "--append-system-prompt", "conflict", expected=False)
-    continued = run("turn", "start", *target, "--text", "Reply exactly HARNCTL_RESUMED. No tools.")
+    family = "gemini-4-hydrogen"
+    run("session", "model", *target, "--expect", "wrong", "--model", family, expected=False)
+    selected = run("session", "model", *target, "--model", family)
+    assert selected["verified"] and selected["model"] == family and selected["session_id"] == sid
+    for option in ("--model", "--mode", "--effort"):
+        run("turn", "start", *target, "--text", "never submit", option, "unavailable", expected=False)
+    continued = run("turn", "start", *target, "--model", family, "--effort", "low", "--mode", "plan", "--text", "Reply exactly HARNCTL_RESUMED. No tools.")
     assert continued["session_id"] == sid and continued["text"].strip() == "HARNCTL_RESUMED"
+    assert continued["settings"] == dict(model=family, thought_level="low", mode="plan")
     replay = run("session", "load", *target)
     assert code in replay["agent_text"] and "HARNCTL_RESUMED" in replay["agent_text"]
     fork = run("session", "fork", *target)

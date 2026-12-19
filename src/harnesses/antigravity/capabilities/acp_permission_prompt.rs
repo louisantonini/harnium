@@ -10,8 +10,7 @@
 //! - Persistent permission options (`allow_always`, `reject_always`), mismatched IDs, second
 //!   permission requests, non-permission client requests, EOF, malformed frames, and timeouts all
 //!   refuse the server request with JSON-RPC `-32601` and abort fail-closed.
-//! - Verification is bounded to synthetic ACP stdio fixtures only; no live `agy` process, user
-//!   account, real session, or TUI synchrony guarantee is claimed.
+//! - Live verification covers a one-time denial on an owned ACP prompt.
 
 use super::super::{
     acp_permission_client::{
@@ -70,7 +69,7 @@ pub const INVENTORY: &[Operation] = &[Operation::new(
     "acp.permission.prompt",
     "Submit a caller-owned ACP prompt with one-time explicit stdin permission interaction",
     "agy acp · session/prompt · session/request_permission",
-    &[acp_stdio_unverified(run_cli)],
+    &[acp_stdio_unverified(run_cli).tested_on("1.5.31","tests/antigravity_control.py","Authenticated ACP force_ask and one-time denial on an owned prompt")],
 )
 .bind(Contract {
     path: "permission prompt",

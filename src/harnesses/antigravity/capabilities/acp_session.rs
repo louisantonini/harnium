@@ -589,7 +589,7 @@ pub struct SessionConfigOption {
 }
 
 impl SessionConfigOption {
-    fn from_json(value: &Value) -> Result<Self, AcpSessionError> {
+    pub(crate) fn from_json(value: &Value) -> Result<Self, AcpSessionError> {
         let obj = value.as_object().ok_or_else(|| {
             AcpSessionError::InvalidMessage("configOption entry must be an object".into())
         })?;

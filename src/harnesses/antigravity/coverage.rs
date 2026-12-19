@@ -178,15 +178,17 @@ fn report(version: &str) -> Value {
                 let verified = version == TARGET
                     && cfg!(all(target_os = "macos", target_arch = "aarch64"))
                     && evidence.is_some_and(|e| e.version == version);
-                let kind = if route.id == "acp" {
-                    "acp_stdio"
-                } else {
-                    "global"
+                let kind = match route.id {
+                    "acp" => "acp_stdio",
+                    "terminal-process" => "process",
+                    "hooks-json" => "workspace",
+                    _ => "global",
                 };
                 access.entry(kind).or_insert_with(|| json!({}))[op.name] = json!(verified);
                 let available = match (op.name, version, route.id) {
                     ("capabilities", _, _) => Some(true),
                     (_, v, _) if v != TARGET => Some(false),
+                    (_, _, "hooks-json") => None,
                     (_, _, "terminal-process") => Some(cfg!(target_os = "macos")),
                     ("account.usage" | "session.conversations.list", _, _) | (_, _, "acp") => None,
                     _ => Some(true),

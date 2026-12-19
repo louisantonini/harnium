@@ -18,7 +18,7 @@
 //!     and returns [`AcpCancelError::CancelUnconfirmed`] rather than claiming cancellation succeeded.
 //!   - Restores the previous `SIGINT` handler on drop only while our installed handler still owns
 //!     the binding.
-//! - Verification is bounded to synthetic ACP stdio protocol fixtures only.
+//! - Live verification covers a caller-owned ACP prompt.
 
 use serde_json::{Map, Value, json};
 use std::fmt;

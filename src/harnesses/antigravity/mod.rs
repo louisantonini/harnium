@@ -14,11 +14,12 @@ mod capabilities {
     pub mod acp_stream;
     #[allow(dead_code)]
     pub mod acp_turn;
-    pub mod interactive;
-    pub mod config;
     pub mod cli;
+    pub mod config;
     pub mod extensions;
+    pub mod hooks;
     pub mod instances;
+    pub mod interactive;
     pub mod launch;
     pub mod models;
     pub mod print;
@@ -46,6 +47,7 @@ pub const TARGET: &str = interfaces::acp::TARGET_ANTIGRAVITY_REVISION;
 pub const HELP: &str = "Antigravity CLI 1.5.31 (agy). ACP commands start a disposable stdio server. Session targets are scoped to a canonical project directory. A saved session ID does not identify a running TUI.";
 const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
+    ("hooks", capabilities::hooks::INVENTORY),
     ("instance", &[capabilities::instances::DISCOVER]),
     ("launch", launch::INVENTORY),
     ("print", print::INVENTORY),
@@ -61,6 +63,10 @@ const GROUPS: &[(&str, &[Operation])] = &[
 pub(crate) fn parameter_command(group: &str, op: &Operation) -> Option<&'static str> {
     op.parameter?;
     match group {
+        "hooks" => Some("hooks create"),
+        "acp" if matches!(op.name, "acp.session.close" | "acp.turn.tool-calls") => {
+            Some("turn events")
+        }
         "acp" => Some("turn start"),
         "launch" | "session" => Some("launch"),
         _ => None,
@@ -124,10 +130,21 @@ pub fn execute(
     };
     let mut meta =
         json!({"harness":NAME,"capability":op.name,"implementation":route.id,"outcome":outcome});
-    if op.name == "acp.turn.prompt"
+    if matches!(op.name, "hooks.register.config" | "acp.turn.events")
         && let Some(m) = matches
     {
         meta["controls"] = json!(command_controls(spec.path, m));
+    }
+    if op.name == "acp.turn.prompt"
+        && let Some(m) = matches
+    {
+        let mut controls = command_controls(spec.path, m);
+        for (input, operation) in [("model", "acp.session.model"), ("mode", "acp.session.mode")] {
+            if m.contains_id(input) {
+                controls.push(operation);
+            }
+        }
+        meta["controls"] = json!(controls);
     }
     if let Some(mut out) = trace {
         let mut receipt = meta.clone();
@@ -149,8 +166,10 @@ pub fn execute(
 fn unique_inventory_and_command_paths() {
     let mut ids = std::collections::HashSet::new();
     let mut paths = std::collections::HashSet::new();
-    let mut inputs_by_command: std::collections::HashMap<&'static str, std::collections::HashSet<String>> =
-        std::collections::HashMap::new();
+    let mut inputs_by_command: std::collections::HashMap<
+        &'static str,
+        std::collections::HashSet<String>,
+    > = std::collections::HashMap::new();
     for (_, ops) in GROUPS {
         for op in *ops {
             if let Some(spec) = op.contract {

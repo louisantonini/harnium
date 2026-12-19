@@ -72,7 +72,7 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         jobs = []
         for test in args.tests or by_test:
-            if test == "tests/antigravity_account.py" and not args.agy_account:
+            if test in {"tests/antigravity_account.py", "tests/antigravity_hooks.py", "tests/antigravity_control.py", "tests/antigravity_events.py"} and not args.agy_account:
                 if args.tests:
                     parser.error(f"{test} requires --agy-account")
                 print(f"Skipped {test} without --agy-account")

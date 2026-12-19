@@ -95,41 +95,6 @@ pub const INVENTORY: &[Operation] = &[
         response: Response::Native("Antigravity streams and exit status"),
     }),
     Operation::discovered(
-        "hooks.register.config",
-        "Discover and load hooks.json definitions from workspace .agents/ (and .agent/, _agents/, _agent/), ~/.gemini/config/hooks.json, and enabled plugins",
-        "agy-customizations/docs/hooks.md; cortex/customization/hooks/jsonhook#ParseHooksFile",
-    ),
-    Operation::discovered(
-        "hooks.SessionStart",
-        "Run SessionStart command hooks once when a new session starts and optionally inject steps",
-        "agy-customizations/docs/hooks.md; hooks_pb.SessionStartHookArgs/Result; hookcaller.CallSessionStartHook",
-    ),
-    Operation::discovered(
-        "hooks.PreToolUse",
-        "Run regex-matched PreToolUse command hooks before tool execution to allow, deny, ask, override permissions, or overwrite arguments",
-        "agy-customizations/docs/hooks.md; hooks_pb.PreToolHookArgs/Result; hookcaller.CallPreToolHook",
-    ),
-    Operation::discovered(
-        "hooks.PostToolUse",
-        "Run regex-matched PostToolUse command hooks after tool completion to inspect results or overwriteResult",
-        "agy-customizations/docs/hooks.md; hooks_pb.PostToolHookArgs/Result; hookcaller.CallPostToolHook",
-    ),
-    Operation::discovered(
-        "hooks.PreInvocation",
-        "Run PreInvocation command hooks before each model call to inject steps or terminate the turn",
-        "agy-customizations/docs/hooks.md; hooks_pb.PreInvocationHookArgs/Result; hookcaller.CallPreInvocationHook",
-    ),
-    Operation::discovered(
-        "hooks.PostInvocation",
-        "Run PostInvocation command hooks after model/tool invocation to inject steps or force continuation/termination",
-        "agy-customizations/docs/hooks.md; hooks_pb.PostInvocationHookArgs/Result; hookcaller.CallPostInvocationHook",
-    ),
-    Operation::discovered(
-        "hooks.Stop",
-        "Run Stop command hooks on loop termination with decision=continue to keep executing",
-        "agy-customizations/docs/hooks.md; hooks_pb.StopHookArgs/Result; hookcaller.CallStopHook",
-    ),
-    Operation::discovered(
         "extensions.skill.discover",
         "Discover skills (SKILL.md, .agents/skills, ~/.gemini/config/skills, ~/.agents/skills, skills.json, plugin skills/) for progressive-disclosure model injection",
         "agy-customizations/SKILL.md; agy-customizations/docs/skills.md; language_server/backend/skills.go",

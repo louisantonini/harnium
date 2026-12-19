@@ -104,11 +104,28 @@ pub const INVENTORY: &[Operation] = &[
             ("parent_id", Shape::String),
         ])),
     }),
-    Operation::discovered(
+    Operation::new(
+        "acp.turn.events",
+        "Submit a prompt and emit session, turn and usage events without message content",
+        "agy acp · session/new · session/resume · session/prompt · session/update",
+        &[live_events()],
+    ).bind(Contract{
+        path:"turn events",
+        args:||{
+            let mut args=project_args();
+            args.extend([option("session","ID"),option("text","TEXT").required(true),
+                flag("tools").help("Include tool IDs, kinds and statuses"),
+                flag("close").help("Request and confirm session/close after the turn")]);
+            args
+        },
+        effect:Effect::Submit,response:Response::Stream(STREAM_SHAPE),
+    }),
+    Operation::new(
         "acp.session.close",
-        "Close the ACP session",
+        "Close the ACP session on this connection after the prompt finishes",
         "agy acp · session/close",
-    ),
+        &[live_events()],
+    ).parameter("close"),
     Operation::new(
         "acp.session.mode",
         "Select the mode for the active ACP session",
@@ -135,7 +152,7 @@ pub const INVENTORY: &[Operation] = &[
         "acp.session.model",
         "Select the model for the active ACP session on this connection with exact model validation and same-connection readback (connection-local; does not persist across new connections or change other sessions)",
         "agy acp · session/set_config_option · session/set_model",
-        &[stdio_unverified(model)],
+        &[stdio_scoped(model, "Authenticated ACP model change and same-connection resume readback")],
     )
     .bind(Contract {
         path: "session model",
@@ -168,12 +185,15 @@ pub const INVENTORY: &[Operation] = &[
             a.extend([
                 option("session", "ID"),
                 option("text", "TEXT").required(true),
+                option("model","FAMILY").help("ACP model family ID, applied before effort on this connection"),
+                option("effort","LEVEL"),
+                option("mode","MODE").help("ACP session permission mode for this connection"),
                 option("append-system-prompt", "INSTRUCTIONS").conflicts_with("session"),
                 flag("include-context"),
                 option("cancel-grace-ms", "MS"),
             ]);
             for op in INVENTORY {
-                if let Some(name) = op.parameter {
+                if let Some(name) = op.parameter && super::super::parameter_command("acp",op)==Some("turn start") {
                     let input = a
                         .iter_mut()
                         .find(|arg| arg.get_id() == name)
@@ -203,7 +223,7 @@ pub const INVENTORY: &[Operation] = &[
         "acp.turn.cancel",
         "Cancel an in-flight prompt on our own ACP connection via local SIGINT (session/cancel)",
         "agy acp · session/cancel",
-        &[stdio_unverified(prompt)],
+        &[stdio_unverified(prompt).tested_on("1.5.31","tests/antigravity_control.py","SIGINT during an owned ACP turn, cancellation acknowledged by AGY")],
     )
     .parameter("cancel-grace-ms"),
     Operation::new(
@@ -290,11 +310,12 @@ pub const INVENTORY: &[Operation] = &[
         "Sign out of the ACP server, cancel active sessions, and clear saved credentials",
         "agy acp · initialize.agentCapabilities.auth.logout · logout",
     ),
-    Operation::discovered(
+    Operation::new(
         "acp.session.thought-level",
-        "Select the reasoning thought level for the active ACP session via session/set_config_option (thought_level / thinking_level)",
-        "agy acp · session/set_config_option · cli/acp/server/config_options.go",
-    ),
+        "Select an advertised reasoning level before submitting the prompt on this connection",
+        "agy acp · session/set_config_option · thought_level",
+        &[stdio_scoped(prompt, "ACP thought_level readback and effective model in a SessionStart hook")],
+    ).parameter("effort"),
     Operation::discovered(
         "acp.session.additional-directories",
         "Attach additional workspace directories to an ACP session on session/new, session/fork, session/prompt, or agy acp --add-dir",
@@ -335,11 +356,12 @@ pub const INVENTORY: &[Operation] = &[
         "Observe streamed assistant reasoning chunks via ACP session/update (agent_thought_chunk)",
         "agy acp · session/update.agent_thought_chunk",
     ),
-    Operation::discovered(
+    Operation::new(
         "acp.turn.tool-calls",
-        "Observe tool call creation and status/output updates via ACP session/update (tool_call, tool_call_update)",
+        "Observe tool creation and status updates during a submitted turn",
         "agy acp · session/update.tool_call · session/update.tool_call_update",
-    ),
+        &[live_events()],
+    ).parameter("tools"),
     Operation::discovered(
         "acp.turn.auto-review",
         "Observe auto-approval and escalation trigger metadata on tool_call and session/request_permission",
@@ -546,25 +568,79 @@ fn fork(m: &ArgMatches) -> Result<Output> {
         json!({"session_id":child.child_session_id(),"parent_id":child.parent_session_id(),"project":ws.path()}),
     ))
 }
+fn configure(
+    c: &mut Connection,
+    id: &str,
+    mut options: Vec<super::acp_session::SessionConfigOption>,
+    m: &ArgMatches,
+) -> Result<serde_json::Value> {
+    use super::acp_session::SessionConfigOption;
+    let mut applied = json!({});
+    // Model changes can replace both the allowed levels and the default effort.
+    for (input, key) in [
+        ("model", "model"),
+        ("effort", "thought_level"),
+        ("mode", "mode"),
+    ] {
+        if !m.contains_id(input) {
+            continue;
+        }
+        let value = arg(m, input)?;
+        let mut matching = options.iter().filter(|o| o.id == key);
+        let option = matching
+            .next()
+            .ok_or_else(|| format!("ACP did not advertise {key}"))?;
+        if matching.next().is_some()
+            || !option
+                .options
+                .as_ref()
+                .and_then(|v| v.as_array())
+                .is_some_and(|choices| choices.iter().any(|entry| entry["value"] == value))
+        {
+            return Err(format!("unavailable or ambiguous ACP --{input} value").into());
+        }
+        let reply = c.runtime.client_mut().request(
+            "session/set_config_option",
+            Some(json!({"sessionId":id,"configId":key,"value":value})),
+        )?;
+        options = reply["configOptions"]
+            .as_array()
+            .ok_or("missing ACP config readback")?
+            .iter()
+            .map(SessionConfigOption::from_json)
+            .collect::<std::result::Result<_, _>>()?;
+        applied[key] = json!(value);
+        for (k, v) in applied.as_object().unwrap() {
+            let mut matching = options.iter().filter(|o| &o.id == k);
+            if matching.next().and_then(|o| o.current_value.as_ref()) != Some(v)
+                || matching.next().is_some()
+            {
+                return Err(format!("ACP did not confirm {k}").into());
+            }
+        }
+    }
+    Ok(applied)
+}
+
 fn prompt(m: &ArgMatches) -> Result<Output> {
     let text = arg(m, "text")?;
     let cancel_config = match m.get_one::<String>("cancel-grace-ms") {
         Some(raw) => {
-            let ms = raw
-                .trim()
-                .parse::<u64>()
-                .map_err(|_| "invalid --cancel-grace-ms (expected positive integer milliseconds)")?;
+            let ms = raw.trim().parse::<u64>().map_err(
+                |_| "invalid --cancel-grace-ms (expected positive integer milliseconds)",
+            )?;
             CancelConfig::from_grace_ms(ms)?
         }
         None => CancelConfig::default(),
     };
     let mut c = Connection::open(m)?;
-    let id = if m.contains_id("session") {
+    let (id, options) = if m.contains_id("session") {
         let id = arg(m, "session")?;
         c.require_session(id)?;
-        c.runtime
+        let resumed = c
+            .runtime
             .session_resume(&SessionResumeRequest::new(id, c.ws.path()))?;
-        id.to_owned()
+        (id.to_owned(), resumed.config_options)
     } else {
         let mut request = SessionNewRequest::new(c.ws.path());
         if m.contains_id("append-system-prompt") {
@@ -583,8 +659,10 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
                 json!({"systemPrompt":{"append": instructions}}),
             )]));
         }
-        c.runtime.session_new(&request)?.session_id
+        let created = c.runtime.session_new(&request)?;
+        (created.session_id, created.config_options)
     };
+    let settings = configure(&mut c, &id, options.unwrap_or_default(), m)?;
     let report = prompt_with_sigint_cancel(
         &mut c.runtime,
         &PromptRequest::text(&id, text)?,
@@ -607,6 +685,7 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
         "text": report.turn.live.agent_text,
         "stop_reason": stop,
         "context": context,
+        "settings":settings,
         "cancel_sent": report.cancel_sent,
         "cancel_confirmed": report.cancel_confirmed,
     })))
@@ -614,21 +693,112 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
 fn parse_optional_usize(m: &ArgMatches, k: &str) -> Result<Option<usize>> {
     match m.get_one::<String>(k) {
         None => Ok(None),
-        Some(raw) => Ok(Some(
-            raw.parse::<usize>()
-                .map_err(|_| format!("invalid --{k}: expected non-negative integer"))?,
-        )),
+        Some(raw) => {
+            Ok(Some(raw.parse::<usize>().map_err(|_| {
+                format!("invalid --{k}: expected non-negative integer")
+            })?))
+        }
     }
 }
 fn parse_optional_u64(m: &ArgMatches, k: &str) -> Result<Option<u64>> {
     match m.get_one::<String>(k) {
         None => Ok(None),
-        Some(raw) => Ok(Some(
-            raw.parse::<u64>()
-                .map_err(|_| format!("invalid --{k}: expected non-negative integer"))?,
-        )),
+        Some(raw) => {
+            Ok(Some(raw.parse::<u64>().map_err(|_| {
+                format!("invalid --{k}: expected non-negative integer")
+            })?))
+        }
     }
 }
+const fn live_events() -> Implementation {
+    stdio_unverified(events).tested_on(
+        "1.5.31",
+        "tests/antigravity_events.py",
+        "Caller-owned ACP session, active tool status and usage, terminal stop and explicit close",
+    )
+}
+
+fn events(m: &ArgMatches) -> Result<Output> {
+    use super::super::interfaces::acp::{StreamControl, StreamRequestOutcome};
+    use super::{
+        acp_session::SessionCloseRequest,
+        acp_turn::{PromptResponse, SessionUpdate},
+    };
+    let text = arg(m, "text")?;
+    let mut c = Connection::open(m)?;
+    let close = m.get_flag("close");
+    if close && !c.runtime.capabilities().supports(SessionCapability::Close) {
+        return Err("session close unsupported".into());
+    }
+    let (id, started) = if m.contains_id("session") {
+        let id = arg(m, "session")?;
+        c.require_session(id)?;
+        c.runtime
+            .session_resume(&SessionResumeRequest::new(id, c.ws.path()))?;
+        (id.to_owned(), "session_resumed")
+    } else {
+        (
+            c.runtime
+                .session_new(&SessionNewRequest::new(c.ws.path()))?
+                .session_id,
+            "session_created",
+        )
+    };
+    let emit = |mut event: serde_json::Value| -> Result<()> {
+        event["session_id"] = json!(id);
+        let mut out = std::io::stdout().lock();
+        writeln!(
+            out,
+            "{}",
+            json!({"meta":{"harness":super::super::NAME,"capability":"acp.turn.events","implementation":"acp","outcome":"observed"},"result":event})
+        )?;
+        out.flush()?;
+        Ok(())
+    };
+    emit(json!({"event":started}))?;
+    let request = PromptRequest::text(&id, text)?;
+    let tools = m.get_flag("tools");
+    let mut failure = None;
+    let mut active = false;
+    let outcome=c.runtime.client_mut().request_streaming("session/prompt",Some(request.to_params_json()),Duration::from_secs(120),|notification|{
+        let Some(update)=notification.as_session_update() else{return StreamControl::Continue};
+        if update.session_id.as_deref()!=Some(&id){return StreamControl::Continue;}
+        let result=(||->Result<()>{
+            let parsed=SessionUpdate::from_json(&update.update)?;
+            let event=match parsed{
+                SessionUpdate::AgentMessageChunk(_)|SessionUpdate::AgentThoughtChunk(_)=>None,
+                SessionUpdate::ToolCall{tool_call_id,kind,status,..}|SessionUpdate::ToolCallUpdate{tool_call_id,kind,status,..}=>tools.then(||json!({"event":update.kind,"tool_call_id":tool_call_id,"kind":kind,"status":status})),
+                SessionUpdate::UsageUpdate(v)=>{
+                    if let (Some(used),Some(size))=(v.used,v.size){emit(json!({"event":"context","used":used,"size":size}))?;}
+                    return Ok(())
+                },
+                _=>return Ok(())
+            };
+            if !active{emit(json!({"event":"turn_active"}))?;active=true;}
+            if let Some(v)=event{emit(v)?;}
+            Ok(())
+        })();
+        if let Err(e)=result{failure=Some(e);return StreamControl::Stop;}
+        StreamControl::Continue
+    })?;
+    if let Some(e) = failure {
+        return Err(e);
+    }
+    let StreamRequestOutcome::Completed(result) = outcome else {
+        return Err("event stream incomplete".into());
+    };
+    if result.get("sessionId").is_some_and(|v| v != &id) {
+        return Err("unexpected ACP session".into());
+    }
+    let response = PromptResponse::from_json(&result)?;
+    emit(json!({"event":"turn_completed","stop_reason":response.stop_reason.as_str()}))?;
+    if close {
+        c.runtime.session_close(&SessionCloseRequest::new(&id))?;
+        emit(json!({"event":"session_closed"}))?;
+    }
+    Ok(Output::Streamed)
+}
+
 fn stream_text(m: &ArgMatches) -> Result<Output> {
     let text = arg(m, "text")?;
     let mut limits = StreamLimits::default();
@@ -714,11 +884,8 @@ fn model(m: &ArgMatches) -> Result<Output> {
         )?
         .1
     } else if c.runtime.capabilities().supports(SessionCapability::Load) {
-        AcpOptionsRuntime::load_session(
-            &mut c.runtime,
-            &SessionLoadRequest::new(id, c.ws.path()),
-        )?
-        .1
+        AcpOptionsRuntime::load_session(&mut c.runtime, &SessionLoadRequest::new(id, c.ws.path()))?
+            .1
     } else {
         return Err("ACP server advertises neither session/resume nor session/load".into());
     };
@@ -747,7 +914,7 @@ mod tests {
     use crate::core::contract::{Effect, Response};
 
     #[test]
-    fn session_model_contract_is_typed_and_truthfully_unverified() {
+    fn session_model_contract_is_typed_and_scoped() {
         let op = INVENTORY
             .iter()
             .find(|op| op.name == "acp.session.model")
@@ -755,11 +922,10 @@ mod tests {
         assert!(op.implemented());
         assert_eq!(op.implementations.len(), 1);
         assert_eq!(op.implementations[0].id, "acp");
-        assert!(
-            op.implementations[0].tested.is_none(),
-            "synthetic-only model selection must not claim live verified evidence"
+        assert_eq!(
+            op.implementations[0].tested.as_ref().unwrap().test,
+            "tests/antigravity_account.py"
         );
-
         let spec = op.contract.expect("acp.session.model has contract");
         assert_eq!(spec.path, "session model");
         assert!(matches!(spec.effect, Effect::Edit));
@@ -807,13 +973,9 @@ mod tests {
 
         assert!(
             parser
-                .try_get_matches_from([
-                    "model",
-                    "--project",
-                    "/tmp/proj",
-                    "--session",
-                    "ag-sess-1",
-                ])
+                .try_get_matches_from(
+                    ["model", "--project", "/tmp/proj", "--session", "ag-sess-1",]
+                )
                 .is_err(),
             "--model must be required"
         );

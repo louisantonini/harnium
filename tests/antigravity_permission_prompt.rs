@@ -300,8 +300,8 @@ fn capabilities_exposes_permission_prompt_truthfully_and_preserves_turn_start() 
     let perm_op = &result["reference"]["acp.permission.prompt"];
     assert_eq!(perm_op["command"], "permission prompt");
     assert_eq!(perm_op["implemented"], true);
-    // Truthful verification boundary: synthetic tests only, so verified must be false.
-    assert_eq!(perm_op["verified"], false);
+    assert_eq!(perm_op["implementations"][0]["test"], "tests/antigravity_control.py");
+    assert_eq!(perm_op["verified"], cfg!(all(target_os = "macos", target_arch = "aarch64")));
     assert!(perm_op["available"].is_null());
     assert_eq!(perm_op["contract"]["effect"], "intercept");
     assert_eq!(perm_op["contract"]["output"]["mode"], "ndjson");
