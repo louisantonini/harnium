@@ -20,6 +20,8 @@ sys.dont_write_bytecode = True
 
 binary = Path(sys.argv[1]).resolve(strict=True)
 
+stream_tool_started = threading.Event()
+stream_tool_release = threading.Event()
 subagent_entered = threading.Event()
 subagent_release = threading.Event()
 subagent_turn_done = threading.Event()
@@ -58,18 +60,40 @@ class LiveMessages(BaseHTTPRequestHandler):
                     usage=dict(input_tokens=10, output_tokens=0),
                 ),
             )
+            # Emit thinking block so turn.stream captures thinking indicator
             self._event(
                 "content_block_start",
                 index=0,
-                content_block=dict(type="tool_use", id="toolu_live_agent_1", name="Agent", input={}),
+                content_block=dict(type="thinking", thinking=""),
             )
-            payload = json.dumps(dict(description="live probe worker", prompt="live-subagent-prompt"))
             self._event(
                 "content_block_delta",
                 index=0,
-                delta=dict(type="input_json_delta", partial_json=payload),
+                delta=dict(type="thinking_delta", thinking="planning live probe"),
             )
             self._event("content_block_stop", index=0)
+
+            # Stream Agent tool_use block and hold mid-stream so turn.stream observes it
+            self._event(
+                "content_block_start",
+                index=1,
+                content_block=dict(type="tool_use", id="toolu_live_agent_1", name="Agent", input={}),
+            )
+            payload = json.dumps(dict(description="live probe worker", prompt="live-subagent-prompt"))
+            half = len(payload) // 2
+            self._event(
+                "content_block_delta",
+                index=1,
+                delta=dict(type="input_json_delta", partial_json=payload[:half]),
+            )
+            stream_tool_started.set()
+            stream_tool_release.wait(timeout=15)
+            self._event(
+                "content_block_delta",
+                index=1,
+                delta=dict(type="input_json_delta", partial_json=payload[half:]),
+            )
+            self._event("content_block_stop", index=1)
             self._event(
                 "message_delta",
                 delta=dict(stop_reason="tool_use", stop_sequence=None),
@@ -163,14 +187,14 @@ def run_test(home: Path, port: int) -> None:
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr, caps_proc.stdout[:300])
     caps = json.loads(caps_proc.stdout)
     assert caps["version_match"], caps["installed_version"]
-    assert caps["reference"]["subagents"]["implemented"] is True
-    assert caps["reference"]["subagents"]["verified"] is True
-    assert caps["reference"]["subagents"]["available"] is None
-
-    # Negative cases before launch
-    assert invoke("subagents").returncode != 0
-    assert invoke("subagents", str(sock)).returncode != 0
-    assert invoke("subagents", str(sock), "extra").returncode != 0
+    for op in ("subagents", "turn.stream"):
+        assert caps["reference"][op]["implemented"] is True, op
+        assert caps["reference"][op]["verified"] is True, op
+        assert caps["reference"][op]["available"] is None, op
+        # Negative cases before launch
+        assert invoke(op).returncode != 0, op
+        assert invoke(op, str(sock)).returncode != 0, op
+        assert invoke(op, str(sock), "extra").returncode != 0, op
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
@@ -242,11 +266,13 @@ def run_test(home: Path, port: int) -> None:
                 ready = True
                 break
         assert ready, "Claude composer did not become ready"
+        drain(0.1)
 
-        # Idle state
+        # Idle states
         assert read("subagents") == {"running": 0, "subagents": []}
+        assert read("turn.stream") == {"tool_uses": [], "thinking": None}
 
-        # Trigger subagent and hold it active
+        # Submit prompt
         os.write(master, b"live-subagent-trigger")
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
@@ -255,6 +281,26 @@ def run_test(home: Path, port: int) -> None:
                 break
         os.write(master, b"\r")
 
+        # 1. Verify active turn.stream (thinking + streaming tool_use)
+        deadline = time.monotonic() + 10
+        while not stream_tool_started.is_set() and time.monotonic() < deadline:
+            drain()
+        assert stream_tool_started.is_set(), "Streaming tool_use did not start"
+
+        streaming = None
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            drain()
+            state = read("turn.stream")
+            if state["tool_uses"] and state["thinking"] is not None:
+                streaming = state
+                break
+        assert streaming is not None, read("turn.stream")
+        assert streaming["tool_uses"] == [{"index": 1, "id": "toolu_live_agent_1", "name": "Agent"}], streaming
+        assert streaming["thinking"] == {"text": "planning live probe", "streaming": False}, streaming
+        stream_tool_release.set()
+
+        # 2. Verify active subagents
         deadline = time.monotonic() + 10
         while not subagent_entered.is_set() and time.monotonic() < deadline:
             drain()
@@ -284,12 +330,18 @@ def run_test(home: Path, port: int) -> None:
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             drain(0.1)
-            if subagent_turn_done.is_set() and read("subagents") == {"running": 0, "subagents": []}:
+            if (
+                subagent_turn_done.is_set()
+                and read("subagents") == {"running": 0, "subagents": []}
+                and read("turn.stream")["tool_uses"] == []
+            ):
                 break
         assert subagent_turn_done.is_set(), "Main turn after subagent did not finish"
         assert read("subagents") == {"running": 0, "subagents": []}
-        print("Live subagents inspection (idle, active, completed, negative cases) verified.")
+        assert read("turn.stream")["tool_uses"] == []
+        print("Live subagents and turn.stream inspection (idle, active, completed, negative cases) verified.")
     finally:
+        stream_tool_release.set()
         subagent_release.set()
         if slave != -1:
             os.close(slave)
@@ -302,8 +354,9 @@ def run_test(home: Path, port: int) -> None:
                 proc.wait(timeout=3)
         os.close(master)
 
-    # Negative case after process exit
-    assert invoke("subagents", str(sock)).returncode != 0
+    # Negative cases after process exit
+    for op in ("subagents", "turn.stream"):
+        assert invoke(op, str(sock)).returncode != 0, op
 
 
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-") as tmp, ThreadingHTTPServer(
@@ -313,5 +366,6 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-") as tmp, Threadin
     try:
         run_test(Path(tmp).resolve(), server.server_port)
     finally:
+        stream_tool_release.set()
         subagent_release.set()
         server.shutdown()

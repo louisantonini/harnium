@@ -53,9 +53,10 @@ pub const OPERATIONS: &[Operation] = &[
         "Claude TUI · turn.getSnapshot",
         "turn.js",
     ),
-    Operation::discovered(
+    live!(
         "turn.stream",
         "Inspect streaming tool and thinking indicators",
         "Claude TUI · turn.stream.getSnapshot",
+        "turn_stream.js",
     ),
 ];
