@@ -23,13 +23,14 @@ Maintain reusable discovery commands separately from the runtime CLI. Discard ra
 ## Coverage
 
 Inventory completeness measures whether discovery accounts for the target harness's capabilities.
-For each declared scope, use every distinct known operation applicable to that scope at the target revision as the denominator.
-Count each operation once regardless of the number of interfaces, aliases or implementations.
-Report gaps by instance type. Count an operation as fully covered only when verified implementations cover every applicable instance type in scope.
+For each declared scope, use every distinct known capability applicable to that scope at the target revision as the denominator.
+Count independently testable effects once across commands, parameters, interfaces and aliases.
+Count commands separately. Values, spelling variants and unverified native passthrough add no coverage.
+Report gaps by instance type. Count a capability as fully covered only when verified implementations cover every applicable instance type in scope.
 Label counts provisional while overlaps remain unresolved.
 Keep inventory completeness explicit even when every inventoried operation is verified.
 
-Report three independent properties per operation.
+Report three independent properties per capability.
 
 - Implemented means at least one implementation fulfils the contract in scope.
 - Verified means at least one applicable implementation has passed [verification](#verification) in scope.
@@ -38,7 +39,7 @@ Report three independent properties per operation.
 ## Verification
 
 Verify each implementation independently against the real harness under isolated conditions.
-Bind evidence to the exact harness revision, platform, instance type and implementation exercised.
+Bind evidence to an executable check, the exact harness revision, platform, instance type and implementation exercised.
 Check the observable outcome against the contract and confirm that [selection](ARCHITECTURE.md#selection) used the intended implementation.
 Test unavailable states and rejected inputs as well as successful execution.
 Limit verification claims to the boundary observed when a dependency is simulated.
