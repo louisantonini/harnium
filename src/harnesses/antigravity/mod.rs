@@ -14,6 +14,8 @@ mod capabilities {
 }
 pub mod interfaces;
 #[allow(dead_code)]
+pub mod acp_options_runtime;
+#[allow(dead_code)]
 pub mod acp_runtime;
 
 #[test]
