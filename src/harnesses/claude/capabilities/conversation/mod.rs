@@ -59,6 +59,7 @@ pub const OPERATIONS: &[Operation] = &[
     interrupt::CANCEL,
     question::INSPECT,
     question::ANSWER,
+    question::ANSWER_MULTI,
     live!(
         "queue",
         "Inspect pending messages",

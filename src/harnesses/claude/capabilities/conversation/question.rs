@@ -1,7 +1,8 @@
 use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
-use clap::{Arg, ArgMatches};
+use clap::{Arg, ArgAction, ArgMatches};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 const ROUTES: &[Implementation] = &[Implementation {
@@ -15,6 +16,19 @@ const ROUTES: &[Implementation] = &[Implementation {
     "2.1.332",
     "tests/question.py",
     "pending AskUserQuestion clarification on a private inspector socket",
+)];
+
+const MULTI_ROUTES: &[Implementation] = &[Implementation {
+    id: "inspector",
+    interface: "Bun inspector over private Unix socket",
+    custom: true,
+    target: Target::Socket(include_str!("question.js")),
+    tested: None,
+}
+.tested_on(
+    "2.1.332",
+    "tests/claude_question_multiselect.py",
+    "pending single-question multi-select AskUserQuestion clarification on a private inspector socket",
 )];
 
 const CHOICE_SHAPE: Shape = Shape::Object(&[
@@ -44,6 +58,13 @@ const ANSWER_SHAPE: Shape = Shape::Object(&[
     ("request_id", Shape::String),
     ("prompt", Shape::String),
     ("choice", Shape::String),
+]);
+
+const ANSWER_MULTI_SHAPE: Shape = Shape::Object(&[
+    ("accepted", Shape::Boolean),
+    ("request_id", Shape::String),
+    ("prompt", Shape::String),
+    ("choices", Shape::Array(&Shape::String)),
 ]);
 
 fn target() -> Vec<Arg> {
@@ -82,6 +103,33 @@ pub const ANSWER: Operation = Operation::new(
     response: Response::Json(ANSWER_SHAPE),
 });
 
+pub const ANSWER_MULTI: Operation = Operation::new(
+    "question.answer-multi",
+    "Answer a pending single-question multi-select AskUserQuestion clarification matching an exact prompt and valid choices",
+    "Claude TUI · AskUserQuestion onUpdateQuestionState, onAnswer, onSubmit and onFinalResponse",
+    MULTI_ROUTES,
+)
+.bind(Contract {
+    path: "question answer-multi",
+    args: || {
+        let mut args = target();
+        args.extend([
+            option("request-id", "ID").required(true),
+            option("expect", "PROMPT").required(true),
+            option("choice", "CHOICE")
+                .required(true)
+                .action(ArgAction::Append),
+        ]);
+        args
+    },
+    effect: Effect::Submit,
+    response: Response::Json(ANSWER_MULTI_SHAPE),
+});
+
+pub fn handles(op: &Operation) -> bool {
+    op.name == INSPECT.name || op.name == ANSWER.name || op.name == ANSWER_MULTI.name
+}
+
 fn validate_answer_inputs(expected: &str, choice: &str, request_id: &str) -> Result<()> {
     if request_id.trim().is_empty() || request_id.trim() != request_id {
         return Err("request-id must not be empty".into());
@@ -89,8 +137,30 @@ fn validate_answer_inputs(expected: &str, choice: &str, request_id: &str) -> Res
     if expected.is_empty() {
         return Err("expected prompt must not be empty".into());
     }
-    if choice.is_empty() || choice == "__other__" {
+    if choice.is_empty() || choice == "__other__" || choice == "__chat__" {
         return Err("choice must be a valid declared option".into());
+    }
+    Ok(())
+}
+
+fn validate_multi_answer_inputs(expected: &str, choices: &[String], request_id: &str) -> Result<()> {
+    if request_id.trim().is_empty() || request_id.trim() != request_id {
+        return Err("request-id must not be empty".into());
+    }
+    if expected.is_empty() {
+        return Err("expected prompt must not be empty".into());
+    }
+    if choices.is_empty() {
+        return Err("at least one choice is required".into());
+    }
+    let mut seen = HashSet::with_capacity(choices.len());
+    for choice in choices {
+        if choice.is_empty() || choice == "__other__" || choice == "__chat__" {
+            return Err("choice must be a valid declared option".into());
+        }
+        if !seen.insert(choice.as_str()) {
+            return Err("duplicate choice in multi-select answer".into());
+        }
     }
     Ok(())
 }
@@ -119,6 +189,108 @@ fn invoke(conn: &mut Inspector, script: &str, input: Value) -> Result<Value> {
     checked(result["result"]["value"].clone())
 }
 
+fn wait_cleared(conn: &mut Inspector, script: &str, answered_id: &str) -> Result<()> {
+    let until = Instant::now() + Duration::from_millis(1500);
+    loop {
+        if let Ok(snapshot) = invoke(conn, script, json!({"kind": "inspect"})) {
+            let cleared = snapshot["pending"] == false
+                || snapshot["question"]["request_id"].as_str() != Some(answered_id);
+            if cleared {
+                return Ok(());
+            }
+        }
+        if Instant::now() >= until {
+            return Err("answer outcome unknown, inspect before retrying".into());
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+fn execute_multi_answer(
+    conn: &mut Inspector,
+    script: &str,
+    options: &ArgMatches,
+) -> Result<Output> {
+    let request_id = options
+        .get_one::<String>("request-id")
+        .ok_or("missing request-id")?;
+    let expected = options
+        .get_one::<String>("expect")
+        .ok_or("missing expected prompt")?;
+    let choices: Vec<String> = options
+        .get_many::<String>("choice")
+        .ok_or("missing choice")?
+        .cloned()
+        .collect();
+    validate_multi_answer_inputs(expected, &choices, request_id)?;
+
+    let prepare_reply = invoke(
+        conn,
+        script,
+        json!({
+            "kind": "answer_multi_prepare",
+            "request_id": request_id,
+            "expected": expected,
+            "choices": choices,
+        }),
+    )?;
+    if prepare_reply["prepared"] != true {
+        return Err("answer outcome unknown, inspect before retrying".into());
+    }
+    let answered_id = prepare_reply["request_id"]
+        .as_str()
+        .ok_or("answer outcome unknown, inspect before retrying")?
+        .to_owned();
+    let prompt = prepare_reply["prompt"]
+        .as_str()
+        .ok_or("answer outcome unknown, inspect before retrying")?
+        .to_owned();
+    let prepared_choices: Vec<String> = prepare_reply["choices"]
+        .as_array()
+        .and_then(|arr| {
+            arr.iter()
+                .map(|v| v.as_str().map(ToOwned::to_owned))
+                .collect::<Option<Vec<_>>>()
+        })
+        .ok_or("answer outcome unknown, inspect before retrying")?;
+    if prepared_choices != choices {
+        return Err("answer outcome unknown, inspect before retrying".into());
+    }
+
+    let submit_until = Instant::now() + Duration::from_millis(1500);
+    loop {
+        let submit_reply = invoke(
+            conn,
+            script,
+            json!({
+                "kind": "answer_multi_submit",
+                "request_id": answered_id,
+                "expected": prompt,
+                "choices": prepared_choices,
+            }),
+        )?;
+        if submit_reply["waiting"] == true {
+            if Instant::now() >= submit_until {
+                return Err("answer outcome unknown, inspect before retrying".into());
+            }
+            std::thread::sleep(Duration::from_millis(25));
+            continue;
+        }
+        if submit_reply["dispatched"] != true {
+            return Err("answer outcome unknown, inspect before retrying".into());
+        }
+        break;
+    }
+
+    wait_cleared(conn, script, &answered_id)?;
+    Ok(Output::Json(json!({
+        "accepted": true,
+        "request_id": answered_id,
+        "prompt": prompt,
+        "choices": prepared_choices,
+    })))
+}
+
 pub fn execute(
     conn: &mut Inspector,
     op: &Operation,
@@ -128,6 +300,9 @@ pub fn execute(
     if op.name == INSPECT.name {
         let value = invoke(conn, script, json!({"kind": "inspect"}))?;
         return Ok(Output::Json(value));
+    }
+    if op.name == ANSWER_MULTI.name {
+        return execute_multi_answer(conn, script, options);
     }
     if op.name != ANSWER.name {
         return Err(format!("unsupported question operation {}", op.name).into());
@@ -167,25 +342,13 @@ pub fn execute(
         .ok_or("answer outcome unknown, inspect before retrying")?
         .to_owned();
 
-    let until = Instant::now() + Duration::from_millis(1500);
-    loop {
-        if let Ok(snapshot) = invoke(conn, script, json!({"kind": "inspect"})) {
-            let cleared = snapshot["pending"] == false
-                || snapshot["question"]["request_id"].as_str() != Some(answered_id.as_str());
-            if cleared {
-                return Ok(Output::Json(json!({
-                    "accepted": true,
-                    "request_id": answered_id,
-                    "prompt": prompt,
-                    "choice": chosen,
-                })));
-            }
-        }
-        if Instant::now() >= until {
-            return Err("answer outcome unknown, inspect before retrying".into());
-        }
-        std::thread::sleep(Duration::from_millis(25));
-    }
+    wait_cleared(conn, script, &answered_id)?;
+    Ok(Output::Json(json!({
+        "accepted": true,
+        "request_id": answered_id,
+        "prompt": prompt,
+        "choice": chosen,
+    })))
 }
 
 #[cfg(test)]
@@ -197,6 +360,7 @@ mod tests {
         assert!(validate_answer_inputs("", "Blue", "toolu_1").is_err());
         assert!(validate_answer_inputs("Pick one?", "", "toolu_1").is_err());
         assert!(validate_answer_inputs("Pick one?", "__other__", "toolu_1").is_err());
+        assert!(validate_answer_inputs("Pick one?", "__chat__", "toolu_1").is_err());
         assert!(validate_answer_inputs("Pick one?", "Blue", "").is_err());
         assert!(validate_answer_inputs("Pick one?", "Blue", " toolu_1").is_err());
         assert!(validate_answer_inputs("Pick one?", "Blue", "toolu_1").is_ok());
@@ -233,6 +397,78 @@ mod tests {
     }
 
     #[test]
+    fn rejects_invalid_multi_answer_inputs_and_parses_repeated_choices() {
+        let s = |v: &str| v.to_owned();
+        assert!(validate_multi_answer_inputs("", &[s("Metrics")], "toolu_1").is_err());
+        assert!(validate_multi_answer_inputs("Features?", &[], "toolu_1").is_err());
+        assert!(validate_multi_answer_inputs("Features?", &[s("")], "toolu_1").is_err());
+        assert!(validate_multi_answer_inputs("Features?", &[s("__other__")], "toolu_1").is_err());
+        assert!(validate_multi_answer_inputs("Features?", &[s("__chat__")], "toolu_1").is_err());
+        assert!(
+            validate_multi_answer_inputs("Features?", &[s("Metrics"), s("Metrics")], "toolu_1")
+                .is_err()
+        );
+        assert!(validate_multi_answer_inputs("Features?", &[s("Metrics")], "").is_err());
+        assert!(validate_multi_answer_inputs("Features?", &[s("Metrics")], " toolu_1").is_err());
+        assert!(validate_multi_answer_inputs("Features?", &[s("Metrics")], "toolu_1").is_ok());
+        assert!(
+            validate_multi_answer_inputs("Features?", &[s("Metrics"), s("Logging")], "toolu_1")
+                .is_ok()
+        );
+
+        let parser = ANSWER_MULTI.contract.unwrap().parser();
+        assert!(
+            parser
+                .clone()
+                .try_get_matches_from([
+                    "question answer-multi",
+                    "--socket",
+                    "/tmp/s",
+                    "--expect",
+                    "Features?",
+                    "--choice",
+                    "Metrics",
+                ])
+                .is_err()
+        );
+        assert!(
+            parser
+                .clone()
+                .try_get_matches_from([
+                    "question answer-multi",
+                    "--socket",
+                    "/tmp/s",
+                    "--request-id",
+                    "toolu_1",
+                    "--expect",
+                    "Features?",
+                ])
+                .is_err()
+        );
+        let parsed = parser
+            .try_get_matches_from([
+                "question answer-multi",
+                "--socket",
+                "/tmp/s",
+                "--request-id",
+                "toolu_1",
+                "--expect",
+                "Features?",
+                "--choice",
+                "Metrics",
+                "--choice",
+                "Logging",
+            ])
+            .unwrap();
+        let choices: Vec<&str> = parsed
+            .get_many::<String>("choice")
+            .unwrap()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(choices, vec!["Metrics", "Logging"]);
+    }
+
+    #[test]
     fn response_shapes_accept_expected_payloads() {
         assert!(INSPECT_SHAPE.accepts(&json!({"pending": false, "question": null})));
         assert!(INSPECT_SHAPE.accepts(&json!({
@@ -256,6 +492,18 @@ mod tests {
             "request_id": "toolu_1",
             "prompt": "Which color?",
             "choice": "Red"
+        })));
+        assert!(ANSWER_MULTI_SHAPE.accepts(&json!({
+            "accepted": true,
+            "request_id": "toolu_2",
+            "prompt": "Which features?",
+            "choices": ["Metrics", "Logging"]
+        })));
+        assert!(!ANSWER_MULTI_SHAPE.accepts(&json!({
+            "accepted": true,
+            "request_id": "toolu_2",
+            "prompt": "Which features?",
+            "choice": "Metrics"
         })));
     }
 }

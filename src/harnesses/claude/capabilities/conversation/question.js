@@ -45,6 +45,17 @@ function questionControl(input) {
                     add("view", p);
                     add("viewNode", node);
                 }
+                if (
+                    typeof p.onFinalResponse === "function" &&
+                    Array.isArray(p.questions) &&
+                    Number.isInteger(p.currentQuestionIndex) &&
+                    typeof p.allQuestionsAnswered === "boolean" &&
+                    p.answers &&
+                    typeof p.answers === "object"
+                ) {
+                    add("submitView", p);
+                    add("submitViewNode", node);
+                }
             }
             stack.push(node.child);
         }
@@ -65,6 +76,7 @@ function questionControl(input) {
                 typeof opt.value !== "string" ||
                 !opt.value.length ||
                 opt.value === "__other__" ||
+                opt.value === "__chat__" ||
                 typeof opt.displayLabel !== "string" ||
                 !opt.displayLabel.length
             ) {
@@ -81,10 +93,29 @@ function questionControl(input) {
         return choices;
     }
 
+    function hasPreexistingQuestionState(questionStates) {
+        if (!questionStates || typeof questionStates !== "object") return false;
+        for (const st of Object.values(questionStates)) {
+            if (!st || typeof st !== "object") continue;
+            if (Array.isArray(st.selectedValue) && st.selectedValue.length > 0) return true;
+            if (typeof st.selectedValue === "string" && st.selectedValue.length > 0) return true;
+            if (typeof st.textInputValue === "string" && st.textInputValue.length > 0) return true;
+        }
+        return false;
+    }
+
+    function arraysEqual(a, b) {
+        if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) {
+            if (a[i] !== b[i]) return false;
+        }
+        return true;
+    }
+
     const ui = find();
     if (!ui?.turn) return {error: "ambiguous or missing turn"};
 
-    if (!ui.host && !ui.view && !ui.outer) {
+    if (!ui.host && !ui.view && !ui.outer && !ui.submitView) {
         if (input.kind === "inspect") {
             return {pending: false, question: null};
         }
@@ -99,6 +130,78 @@ function questionControl(input) {
         return false;
     }
 
+    if (input.kind === "answer_multi_submit") {
+        if (ui.host && ui.view && !ui.submitView) {
+            return {waiting: true};
+        }
+        if (!ui.host || !ui.submitView || ui.view) {
+            return {error: "ambiguous or incomplete AskUserQuestion submit state"};
+        }
+        if (!isDescendant(ui.submitViewNode, ui.hostNode)) {
+            return {error: "mismatched AskUserQuestion submit dialog state"};
+        }
+        if (
+            ui.outer &&
+            (!isDescendant(ui.hostNode, ui.outerNode) ||
+                ui.outer.payload.requestId !== ui.host.payload.requestId)
+        ) {
+            return {error: "mismatched AskUserQuestion dialog state"};
+        }
+        const requestId = ui.host.payload.requestId;
+        if (
+            typeof requestId !== "string" ||
+            !requestId.length ||
+            typeof input.request_id !== "string" ||
+            requestId !== input.request_id
+        ) {
+            return {error: "pending AskUserQuestion request_id mismatch"};
+        }
+        if (
+            ui.submitView.questions.length !== 1 ||
+            ui.submitView.currentQuestionIndex !== 1 ||
+            ui.submitView.questions[0]?.key !== input.expected ||
+            ui.submitView.questions[0]?.multiSelect !== true ||
+            ui.submitView.allQuestionsAnswered !== true
+        ) {
+            return {error: "unexpected AskUserQuestion submit review state"};
+        }
+        if (ui.host.state?.isInTextInput === true) {
+            return {error: "pending AskUserQuestion is in custom text input mode"};
+        }
+        let hostReady;
+        try {
+            hostReady = ui.host.wouldTakeAnswer() === true;
+        } catch {
+            return {error: "unable to verify AskUserQuestion readiness"};
+        }
+        if (!hostReady) {
+            return {error: "pending AskUserQuestion is not ready to accept an answer"};
+        }
+        const answerKeys = Object.keys(ui.submitView.answers);
+        if (
+            answerKeys.length !== 1 ||
+            answerKeys[0] !== input.expected ||
+            typeof ui.submitView.answers[input.expected] !== "string" ||
+            !ui.submitView.answers[input.expected].length
+        ) {
+            return {error: "mismatched AskUserQuestion recorded answer"};
+        }
+        const selected = ui.host.state?.questionStates?.[input.expected]?.selectedValue;
+        if (!arraysEqual(selected, input.choices)) {
+            return {error: "mismatched AskUserQuestion selected choices"};
+        }
+        ui.submitView.onFinalResponse("submit");
+        return {
+            dispatched: true,
+            request_id: requestId,
+            prompt: input.expected,
+            choices: input.choices,
+        };
+    }
+
+    if (ui.submitView) {
+        return {error: "incomplete or transitioning AskUserQuestion dialog"};
+    }
     if (!ui.host || !ui.view) {
         return {error: "incomplete or transitioning AskUserQuestion dialog"};
     }
@@ -160,7 +263,7 @@ function questionControl(input) {
         return {pending: true, question: snapshot};
     }
 
-    if (input.kind !== "answer") {
+    if (input.kind !== "answer" && input.kind !== "answer_multi_prepare") {
         return {error: "unsupported question operation"};
     }
 
@@ -173,12 +276,6 @@ function questionControl(input) {
     if (!ready) {
         return {error: "pending AskUserQuestion is not ready to accept an answer"};
     }
-    if (q.multiSelect) {
-        return {error: "multi-select clarifications are not supported"};
-    }
-    if (ui.view.questions.length !== 1 || ui.view.currentQuestionIndex !== 0) {
-        return {error: "only single-question single-select clarifications are supported"};
-    }
     if (Object.keys(ui.view.answers).length !== 0) {
         return {error: "pending AskUserQuestion already has recorded answers"};
     }
@@ -189,16 +286,85 @@ function questionControl(input) {
         return {error: "pending AskUserQuestion prompt mismatch"};
     }
 
-    const matched = choices.find((c) => c.value === input.choice);
-    if (!matched) {
-        return {error: "choice does not match any valid AskUserQuestion option"};
+    if (input.kind === "answer") {
+        if (q.multiSelect) {
+            return {error: "multi-select clarifications are not supported"};
+        }
+        if (ui.view.questions.length !== 1 || ui.view.currentQuestionIndex !== 0) {
+            return {error: "only single-question single-select clarifications are supported"};
+        }
+        const matched = choices.find((c) => c.value === input.choice);
+        if (!matched) {
+            return {error: "choice does not match any valid AskUserQuestion option"};
+        }
+
+        ui.view.onAnswer(q.key, matched.value, undefined, true);
+        return {
+            dispatched: true,
+            request_id: requestId,
+            prompt: q.key,
+            choice: matched.value,
+        };
     }
 
-    ui.view.onAnswer(q.key, matched.value, undefined, true);
+    if (!q.multiSelect) {
+        return {error: "single-select clarifications must use question answer"};
+    }
+    if (ui.view.questions.length !== 1 || ui.view.currentQuestionIndex !== 0) {
+        return {error: "only single-question multi-select clarifications are supported"};
+    }
+    if (ui.view.hideSubmitTab === true) {
+        return {error: "multi-select AskUserQuestion is missing submit confirmation flow"};
+    }
+    if (hasPreexistingQuestionState(ui.view.questionStates)) {
+        return {error: "pending AskUserQuestion already has partial input or selection"};
+    }
+    if (
+        ui.view.pastedContents &&
+        typeof ui.view.pastedContents === "object" &&
+        Object.keys(ui.view.pastedContents).length > 0
+    ) {
+        return {error: "pending AskUserQuestion has attached content"};
+    }
+    if (
+        typeof ui.view.onUpdateQuestionState !== "function" ||
+        typeof ui.view.onSubmit !== "function"
+    ) {
+        return {error: "multi-select AskUserQuestion controls are unavailable"};
+    }
+    if (!Array.isArray(input.choices) || input.choices.length === 0) {
+        return {error: "choices must include at least one valid AskUserQuestion option"};
+    }
+
+    const matchedValues = [];
+    const requestedSeen = new Set();
+    for (const raw of input.choices) {
+        if (
+            typeof raw !== "string" ||
+            !raw.length ||
+            raw === "__other__" ||
+            raw === "__chat__"
+        ) {
+            return {error: "choice does not match any valid AskUserQuestion option"};
+        }
+        if (requestedSeen.has(raw)) {
+            return {error: "duplicate choice in multi-select answer"};
+        }
+        requestedSeen.add(raw);
+        const matched = choices.find((c) => c.value === raw);
+        if (!matched) {
+            return {error: "choice does not match any valid AskUserQuestion option"};
+        }
+        matchedValues.push(matched.value);
+    }
+
+    ui.view.onUpdateQuestionState(q.key, {selectedValue: matchedValues}, true);
+    ui.view.onAnswer(q.key, matchedValues, undefined, false);
+    ui.view.onSubmit();
     return {
-        dispatched: true,
+        prepared: true,
         request_id: requestId,
         prompt: q.key,
-        choice: matched.value,
+        choices: matchedValues,
     };
 }

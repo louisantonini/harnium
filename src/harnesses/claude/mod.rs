@@ -197,9 +197,7 @@ pub fn execute(
                     selector,
                     matches.ok_or("missing options")?,
                 )
-            } else if op.name == capabilities::conversation::question::INSPECT.name
-                || op.name == capabilities::conversation::question::ANSWER.name
-            {
+            } else if capabilities::conversation::question::handles(op) {
                 capabilities::conversation::question::execute(
                     &mut connection,
                     op,
