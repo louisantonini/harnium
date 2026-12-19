@@ -1,9 +1,20 @@
 mod capabilities {
     pub mod acp;
+    #[allow(dead_code)]
+    pub mod acp_options;
+    #[allow(dead_code)]
+    pub mod acp_permission;
+    #[allow(dead_code)]
+    pub mod acp_session;
+    #[allow(dead_code)]
+    pub mod acp_turn;
     pub mod extensions;
     pub mod launch;
     pub mod session;
 }
+pub mod interfaces;
+#[allow(dead_code)]
+pub mod acp_runtime;
 
 #[test]
 fn provisional_inventory_has_unique_ids_and_sources() {
