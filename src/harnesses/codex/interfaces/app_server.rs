@@ -94,7 +94,10 @@ pub struct InitializeCapabilities {
 impl InitializeCapabilities {
     fn to_json(&self) -> Value {
         let mut map = Map::new();
-        map.insert("experimentalApi".to_string(), Value::Bool(self.experimental_api));
+        map.insert(
+            "experimentalApi".to_string(),
+            Value::Bool(self.experimental_api),
+        );
         map.insert(
             "requestAttestation".to_string(),
             Value::Bool(self.request_attestation),
@@ -283,7 +286,10 @@ impl fmt::Display for Error {
             Self::Io(err) => write!(f, "app-server I/O error: {err}"),
             Self::Json(err) => write!(f, "app-server JSON error: {err}"),
             Self::Timeout { method, timeout } => {
-                write!(f, "app-server request `{method}` timed out after {timeout:?}")
+                write!(
+                    f,
+                    "app-server request `{method}` timed out after {timeout:?}"
+                )
             }
             Self::UnexpectedEof { method } => {
                 write!(f, "app-server closed stdout while waiting for `{method}`")
@@ -306,7 +312,10 @@ impl fmt::Display for Error {
                 )
             }
             Self::ShutdownTimeout { timeout } => {
-                write!(f, "app-server did not exit within {timeout:?}; process was terminated")
+                write!(
+                    f,
+                    "app-server did not exit within {timeout:?}; process was terminated"
+                )
             }
             Self::Closed => write!(f, "app-server client is closed"),
         }
@@ -413,14 +422,14 @@ impl AppServerClient {
                 .map(InitializeCapabilities::to_json),
         });
 
-        let init_result = match client.request::<InitializeResponse>("initialize", Some(init_params))
-        {
-            Ok(resp) => resp,
-            Err(err) => {
-                client.force_cleanup();
-                return Err(err);
-            }
-        };
+        let init_result =
+            match client.request::<InitializeResponse>("initialize", Some(init_params)) {
+                Ok(resp) => resp,
+                Err(err) => {
+                    client.force_cleanup();
+                    return Err(err);
+                }
+            };
         client.initialize_response = init_result;
 
         if let Err(err) = client.notify("initialized", None) {
@@ -681,14 +690,18 @@ fn parse_incoming(line: &str) -> Result<IncomingMessage, Error> {
             })?;
             return Ok(IncomingMessage::ServerRequest { id, method, params });
         }
-        return Ok(IncomingMessage::Notification(Notification { method, params }));
+        return Ok(IncomingMessage::Notification(Notification {
+            method,
+            params,
+        }));
     }
 
     let id_val = map
         .remove("id")
         .ok_or_else(|| Error::InvalidMessage("response missing `id` field".into()))?;
-    let id = RequestId::from_json(&id_val)
-        .ok_or_else(|| Error::InvalidMessage("response `id` must be an integer or string".into()))?;
+    let id = RequestId::from_json(&id_val).ok_or_else(|| {
+        Error::InvalidMessage("response `id` must be an integer or string".into())
+    })?;
 
     if let Some(error_val) = map.remove("error") {
         let error = parse_rpc_error(error_val)?;
@@ -718,9 +731,7 @@ fn parse_rpc_error(value: Value) -> Result<RpcError, Error> {
             Value::String(s) => Some(s),
             _ => None,
         })
-        .ok_or_else(|| {
-            Error::InvalidMessage("JSON-RPC `error.message` must be a string".into())
-        })?;
+        .ok_or_else(|| Error::InvalidMessage("JSON-RPC `error.message` must be a string".into()))?;
     let data = map.remove("data");
     Ok(RpcError {
         code,
@@ -734,10 +745,7 @@ fn poll_readable_until(fd: i32, deadline: Instant) -> Result<bool, Error> {
         let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
             return Ok(false);
         };
-        let timeout_ms = remaining
-            .as_millis()
-            .max(1)
-            .min(i32::MAX as u128) as libc::c_int;
+        let timeout_ms = remaining.as_millis().max(1).min(i32::MAX as u128) as libc::c_int;
         let mut pfd = libc::pollfd {
             fd,
             events: libc::POLLIN,

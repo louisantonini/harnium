@@ -169,14 +169,19 @@ for raw in sys.stdin:
         })
 "#;
 
-    let mut config = Config::default();
-    config.client_info = ClientInfo::new("harnctl-test", "0.1.0");
-    config.capabilities = Some(InitializeCapabilities::default());
-    config.max_notifications = 1; // verify bounded eviction keeps newest
+    let config = Config {
+        client_info: ClientInfo::new("harnctl-test", "0.1.0"),
+        capabilities: Some(InitializeCapabilities::default()),
+        max_notifications: 1,
+        ..Config::default()
+    };
 
-    let mut client = AppServerClient::connect(mock_python_command(script), config)
-        .expect("connect mock server");
-    assert_eq!(client.initialize_response().user_agent, "codex-mock/0.179.0");
+    let mut client =
+        AppServerClient::connect(mock_python_command(script), config).expect("connect mock server");
+    assert_eq!(
+        client.initialize_response().user_agent,
+        "codex-mock/0.179.0"
+    );
     assert_eq!(
         client.initialize_response().codex_home,
         "/tmp/mock-codex-home"
@@ -302,12 +307,14 @@ _ = sys.stdin.readline()
 time.sleep(5)
 "#;
 
-    let mut config = Config::default();
-    config.timeout = Duration::from_millis(500);
-    config.shutdown_timeout = Duration::from_millis(150);
+    let config = Config {
+        timeout: Duration::from_millis(500),
+        shutdown_timeout: Duration::from_millis(150),
+        ..Config::default()
+    };
 
-    let mut client = AppServerClient::connect(mock_python_command(script), config)
-        .expect("connect mock server");
+    let mut client =
+        AppServerClient::connect(mock_python_command(script), config).expect("connect mock server");
     let err = client
         .request_raw("slow/method", None)
         .expect_err("expected timeout");
@@ -344,11 +351,13 @@ req = json.loads(sys.stdin.readline())
 send({"id": req["id"], "result": {"blob": "x" * 2048}})
 "#;
 
-    let mut config = Config::default();
-    config.max_line_bytes = 512;
+    let config = Config {
+        max_line_bytes: 512,
+        ..Config::default()
+    };
 
-    let mut client = AppServerClient::connect(mock_python_command(script), config)
-        .expect("connect mock server");
+    let mut client =
+        AppServerClient::connect(mock_python_command(script), config).expect("connect mock server");
     let err = client
         .request_raw("big/frame", None)
         .expect_err("expected FrameTooLarge");
@@ -381,18 +390,17 @@ for i in range(10):
     send({"method": "spam/event", "params": {"i": i}})
 "#;
 
-    let mut config = Config::default();
-    config.max_skipped_messages = 3;
+    let config = Config {
+        max_skipped_messages: 3,
+        ..Config::default()
+    };
 
-    let mut client = AppServerClient::connect(mock_python_command(script), config)
-        .expect("connect mock server");
+    let mut client =
+        AppServerClient::connect(mock_python_command(script), config).expect("connect mock server");
     let err = client
         .request_raw("chatty/method", None)
         .expect_err("expected SkippedMessageLimit");
-    assert!(matches!(
-        err,
-        Error::SkippedMessageLimit { limit: 3, .. }
-    ));
+    assert!(matches!(err, Error::SkippedMessageLimit { limit: 3, .. }));
     let _ = client.shutdown();
 }
 
@@ -449,6 +457,7 @@ fn resolve_codex_binary() -> Option<PathBuf> {
 }
 
 #[test]
+#[ignore = "requires installed Codex 0.179.0"]
 fn verifies_isolated_real_codex_thread_list() {
     let codex_bin = resolve_codex_binary().expect("installed codex binary not found");
     let codex_dir = codex_bin
@@ -489,9 +498,11 @@ fn verifies_isolated_real_codex_thread_list() {
         .env("TMPDIR", &tmp_dir)
         .current_dir(&project_dir);
 
-    let mut config = Config::default();
-    config.timeout = Duration::from_secs(10);
-    config.shutdown_timeout = Duration::from_secs(5);
+    let config = Config {
+        timeout: Duration::from_secs(10),
+        shutdown_timeout: Duration::from_secs(5),
+        ..Config::default()
+    };
 
     let mut client = AppServerClient::connect(cmd, config).expect("connect isolated codex");
     assert!(client.child_id() > 0);
@@ -514,7 +525,9 @@ fn verifies_isolated_real_codex_thread_list() {
     assert!(threads.next_cursor.is_none());
     assert!(threads.backwards_cursor.is_none());
 
-    let status = client.shutdown().expect("clean shutdown of codex app-server");
+    let status = client
+        .shutdown()
+        .expect("clean shutdown of codex app-server");
     assert!(
         status.success(),
         "expected codex app-server clean exit, got {status}"
