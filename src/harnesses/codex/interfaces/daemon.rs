@@ -183,12 +183,9 @@ impl ThreadLoadedListResponse {
         let obj = value.as_object().ok_or_else(|| {
             Error::InvalidMessage("thread/loaded/list result must be an object".into())
         })?;
-        let raw_data = obj
-            .get("data")
-            .and_then(Value::as_array)
-            .ok_or_else(|| {
-                Error::InvalidMessage("thread/loaded/list result missing `data` array".into())
-            })?;
+        let raw_data = obj.get("data").and_then(Value::as_array).ok_or_else(|| {
+            Error::InvalidMessage("thread/loaded/list result missing `data` array".into())
+        })?;
         let mut data = Vec::with_capacity(raw_data.len());
         for entry in raw_data {
             let id = entry.as_str().ok_or_else(|| {
@@ -683,6 +680,13 @@ impl DaemonClient {
                     skipped += 1;
                 }
                 IncomingMessage::Notification(notification) => {
+                    if self.config.server_request_policy == ServerRequestPolicy::PassiveAbort
+                        && self.notifications.len() >= self.config.max_notifications
+                    {
+                        return Err(Error::InvalidMessage(
+                            "notification buffer overflow during attachment".into(),
+                        ));
+                    }
                     self.push_notification(notification);
                     skipped += 1;
                 }
@@ -690,7 +694,13 @@ impl DaemonClient {
                     if !self.buffer_server_requests {
                         return Err(self.handle_server_request(id, method, params));
                     }
-                    self.push_server_request(ServerRequest { id, method, params });
+                    if self.server_requests.len() >= self.config.max_notifications {
+                        return Err(Error::InvalidMessage(
+                            "server request buffer overflow during attachment".into(),
+                        ));
+                    }
+                    self.server_requests
+                        .push_back(ServerRequest { id, method, params });
                     skipped += 1;
                 }
             }
@@ -876,14 +886,6 @@ impl DaemonClient {
             }
         }
     }
-
-    fn push_server_request(&mut self, request: ServerRequest) {
-        let limit = self.config.max_notifications.max(1);
-        if self.server_requests.len() >= limit {
-            self.server_requests.pop_front();
-        }
-        self.server_requests.push_back(request);
-    }
 }
 
 impl Drop for DaemonClient {
@@ -935,7 +937,8 @@ fn validate_socket_path(raw: &str) -> Result<ValidatedSocket, Error> {
     let euid = current_euid();
     let parent_meta = fs::metadata(&canonical_parent)?;
     if !parent_meta.is_dir()
-        || (parent_meta.uid() != euid && (parent_meta.uid() != 0 || parent_meta.mode() & 0o1000 == 0))
+        || (parent_meta.uid() != euid
+            && (parent_meta.uid() != 0 || parent_meta.mode() & 0o1000 == 0))
         || (parent_meta.mode() & 0o022 != 0 && parent_meta.mode() & 0o1000 == 0)
     {
         return Err(Error::InvalidSocket(
@@ -1177,9 +1180,7 @@ fn parse_rpc_error(value: Value) -> Result<RpcError, Error> {
             Value::String(s) => Some(s),
             _ => None,
         })
-        .ok_or_else(|| {
-            Error::InvalidMessage("JSON-RPC `error.message` must be a string".into())
-        })?;
+        .ok_or_else(|| Error::InvalidMessage("JSON-RPC `error.message` must be a string".into()))?;
     let data = map.remove("data");
     Ok(RpcError {
         code,

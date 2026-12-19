@@ -40,10 +40,8 @@ const REPLAY_QUIET_TIMEOUT: Duration = Duration::from_millis(150);
 const RESOLVED_WAIT_TIMEOUT: Duration = Duration::from_millis(1500);
 const MAX_REPLAY_EVENTS: usize = 128;
 
-const OPTION_SHAPE: Shape = Shape::Object(&[
-    ("label", Shape::String),
-    ("description", Shape::String),
-]);
+const OPTION_SHAPE: Shape =
+    Shape::Object(&[("label", Shape::String), ("description", Shape::String)]);
 const OPTIONS_ARRAY_SHAPE: Shape = Shape::Array(&OPTION_SHAPE);
 const NULLABLE_OPTIONS_SHAPE: Shape = Shape::Nullable(&OPTIONS_ARRAY_SHAPE);
 const QUESTION_SHAPE: Shape = Shape::Object(&[
@@ -118,12 +116,24 @@ pub fn reply_args() -> Vec<Arg> {
 #[derive(Debug)]
 pub enum DaemonUserInputError {
     AttachRequired,
-    InvalidIdentifier { field: &'static str, detail: String },
+    InvalidIdentifier {
+        field: &'static str,
+        detail: String,
+    },
     InvalidPayloadDigest(String),
     InvalidAnswersJson(String),
-    ThreadIdMismatch { expected: String, actual: String },
-    ThreadNotWaiting { thread_id: String, detail: String },
-    RequestNotFound { thread_id: String, request_id: AppRequestId },
+    ThreadIdMismatch {
+        expected: String,
+        actual: String,
+    },
+    ThreadNotWaiting {
+        thread_id: String,
+        detail: String,
+    },
+    RequestNotFound {
+        thread_id: String,
+        request_id: AppRequestId,
+    },
     PayloadMismatch {
         request_id: AppRequestId,
         expected: String,
@@ -452,7 +462,9 @@ fn ensure_loaded_waiting_on_user_input(
         .get("thread")
         .and_then(Value::as_object)
         .ok_or_else(|| {
-            DaemonUserInputError::InvalidResponse("thread/read result missing `thread` object".into())
+            DaemonUserInputError::InvalidResponse(
+                "thread/read result missing `thread` object".into(),
+            )
         })?;
     let actual_id = thread
         .get("id")
@@ -471,7 +483,9 @@ fn ensure_loaded_waiting_on_user_input(
         .get("status")
         .and_then(Value::as_object)
         .ok_or_else(|| {
-            DaemonUserInputError::InvalidResponse("thread/read `thread` missing `status` object".into())
+            DaemonUserInputError::InvalidResponse(
+                "thread/read `thread` missing `status` object".into(),
+            )
         })?;
     let kind = status_obj
         .get("type")
@@ -505,7 +519,9 @@ fn ensure_loaded_waiting_on_user_input(
         }
         other => Err(DaemonUserInputError::ThreadNotWaiting {
             thread_id: expected_thread_id.to_owned(),
-            detail: format!("thread status is `{other}` (expected loaded `active` with `waitingOnUserInput`)"),
+            detail: format!(
+                "thread status is `{other}` (expected loaded `active` with `waitingOnUserInput`)"
+            ),
         }),
     }
 }
@@ -536,9 +552,7 @@ fn attach_and_collect_pending(
         .and_then(|t| t.get("id"))
         .and_then(Value::as_str)
         .ok_or_else(|| {
-            DaemonUserInputError::InvalidResponse(
-                "thread/resume result missing `thread.id`".into(),
-            )
+            DaemonUserInputError::InvalidResponse("thread/resume result missing `thread.id`".into())
         })?;
     if resumed_id != thread_id {
         return Err(DaemonUserInputError::ThreadIdMismatch {
@@ -551,6 +565,8 @@ fn attach_and_collect_pending(
     let mut collected: Vec<UserInputRequest> = Vec::new();
     let mut resolved_ids: HashSet<AppRequestId> = HashSet::new();
     let mut events_seen = 0usize;
+    let mut seen_ids = HashSet::new();
+    let deadline = Instant::now() + REPLAY_FIRST_TIMEOUT + REPLAY_QUIET_TIMEOUT;
 
     while events_seen < MAX_REPLAY_EVENTS {
         let wait = if collected.is_empty() {
@@ -558,18 +574,26 @@ fn attach_and_collect_pending(
         } else {
             REPLAY_QUIET_TIMEOUT
         };
-        let Some(event) = client.read_incoming(wait)? else {
+        let remaining = deadline
+            .checked_duration_since(Instant::now())
+            .ok_or_else(|| {
+                DaemonUserInputError::InvalidResponse("pending request replay timed out".into())
+            })?;
+        let Some(event) = client.read_incoming(wait.min(remaining))? else {
             break;
         };
         events_seen += 1;
         match event {
             IncomingEvent::ServerRequest(req) => {
+                if !seen_ids.insert(req.id.clone()) {
+                    return Err(DaemonUserInputError::InvalidResponse(
+                        "duplicate daemon request ID during replay".into(),
+                    ));
+                }
                 let app_id = daemon_to_app_request_id(req.id);
                 match parse_server_request(app_id, &req.method, req.params.as_ref()) {
                     Ok(parsed) if parsed.thread_id == thread_id => {
-                        if !collected.iter().any(|existing| existing.request_id == parsed.request_id) {
-                            collected.push(parsed);
-                        }
+                        collected.push(parsed);
                     }
                     Ok(_) => {
                         // Different thread: leave untouched (no implicit rejection).
@@ -594,6 +618,11 @@ fn attach_and_collect_pending(
         }
     }
 
+    if events_seen == MAX_REPLAY_EVENTS {
+        return Err(DaemonUserInputError::InvalidResponse(
+            "incomplete pending request replay".into(),
+        ));
+    }
     collected.retain(|req| !resolved_ids.contains(&req.request_id));
     Ok(collected)
 }
@@ -648,10 +677,9 @@ pub fn reply_exact(
 
         let reply = build_reply(target, &cmd.request_id, &cmd.answers)?;
         let wire = reply.to_wire_json();
-        let result_obj = wire
-            .get("result")
-            .cloned()
-            .ok_or_else(|| DaemonUserInputError::InvalidResponse("missing encoded reply result".into()))?;
+        let result_obj = wire.get("result").cloned().ok_or_else(|| {
+            DaemonUserInputError::InvalidResponse("missing encoded reply result".into())
+        })?;
         let daemon_id = app_to_daemon_request_id(&cmd.request_id);
         client.respond_server_request(&daemon_id, result_obj)?;
 
@@ -837,19 +865,15 @@ mod tests {
     use super::*;
 
     fn parse_pending(args: &[&str]) -> Result<ArgMatches> {
-        Ok(PENDING
-            .contract
-            .unwrap()
-            .parser()
-            .try_get_matches_from(std::iter::once("user-input pending").chain(args.iter().copied()))?)
+        Ok(PENDING.contract.unwrap().parser().try_get_matches_from(
+            std::iter::once("user-input pending").chain(args.iter().copied()),
+        )?)
     }
 
     fn parse_reply(args: &[&str]) -> Result<ArgMatches> {
-        Ok(REPLY
-            .contract
-            .unwrap()
-            .parser()
-            .try_get_matches_from(std::iter::once("user-input reply").chain(args.iter().copied()))?)
+        Ok(REPLY.contract.unwrap().parser().try_get_matches_from(
+            std::iter::once("user-input reply").chain(args.iter().copied()),
+        )?)
     }
 
     #[test]

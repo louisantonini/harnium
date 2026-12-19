@@ -94,7 +94,11 @@ fn handle_initialize(ws: &mut WebSocket<UnixStream>) {
     let init = read_json(ws);
     assert_eq!(init["method"], "initialize");
     assert_eq!(init["params"]["capabilities"]["experimentalApi"], false);
-    assert!(init["params"]["capabilities"].get("requiredHumanApproval").is_none());
+    assert!(
+        init["params"]["capabilities"]
+            .get("requiredHumanApproval")
+            .is_none()
+    );
     write_json(
         ws,
         &json!({
@@ -187,13 +191,19 @@ fn pending_and_reply_enforce_exact_payload_and_never_implicitly_reject_unselecte
                 "params": { "threadId": "thr_wait_1", "turnId": "turn_1", "itemId": "cmd_1" }
             }),
         );
-        write_json(&mut ws, &sample_user_input_request(42, "Proceed with plan?"));
+        write_json(
+            &mut ws,
+            &sample_user_input_request(42, "Proceed with plan?"),
+        );
 
         // Next client message MUST be thread/unsubscribe (NO reply or -32601 rejection for 99 or 42).
         let unsub = read_json(&mut ws);
         assert_eq!(unsub["method"], "thread/unsubscribe");
         assert_eq!(unsub["params"], json!({ "threadId": "thr_wait_1" }));
-        write_json(&mut ws, &json!({ "id": unsub["id"], "result": { "status": "unsubscribed" } }));
+        write_json(
+            &mut ws,
+            &json!({ "id": unsub["id"], "result": { "status": "unsubscribed" } }),
+        );
         let _ = ws.close(None);
     });
 
@@ -247,11 +257,17 @@ fn pending_and_reply_enforce_exact_payload_and_never_implicitly_reject_unselecte
             &mut ws,
             &json!({ "id": resume_req["id"], "result": { "thread": { "id": "thr_wait_1" } } }),
         );
-        write_json(&mut ws, &sample_user_input_request(42, "DIFFERENT QUESTION?"));
+        write_json(
+            &mut ws,
+            &sample_user_input_request(42, "DIFFERENT QUESTION?"),
+        );
         // Must go straight to thread/unsubscribe without answering id 42.
         let unsub = read_json(&mut ws);
         assert_eq!(unsub["method"], "thread/unsubscribe");
-        write_json(&mut ws, &json!({ "id": unsub["id"], "result": { "status": "unsubscribed" } }));
+        write_json(
+            &mut ws,
+            &json!({ "id": unsub["id"], "result": { "status": "unsubscribed" } }),
+        );
         let _ = ws.close(None);
     });
 
@@ -301,7 +317,10 @@ fn pending_and_reply_enforce_exact_payload_and_never_implicitly_reject_unselecte
             &mut ws,
             &json!({ "id": resume_req["id"], "result": { "thread": { "id": "thr_wait_1" } } }),
         );
-        write_json(&mut ws, &sample_user_input_request(42, "Proceed with plan?"));
+        write_json(
+            &mut ws,
+            &sample_user_input_request(42, "Proceed with plan?"),
+        );
 
         let reply = read_json(&mut ws);
         assert_eq!(reply["id"], 42);
@@ -322,7 +341,10 @@ fn pending_and_reply_enforce_exact_payload_and_never_implicitly_reject_unselecte
         );
         let unsub = read_json(&mut ws);
         assert_eq!(unsub["method"], "thread/unsubscribe");
-        write_json(&mut ws, &json!({ "id": unsub["id"], "result": { "status": "unsubscribed" } }));
+        write_json(
+            &mut ws,
+            &json!({ "id": unsub["id"], "result": { "status": "unsubscribed" } }),
+        );
         let _ = ws.close(None);
     });
 
@@ -390,7 +412,15 @@ fn guards_reject_missing_attach_and_non_waiting_threads_before_resume() {
     });
     let no_attach = run_harnctl(
         dir.path(),
-        &["codex", "user-input", "pending", "--socket", &sock_str, "--thread", "thr_1"],
+        &[
+            "codex",
+            "user-input",
+            "pending",
+            "--socket",
+            &sock_str,
+            "--thread",
+            "thr_1",
+        ],
     );
     watcher.join().unwrap();
     assert!(!no_attach.status.success());
@@ -440,5 +470,68 @@ fn guards_reject_missing_attach_and_non_waiting_threads_before_resume() {
     server.join().unwrap();
     assert!(!idle_out.status.success());
     assert!(idle_out.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&idle_out.stderr).contains("not an already-loaded thread waiting on user input"));
+    assert!(
+        String::from_utf8_lossy(&idle_out.stderr)
+            .contains("not an already-loaded thread waiting on user input")
+    );
+}
+
+#[test]
+fn ambiguous_or_overflowed_replay_is_never_actionable() {
+    for overflow in [false, true] {
+        let dir = TempDir::new("ambiguous");
+        write_fake_codex(dir.path(), "0.179.0");
+        let sock = dir.path().join("daemon.sock");
+        let server = spawn_mock_ws_server(&sock, move |mut ws| {
+            handle_initialize(&mut ws);
+            let read = read_json(&mut ws);
+            write_json(
+                &mut ws,
+                &json!({"id":read["id"],"result":{"thread":{
+                    "id":"thr_wait_1","status":{"type":"active","activeFlags":["waitingOnUserInput"]}
+                }}}),
+            );
+            let resume = read_json(&mut ws);
+            assert_eq!(resume["method"], "thread/resume");
+            if overflow {
+                for id in 1..=65 {
+                    write_json(&mut ws, &sample_user_input_request(id, "Proceed?"));
+                }
+            } else {
+                write_json(
+                    &mut ws,
+                    &json!({"id":resume["id"],"result":{"thread":{"id":"thr_wait_1"}}}),
+                );
+                write_json(&mut ws, &sample_user_input_request(42, "First request"));
+                write_json(&mut ws, &sample_user_input_request(42, "Different request"));
+            }
+            if let Ok(Message::Text(msg)) = ws.read() {
+                panic!("unexpected response to ambiguous replay: {msg}");
+            }
+        });
+        let result = run_harnctl(
+            dir.path(),
+            &[
+                "codex",
+                "user-input",
+                "pending",
+                "--socket",
+                sock.to_str().unwrap(),
+                "--thread",
+                "thr_wait_1",
+                "--attach",
+            ],
+        );
+        server.join().unwrap();
+        assert!(!result.status.success() && result.stdout.is_empty());
+        let error = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            error.contains(if overflow {
+                "buffer overflow"
+            } else {
+                "duplicate daemon request ID"
+            }),
+            "{error}"
+        );
+    }
 }
