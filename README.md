@@ -22,7 +22,7 @@ Prefer provider-supported interfaces. Use custom instrumentation only where they
 ### Claude Code
 
 Live debugger commands require an explicitly launched private inspector socket. Access to the socket grants debugger control.
-`session list` and `session info` require Node and an explicit `--sdk` directory containing the [pinned Agent SDK](src/harnesses/claude/interfaces/session.mjs).
+Persisted session commands require Node and an explicit `--sdk` directory containing the [pinned Agent SDK](src/harnesses/claude/interfaces/session.mjs).
 
 ## Design
 

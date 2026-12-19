@@ -30,10 +30,11 @@ def check(home, port, package):
     env = dict(PATH=os.environ["PATH"], HOME=str(home), TMPDIR=str(home),
                CLAUDE_CONFIG_DIR=str(config), ANTHROPIC_AUTH_TOKEN="local-test",
                ANTHROPIC_BASE_URL=f"http://127.0.0.1:{port}",
-               DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
+               DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
+               GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null")
 
-    def run(*cmd):
-        return subprocess.run(cmd, stdin=subprocess.DEVNULL, env=env, cwd=home, timeout=20,
+    def run(*cmd, cwd=home):
+        return subprocess.run(cmd, stdin=subprocess.DEVNULL, env=env, cwd=cwd, timeout=20,
                               text=True, capture_output=True)
 
     def cli(*args):
@@ -53,6 +54,8 @@ def check(home, port, package):
     assert caps["reference"]["session.messages"]["available"] is True
     assert caps["reference"]["session.subagents"]["available"] is True
     assert caps["reference"]["session.subagent-messages"]["available"] is True
+    list_inputs = {i["name"] for i in caps["reference"]["sessions.list"]["contract"]["inputs"]}
+    assert list_inputs == {"sdk", "project", "limit", "offset", "include-worktrees", "exclude-programmatic"}
     args = ["--project", home, "--sdk", package]
     assert cli("session", "list", *args) == []
     result = run("claude", "-p", "--output-format", "json", "sdk-test-orchid")
@@ -105,6 +108,38 @@ def check(home, port, package):
     sub_first = cli("session", "subagent-messages", sub_sid, agent_id, "--limit", "1", *args)
     sub_second = cli("session", "subagent-messages", sub_sid, agent_id, "--offset", "1", "--limit", "1", *args)
     assert sub_first + sub_second == sub_messages
+    all_home = cli("session", "list", *args)
+    assert len(all_home) == 2 and {r["sessionId"] for r in all_home} == {sid, sub_sid}
+    assert cli("session", "list", "--limit", "1", *args) == all_home[:1]
+    assert cli("session", "list", "--offset", "1", "--limit", "1", *args) == all_home[1:2]
+    assert cli("session", "list", "--offset", "1", *args) == all_home[1:]
+    assert cli("session", "list", "--offset", "0", *args) == all_home
+    assert cli("session", "list", "--offset", "10", *args) == []
+    assert cli("session", "list", "--exclude-programmatic", *args) == []
+    repo = home / "repo"
+    repo.mkdir()
+    assert run("git", "init", "-b", "main", cwd=repo).returncode == 0
+    (repo / "README.md").write_text("worktree probe\n")
+    assert run("git", "add", "README.md", cwd=repo).returncode == 0
+    assert run("git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+               "commit", "-m", "init", cwd=repo).returncode == 0
+    wt = home / "wt"
+    assert run("git", "worktree", "add", str(wt), "-b", "wt-branch", cwd=repo).returncode == 0
+    repo_run = run("claude", "-p", "--output-format", "json", "sdk-repo-main", cwd=repo)
+    assert repo_run.returncode == 0, repo_run.stderr
+    repo_sid = json.loads(repo_run.stdout)["session_id"]
+    wt_run = run("claude", "-p", "--output-format", "json", "sdk-repo-worktree", cwd=wt)
+    assert wt_run.returncode == 0, wt_run.stderr
+    wt_sid = json.loads(wt_run.stdout)["session_id"]
+    repo_args = ["--project", repo, "--sdk", package]
+    repo_only = cli("session", "list", *repo_args)
+    assert [r["sessionId"] for r in repo_only] == [repo_sid]
+    with_wt = cli("session", "list", "--include-worktrees", *repo_args)
+    assert len(with_wt) == 2 and {r["sessionId"] for r in with_wt} == {repo_sid, wt_sid}
+    wt_page1 = cli("session", "list", "--include-worktrees", "--limit", "1", *repo_args)
+    wt_page2 = cli("session", "list", "--include-worktrees", "--offset", "1", "--limit", "1", *repo_args)
+    assert wt_page1 + wt_page2 == with_wt
+    assert cli("session", "list", "--include-worktrees", "--exclude-programmatic", *repo_args) == []
     other = home / "other"
     for command in [
         ("git", "init", "-q"),
@@ -115,6 +150,9 @@ def check(home, port, package):
         proc = run(*command)
         assert not proc.returncode, proc.stderr
     assert cli("session", "list", "--sdk", package, "--project", other) == []
+    assert run(*harnctl, "session", "info", wt_sid, *repo_args).returncode
+    assert run(*harnctl, "session", "list", "--sdk", package).returncode
+    assert run(*harnctl, "session", "list", "--project", home).returncode
     assert run(*harnctl, "session", "info", sid, "--sdk", package, "--project", other).returncode
     assert run(*harnctl, "session", "messages", sid, "--sdk", package, "--project", other).returncode
     assert run(*harnctl, "session", "messages", sid, "--sdk", package).returncode
@@ -131,6 +169,7 @@ def check(home, port, package):
     for bad_agent in ("../escape", "missing-agent-id"):
         assert run(*harnctl, "session", "subagent-messages", sub_sid, bad_agent, *args).returncode
     for bad_opt in (("--limit", "0"), ("--limit=-1",), ("--limit", "abc"), ("--offset=-1",), ("--offset", "abc")):
+        assert run(*harnctl, "session", "list", *bad_opt, *args).returncode
         assert run(*harnctl, "session", "messages", sid, *bad_opt, *args).returncode
         assert run(*harnctl, "session", "subagent-messages", sub_sid, agent_id, *bad_opt, *args).returncode
     (other / "package.json").write_text((package / "package.json").read_text())

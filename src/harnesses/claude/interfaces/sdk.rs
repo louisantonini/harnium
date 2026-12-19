@@ -110,22 +110,37 @@ fn parse_pagination(args: &clap::ArgMatches) -> Result<(Option<usize>, Option<us
     Ok((limit, offset))
 }
 
-pub fn session(args: &clap::ArgMatches) -> Result<Output> {
-    let (root, dir) = parse_sdk_project(args)?;
-    let id = args.try_get_one::<String>("SESSION_ID").ok().flatten();
-    if let Some(id) = id
-        && !super::super::launch::uuid(id)
-    {
-        return Err("expected session UUID".into());
+fn list_request(dir: String, args: &clap::ArgMatches) -> Result<Value> {
+    let (limit, offset) = parse_pagination(args)?;
+    let mut request = Map::new();
+    request.insert("dir".into(), Value::String(dir));
+    if let Some(limit) = limit {
+        request.insert("limit".into(), json!(limit));
     }
-    let request = match id {
-        Some(id) => json!({ "dir": dir, "id": id }),
-        None => json!({ "dir": dir }),
-    };
-    let value = invoke(root, if id.is_some() { "info" } else { "list" }, &request)?;
-    if let Some(id) = id
-        && value["sessionId"].as_str() != Some(id.as_str())
-    {
+    if let Some(offset) = offset {
+        request.insert("offset".into(), json!(offset));
+    }
+    if args.get_flag("include-worktrees") {
+        request.insert("includeWorktrees".into(), Value::Bool(true));
+    }
+    if args.get_flag("exclude-programmatic") {
+        request.insert("includeProgrammatic".into(), Value::Bool(false));
+    }
+    Ok(Value::Object(request))
+}
+
+pub fn list(args: &clap::ArgMatches) -> Result<Output> {
+    let (root, dir) = parse_sdk_project(args)?;
+    let request = list_request(dir, args)?;
+    let value = invoke(root, "list", &request)?;
+    Ok(Output::Json(value))
+}
+
+pub fn info(args: &clap::ArgMatches) -> Result<Output> {
+    let (root, dir) = parse_sdk_project(args)?;
+    let id = parse_session_id(args)?;
+    let value = invoke(root, "info", &json!({ "dir": dir, "id": id }))?;
+    if value["sessionId"].as_str() != Some(id) {
         return Err("no matching persisted session metadata".into());
     }
     Ok(Output::Json(value))
@@ -208,6 +223,17 @@ pub fn subagent_messages(args: &clap::ArgMatches) -> Result<Output> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::harnesses::claude::capabilities::session::INVENTORY;
+
+    fn list_parser() -> clap::Command {
+        INVENTORY
+            .iter()
+            .find(|op| op.name == "sessions.list")
+            .expect("sessions.list operation")
+            .contract
+            .expect("sessions.list contract")
+            .parser()
+    }
 
     #[test]
     fn validates_agent_ids() {
@@ -215,6 +241,72 @@ mod tests {
         assert!(valid_agent_id("agent_1-ok"));
         for bad in ["", "-flag", "../escape", "a/b", "a\\b", "has space", "a\nb"] {
             assert!(!valid_agent_id(bad), "expected {bad:?} to be rejected");
+        }
+    }
+
+    #[test]
+    fn builds_list_request_from_contract_and_preserves_explicit_inputs() {
+        let parser = list_parser();
+        assert!(
+            parser
+                .clone()
+                .try_get_matches_from(["session list", "--sdk", "/sdk"])
+                .is_err()
+        );
+        assert!(
+            parser
+                .clone()
+                .try_get_matches_from(["session list", "--project", "/proj"])
+                .is_err()
+        );
+
+        let default_matches = parser
+            .clone()
+            .try_get_matches_from(["session list", "--sdk", "/sdk", "--project", "/proj"])
+            .unwrap();
+        assert_eq!(
+            list_request("/proj".into(), &default_matches).unwrap(),
+            json!({ "dir": "/proj" })
+        );
+
+        let full_matches = parser
+            .clone()
+            .try_get_matches_from([
+                "session list",
+                "--sdk",
+                "/sdk",
+                "--project",
+                "/proj",
+                "--limit",
+                "5",
+                "--offset",
+                "2",
+                "--include-worktrees",
+                "--exclude-programmatic",
+            ])
+            .unwrap();
+        assert_eq!(
+            list_request("/proj".into(), &full_matches).unwrap(),
+            json!({
+                "dir": "/proj",
+                "limit": 5,
+                "offset": 2,
+                "includeWorktrees": true,
+                "includeProgrammatic": false,
+            })
+        );
+
+        for bad in [
+            vec!["--limit", "0"],
+            vec!["--limit=-1"],
+            vec!["--limit", "abc"],
+            vec!["--offset=-1"],
+            vec!["--offset", "abc"],
+        ] {
+            let mut argv = vec!["session list", "--sdk", "/sdk", "--project", "/proj"];
+            argv.extend(bad);
+            let matches = parser.clone().try_get_matches_from(argv).unwrap();
+            assert!(list_request("/proj".into(), &matches).is_err());
         }
     }
 }

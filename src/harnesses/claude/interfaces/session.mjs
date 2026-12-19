@@ -25,7 +25,14 @@ try {
         result = null;
     } else switch (action) {
         case "probe": result = true; break;
-        case "list": result = await local(); break;
+        case "list": {
+            const opts = {dir: request.dir, includeWorktrees: request.includeWorktrees === true};
+            if (request.limit !== undefined) opts.limit = request.limit;
+            if (request.offset !== undefined) opts.offset = request.offset;
+            if (request.includeProgrammatic === false) opts.includeProgrammatic = false;
+            result = await listSessions(opts);
+            break;
+        }
         case "info": result = await getSessionInfo(request.id, {dir: request.dir}); break;
         case "messages": {
             const info = await getSessionInfo(request.id, {dir: request.dir});
