@@ -123,7 +123,7 @@ class LocalDaemonWs:
 
 
 # 1. Verify against an owned temporary isolated Codex 0.179.0 local daemon socket.
-with tempfile.TemporaryDirectory(prefix="harnctl-cxd-") as tmp:
+with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxd-") as tmp:
     root = Path(tmp).resolve()
     home = root / "home"
     codex_home = root / "codex_home"
@@ -193,8 +193,12 @@ trust_level = "trusted"
     assert missing_res.returncode != 0 and not missing_res.stdout
     assert not missing_sock.exists() and not missing_sock.is_symlink()
 
-    # Start an owned temporary isolated daemon bound to sock_dir/daemon.sock.
-    sock_path = sock_dir / "daemon.sock"
+    control_dir = codex_home / "app-server-control"
+    by_home = ["codex", "session", "loaded", "--codex-home", str(codex_home)]
+    assert run_cli(by_home, env=env, cwd=proj).returncode != 0
+    assert not control_dir.exists()
+    control_dir.mkdir(mode=0o700)
+    sock_path = control_dir / "app-server-control.sock"
     daemon_proc = subprocess.Popen(
         ["codex", "app-server", "--listen", f"unix://{sock_path}"],
         cwd=proj,
@@ -236,6 +240,10 @@ trust_level = "trusted"
         assert empty_payload["result"]["daemon"]["version"] == "0.179.0"
         assert Path(empty_payload["result"]["daemon"]["codex_home"]).resolve() == codex_home
 
+        discovered = run_cli(by_home, env=env, cwd=proj)
+        assert discovered.returncode == 0, discovered.stderr
+        assert json.loads(discovered.stdout)["result"] == empty_payload["result"]
+        assert run_cli([*by_home, "--socket", str(sock_path)], env=env, cwd=proj).returncode != 0
         # 1b. Seed two ephemeral threads on our isolated daemon and discover them read-only.
         seeder = LocalDaemonWs(sock_path)
         try:

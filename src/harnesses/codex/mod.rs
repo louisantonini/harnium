@@ -7,7 +7,7 @@ use interfaces::native::capture as native;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = "0.179.0";
-pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing, reading, paged turn/item snapshot recovery, parent-scoped subagent discovery, skill discovery (`skills list`), and read-only model catalog listing (`model list`) use a disposable stdio App Server. Loaded thread discovery (`session loaded`), read-only active turn status inspection (`turn status`), idle-thread turn start (`turn start`), and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`.";
+pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing, reading, paged turn/item snapshot recovery, parent-scoped subagent discovery, skill discovery (`skills list`), and read-only model catalog listing (`model list`) use a disposable stdio App Server. Loaded thread discovery (`session loaded`), read-only active turn status inspection (`turn status`), idle-thread turn start (`turn start`), and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`. For discovery, `session loaded --codex-home DIR` resolves the standard control socket and checks its reported home.";
 
 pub const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
@@ -81,7 +81,10 @@ impl Access<'_> {
                 (Some(v), _) if v != TARGET => (Some(false), Some("unsupported Codex revision")),
                 (_, Some(true)) => (Some(true), None),
                 (_, Some(false)) => (Some(false), Some("unavailable daemon socket")),
-                _ => (None, Some("requires an explicit local daemon --socket PATH")),
+                _ => (
+                    None,
+                    Some("requires an explicit local daemon --socket PATH"),
+                ),
             },
             Target::Session { .. } => {
                 if self.installed.is_some_and(|v| v != TARGET) {
@@ -122,18 +125,33 @@ pub fn execute(
                 } else {
                     capabilities::daemon::parse_query(parsed)?;
                 }
-                let socket = parsed
-                    .get_one::<String>("socket")
-                    .ok_or("expected --socket PATH")?;
+                let home = capabilities::daemon::home_target(parsed)?;
+                let discovered = home
+                    .as_ref()
+                    .map(|dir| dir.join("app-server-control/app-server-control.sock"));
+                let socket = match &discovered {
+                    Some(path) => path.to_str().ok_or("non-UTF8 Codex home")?,
+                    None => parsed
+                        .get_one::<String>("socket")
+                        .ok_or("expected --socket PATH")?,
+                };
                 if version.is_none() {
                     version = Some(installed()?);
                 }
                 access.installed = version.as_deref();
                 if access.installed == Some(TARGET) {
-                    daemon_client = Some(interfaces::daemon::DaemonClient::connect(
+                    let client = interfaces::daemon::DaemonClient::connect(
                         socket,
                         interfaces::daemon::Config::default(),
-                    )?);
+                    )?;
+                    if let Some(home) = home
+                        && std::path::Path::new(&client.initialize_response().codex_home)
+                            .canonicalize()?
+                            != home
+                    {
+                        return Err("daemon identity does not match --codex-home".into());
+                    }
+                    daemon_client = Some(client);
                     access.socket = Some(true);
                 }
             }

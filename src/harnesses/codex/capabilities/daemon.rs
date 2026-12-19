@@ -22,15 +22,34 @@ const RESPONSE_SHAPE: Shape = Shape::Object(&[
 
 fn arguments() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
+        option("socket", "PATH")
+            .required_unless_present("codex-home")
+            .conflicts_with("codex-home"),
+        option("codex-home", "DIR").required_unless_present("socket"),
         option("cursor", "CURSOR"),
         option("limit", "LIMIT"),
     ]
 }
 
+/// Codex rust-v0.179.0 app-server-transport/src/transport/mod.rs::app_server_control_socket_path.
+pub fn home_target(matches: &clap::ArgMatches) -> Result<Option<std::path::PathBuf>> {
+    let Some(value) = matches.try_get_one::<String>("codex-home").ok().flatten() else {
+        return Ok(None);
+    };
+    if value.trim().is_empty() {
+        return Err("empty --codex-home".into());
+    }
+    let path = std::path::Path::new(value).canonicalize()?;
+    let dir = path.join("app-server-control");
+    if !dir.symlink_metadata()?.is_dir() {
+        return Err("expected a real app-server-control directory".into());
+    }
+    Ok(Some(path))
+}
+
 pub const LOADED_LIST: Operation = Operation::new(
     "session.thread.loaded.list",
-    "List currently loaded in-memory thread IDs on an explicitly targeted local daemon socket",
+    "List currently loaded in-memory thread IDs via an explicit socket or the control socket under --codex-home",
     "app-server client->server thread/loaded/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadLoadedList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
     &[Implementation {
         id: "daemon",
@@ -112,6 +131,8 @@ mod tests {
     #[test]
     fn contract_requires_socket_and_validates_query_options() {
         assert!(parse(&[]).is_err());
+        assert!(parse(&["--codex-home", "/tmp/example"]).is_ok());
+        assert!(parse(&["--codex-home", "/tmp/example", "--socket", "/tmp/other"]).is_err());
 
         let m = parse(&["--socket", "/tmp/example.sock"]).unwrap();
         assert_eq!(parse_query(&m).unwrap(), (None, None));
