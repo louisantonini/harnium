@@ -12,6 +12,7 @@ fn arguments() -> Vec<Arg> {
         option("resume", "SESSION_ID"),
         flag("fork-session").requires("resume"),
         option("session-id", "UUID").requires("fork-session"),
+        option("append-system-prompt", "TEXT"),
         option("inspect-socket", "PATH"),
         option("on", "EVENT")
             .num_args(2)
@@ -82,6 +83,12 @@ pub const CONTROLS: &[Operation] = &[
         "fork-session",
         "Resume under a new session identity",
         "tests/session.py"
+    ),
+    control!(
+        "cli.system-prompt.append",
+        "append-system-prompt",
+        "Append instructions to the default system prompt",
+        "tests/context.py"
     ),
     Operation::discovered(
         "cli.continue",
@@ -167,6 +174,27 @@ fn launch(args: &[String]) -> Result<Command> {
             return Err("expected a distinct session UUID".into());
         }
         cmd.args(["--session-id", id]);
+    }
+    if let Some(prompt) = matches.get_one::<String>("append-system-prompt") {
+        if prompt.trim().is_empty()
+            || prompt
+                .chars()
+                .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+        {
+            return Err("invalid --append-system-prompt".into());
+        }
+        if flags.contains(&"--append-system-prompt") {
+            return Err("cannot override --append-system-prompt".into());
+        }
+        if flags.iter().any(|f| {
+            matches!(
+                *f,
+                "--append-system-prompt-file" | "--system-prompt" | "--system-prompt-file"
+            )
+        }) {
+            return Err("conflicting system prompt options".into());
+        }
+        cmd.args(["--append-system-prompt", prompt]);
     }
     if let Some(path) = matches.get_one::<String>("inspect-socket") {
         cmd.env("BUN_INSPECT", super::inspector::endpoint(path)?)
@@ -268,11 +296,6 @@ pub const INVENTORY:&[Operation]=&[
         "cli.system-prompt",
         "Replace the session system prompt",
         "claude --help · --system-prompt",
-    ),
-    Operation::discovered(
-        "cli.system-prompt.append",
-        "Append instructions to the default system prompt",
-        "claude --help · --append-system-prompt",
     ),
     Operation::discovered(
         "cli.system-prompt.snapshot",
@@ -407,8 +430,49 @@ mod tests {
             "--on Stop /",
             "--bg",
             "--on Stop /bin/echo -- --settings={}",
+            "--append-system-prompt",
+            "--append-system-prompt one --append-system-prompt two",
+            "--append-system-prompt one -- --append-system-prompt two",
+            "--append-system-prompt one -- --append-system-prompt=two",
+            "--append-system-prompt one -- --append-system-prompt-file /tmp/p",
+            "--append-system-prompt one -- --system-prompt two",
+            "--append-system-prompt one -- --system-prompt=two",
+            "--append-system-prompt one -- --system-prompt-file /tmp/p",
         ] {
-            assert!(launch(&args(raw)).is_err());
+            assert!(launch(&args(raw)).is_err(), "{raw}");
         }
+        for blank in ["", "   \n\t ", "bad\x00text", "bad\x1btext"] {
+            assert!(
+                launch(&["--append-system-prompt".into(), blank.into()]).is_err(),
+                "{blank:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn append_system_prompt_preserves_text_and_composes() {
+        let cmd = launch(&[
+            "--model".into(),
+            "sonnet".into(),
+            "--append-system-prompt".into(),
+            "line one\n\tline $two".into(),
+            "--".into(),
+            "-p".into(),
+            "hello".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            cmd.get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            [
+                "--model",
+                "sonnet",
+                "--append-system-prompt",
+                "line one\n\tline $two",
+                "-p",
+                "hello",
+            ]
+        );
     }
 }
