@@ -38,6 +38,7 @@ Report three independent properties per capability.
 
 ## Verification
 
+[Verification](tools/verify.py) matches each applicable claim against the implementation exercised by its declared test.
 Verify each implementation independently against the real harness under isolated conditions.
 Bind evidence to an executable check, the exact harness revision, platform, instance type and implementation exercised.
 Check the observable outcome against the contract and confirm that [selection](ARCHITECTURE.md#selection) used the intended implementation.

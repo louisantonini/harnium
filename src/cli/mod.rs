@@ -5,13 +5,17 @@ use crate::{
 };
 fn help() -> Result<()> {
     println!("harnctl {} [--trace[=PATH]] COMMAND\n", claude::NAME);
-    for spec in claude::operations().filter_map(|op| op.contract) {
+    for op in claude::operations() {
+        let Some(spec) = op.contract else { continue };
         println!(
-            "  {}",
+            "  {:52} {}",
             spec.parser()
                 .render_usage()
                 .to_string()
-                .trim_start_matches("Usage: ")
+                .trim_start_matches("Usage: "),
+            op.usage
+                .split_once("  ")
+                .map_or(op.usage, |(_, description)| description)
         );
     }
     println!("\n{}", claude::HELP);
@@ -48,8 +52,17 @@ pub fn run() -> Result<()> {
         .max_by_key(|(_, spec)| spec.path.len())
         .ok_or("unknown command, see harnctl --help")?;
     let params = &rest[spec.path.split_whitespace().count()..];
-    let matches = match spec
-        .parser()
+    let mut parser = spec.parser().about(
+        op.usage
+            .split_once("  ")
+            .map_or(op.usage, |(_, description)| description),
+    );
+    for control in
+        claude::operations().filter(|item| item.parameter.is_some() && spec.path == "launch")
+    {
+        parser = parser.mut_arg(control.parameter.unwrap(), |arg| arg.help(control.usage));
+    }
+    let matches = match parser
         .try_get_matches_from(std::iter::once(spec.path).chain(params.iter().map(String::as_str)))
     {
         Ok(v) => v,

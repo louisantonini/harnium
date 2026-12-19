@@ -16,7 +16,7 @@ Prefer provider-supported interfaces. Use custom instrumentation only where they
 ## Interface
 
 `harnctl --help` lists command paths. `harnctl claude capabilities` reports contracts, compatibility and verification scope.
-`harnctl claude --trace COMMAND` emits selection and outcome metadata on standard error.
+`harnctl claude --trace COMMAND` emits selection and outcome metadata on standard error. `--trace=PATH` appends the same records to an existing file.
 
 ## Design
 

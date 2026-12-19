@@ -39,7 +39,7 @@ Keep inspection read-only and make changes explicit and verifiable.
 Use a harness name followed by a command path, typed arguments and explicit target selectors.
 Launch accepts composable options. A double dash separates native arguments. Reject duplicate or conflicting controls.
 Describe inputs, output form, effects, target requirements and implementation evidence in discovery.
-Return structured query results with the selected implementation. Preserve native streams and exit status on process handoff.
+Return query data in `result` with the selected capability, implementation and outcome in `meta`. Preserve native streams and exit status on process handoff.
 Report handoff separately from completion. Keep diagnostic records off standard output.
 
 ## Interfaces and implementations
@@ -51,7 +51,7 @@ Each implementation declares its interfaces, compatible revisions, supported ins
 
 ## Selection
 
-Resolve the target separately from the means of accessing it. Bind live inspection to the connected process revision.
+Resolve the target separately from the means of accessing it. Check the launch revision and match the connected process to any supplied instance identity.
 Use the same eligibility rules for discovery and dispatch. Missing evidence yields unknown eligibility.
 Select among implementations that satisfy the requested contract for the specified instance in its current state.
 Apply the [provider preference](README.md) among eligible implementations.
