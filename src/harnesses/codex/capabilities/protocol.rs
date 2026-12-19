@@ -40,11 +40,6 @@ pub const INVENTORY: &[Operation] = &[
         "server->client item/permissions/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::PermissionsRequestApproval",
     ),
     Operation::discovered(
-        "protocol.tool.request_user_input",
-        "Handle a server request for structured user input during a tool call.",
-        "server->client item/tool/requestUserInput (experimental) · app-server-protocol/src/protocol/common.rs#ServerRequest::ToolRequestUserInput",
-    ),
-    Operation::discovered(
         "protocol.tool.call",
         "Execute a client-hosted dynamic tool call requested by the server and return its result.",
         "server->client item/tool/call · app-server-protocol/src/protocol/common.rs#ServerRequest::DynamicToolCall",

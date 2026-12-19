@@ -20,6 +20,7 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
     ("protocol", capabilities::skills::INVENTORY),
     ("protocol", capabilities::turn::INVENTORY),
     ("protocol", capabilities::decisions::INVENTORY),
+    ("protocol", capabilities::user_input::INVENTORY),
     ("hooks", capabilities::hooks::INVENTORY),
     ("session", capabilities::session_read::INVENTORY),
     ("session", capabilities::history::INVENTORY),

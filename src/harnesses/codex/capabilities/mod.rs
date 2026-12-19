@@ -12,3 +12,4 @@ pub mod session_read;
 pub mod skills;
 pub mod subagents;
 pub mod turn;
+pub mod user_input;
