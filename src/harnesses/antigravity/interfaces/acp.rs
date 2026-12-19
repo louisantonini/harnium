@@ -769,7 +769,12 @@ impl AcpClient {
                                     "message": CLIENT_REQUEST_REJECT_MESSAGE,
                                 }
                             });
-                            let _ = self.write_frame_until(&reject, &req_method, timeout, deadline);
+                            if let Err(write_err) =
+                                self.write_frame_until(&reject, &req_method, timeout, deadline)
+                            {
+                                self.poison_transport();
+                                return Err(write_err);
+                            }
                             return Err(Error::ClientRequestRefused {
                                 id,
                                 method: req_method,
