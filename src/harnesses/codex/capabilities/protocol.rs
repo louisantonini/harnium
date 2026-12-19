@@ -19,11 +19,6 @@ pub const INVENTORY: &[Operation] = &[
     ),
     // Turn control and review
     Operation::discovered(
-        "protocol.turn.start",
-        "Start a new conversational turn on a thread with user input and optional turn overrides (some turn overrides require experimentalApi).",
-        "client->server turn/start · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnStart",
-    ),
-    Operation::discovered(
         "protocol.turn.settings.update",
         "Update runtime settings on an active turn.",
         "client->server turn/settings/update (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnSettingsUpdate",
