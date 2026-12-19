@@ -54,6 +54,11 @@ const HOOKS: &[(&str, &str, &str)] = &[
         "tests/lifecycle.py",
     ),
     (
+        "PostToolUseFailure",
+        "observe Read failure, deliver additionalContext to model input and distinguish failure from PreToolUse refusal",
+        "tests/claude_tool_failure.py",
+    ),
+    (
         "Stop",
         "allow stop and continue a turn with block feedback or additionalContext",
         "tests/lifecycle.py",
@@ -67,6 +72,16 @@ const HOOKS: &[(&str, &str, &str)] = &[
         "SubagentStop",
         "allow Agent subagent stop and continue a subagent turn with block feedback or additionalContext",
         "tests/claude_subagent_hooks.py",
+    ),
+    (
+        "InstructionsLoaded",
+        "observe User, Project, Local, include, nested and path-scoped instruction loads and distinguish them from system prompt edits",
+        "tests/claude_instructions_loaded.py",
+    ),
+    (
+        "SessionEnd",
+        "observe print and interactive session termination with exact session identity, reason (other, clear, prompt_input_exit), non-blocking exit and SessionEnd timeout limits",
+        "tests/claude_session_end.py",
     ),
 ];
 
@@ -344,6 +359,116 @@ mod tests {
                 .expect("subagent hook check present");
             assert_eq!(entry["verified"], false);
         }
+    }
+
+    #[test]
+    fn post_tool_use_failure_hook_check_is_scoped_and_version_gated() {
+        let current = report(TARGET, None, None, None);
+        let expected_verified = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        let entry = current["hook_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["event"] == "PostToolUseFailure")
+            .expect("PostToolUseFailure hook check present");
+        assert_eq!(entry["test"], "tests/claude_tool_failure.py");
+        assert_eq!(entry["command"], "launch");
+        assert_eq!(entry["implementation"], "cli");
+        assert_eq!(entry["verified"], expected_verified);
+        assert_eq!(
+            current["checked_hooks"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("PostToolUseFailure")),
+            expected_verified
+        );
+
+        let other = report("other", None, None, None);
+        let entry = other["hook_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["event"] == "PostToolUseFailure")
+            .expect("PostToolUseFailure hook check present");
+        assert_eq!(entry["verified"], false);
+    }
+
+    #[test]
+    fn session_end_hook_check_is_scoped_and_version_gated() {
+        let current = report(TARGET, None, None, None);
+        let expected_verified = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        let entry = current["hook_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["event"] == "SessionEnd")
+            .expect("SessionEnd hook check present");
+        assert_eq!(entry["test"], "tests/claude_session_end.py");
+        assert_eq!(entry["command"], "launch");
+        assert_eq!(entry["implementation"], "cli");
+        assert_eq!(entry["verified"], expected_verified);
+        assert_eq!(
+            current["checked_hooks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v == "SessionEnd"),
+            expected_verified
+        );
+
+        let other = report("other", None, None, None);
+        let other_entry = other["hook_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["event"] == "SessionEnd")
+            .expect("SessionEnd hook check present");
+        assert_eq!(other_entry["verified"], false);
+        assert!(
+            !other["checked_hooks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v == "SessionEnd")
+        );
+    }
+
+    #[test]
+    fn instructions_loaded_hook_check_is_scoped_and_version_gated() {
+        let current = report(TARGET, None, None, None);
+        let expected_verified = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        let entry = current["hook_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["event"] == "InstructionsLoaded")
+            .expect("InstructionsLoaded hook check present");
+        assert_eq!(entry["test"], "tests/claude_instructions_loaded.py");
+        assert_eq!(entry["command"], "launch");
+        assert_eq!(entry["implementation"], "cli");
+        assert_eq!(entry["verified"], expected_verified);
+        assert_eq!(
+            current["checked_hooks"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("InstructionsLoaded")),
+            expected_verified
+        );
+
+        let other = report("other", None, None, None);
+        let other_entry = other["hook_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["event"] == "InstructionsLoaded")
+            .expect("InstructionsLoaded hook check present");
+        assert_eq!(other_entry["verified"], false);
+        assert!(
+            !other["checked_hooks"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("InstructionsLoaded"))
+        );
     }
 }
 

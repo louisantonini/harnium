@@ -220,6 +220,8 @@ pub fn execute(
                 )
             } else if capabilities::conversation::context::handles(op) {
                 capabilities::conversation::context::execute(&mut connection, selector)
+            } else if capabilities::conversation::permission_mode::handles(op) {
+                capabilities::conversation::permission_mode::execute(&mut connection, selector)
             } else if let Some(contract) = op.contract
                 && !matches!(contract.effect, crate::core::contract::Effect::Read)
             {
