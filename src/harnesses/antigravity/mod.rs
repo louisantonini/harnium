@@ -2,6 +2,8 @@ mod capabilities {
     pub mod acp;
     #[allow(dead_code)]
     pub mod acp_session;
+    #[allow(dead_code)]
+    pub mod acp_turn;
     pub mod extensions;
     pub mod launch;
     pub mod session;
