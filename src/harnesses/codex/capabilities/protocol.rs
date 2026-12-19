@@ -268,11 +268,7 @@ pub const INVENTORY: &[Operation] = &[
         "client->server externalAgentConfig/import/readHistories · app-server-protocol/src/protocol/common.rs#ClientRequest::ExternalAgentConfigImportHistoriesRead",
     ),
     // Models, model providers and collaboration modes
-    Operation::discovered(
-        "protocol.model.list",
-        "List available models and their capabilities.",
-        "client->server model/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ModelList",
-    ),
+    // protocol.model.list is implemented in capabilities::models::INVENTORY.
     Operation::discovered(
         "protocol.model_provider.list",
         "List configured and built-in model providers.",
