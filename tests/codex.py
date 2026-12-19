@@ -249,7 +249,7 @@ trust_level = "trusted"
     assert payload["meta"] in lines
     assert (
         dict(
-            capability="launch.interactive",
+            harness="codex", capability="launch.interactive",
             implementation="cli",
             outcome="handoff_requested",
             controls=[],
@@ -258,7 +258,7 @@ trust_level = "trusted"
     )
     assert (
         dict(
-            capability="launch.interactive",
+            harness="codex", capability="launch.interactive",
             implementation="cli",
             outcome="handoff_requested",
             controls=["launch.control.model"],
@@ -362,7 +362,7 @@ sys.exit(42)
         "resume $not_expanded",
     ]
     assert json.loads(handoff.stderr.strip()) == dict(
-        capability="launch.interactive",
+        harness="codex", capability="launch.interactive",
         implementation="cli",
         outcome="handoff_requested",
         controls=["launch.control.model"],

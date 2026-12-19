@@ -152,13 +152,12 @@ fn launch(args: &[String]) -> Result<Command> {
         .collect();
 
     let model = matches.get_one::<String>("model");
-    if let Some(value) = model {
-        if value.is_empty()
+    if let Some(value) = model
+        && (value.is_empty()
             || value.starts_with('-')
-            || value.chars().any(|c| c.is_control() || c.is_whitespace())
-        {
-            return Err("invalid --model".into());
-        }
+            || value.chars().any(|c| c.is_control() || c.is_whitespace()))
+    {
+        return Err("invalid --model".into());
     }
 
     let mut i = 0;
