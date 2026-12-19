@@ -211,6 +211,12 @@ def run_test(home: Path, port: int) -> None:
         assert [json.loads(line)["result"]["event"] for line in expiry.stdout.splitlines()] == ["armed","expired"], expiry.stderr
         assert invoke("draft","edit",*target,"--expect",value,"--text","").returncode == 0
         expect("",0)
+        abandoned = stream("observe", "turn")
+        assert event(abandoned) == dict(event="snapshot", **idle)
+        abandoned.stdout.close()
+        assert abandoned.wait(timeout=3) == 0, abandoned.stderr.read()
+        peer = stream("observe", "turn", "--limit", "2")
+        assert event(peer) == dict(event="snapshot", **idle)
         watch = stream("observe","turn","--limit","2")
         assert event(watch) == dict(event="snapshot", **idle)
         drain(1.05)
@@ -222,6 +228,8 @@ def run_test(home: Path, port: int) -> None:
         first = event(watch)
         assert first["event"] == "change" and (first["query_active"] or first["loading"]), first
         assert watch.wait(timeout=4) == 0
+        assert event(peer) == first
+        assert peer.wait(timeout=4) == 0, peer.stderr.read()
         deadline = time.monotonic() + 6
         while not entered.is_set() and time.monotonic() < deadline:
             drain()
