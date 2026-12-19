@@ -21,12 +21,22 @@ Prefer provider-supported interfaces. Use custom instrumentation only where they
 
 ### Claude Code
 
+`session discover` lists live interactive sessions from the Claude sessions registry. `--project` scopes discovery to one directory.
 Live debugger commands require an explicitly launched private inspector socket. Access to the socket grants debugger control.
 Persisted session commands require Node and an explicit `--sdk` directory containing the [pinned Agent SDK](src/harnesses/claude/interfaces/session.mjs).
+
+### Codex
+
+`session loaded` targets an existing App Server daemon by `--socket` or resolves its standard control socket under an explicit `--codex-home`.
+Live turn operations require the daemon socket and a loaded thread ID. The idle guard for `turn start` is a preflight check. Codex may steer a turn that starts concurrently.
+`turn events` joins an already-loaded thread through `thread/resume` for a bounded observation window.
+`user-input` and `approval` commands require `--attach`. Replies require the pending request ID and payload digest. Numeric string IDs use JSON quotes.
+Approval decisions are single-use. A dispatched reply reports `resolved` when the matching resolution event arrives.
 
 ### Antigravity
 
 `harnctl antigravity launch` starts the native TUI. `harnctl antigravity acp` hands stdio to the native ACP server.
+`instance list --project DIR` lists same-user macOS terminal process candidates by exact working directory. Terminal candidates provide no ACP attachment handle.
 Session and turn commands use a disposable ACP connection and a canonical `--project` directory. Empty sessions may disappear when the connection closes.
 `turn start` submits to a fresh session or resumes a saved `--session` in the project. Tool permission requests fail closed.
 `usage` and authenticated ACP commands require an existing AGY login. The verifier's `--agy-account` option creates conversations and consumes model quota.

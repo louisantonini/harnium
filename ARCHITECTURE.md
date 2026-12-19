@@ -1,6 +1,8 @@
 # Harness CLI architecture
 
-[Claude Code registry](src/harnesses/claude/mod.rs) · [Codex registry](src/harnesses/codex/mod.rs) · [Coverage rules](MAINTENANCE.md#coverage)
+[Claude Code registry](src/harnesses/claude/mod.rs) · [Codex registry](src/harnesses/codex/mod.rs) · [Antigravity registry](src/harnesses/antigravity/mod.rs)
+
+[Coverage rules](MAINTENANCE.md#coverage)
 
 ## Ownership
 
