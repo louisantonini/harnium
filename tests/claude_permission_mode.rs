@@ -1,0 +1,334 @@
+use serde_json::{Value, json};
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixListener;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+use std::time::{SystemTime, UNIX_EPOCH};
+use tungstenite::{Message, accept};
+
+fn temp_dir(prefix: &str) -> PathBuf {
+    static COUNTER: AtomicUsize = AtomicUsize::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let dir = PathBuf::from(format!("/tmp/{prefix}-{}-{n}-{nanos}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+    dir
+}
+
+fn write_fake_claude(dir: &Path, version: &str) {
+    let script = dir.join("claude");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo '{version} (Claude Code)'; exit 0; fi\nexit 99\n"
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+fn harnctl_bin() -> &'static str {
+    env!("CARGO_BIN_EXE_harnctl")
+}
+
+fn run_harnctl(dir: &Path, args: &[&str]) -> std::process::Output {
+    Command::new(harnctl_bin())
+        .arg("claude")
+        .args(args)
+        .current_dir(dir)
+        .env_clear()
+        .env("PATH", dir)
+        .env("HOME", dir)
+        .env("TMPDIR", dir)
+        .env("CLAUDE_CONFIG_DIR", dir)
+        .output()
+        .unwrap()
+}
+
+fn spawn_mock_inspector<F>(
+    socket_path: &Path,
+    revision: &str,
+    pid: u64,
+    handler: F,
+) -> thread::JoinHandle<Vec<String>>
+where
+    F: Fn(&str) -> Value + Send + 'static,
+{
+    let listener = UnixListener::bind(socket_path).unwrap();
+    let rev = revision.to_owned();
+    thread::spawn(move || {
+        let mut declarations = Vec::new();
+        let Ok((stream, _)) = listener.accept() else {
+            return declarations;
+        };
+        let Ok(mut ws) = accept(stream) else {
+            return declarations;
+        };
+        while let Ok(msg) = ws.read() {
+            if msg.is_close() {
+                break;
+            }
+            let Ok(text) = msg.to_text() else {
+                continue;
+            };
+            let req: Value = serde_json::from_str(text).unwrap();
+            let id = req["id"].clone();
+            let method = req["method"].as_str().unwrap_or("");
+            let reply = match method {
+                "Runtime.evaluate" => {
+                    let expr = req["params"]["expression"].as_str().unwrap_or("");
+                    if expr.contains("HARNCTL_CLAUDE_REVISION") {
+                        json!({"id": id, "result": {"result": {"value": {"revision": rev, "pid": pid}}}})
+                    } else {
+                        json!({"id": id, "result": {"result": {"objectId": "listener-1"}}})
+                    }
+                }
+                "Runtime.getProperties" => {
+                    let oid = req["params"]["objectId"].as_str().unwrap_or("");
+                    let target = if oid == "listener-1" {
+                        "terminal-1"
+                    } else {
+                        "renderer-1"
+                    };
+                    json!({"id": id, "result": {"internalProperties": [{"name": "boundThis", "value": {"objectId": target}}]}})
+                }
+                "Runtime.callFunctionOn" => {
+                    let oid = req["params"]["objectId"].as_str().unwrap_or("");
+                    if oid == "terminal-1" {
+                        json!({"id": id, "result": {"result": {"objectId": "oninput-1"}}})
+                    } else {
+                        let decl = req["params"]["functionDeclaration"]
+                            .as_str()
+                            .unwrap_or("")
+                            .to_owned();
+                        let val = handler(&decl);
+                        declarations.push(decl);
+                        json!({"id": id, "result": {"result": {"value": val}}})
+                    }
+                }
+                _ => json!({"id": id, "error": {"message": "unexpected method"}}),
+            };
+            if ws.send(Message::text(reply.to_string())).is_err() {
+                break;
+            }
+        }
+        declarations
+    })
+}
+
+fn sample_payload(mode: &str, known: bool) -> Value {
+    json!({
+        "mode": mode,
+        "mode_known": known,
+        "mode_status": if known { "known" } else { "unknown" },
+        "pre_plan_mode": if mode == "plan" { json!("default") } else { Value::Null },
+        "settings_default_mode": null,
+        "bypass_available": false,
+        "auto_mode_available": true,
+        "auto_classifier_available": true,
+        "remote_mode": false,
+        "rule_counts": {
+            "allow": 1,
+            "deny": 0,
+            "ask": 0,
+            "additional_working_directories": 0,
+            "mcp_overrides": 0,
+        },
+        "pending_approval_prompt": false,
+        "pending_sandbox_request": false,
+        "turn_active": false,
+        "overlay_active": false,
+    })
+}
+
+#[test]
+fn discovery_exposes_read_only_permission_mode_operation() {
+    let dir = temp_dir("cl-perm-disc");
+    write_fake_claude(&dir, "2.1.332");
+    let out = run_harnctl(&dir, &["capabilities"]);
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let op = &doc["result"]["reference"]["permission.mode"];
+    assert_eq!(op["implemented"], true);
+    assert_eq!(op["verified"], true);
+    assert_eq!(op["available"], Value::Null);
+    assert_eq!(op["command"], "inspect permission.mode");
+    assert_eq!(op["contract"]["effect"], "read");
+    let inputs = op["contract"]["inputs"].as_array().unwrap();
+    let socket = inputs.iter().find(|i| i["name"] == "socket").unwrap();
+    assert_eq!(socket["required"], true);
+    let instance = inputs.iter().find(|i| i["name"] == "instance").unwrap();
+    assert_eq!(instance["required"], false);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn inspects_known_permission_mode_and_is_strictly_read_only() {
+    let dir = temp_dir("cl-perm-known");
+    write_fake_claude(&dir, "2.1.332");
+    let sock = dir.join("i.sock");
+    let server = spawn_mock_inspector(&sock, "2.1.332", 4242, |_| sample_payload("plan", true));
+
+    let out = run_harnctl(
+        &dir,
+        &["inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
+    );
+    let decls = server.join().unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(decls.len(), 1);
+    assert!(
+        !decls[0].contains("setState"),
+        "permission_mode inspector script must remain strictly read-only"
+    );
+
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doc["meta"]["harness"], "claude");
+    assert_eq!(doc["meta"]["capability"], "permission.mode");
+    assert_eq!(doc["meta"]["implementation"], "inspector");
+    assert_eq!(doc["meta"]["outcome"], "observed");
+    assert_eq!(doc["result"]["mode"], "plan");
+    assert_eq!(doc["result"]["mode_known"], true);
+    assert_eq!(doc["result"]["mode_status"], "known");
+    assert_eq!(doc["result"]["pre_plan_mode"], "default");
+    assert_eq!(doc["result"]["rule_counts"]["allow"], 1);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn handles_unknown_permission_mode_explicitly() {
+    let dir = temp_dir("cl-perm-unknown");
+    write_fake_claude(&dir, "2.1.332");
+    let sock = dir.join("i.sock");
+    let server = spawn_mock_inspector(&sock, "2.1.332", 4242, |_| {
+        sample_payload("futureCustomMode", false)
+    });
+
+    let out = run_harnctl(
+        &dir,
+        &["inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
+    );
+    let _ = server.join().unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doc["meta"]["outcome"], "observed");
+    assert_eq!(doc["result"]["mode"], "futureCustomMode");
+    assert_eq!(doc["result"]["mode_known"], false);
+    assert_eq!(doc["result"]["mode_status"], "unknown");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn fails_closed_on_ambiguous_or_inconsistent_state() {
+    for (label, payload, expected_err) in [
+        (
+            "ambiguous_ui",
+            json!({"error": "ambiguous or missing interactive session state"}),
+            "ambiguous or missing interactive session state",
+        ),
+        (
+            "ambiguous_prompts",
+            json!({"error": "ambiguous pending tool permission prompts"}),
+            "ambiguous pending tool permission prompts",
+        ),
+        (
+            "inconsistent_known_flag",
+            {
+                let mut p = sample_payload("plan", true);
+                p["mode_known"] = json!(false);
+                p["mode_status"] = json!("unknown");
+                p
+            },
+            "inconsistent permission mode classification",
+        ),
+    ] {
+        let dir = temp_dir(&format!("cl-perm-{label}"));
+        write_fake_claude(&dir, "2.1.332");
+        let sock = dir.join("i.sock");
+        let server = spawn_mock_inspector(&sock, "2.1.332", 4242, move |_| payload.clone());
+
+        let out = run_harnctl(
+            &dir,
+            &["inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
+        );
+        let _ = server.join().unwrap();
+        assert!(!out.status.success(), "{label} should fail closed");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains(expected_err),
+            "{label}: expected {expected_err:?} in stderr: {stderr}"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn fails_closed_on_socket_identity_and_revision_mismatches() {
+    // 1. Wrong launch revision on inspector socket
+    let dir = temp_dir("cl-perm-rev");
+    write_fake_claude(&dir, "2.1.332");
+    let sock = dir.join("i.sock");
+    let server = spawn_mock_inspector(&sock, "2.1.999", 4242, |_| sample_payload("default", true));
+    let out = run_harnctl(
+        &dir,
+        &["inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
+    );
+    let _ = server.join().unwrap();
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("missing or unsupported launch revision")
+    );
+    let _ = fs::remove_dir_all(&dir);
+
+    // 2. Unsupported installed Claude version
+    let dir = temp_dir("cl-perm-ver");
+    write_fake_claude(&dir, "2.1.300");
+    let sock = dir.join("i.sock");
+    let out = run_harnctl(
+        &dir,
+        &["inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
+    );
+    assert!(!out.status.success());
+    let _ = fs::remove_dir_all(&dir);
+
+    // 3. Non-private socket directory
+    let dir = temp_dir("cl-perm-mode");
+    write_fake_claude(&dir, "2.1.332");
+    let pub_dir = dir.join("pub");
+    fs::create_dir(&pub_dir).unwrap();
+    fs::set_permissions(&pub_dir, fs::Permissions::from_mode(0o755)).unwrap();
+    let sock = pub_dir.join("i.sock");
+    let out = run_harnctl(
+        &dir,
+        &["inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
+    );
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("0700"));
+    let _ = fs::remove_dir_all(&dir);
+
+    // 4. Missing --socket
+    let dir = temp_dir("cl-perm-nosock");
+    write_fake_claude(&dir, "2.1.332");
+    let out = run_harnctl(&dir, &["inspect", "permission.mode"]);
+    assert!(!out.status.success());
+    let _ = fs::remove_dir_all(&dir);
+}
