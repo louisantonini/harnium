@@ -38,18 +38,31 @@ function control(input) {
     if (!draft || draft.getInputMode() !== "prompt" || Object.keys(draft.getPastedContents() ?? {}).length)
         return {error:"requires a focused prompt without attachments"};
     if (draft.value !== input.expected) return {error:"draft changed"};
+    if (input.expectedCursor !== undefined && draft.cursorOffset !== input.expectedCursor)
+        return {error:"cursor moved"};
     if (input.kind === "hold") return hold(ui.field);
     const turn = ui.turn.getSnapshot();
-    if (input.kind !== "edit" && (turn.isQueryActive || turn.isLoading ||
+    if (input.kind !== "edit" && input.kind !== "cursor" && (turn.isQueryActive || turn.isLoading ||
         ui.queue?.getCommandQueueSnapshot().length !== 0 || !ui.chat?.hasHandler("chat:submit")))
         return {error:"requires idle chat with an empty queue"};
     if (input.kind === "submit") {
         if (draft.cursorOffset !== input.expected.length) return {error:"cursor moved"};
         return {accepted:ui.chat.runAction("chat:submit") === true};
     }
+    const cursor = input.cursor ?? input.text?.length;
+    const target = input.kind === "cursor" ? draft.value : input.text;
+    if (!Number.isInteger(cursor) || cursor < 0 || cursor > target.length)
+        return {error:"cursor offset out of range"};
+    const code = target.charCodeAt(cursor);
+    if (code >= 0xDC00 && code <= 0xDFFF) return {error:"cursor offset splits UTF-16 surrogate pair"};
+    if (input.kind === "cursor") {
+        if (typeof draft.onChangeCursorOffset !== "function") return {error:"cursor is not movable"};
+        draft.onChangeCursorOffset(cursor);
+        return {edited:true};
+    }
     if (typeof draft.onChange !== "function") return {error:"draft is not editable"};
     draft.onChange(input.text);
-    draft.onChangeCursorOffset(input.text.length);
+    draft.onChangeCursorOffset(cursor);
     return {edited:true};
 
     function hold(field) {

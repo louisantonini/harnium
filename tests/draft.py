@@ -195,17 +195,58 @@ def run_test(home: Path, port: int) -> None:
         assert invoke("send",*target,"--text","overwrite").returncode != 0
         expect("café",4)
         value = "O'Brien $probe 🎨"
+        value_u16 = len(value.encode("utf-16-le")) // 2
         edit = invoke("draft","edit",*target,"--text",value,"--expect","café")
         assert edit.returncode == 0, (edit.stderr, edit.stdout)
-        expect(value,len(value.encode("utf-16-le"))//2)
+        assert json.loads(edit.stdout) == {
+            "meta": {"capability": "draft.edit", "implementation": "inspector", "outcome": "confirmed"},
+            "result": {"text": value, "cursor_offset": value_u16},
+        }
+        expect(value, value_u16)
         assert not entered.is_set()
+
+        # Draft cursor movement with exact expected state and UTF-16 boundaries incl emoji.
+        emoji_draft = "a🎨é"
+        emoji_u16 = len(emoji_draft.encode("utf-16-le")) // 2
+        assert emoji_u16 == 4
+        assert invoke("draft", "edit", *target, "--text", emoji_draft, "--expect", value).returncode == 0
+        expect(emoji_draft, emoji_u16)
+        for bad in ("-1", "abc", "5", "2"):
+            assert invoke("draft", "cursor", *target, "--expect", emoji_draft, "--expect-cursor", str(emoji_u16), "--offset", bad).returncode != 0
+        for bad_cur in ("-1", "abc", "5", "2"):
+            assert invoke("draft", "cursor", *target, "--expect", emoji_draft, "--expect-cursor", bad_cur, "--offset", "0").returncode != 0
+        assert invoke("draft", "cursor", *target, "--expect", "stale", "--expect-cursor", str(emoji_u16), "--offset", "0").returncode != 0
+        assert invoke("draft", "cursor", *target, "--expect", emoji_draft, "--expect-cursor", "0", "--offset", "1").returncode != 0
+        cur = emoji_u16
+        for nxt in (3, 1, 0, 3, 3):
+            moved = invoke("draft", "cursor", *target, "--expect", emoji_draft, "--expect-cursor", str(cur), "--offset", str(nxt))
+            assert moved.returncode == 0, (nxt, moved.stderr, moved.stdout)
+            assert json.loads(moved.stdout) == {
+                "meta": {"capability": "draft.cursor", "implementation": "inspector", "outcome": "confirmed"},
+                "result": {"text": emoji_draft, "cursor_offset": nxt},
+            }
+            expect(emoji_draft, nxt)
+            cur = nxt
+        assert not entered.is_set()
+
+        # Clearing via draft edit --text '' from non-empty draft with mid-string cursor.
+        assert invoke("draft", "edit", *target, "--expect", "wrong", "--text", "").returncode != 0
+        cleared = invoke("draft", "edit", *target, "--expect", emoji_draft, "--text", "")
+        assert cleared.returncode == 0, (cleared.stderr, cleared.stdout)
+        assert json.loads(cleared.stdout)["result"] == {"text": "", "cursor_offset": 0}
+        expect("", 0)
+        assert not entered.is_set()
+
+        restore = invoke("draft", "edit", *target, "--text", value, "--expect", "")
+        assert restore.returncode == 0, (restore.stderr, restore.stdout)
+        expect(value, value_u16)
         held = stream("intercept","enter","--expect",value,"--timeout-ms","3000")
         assert event(held)["event"] == "armed"
         os.write(master,b"\r")
         drain(.15)
         assert event(held)["event"] == "held"
         assert held.wait(timeout=3) == 0
-        expect(value,len(value.encode("utf-16-le"))//2)
+        expect(value, value_u16)
         assert not entered.is_set()
         expiry = invoke("intercept","enter","--expect",value,"--timeout-ms","120",*target)
         assert [json.loads(line)["result"]["event"] for line in expiry.stdout.splitlines()] == ["armed","expired"], expiry.stderr
@@ -253,6 +294,24 @@ def run_test(home: Path, port: int) -> None:
         assert len(requests) >= 2 and "second-probe" in json.dumps(requests[1]["messages"])
         assert read("queue") == {"messages": []}
         assert read("turn.status") == idle
+
+        # Reject mutations when pasted attachments are present.
+        pasted = "\n".join(f"line-{i}-payload" for i in range(12))
+        os.write(master, b"\x1b[200~" + pasted.encode() + b"\x1b[201~")
+        deadline = time.monotonic() + 5
+        attached = None
+        while time.monotonic() < deadline:
+            drain()
+            snap = read("draft")
+            if snap["text"]:
+                attached = snap
+                break
+        assert attached is not None and attached["text"], "expected pasted attachment in draft"
+        rej_edit = invoke("draft", "edit", *target, "--expect", attached["text"], "--text", "")
+        assert rej_edit.returncode != 0 and "attachments" in rej_edit.stderr, (rej_edit.returncode, rej_edit.stderr)
+        rej_cur = invoke("draft", "cursor", *target, "--expect", attached["text"], "--expect-cursor", str(attached["cursor_offset"]), "--offset", "0")
+        assert rej_cur.returncode != 0 and "attachments" in rej_cur.stderr, (rej_cur.returncode, rej_cur.stderr)
+        expect(attached["text"], attached["cursor_offset"])
         print(f"Draft, {len(actions)} actions, queue and turn status verified.")
 
     finally:

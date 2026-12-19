@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-const ROUTES: &[Implementation] = &[Implementation {
+pub(super) const ROUTES: &[Implementation] = &[Implementation {
     id: "inspector",
     interface: "Bun inspector over private Unix socket",
     custom: true,
@@ -18,7 +18,7 @@ const ROUTES: &[Implementation] = &[Implementation {
     "interactive prompt on a private inspector socket",
 )];
 
-fn target() -> Vec<Arg> {
+pub(super) fn target() -> Vec<Arg> {
     vec![
         option("socket", "PATH").required(true),
         option("instance", "ID"),
@@ -116,7 +116,12 @@ fn checked(value: Value) -> Result<Value> {
     Ok(value)
 }
 
-fn invoke(conn: &mut Inspector, script: &str, input: Value, by_value: bool) -> Result<Value> {
+pub(super) fn invoke(
+    conn: &mut Inspector,
+    script: &str,
+    input: Value,
+    by_value: bool,
+) -> Result<Value> {
     let renderer = conn.renderer()?;
     let result = conn.call(
         "Runtime.callFunctionOn",
@@ -224,6 +229,9 @@ pub fn execute(
 ) -> Result<Output> {
     if let Response::Stream(shape) = op.contract.unwrap().response {
         return stream(conn, script, op, options, shape);
+    }
+    if super::draft::handles(op) {
+        return super::draft::execute(conn, op, script, options);
     }
     let text = options.get_one::<String>("text").ok_or("missing text")?;
     let send = op.name == SEND.name;

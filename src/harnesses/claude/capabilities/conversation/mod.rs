@@ -1,4 +1,5 @@
 pub mod control;
+pub mod draft;
 use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Target};
 
@@ -40,6 +41,7 @@ pub const OPERATIONS: &[Operation] = &[
         "tests/draft.py"
     ),
     control::EDIT,
+    draft::CURSOR,
     control::SEND,
     control::OBSERVE,
     control::HOLD,
