@@ -2,6 +2,11 @@ use crate::core::Operation;
 
 pub const INVENTORY: &[Operation] = &[
     Operation::discovered(
+        "launch.acp",
+        "Start an Agent Client Protocol server over standard input and output",
+        "agy --help · acp",
+    ),
+    Operation::discovered(
         "launch.interactive",
         "Launch an interactive Antigravity CLI session",
         "agy --help",
@@ -42,16 +47,6 @@ pub const INVENTORY: &[Operation] = &[
         "agy --help · --disable-slash-commands",
     ),
     Operation::discovered(
-        "launch.continue",
-        "Continue the most recent conversation",
-        "agy --help · --continue, -c",
-    ),
-    Operation::discovered(
-        "launch.conversation",
-        "Resume a previous conversation by ID",
-        "agy --help · --conversation, --resume, -r",
-    ),
-    Operation::discovered(
         "launch.model",
         "Select the model for the current CLI session",
         "agy --help · --model",
@@ -77,16 +72,6 @@ pub const INVENTORY: &[Operation] = &[
         "agy --help · --add-dir",
     ),
     Operation::discovered(
-        "launch.project",
-        "Select a project by ID or name for the current CLI session",
-        "agy --help · --project",
-    ),
-    Operation::discovered(
-        "launch.new-project",
-        "Create a new project for the session",
-        "agy --help · --new-project",
-    ),
-    Operation::discovered(
         "launch.dangerously-skip-permissions",
         "Auto-approve all tool permission requests without prompting",
         "agy --help · --dangerously-skip-permissions",
@@ -105,15 +90,5 @@ pub const INVENTORY: &[Operation] = &[
         "launch.log-file",
         "Override the CLI log file path",
         "agy --help · --log-file",
-    ),
-    Operation::discovered(
-        "launch.remote-agent",
-        "Run the session's conversations using remote agents",
-        "agy --help · --remote-agent",
-    ),
-    Operation::discovered(
-        "launch.remote-control",
-        "Create a remote connection for the CLI session on startup",
-        "agy --help · --remote-control",
     ),
 ];
