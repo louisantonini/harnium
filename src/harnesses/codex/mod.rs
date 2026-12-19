@@ -7,7 +7,7 @@ use interfaces::native::capture as native;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = "0.179.0";
-pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing, reading, paged turn/item snapshot recovery, parent-scoped subagent discovery, skill discovery (`skills list`), and read-only model catalog listing (`model list`) use a disposable stdio App Server. Loaded thread discovery (`session loaded`), read-only active turn status inspection (`turn status`), idle-thread turn start (`turn start`), and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`. For discovery, `session loaded --codex-home DIR` resolves the standard control socket and checks its reported home.";
+pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing, reading, paged turn/item snapshot recovery, parent-scoped subagent discovery, skill discovery (`skills list`), and read-only model catalog listing (`model list`) use a disposable stdio App Server. Loaded thread discovery (`session loaded`), read-only active turn status inspection (`turn status`), bounded observation (`turn events`), idle-thread turn start (`turn start`), and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`. For discovery, `session loaded --codex-home DIR` resolves the standard control socket and checks its reported home.";
 
 pub const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
@@ -21,6 +21,7 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
     ("protocol", capabilities::turn::INVENTORY),
     ("protocol", capabilities::turn_start::OPERATIONS),
     ("protocol", capabilities::status::OPERATIONS),
+    ("protocol", capabilities::events::OPERATIONS),
     ("protocol", capabilities::decisions::INVENTORY),
     ("protocol", capabilities::user_input::INVENTORY),
     ("hooks", capabilities::hooks::INVENTORY),
@@ -122,6 +123,8 @@ pub fn execute(
                     capabilities::turn_start::validate_args(selector, parsed)?;
                 } else if capabilities::status::handles(selector) {
                     capabilities::status::validate_args(selector, parsed)?;
+                } else if capabilities::events::handles(selector) {
+                    capabilities::events::validate_args(selector, parsed)?;
                 } else {
                     capabilities::daemon::parse_query(parsed)?;
                 }
@@ -140,10 +143,12 @@ pub fn execute(
                 }
                 access.installed = version.as_deref();
                 if access.installed == Some(TARGET) {
-                    let client = interfaces::daemon::DaemonClient::connect(
-                        socket,
-                        interfaces::daemon::Config::default(),
-                    )?;
+                    let mut config = interfaces::daemon::Config::default();
+                    if capabilities::events::handles(selector) {
+                        config.server_request_policy =
+                            interfaces::daemon::ServerRequestPolicy::PassiveAbort;
+                    }
+                    let client = interfaces::daemon::DaemonClient::connect(socket, config)?;
                     if let Some(home) = home
                         && std::path::Path::new(&client.initialize_response().codex_home)
                             .canonicalize()?
@@ -177,6 +182,8 @@ pub fn execute(
                 capabilities::turn_start::execute(&mut client, selector, parsed)
             } else if capabilities::status::handles(selector) {
                 capabilities::status::execute(&mut client, selector, parsed)
+            } else if capabilities::events::handles(selector) {
+                capabilities::events::execute(&mut client, selector, parsed)
             } else {
                 capabilities::daemon::execute(&mut client, selector, parsed)
             };

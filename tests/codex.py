@@ -172,9 +172,9 @@ trust_level = "trusted"
     assert res["installed_version"] == "0.179.0"
     assert res["reference_version"] == "0.179.0"
     assert res["version_match"] is True
-    assert res["counts"]["commands"] == 16
-    assert res["counts"]["implemented"] == 19
-    assert res["counts"]["verified"] == 19
+    assert res["counts"]["commands"] == 17
+    assert res["counts"]["implemented"] == 20
+    assert res["counts"]["verified"] == 20
     assert res["commands"] == {
         "capabilities": "capabilities",
         "launch": "launch.interactive",
@@ -186,6 +186,7 @@ trust_level = "trusted"
         "session items read": "session.thread.items.read",
         "session loaded": "session.thread.loaded.list",
         "turn start": "protocol.turn.start",
+        "turn events": "protocol.turn.events",
         "turn steer": "protocol.turn.steer",
         "turn interrupt": "protocol.turn.interrupt",
         "turn status": "protocol.turn.status",
@@ -231,6 +232,7 @@ trust_level = "trusted"
     for op_name in (
         "session.thread.loaded.list",
         "protocol.turn.start",
+        "protocol.turn.events",
         "protocol.turn.steer",
         "protocol.turn.interrupt",
         "protocol.turn.status",

@@ -1,5 +1,6 @@
 pub mod daemon;
 pub mod decisions;
+pub mod events;
 pub mod exec;
 pub mod history;
 pub mod hooks;

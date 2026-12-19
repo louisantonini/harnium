@@ -1,0 +1,887 @@
+//! Read-only bounded turn event observation via an explicitly targeted local Codex daemon socket (`0.179.0`).
+//!
+//! Subscription mechanics verified against Codex `rust-v0.179.0` (`app-server/src/request_processors/thread_lifecycle.rs`
+//! and `thread_processor.rs`):
+//! - Thread-scoped turn/item notifications (`turn/started`, `turn/completed`, `item/started`,
+//!   `item/completed`, `item/agentMessage/delta`, `turn/diff/updated`, `turn/plan/updated`, etc.)
+//!   are routed only to connections subscribed to that thread.
+//! - Codex `0.179.0` has no standalone `thread/subscribe` RPC; a connection joins an already-loaded
+//!   thread's subscriber set via `thread/resume` (`excludeTurns: true`, no config overrides).
+//! - To prevent implicit mutations (never cold-loading a persisted thread from disk), this module
+//!   first calls read-only `thread/read` (`includeTurns: false`), verifies exact `thread.id` match
+//!   and that `thread.status.type != "notLoaded"`, and fails closed if the thread is not already
+//!   loaded in daemon memory.
+//! - Passive transport discipline: the observation connection never sends any JSON-RPC response
+//!   to server-initiated requests (such as approvals or user-input prompts) during preflight,
+//!   resume, observation, or unsubscribe, leaving them unanswered for other clients.
+
+use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::harnesses::codex::capabilities::status::ThreadStatus;
+use crate::harnesses::codex::interfaces::daemon::{
+    DaemonClient, Error as DaemonError, Notification,
+};
+use clap::{Arg, ArgMatches};
+use serde_json::{Value, json};
+use std::fmt;
+use std::time::{Duration, Instant};
+
+pub const SELECTOR: &str = "turn/events";
+
+/// Default maximum number of matching events returned in one bounded observation call.
+pub const DEFAULT_EVENT_LIMIT: usize = 64;
+/// Hard upper bound on `--limit`.
+pub const MAX_EVENT_LIMIT: usize = 500;
+/// Default wall-clock observation window in milliseconds.
+pub const DEFAULT_TIMEOUT_MS: u64 = 5_000;
+/// Minimum allowed `--timeout-ms`.
+pub const MIN_TIMEOUT_MS: u64 = 10;
+/// Maximum allowed `--timeout-ms`.
+pub const MAX_TIMEOUT_MS: u64 = 60_000;
+
+const STRING_SHAPE: Shape = Shape::String;
+const NULLABLE_STRING: Shape = Shape::Nullable(&STRING_SHAPE);
+const ACTIVE_FLAGS_SHAPE: Shape = Shape::Array(&STRING_SHAPE);
+
+const INITIAL_STATUS_SHAPE: Shape = Shape::Object(&[
+    ("thread_status", Shape::String),
+    ("active", Shape::Boolean),
+    ("active_flags", ACTIVE_FLAGS_SHAPE),
+    ("ephemeral", Shape::Boolean),
+]);
+
+const SUBSCRIPTION_SHAPE: Shape = Shape::Object(&[
+    ("method", Shape::String),
+    ("exclude_turns", Shape::Boolean),
+    ("unsubscribed", Shape::Boolean),
+]);
+
+const EVENT_SHAPE: Shape = Shape::Object(&[
+    ("seq", Shape::Integer),
+    ("method", Shape::String),
+    ("kind", Shape::String),
+    ("thread_id", Shape::String),
+    ("turn_id", NULLABLE_STRING),
+    ("item_id", NULLABLE_STRING),
+    ("item_type", NULLABLE_STRING),
+    ("status", NULLABLE_STRING),
+    ("delta", NULLABLE_STRING),
+    ("params", Shape::Any),
+]);
+
+const EVENTS_ARRAY_SHAPE: Shape = Shape::Array(&EVENT_SHAPE);
+
+const DAEMON_SHAPE: Shape = Shape::Object(&[
+    ("socket", Shape::String),
+    ("version", Shape::String),
+    ("user_agent", Shape::String),
+    ("codex_home", Shape::String),
+    ("platform_family", Shape::String),
+    ("platform_os", Shape::String),
+]);
+
+pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
+    ("thread_id", Shape::String),
+    ("turn_filter", NULLABLE_STRING),
+    ("until_turn_end", Shape::Boolean),
+    ("limit", Shape::Integer),
+    ("timeout_ms", Shape::Integer),
+    ("initial_status", INITIAL_STATUS_SHAPE),
+    ("subscription", SUBSCRIPTION_SHAPE),
+    ("events", EVENTS_ARRAY_SHAPE),
+    ("observed_count", Shape::Integer),
+    ("dropped_other_thread_count", Shape::Integer),
+    ("dropped_other_turn_count", Shape::Integer),
+    ("dropped_non_thread_count", Shape::Integer),
+    ("stop_reason", Shape::String),
+    ("truncated", Shape::Boolean),
+    ("daemon", DAEMON_SHAPE),
+]);
+
+fn arguments() -> Vec<Arg> {
+    vec![
+        option("socket", "PATH").required(true),
+        option("thread", "THREAD_ID").required(true),
+        option("turn", "TURN_ID"),
+        option("limit", "COUNT"),
+        option("timeout-ms", "MS"),
+        flag("until-turn-end"),
+    ]
+}
+
+pub const TURN_EVENTS: Operation = Operation::new(
+    "protocol.turn.events",
+    "Observe bounded live turn and item notifications for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread",
+    "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe + ServerNotification · app-server-protocol/src/protocol/common.rs#ServerNotification · app-server/src/request_processors/thread_lifecycle.rs#handle_pending_thread_resume_request",
+    &[Implementation {
+        id: "daemon",
+        interface: "App Server daemon socket",
+        custom: false,
+        target: Target::Socket(SELECTOR),
+        tested: None,
+    }
+    .tested_on(
+        "0.179.0",
+        "tests/codex_events.py",
+        "owned temporary isolated local daemon socket with fake local Responses",
+    )],
+)
+.bind(Contract {
+    path: "turn events",
+    args: arguments,
+    effect: Effect::Observe,
+    response: Response::Json(RESPONSE_SHAPE),
+});
+
+pub const OPERATIONS: &[Operation] = &[TURN_EVENTS];
+
+pub fn handles(selector: &str) -> bool {
+    selector == SELECTOR
+}
+
+/// Validated bounded observation parameters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObserveQuery {
+    pub thread_id: String,
+    pub turn_id: Option<String>,
+    pub limit: usize,
+    pub timeout_ms: u64,
+    pub until_turn_end: bool,
+}
+
+/// Reason why bounded event observation terminated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StopReason {
+    TurnCompleted,
+    LimitReached,
+    Timeout,
+    Disconnected,
+}
+
+impl StopReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::TurnCompleted => "turn_completed",
+            Self::LimitReached => "limit_reached",
+            Self::Timeout => "timeout",
+            Self::Disconnected => "disconnected",
+        }
+    }
+}
+
+/// Single normalized server notification scoped to the target thread.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ObservedEvent {
+    pub seq: usize,
+    pub method: String,
+    pub kind: &'static str,
+    pub thread_id: String,
+    pub turn_id: Option<String>,
+    pub item_id: Option<String>,
+    pub item_type: Option<String>,
+    pub status: Option<String>,
+    pub delta: Option<String>,
+    pub params: Value,
+}
+
+impl ObservedEvent {
+    fn to_json(&self) -> Value {
+        json!({
+            "seq": self.seq,
+            "method": self.method,
+            "kind": self.kind,
+            "thread_id": self.thread_id,
+            "turn_id": self.turn_id,
+            "item_id": self.item_id,
+            "item_type": self.item_type,
+            "status": self.status,
+            "delta": self.delta,
+            "params": self.params,
+        })
+    }
+}
+
+/// Result of bounded live event observation for one loaded thread.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TurnEventsObservation {
+    pub thread_id: String,
+    pub turn_filter: Option<String>,
+    pub until_turn_end: bool,
+    pub limit: usize,
+    pub timeout_ms: u64,
+    pub initial_thread_status: ThreadStatus,
+    pub initial_ephemeral: bool,
+    pub unsubscribed: bool,
+    pub events: Vec<ObservedEvent>,
+    pub dropped_other_thread_count: usize,
+    pub dropped_other_turn_count: usize,
+    pub dropped_non_thread_count: usize,
+    pub stop_reason: StopReason,
+    pub truncated: bool,
+}
+
+/// Errors produced when observing live daemon events.
+#[derive(Debug)]
+pub enum EventsError {
+    InvalidArgument(String),
+    ThreadNotLoaded { thread_id: String },
+    ThreadIdMismatch { expected: String, actual: String },
+    InvalidResponse(String),
+    Daemon(DaemonError),
+}
+
+impl fmt::Display for EventsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidArgument(msg) => write!(f, "{msg}"),
+            Self::ThreadNotLoaded { thread_id } => write!(
+                f,
+                "thread `{thread_id}` is not loaded on the daemon; refusing to cold-load via thread/resume"
+            ),
+            Self::ThreadIdMismatch { expected, actual } => write!(
+                f,
+                "daemon returned mismatched thread ID: expected `{expected}`, got `{actual}`"
+            ),
+            Self::InvalidResponse(msg) => write!(f, "invalid daemon event response: {msg}"),
+            Self::Daemon(err) => write!(f, "{err}"),
+        }
+    }
+}
+
+impl std::error::Error for EventsError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Daemon(err) => Some(err),
+            _ => None,
+        }
+    }
+}
+
+impl From<DaemonError> for EventsError {
+    fn from(err: DaemonError) -> Self {
+        Self::Daemon(err)
+    }
+}
+
+fn validate_identifier<'a>(flag_name: &str, raw: &'a str) -> std::result::Result<&'a str, EventsError> {
+    if raw.is_empty() {
+        return Err(EventsError::InvalidArgument(format!(
+            "invalid {flag_name}: value must not be empty"
+        )));
+    }
+    if raw != raw.trim() || raw.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
+        return Err(EventsError::InvalidArgument(format!(
+            "invalid {flag_name}: value must not contain whitespace or control characters"
+        )));
+    }
+    Ok(raw)
+}
+
+pub fn parse_query(matches: &ArgMatches) -> std::result::Result<ObserveQuery, EventsError> {
+    let raw_thread = matches
+        .get_one::<String>("thread")
+        .ok_or_else(|| EventsError::InvalidArgument("missing --thread THREAD_ID".into()))?;
+    let thread_id = validate_identifier("--thread", raw_thread)?.to_owned();
+
+    let turn_id = match matches.get_one::<String>("turn") {
+        Some(raw) => Some(validate_identifier("--turn", raw)?.to_owned()),
+        None => None,
+    };
+
+    let limit = match matches.get_one::<String>("limit") {
+        Some(raw) => {
+            let parsed = raw.parse::<usize>().map_err(|_| {
+                EventsError::InvalidArgument(format!(
+                    "invalid --limit `{raw}`: expected an integer between 1 and {MAX_EVENT_LIMIT}"
+                ))
+            })?;
+            if !(1..=MAX_EVENT_LIMIT).contains(&parsed) {
+                return Err(EventsError::InvalidArgument(format!(
+                    "invalid --limit `{parsed}`: expected an integer between 1 and {MAX_EVENT_LIMIT}"
+                )));
+            }
+            parsed
+        }
+        None => DEFAULT_EVENT_LIMIT,
+    };
+
+    let timeout_ms = match matches.get_one::<String>("timeout-ms") {
+        Some(raw) => {
+            let parsed = raw.parse::<u64>().map_err(|_| {
+                EventsError::InvalidArgument(format!(
+                    "invalid --timeout-ms `{raw}`: expected an integer between {MIN_TIMEOUT_MS} and {MAX_TIMEOUT_MS}"
+                ))
+            })?;
+            if !(MIN_TIMEOUT_MS..=MAX_TIMEOUT_MS).contains(&parsed) {
+                return Err(EventsError::InvalidArgument(format!(
+                    "invalid --timeout-ms `{parsed}`: expected an integer between {MIN_TIMEOUT_MS} and {MAX_TIMEOUT_MS}"
+                )));
+            }
+            parsed
+        }
+        None => DEFAULT_TIMEOUT_MS,
+    };
+
+    let until_turn_end = matches.get_flag("until-turn-end");
+
+    Ok(ObserveQuery {
+        thread_id,
+        turn_id,
+        limit,
+        timeout_ms,
+        until_turn_end,
+    })
+}
+
+pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+    if selector != SELECTOR {
+        return Err(format!("unsupported daemon events selector `{selector}`").into());
+    }
+    let _ = parse_query(matches)?;
+    Ok(())
+}
+
+/// Observe bounded live notifications for one already-loaded thread on [`DaemonClient`].
+///
+/// 1. Calls read-only `thread/read` (`includeTurns: false`) to confirm exact thread identity and
+///    that the thread is already loaded (`status.type != "notLoaded"`). Fails closed without
+///    calling `thread/resume` if the thread is not loaded.
+/// 2. Subscribes this connection via `thread/resume` (`excludeTurns: true`, no overrides).
+/// 3. Reads notifications up to `query.limit` or `query.timeout_ms` (or `turn/completed` when
+///    `query.until_turn_end` is set), strictly filtering to `query.thread_id` (and `query.turn_id`
+///    when provided).
+/// 4. Best-effort `thread/unsubscribe` before returning.
+pub fn observe_turn_events(
+    client: &mut DaemonClient,
+    query: &ObserveQuery,
+) -> std::result::Result<TurnEventsObservation, EventsError> {
+    let thread_id = validate_identifier("--thread", &query.thread_id)?;
+    if let Some(turn_id) = query.turn_id.as_deref() {
+        let _ = validate_identifier("--turn", turn_id)?;
+    }
+    if !(1..=MAX_EVENT_LIMIT).contains(&query.limit) {
+        return Err(EventsError::InvalidArgument(format!(
+            "invalid --limit `{}`: expected an integer between 1 and {MAX_EVENT_LIMIT}",
+            query.limit
+        )));
+    }
+    if !(MIN_TIMEOUT_MS..=MAX_TIMEOUT_MS).contains(&query.timeout_ms) {
+        return Err(EventsError::InvalidArgument(format!(
+            "invalid --timeout-ms `{}`: expected an integer between {MIN_TIMEOUT_MS} and {MAX_TIMEOUT_MS}",
+            query.timeout_ms
+        )));
+    }
+
+    // 1. Read-only loaded check before subscribing (never cold-load an unloaded thread).
+    let raw_read = client.request_raw(
+        "thread/read",
+        Some(json!({
+            "threadId": thread_id,
+            "includeTurns": false,
+        })),
+    )?;
+    let (read_id, initial_thread_status, initial_ephemeral) = parse_thread_read_status(&raw_read)?;
+    if read_id != thread_id {
+        return Err(EventsError::ThreadIdMismatch {
+            expected: thread_id.to_owned(),
+            actual: read_id,
+        });
+    }
+    if !initial_thread_status.is_loaded() {
+        return Err(EventsError::ThreadNotLoaded {
+            thread_id: thread_id.to_owned(),
+        });
+    }
+
+    // Discard any pre-subscription broadcast notifications buffered during initialize/thread/read.
+    let _ = client.drain_notifications();
+
+    // 2. Subscribe to the already-loaded thread without history hydration or config overrides.
+    let raw_resume = client.request_raw(
+        "thread/resume",
+        Some(json!({
+            "threadId": thread_id,
+            "excludeTurns": true,
+        })),
+    )?;
+    let resumed_id = parse_thread_resume_id(&raw_resume)?;
+    if resumed_id != thread_id {
+        let _ = best_effort_unsubscribe(client, thread_id);
+        return Err(EventsError::ThreadIdMismatch {
+            expected: thread_id.to_owned(),
+            actual: resumed_id,
+        });
+    }
+
+    // 3. Collect bounded notifications (including any buffered during thread/resume).
+    let deadline = Instant::now() + Duration::from_millis(query.timeout_ms);
+    let mut events = Vec::new();
+    let mut dropped_other_thread_count = 0usize;
+    let mut dropped_other_turn_count = 0usize;
+    let mut dropped_non_thread_count = 0usize;
+    let mut stop_reason = None;
+
+    while events.len() < query.limit {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let notification = match client.read_notification(remaining) {
+            Ok(Some(notif)) => notif,
+            Ok(None) => {
+                stop_reason = Some(StopReason::Timeout);
+                break;
+            }
+            Err(DaemonError::Disconnected { .. }) => {
+                stop_reason = Some(StopReason::Disconnected);
+                break;
+            }
+            Err(err @ DaemonError::ServerRequest { .. }) => {
+                // Abort immediately without sending any further JSON-RPC frames so pending
+                // approval/user-input server requests remain unanswered for other clients.
+                return Err(EventsError::Daemon(err));
+            }
+            Err(err) => {
+                let _ = best_effort_unsubscribe(client, thread_id);
+                return Err(EventsError::Daemon(err));
+            }
+        };
+
+        let Some(notif_thread_id) = extract_thread_id(&notification) else {
+            dropped_non_thread_count += 1;
+            continue;
+        };
+        if notif_thread_id != thread_id {
+            dropped_other_thread_count += 1;
+            continue;
+        }
+
+        let seq = events.len() + 1;
+        let event = normalize_notification(seq, &notification, thread_id);
+        if let Some(expected_turn) = query.turn_id.as_deref()
+            && event.turn_id.as_deref() != Some(expected_turn)
+        {
+            dropped_other_turn_count += 1;
+            continue;
+        }
+
+        let is_turn_completed = event.method == "turn/completed";
+        events.push(event);
+        if query.until_turn_end && is_turn_completed {
+            stop_reason = Some(StopReason::TurnCompleted);
+            break;
+        }
+    }
+
+    let stop_reason = stop_reason.unwrap_or(StopReason::LimitReached);
+
+    // 4. Cleanly unsubscribe from the thread (best-effort if still connected).
+    let unsubscribed = if stop_reason == StopReason::Disconnected {
+        false
+    } else {
+        best_effort_unsubscribe(client, thread_id)
+    };
+
+    let truncated = matches!(stop_reason, StopReason::LimitReached)
+        || (query.until_turn_end
+            && matches!(stop_reason, StopReason::Timeout | StopReason::Disconnected));
+
+    Ok(TurnEventsObservation {
+        thread_id: thread_id.to_owned(),
+        turn_filter: query.turn_id.clone(),
+        until_turn_end: query.until_turn_end,
+        limit: query.limit,
+        timeout_ms: query.timeout_ms,
+        initial_thread_status,
+        initial_ephemeral,
+        unsubscribed,
+        events,
+        dropped_other_thread_count,
+        dropped_other_turn_count,
+        dropped_non_thread_count,
+        stop_reason,
+        truncated,
+    })
+}
+
+pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+    if selector != SELECTOR {
+        return Err(format!("unsupported daemon events selector `{selector}`").into());
+    }
+    let query = parse_query(matches)?;
+    let observed = observe_turn_events(client, &query)?;
+    let init = client.initialize_response();
+    let events_json: Vec<Value> = observed.events.iter().map(ObservedEvent::to_json).collect();
+
+    Ok(Output::Json(json!({
+        "thread_id": observed.thread_id,
+        "turn_filter": observed.turn_filter,
+        "until_turn_end": observed.until_turn_end,
+        "limit": observed.limit,
+        "timeout_ms": observed.timeout_ms,
+        "initial_status": {
+            "thread_status": observed.initial_thread_status.as_str(),
+            "active": observed.initial_thread_status.is_active(),
+            "active_flags": observed.initial_thread_status.active_flags(),
+            "ephemeral": observed.initial_ephemeral,
+        },
+        "subscription": {
+            "method": "thread/resume",
+            "exclude_turns": true,
+            "unsubscribed": observed.unsubscribed,
+        },
+        "events": events_json,
+        "observed_count": observed.events.len(),
+        "dropped_other_thread_count": observed.dropped_other_thread_count,
+        "dropped_other_turn_count": observed.dropped_other_turn_count,
+        "dropped_non_thread_count": observed.dropped_non_thread_count,
+        "stop_reason": observed.stop_reason.as_str(),
+        "truncated": observed.truncated,
+        "daemon": {
+            "socket": client.socket_path().display().to_string(),
+            "version": init.version,
+            "user_agent": init.user_agent,
+            "codex_home": init.codex_home,
+            "platform_family": init.platform_family,
+            "platform_os": init.platform_os,
+        },
+    })))
+}
+
+fn best_effort_unsubscribe(client: &mut DaemonClient, thread_id: &str) -> bool {
+    match client.request_raw("thread/unsubscribe", Some(json!({ "threadId": thread_id }))) {
+        Ok(value) => value
+            .as_object()
+            .and_then(|obj| obj.get("status"))
+            .and_then(Value::as_str)
+            == Some("unsubscribed"),
+        Err(_) => false,
+    }
+}
+
+fn parse_thread_read_status(
+    value: &Value,
+) -> std::result::Result<(String, ThreadStatus, bool), EventsError> {
+    let thread = value
+        .as_object()
+        .and_then(|obj| obj.get("thread"))
+        .and_then(Value::as_object)
+        .ok_or_else(|| EventsError::InvalidResponse("thread/read missing `thread` object".into()))?;
+    let id = thread
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| EventsError::InvalidResponse("thread/read missing string `thread.id`".into()))?
+        .to_owned();
+    let ephemeral = thread
+        .get("ephemeral")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| {
+            EventsError::InvalidResponse("thread/read missing boolean `thread.ephemeral`".into())
+        })?;
+    let status_val = thread.get("status").ok_or_else(|| {
+        EventsError::InvalidResponse("thread/read missing `thread.status`".into())
+    })?;
+    let status = parse_thread_status(status_val)?;
+    Ok((id, status, ephemeral))
+}
+
+fn parse_thread_status(value: &Value) -> std::result::Result<ThreadStatus, EventsError> {
+    let obj = value.as_object().ok_or_else(|| {
+        EventsError::InvalidResponse("thread/read `thread.status` must be an object".into())
+    })?;
+    let kind = obj.get("type").and_then(Value::as_str).ok_or_else(|| {
+        EventsError::InvalidResponse("thread/read `thread.status` missing string `type`".into())
+    })?;
+    match kind {
+        "notLoaded" => Ok(ThreadStatus::NotLoaded),
+        "idle" => Ok(ThreadStatus::Idle),
+        "systemError" => Ok(ThreadStatus::SystemError),
+        "active" => {
+            let raw_flags = obj
+                .get("activeFlags")
+                .and_then(Value::as_array)
+                .ok_or_else(|| {
+                    EventsError::InvalidResponse(
+                        "thread/read active `thread.status` missing `activeFlags` array".into(),
+                    )
+                })?;
+            let mut active_flags = Vec::with_capacity(raw_flags.len());
+            for entry in raw_flags {
+                let flag = entry.as_str().ok_or_else(|| {
+                    EventsError::InvalidResponse(
+                        "thread/read `activeFlags` entries must be strings".into(),
+                    )
+                })?;
+                active_flags.push(flag.to_owned());
+            }
+            Ok(ThreadStatus::Active { active_flags })
+        }
+        other => Err(EventsError::InvalidResponse(format!(
+            "unrecognized thread/read `thread.status.type` `{other}`"
+        ))),
+    }
+}
+
+fn parse_thread_resume_id(value: &Value) -> std::result::Result<String, EventsError> {
+    value
+        .as_object()
+        .and_then(|obj| obj.get("thread"))
+        .and_then(Value::as_object)
+        .and_then(|thread| thread.get("id"))
+        .and_then(Value::as_str)
+        .map(ToOwned::to_owned)
+        .ok_or_else(|| {
+            EventsError::InvalidResponse("thread/resume missing string `thread.id`".into())
+        })
+}
+
+fn extract_thread_id(notification: &Notification) -> Option<&str> {
+    notification
+        .params
+        .as_ref()
+        .and_then(Value::as_object)
+        .and_then(|obj| obj.get("threadId"))
+        .and_then(Value::as_str)
+}
+
+fn classify_event_kind(method: &str) -> &'static str {
+    match method {
+        "turn/started" => "turn_started",
+        "turn/completed" => "turn_completed",
+        "turn/diff/updated" => "turn_diff_updated",
+        "turn/plan/updated" => "turn_plan_updated",
+        "item/started" => "item_started",
+        "item/completed" => "item_completed",
+        "item/agentMessage/delta" => "agent_message_delta",
+        "item/plan/delta" => "plan_delta",
+        "item/reasoning/textDelta"
+        | "item/reasoning/summaryTextDelta"
+        | "item/reasoning/summaryPartAdded" => "reasoning_delta",
+        "item/commandExecution/outputDelta" => "command_output_delta",
+        "item/fileChange/outputDelta" | "item/fileChange/patchUpdated" => "file_change_delta",
+        "thread/status/changed" => "thread_status_changed",
+        "thread/tokenUsage/updated" => "token_usage_updated",
+        "thread/closed" => "thread_closed",
+        "error" => "error",
+        _ => "other",
+    }
+}
+
+fn normalize_notification(
+    seq: usize,
+    notification: &Notification,
+    thread_id: &str,
+) -> ObservedEvent {
+    let params = notification
+        .params
+        .clone()
+        .unwrap_or_else(|| Value::Object(Default::default()));
+    let obj = params.as_object();
+
+    let turn_id = obj
+        .and_then(|m| {
+            m.get("turnId")
+                .and_then(Value::as_str)
+                .or_else(|| {
+                    m.get("turn")
+                        .and_then(Value::as_object)
+                        .and_then(|t| t.get("id"))
+                        .and_then(Value::as_str)
+                })
+        })
+        .map(ToOwned::to_owned);
+
+    let item_obj = obj.and_then(|m| m.get("item")).and_then(Value::as_object);
+    let item_id = obj
+        .and_then(|m| m.get("itemId").and_then(Value::as_str))
+        .or_else(|| item_obj.and_then(|i| i.get("id")).and_then(Value::as_str))
+        .map(ToOwned::to_owned);
+    let item_type = item_obj
+        .and_then(|i| i.get("type"))
+        .and_then(Value::as_str)
+        .map(ToOwned::to_owned);
+
+    let status = match notification.method.as_str() {
+        "turn/started" | "turn/completed" => obj
+            .and_then(|m| m.get("turn"))
+            .and_then(Value::as_object)
+            .and_then(|t| t.get("status"))
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned),
+        "thread/status/changed" => obj
+            .and_then(|m| m.get("status"))
+            .and_then(Value::as_object)
+            .and_then(|s| s.get("type"))
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned),
+        _ => None,
+    };
+
+    let delta = obj
+        .and_then(|m| m.get("delta"))
+        .and_then(Value::as_str)
+        .map(ToOwned::to_owned);
+
+    ObservedEvent {
+        seq,
+        method: notification.method.clone(),
+        kind: classify_event_kind(&notification.method),
+        thread_id: thread_id.to_owned(),
+        turn_id,
+        item_id,
+        item_type,
+        status,
+        delta,
+        params,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn operation_contract_matches_expected_turn_events_shape() {
+        assert_eq!(TURN_EVENTS.name, "protocol.turn.events");
+        assert!(TURN_EVENTS.implemented());
+        let contract = TURN_EVENTS.contract.unwrap();
+        assert_eq!(contract.path, "turn events");
+        assert!(matches!(contract.effect, Effect::Observe));
+        assert!(handles(SELECTOR));
+        assert!(!handles("turn/status"));
+    }
+
+    #[test]
+    fn argument_parsing_validates_bounds_and_identifiers() {
+        let cmd = TURN_EVENTS.contract.unwrap().parser();
+
+        let ok = cmd
+            .clone()
+            .try_get_matches_from([
+                "turn events",
+                "--socket",
+                "/tmp/d.sock",
+                "--thread",
+                "thr-1",
+                "--turn",
+                "turn-9",
+                "--limit",
+                "25",
+                "--timeout-ms",
+                "1500",
+                "--until-turn-end",
+            ])
+            .unwrap();
+        let query = parse_query(&ok).unwrap();
+        assert_eq!(query.thread_id, "thr-1");
+        assert_eq!(query.turn_id.as_deref(), Some("turn-9"));
+        assert_eq!(query.limit, 25);
+        assert_eq!(query.timeout_ms, 1500);
+        assert!(query.until_turn_end);
+
+        for bad in [
+            vec!["turn events", "--socket", "/tmp/d.sock", "--thread", ""],
+            vec!["turn events", "--socket", "/tmp/d.sock", "--thread", "thr 1"],
+            vec![
+                "turn events",
+                "--socket",
+                "/tmp/d.sock",
+                "--thread",
+                "thr-1",
+                "--turn",
+                "",
+            ],
+            vec![
+                "turn events",
+                "--socket",
+                "/tmp/d.sock",
+                "--thread",
+                "thr-1",
+                "--limit",
+                "0",
+            ],
+            vec![
+                "turn events",
+                "--socket",
+                "/tmp/d.sock",
+                "--thread",
+                "thr-1",
+                "--limit",
+                "501",
+            ],
+            vec![
+                "turn events",
+                "--socket",
+                "/tmp/d.sock",
+                "--thread",
+                "thr-1",
+                "--timeout-ms",
+                "5",
+            ],
+            vec![
+                "turn events",
+                "--socket",
+                "/tmp/d.sock",
+                "--thread",
+                "thr-1",
+                "--timeout-ms",
+                "60001",
+            ],
+        ] {
+            let matches = cmd.clone().try_get_matches_from(bad).unwrap();
+            assert!(parse_query(&matches).is_err());
+        }
+    }
+
+    #[test]
+    fn normalizes_turn_item_delta_and_status_notifications() {
+        let started = Notification {
+            method: "turn/started".into(),
+            params: Some(json!({
+                "threadId": "thr-1",
+                "turn": { "id": "turn-1", "status": "inProgress", "items": [], "error": null }
+            })),
+        };
+        let ev1 = normalize_notification(1, &started, "thr-1");
+        assert_eq!(ev1.kind, "turn_started");
+        assert_eq!(ev1.turn_id.as_deref(), Some("turn-1"));
+        assert_eq!(ev1.status.as_deref(), Some("inProgress"));
+
+        let delta = Notification {
+            method: "item/agentMessage/delta".into(),
+            params: Some(json!({
+                "threadId": "thr-1",
+                "turnId": "turn-1",
+                "itemId": "item-1",
+                "delta": "hello"
+            })),
+        };
+        let ev2 = normalize_notification(2, &delta, "thr-1");
+        assert_eq!(ev2.kind, "agent_message_delta");
+        assert_eq!(ev2.turn_id.as_deref(), Some("turn-1"));
+        assert_eq!(ev2.item_id.as_deref(), Some("item-1"));
+        assert_eq!(ev2.delta.as_deref(), Some("hello"));
+
+        let item = Notification {
+            method: "item/started".into(),
+            params: Some(json!({
+                "threadId": "thr-1",
+                "turnId": "turn-1",
+                "startedAtMs": 123,
+                "item": { "id": "item-1", "type": "agentMessage", "text": "" }
+            })),
+        };
+        let ev3 = normalize_notification(3, &item, "thr-1");
+        assert_eq!(ev3.kind, "item_started");
+        assert_eq!(ev3.item_id.as_deref(), Some("item-1"));
+        assert_eq!(ev3.item_type.as_deref(), Some("agentMessage"));
+
+        let status = Notification {
+            method: "thread/status/changed".into(),
+            params: Some(json!({
+                "threadId": "thr-1",
+                "status": { "type": "active", "activeFlags": [] }
+            })),
+        };
+        let ev4 = normalize_notification(4, &status, "thr-1");
+        assert_eq!(ev4.kind, "thread_status_changed");
+        assert_eq!(ev4.status.as_deref(), Some("active"));
+        assert_eq!(ev4.turn_id, None);
+    }
+}
