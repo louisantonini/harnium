@@ -9,6 +9,8 @@ mod capabilities {
     pub mod session;
 }
 pub mod interfaces;
+#[allow(dead_code)]
+pub mod acp_runtime;
 
 #[test]
 fn provisional_inventory_has_unique_ids_and_sources() {
