@@ -1,5 +1,6 @@
 pub mod control;
 pub mod draft;
+pub mod reply;
 use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Target};
 
@@ -49,6 +50,7 @@ pub const OPERATIONS: &[Operation] = &[
     control::SUBAGENTS_OBSERVE,
     control::HOLD,
     control::HOLD_BACKSPACE,
+    reply::REPLY,
     live!(
         "queue",
         "Inspect pending messages",
