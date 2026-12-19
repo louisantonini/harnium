@@ -172,10 +172,17 @@ trust_level = "trusted"
     assert res["installed_version"] == "0.179.0"
     assert res["reference_version"] == "0.179.0"
     assert res["version_match"] is True
-    assert res["counts"]["commands"] == 2
-    assert res["counts"]["implemented"] == 3
-    assert res["counts"]["verified"] == 3
-    assert res["commands"] == dict(capabilities="capabilities", launch="launch.interactive")
+    assert res["counts"]["commands"] == 6
+    assert res["counts"]["implemented"] == 9
+    assert res["counts"]["verified"] == 9
+    assert res["commands"] == {
+        "capabilities": "capabilities",
+        "launch": "launch.interactive",
+        "exec": "launch.exec",
+        "session list": "session.thread.list",
+        "session read": "session.thread.read",
+        "session loaded": "session.thread.loaded.list",
+    }
     assert res["reference"]["capabilities"]["implemented"] is True
     assert res["reference"]["capabilities"]["verified"] is True
     assert res["reference"]["capabilities"]["available"] is True
@@ -189,11 +196,28 @@ trust_level = "trusted"
     assert res["reference"]["launch.control.model"]["available"] is True
     assert res["reference"]["launch.control.model"]["command"] == "launch"
     assert res["reference"]["launch.control.model"]["parameter"] == "model"
-    assert res["reference"]["launch.exec"]["implemented"] is False
-    assert res["reference"]["launch.exec"]["verified"] is False
-    assert res["reference"]["launch.exec"]["available"] is False
+    assert res["reference"]["launch.control.resume"]["implemented"] is True
+    assert res["reference"]["launch.control.resume"]["verified"] is True
+    assert res["reference"]["launch.control.resume"]["available"] is True
+    assert res["reference"]["launch.control.fork"]["implemented"] is True
+    assert res["reference"]["launch.control.fork"]["verified"] is True
+    assert res["reference"]["launch.control.fork"]["available"] is True
+    assert res["reference"]["launch.exec"]["implemented"] is True
+    assert res["reference"]["launch.exec"]["verified"] is True
+    assert res["reference"]["launch.exec"]["available"] is True
+    assert res["reference"]["session.thread.list"]["implemented"] is True
+    assert res["reference"]["session.thread.list"]["verified"] is True
+    assert res["reference"]["session.thread.list"]["available"] is True
+    assert res["reference"]["session.thread.read"]["implemented"] is True
+    assert res["reference"]["session.thread.read"]["verified"] is True
+    assert res["reference"]["session.thread.read"]["available"] is True
+    assert res["reference"]["session.thread.loaded.list"]["implemented"] is True
+    assert res["reference"]["session.thread.loaded.list"]["verified"] is True
+    assert res["reference"]["session.thread.loaded.list"]["available"] is None
     assert res["reference"]["session.thread.resume"]["implemented"] is False
     assert res["reference"]["session.thread.fork"]["implemented"] is False
+    assert res["reference"]["protocol.turn.steer"]["implemented"] is False
+    assert res["reference"]["protocol.turn.interrupt"]["implemented"] is False
     assert set(res["groups"].keys()) == {
         "adapter",
         "launch",
