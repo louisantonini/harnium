@@ -7,6 +7,7 @@ mod marketplaces;
 pub mod operations;
 mod plugins;
 mod prune;
+mod tag;
 mod validate;
 
 use crate::core::{Output, Result};

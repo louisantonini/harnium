@@ -86,6 +86,9 @@ def check(home, port):
     assert caps["reference"]["cli.plugin.details"]["implemented"] is True
     assert caps["reference"]["cli.plugin.details"]["verified"] is True
     assert caps["reference"]["cli.plugin.details"]["available"] is True
+    assert caps["reference"]["cli.plugin.tag.preview"]["implemented"] is True
+    assert caps["reference"]["cli.plugin.tag.preview"]["verified"] is True
+    assert caps["reference"]["cli.plugin.tag.preview"]["available"] is True
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
@@ -143,8 +146,70 @@ def check(home, port):
         rejected = invoke(binary, "claude", op, *bad)
         assert rejected.returncode != 0 and not rejected.stdout, bad
 
+    # cli.plugin.tag.preview in a disposable local git plugin repo
+    repo = home / "tag-plugin"
+    make_plugin(repo, name="iris", version="1.2.3")
+    for git_cmd in (
+        ["git", "init"],
+        ["git", "config", "user.name", "Test"],
+        ["git", "config", "user.email", "test@example.com"],
+        ["git", "add", "."],
+        ["git", "commit", "-m", "init"],
+    ):
+        g = invoke(*git_cmd, cwd=repo)
+        assert g.returncode == 0, (git_cmd, g.stderr)
+
+    tag_op = "cli.plugin.tag.preview"
+    expected_cwd = invoke("claude", "plugin", "tag", "--dry-run", cwd=repo)
+    assert expected_cwd.returncode == 0, (expected_cwd.stderr, expected_cwd.stdout)
+    actual_cwd = json.loads(cli(tag_op, cwd=repo))
+    assert actual_cwd == {"output": expected_cwd.stdout}
+    assert "iris--v1.2.3" in actual_cwd["output"]
+
+    for options in (
+        [str(repo)],
+        ["--message", "Release %s", "--remote", "upstream", str(repo)],
+        ["-m", "Release %s", "--remote=upstream", str(repo)],
+    ):
+        expected = invoke("claude", "plugin", "tag", "--dry-run", *options)
+        assert expected.returncode == 0, (options, expected.stderr, expected.stdout)
+        actual = json.loads(cli(tag_op, *options))
+        assert actual == {"output": expected.stdout}, (options, actual)
+    custom_out = json.loads(
+        cli(tag_op, "--message=Release %s", "--remote=upstream", str(repo))
+    )["output"]
+    assert 'tag -a iris--v1.2.3 -m "Release 1.2.3"' in custom_out
+    assert "push upstream refs/tags/iris--v1.2.3" in custom_out
+
+    # Dirty repo rejected without --force, allowed with --force / -f
+    (repo / "dirty.txt").write_text("uncommitted\n")
+    dirty_native = invoke("claude", "plugin", "tag", "--dry-run", str(repo))
+    assert dirty_native.returncode != 0
+    dirty_actual = invoke(binary, "claude", tag_op, str(repo))
+    assert dirty_actual.returncode != 0 and not dirty_actual.stdout
+
+    for force_flag in ("--force", "-f"):
+        expected = invoke("claude", "plugin", "tag", "--dry-run", force_flag, str(repo))
+        assert expected.returncode == 0, (force_flag, expected.stderr, expected.stdout)
+        actual = json.loads(cli(tag_op, force_flag, str(repo)))
+        assert actual == {"output": expected.stdout}, force_flag
+
+    # Non-plugin directory and invalid/mutating arguments rejected
+    non_plugin_native = invoke("claude", "plugin", "tag", "--dry-run", str(home))
+    assert non_plugin_native.returncode != 0
+    non_plugin = invoke(binary, "claude", tag_op, str(home))
+    assert non_plugin.returncode != 0 and not non_plugin.stdout
+
+    for bad in (["--push", str(repo)], ["--dry-run", str(repo)], ["--help"], ["--remote"]):
+        rejected = invoke(binary, "claude", tag_op, *bad)
+        assert rejected.returncode != 0 and not rejected.stdout, bad
+
+    # Confirm strictly read-only: no git tags created
+    tags = invoke("git", "tag", "-l", cwd=repo)
+    assert tags.returncode == 0 and tags.stdout == "", tags.stdout
+
     assert all(path.startswith("/v1/messages/count_tokens") for path, _ in requests), requests
-    print("cli.plugin.details checks passed.")
+    print("cli.plugin.details and cli.plugin.tag.preview checks passed.")
 
 
 if __name__ == "__main__":

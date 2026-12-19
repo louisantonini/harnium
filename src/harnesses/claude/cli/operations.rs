@@ -243,11 +243,7 @@ pub const OPERATIONS: &[Operation] = &[
         "Validate the version and create a plugin release tag",
         "claude plugin tag --help",
     ),
-    Operation::discovered(
-        "cli.plugin.tag.preview",
-        "Preview a plugin release tag",
-        "claude plugin tag --help · --dry-run",
-    ),
+    super::tag::OPERATION,
     Operation::discovered(
         "cli.plugin.tag.push",
         "Publish the plugin release tag to a Git remote",
