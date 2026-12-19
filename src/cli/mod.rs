@@ -1,11 +1,52 @@
 use crate::{
-    core::{Output, Result},
-    harnesses::claude,
+    core::{Operation, Output, Result},
+    harnesses::{claude, codex},
     transports::process,
 };
-fn help() -> Result<()> {
-    println!("harnctl {} [--trace[=PATH]] COMMAND\n", claude::NAME);
-    for op in claude::operations() {
+
+struct Adapter {
+    name: &'static str,
+    summary: &'static str,
+    help: &'static str,
+    operations: fn() -> Box<dyn Iterator<Item = &'static Operation>>,
+    execute: fn(
+        &Operation,
+        &[String],
+        Option<Box<dyn std::io::Write>>,
+        Option<&clap::ArgMatches>,
+    ) -> Result<Output>,
+}
+
+const ADAPTERS: &[Adapter] = &[
+    Adapter {
+        name: claude::NAME,
+        summary: "Claude Code adapter",
+        help: claude::HELP,
+        operations: || Box::new(claude::operations()),
+        execute: claude::execute,
+    },
+    Adapter {
+        name: codex::NAME,
+        summary: "Codex CLI adapter",
+        help: codex::HELP,
+        operations: || Box::new(codex::operations()),
+        execute: codex::execute,
+    },
+];
+
+fn root_help() -> Result<()> {
+    println!("harnctl <HARNESS> [--trace[=PATH]] COMMAND\n");
+    println!("Harnesses:");
+    for adapter in ADAPTERS {
+        println!("  {:12} {}", adapter.name, adapter.summary);
+    }
+    println!("\nRun `harnctl <HARNESS> --help` for harness commands.");
+    Ok(())
+}
+
+fn harness_help(adapter: &Adapter) -> Result<()> {
+    println!("harnctl {} [--trace[=PATH]] COMMAND\n", adapter.name);
+    for op in (adapter.operations)() {
         let Some(spec) = op.contract else { continue };
         println!(
             "  {:52} {}",
@@ -18,17 +59,24 @@ fn help() -> Result<()> {
                 .map_or(op.usage, |(_, description)| description)
         );
     }
-    println!("\n{}", claude::HELP);
+    if !adapter.help.is_empty() {
+        println!("\n{}", adapter.help);
+    }
     Ok(())
 }
 
 pub fn run() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let rest = match args.as_slice() {
-        [] => return help(),
-        [flag] if flag == "--help" => return help(),
-        [name, rest @ ..] if name == claude::NAME => rest,
-        _ => return Err("unknown harness, see harnctl --help".into()),
+    let (adapter, rest) = match args.as_slice() {
+        [] => return root_help(),
+        [flag] if flag == "--help" => return root_help(),
+        [name, rest @ ..] => {
+            let adapter = ADAPTERS
+                .iter()
+                .find(|a| a.name == name)
+                .ok_or("unknown harness, see harnctl --help")?;
+            (adapter, rest)
+        }
     };
     let trace: Option<Box<dyn std::io::Write>> = match rest.first().map(String::as_str) {
         Some("--trace") => Some(Box::new(std::io::stderr())),
@@ -39,9 +87,9 @@ pub fn run() -> Result<()> {
     };
     let rest = &rest[usize::from(trace.is_some())..];
     if rest.is_empty() || rest[0] == "--help" {
-        return help();
+        return harness_help(adapter);
     }
-    let (op, spec) = claude::operations()
+    let (op, spec) = (adapter.operations)()
         .filter_map(|op| Some((op, op.contract?)))
         .filter(|(_, spec)| {
             rest.iter()
@@ -50,7 +98,7 @@ pub fn run() -> Result<()> {
                 .eq(spec.path.split_whitespace())
         })
         .max_by_key(|(_, spec)| spec.path.len())
-        .ok_or("unknown command, see harnctl --help")?;
+        .ok_or_else(|| format!("unknown command, see harnctl {} --help", adapter.name))?;
     let params = &rest[spec.path.split_whitespace().count()..];
     let mut parser = spec.parser().about(
         op.usage
@@ -58,7 +106,7 @@ pub fn run() -> Result<()> {
             .map_or(op.usage, |(_, description)| description),
     );
     for control in
-        claude::operations().filter(|item| item.parameter.is_some() && spec.path == "launch")
+        (adapter.operations)().filter(|item| item.parameter.is_some() && spec.path == "launch")
     {
         parser = parser.mut_arg(control.parameter.unwrap(), |arg| arg.help(control.usage));
     }
@@ -83,7 +131,7 @@ pub fn run() -> Result<()> {
     } else {
         &normalized
     };
-    match claude::execute(op, params, trace, Some(&matches))? {
+    match (adapter.execute)(op, params, trace, Some(&matches))? {
         Output::Json(value) => {
             println!("{}", serde_json::to_string_pretty(&value)?);
             Ok(())

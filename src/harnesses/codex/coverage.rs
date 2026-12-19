@@ -1,0 +1,358 @@
+use super::{Access, GROUPS, NAME, TARGET};
+use crate::core::contract::*;
+use crate::core::{CONTRACT_VERSION, Implementation, Operation, Output, Target};
+use serde_json::{Map, Value, json};
+
+// Evidence is pinned independently of the rolling target. Changing TARGET cannot renew it.
+const TESTED: &str = "0.179.0";
+const OVERLAPS: &[(&str, &str, &str)] = &[
+    (
+        "launch.auth.login",
+        "protocol.account.login.start",
+        "Compare CLI OAuth/API-key login with App Server account/login/start.",
+    ),
+    (
+        "launch.auth.status",
+        "protocol.account.read",
+        "Compare CLI login status output with App Server account/read.",
+    ),
+    (
+        "launch.auth.logout",
+        "protocol.account.logout",
+        "Compare CLI logout with App Server account/logout.",
+    ),
+    (
+        "launch.features.list",
+        "protocol.experimental_feature.list",
+        "Compare CLI features list with App Server experimentalFeature/list.",
+    ),
+    (
+        "launch.plugin.list",
+        "protocol.plugin.list",
+        "Compare CLI plugin list with App Server plugin/list.",
+    ),
+    (
+        "launch.plugin.add",
+        "protocol.plugin.install",
+        "Compare CLI plugin add with App Server plugin/install.",
+    ),
+    (
+        "launch.plugin.remove",
+        "protocol.plugin.uninstall",
+        "Compare CLI plugin remove with App Server plugin/uninstall.",
+    ),
+    (
+        "launch.mcp.list",
+        "protocol.mcp_server.status.list",
+        "Compare CLI mcp list with App Server mcpServerStatus/list.",
+    ),
+    (
+        "launch.mcp.login",
+        "protocol.mcp_server.oauth.login",
+        "Compare CLI mcp login with App Server mcpServer/oauth/login.",
+    ),
+    (
+        "launch.debug.models",
+        "protocol.model.list",
+        "Compare CLI debug models with App Server model/list.",
+    ),
+    (
+        "launch.agents",
+        "interactive.command.agents",
+        "Compare codex agents launch mode with in-session /agents command.",
+    ),
+    (
+        "launch.exec.subagents",
+        "subagents.config.enable",
+        "Compare exec --subagents/--no-subagents launch flag with config/feature toggles.",
+    ),
+    (
+        "session.thread.resume",
+        "interactive.command.resume",
+        "Compare thread/resume and CLI resume with in-session /resume.",
+    ),
+    (
+        "session.thread.fork",
+        "interactive.command.fork",
+        "Compare thread/fork and CLI fork with in-session /fork.",
+    ),
+    (
+        "session.thread.compact.start",
+        "interactive.command.compact",
+        "Compare thread/compact/start with in-session /compact.",
+    ),
+    (
+        "protocol.turn.interrupt",
+        "interactive.key.chat.interrupt-turn",
+        "Compare App Server turn/interrupt with interactive TUI interrupt keybinding.",
+    ),
+    (
+        "subagents.protocol.direct-input",
+        "protocol.turn.start",
+        "Compare subagent-targeted turn submission with general turn/start and turn/steer.",
+    ),
+    (
+        "subagents.protocol.read",
+        "session.thread.read",
+        "Compare subagent thread inspection with general thread/read and thread/resume.",
+    ),
+    (
+        "subagents.protocol.inject-mail",
+        "session.thread.inject_items",
+        "Compare inter-agent mailbox injection with general thread/inject_items.",
+    ),
+    (
+        "subagents.roles.import",
+        "protocol.external_agent_config.import",
+        "Compare subagent role import with general externalAgentConfig/detect and import.",
+    ),
+];
+
+pub const CAPABILITIES: Operation = Operation::new(
+    "capabilities",
+    "Report version, coverage and session availability as JSON",
+    "codex --version and adapter registry",
+    &[Implementation::native(Target::Global(|_args| {
+        let installed = super::installed()?;
+        Ok(Output::Json(report(&installed)))
+    }))
+    .tested_on("0.179.0", "tests/codex.py", "native CLI")],
+)
+.bind(Contract::read("capabilities", Vec::new, Shape::Object(&[])));
+
+fn describe(op: &Operation, group: &str, installed: &str) -> Value {
+    let mut available = Some(false);
+    let mut verified = false;
+    let mut routes = Vec::new();
+    for route in op.implementations {
+        let (eligible, reason) = Access {
+            installed: Some(installed),
+        }
+        .eligible(route);
+        let evidence = route.tested.as_ref();
+        if available != Some(true) && eligible != Some(false) {
+            available = eligible;
+        }
+        let checked = installed == TARGET
+            && evidence.is_some_and(|e| e.version == installed)
+            && cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        verified |= checked;
+        let target = match route.target {
+            Target::Global(_) => "global",
+            Target::Library(_) => "library",
+            Target::Session { .. } => "listed_instance",
+            Target::Socket(_) => "app_server",
+        };
+        routes.push(json!({
+            "id": route.id, "interface": route.interface, "custom": route.custom,
+            "access": target, "observation": Value::Null,
+            "requires_instance": matches!(route.target, Target::Session { .. } | Target::Socket(_)),
+            "tested_version": evidence.map(|e| e.version),
+            "test": evidence.map(|e| e.test), "scope": evidence.map(|e| e.scope),
+            "verified": checked, "available": eligible, "reason": reason,
+        }));
+    }
+    let interface = match routes.as_slice() {
+        [one] => one["interface"].clone(),
+        _ => Value::Null,
+    };
+    let requires_instance = op
+        .implemented()
+        .then(|| routes.iter().all(|r| r["requires_instance"] == true));
+    json!({
+        "group": group, "source": op.source, "usage": op.usage,
+        "contract": op.contract.map(|s| s.describe()), "parameter": op.parameter,
+        "command": op.contract.map(|s| s.path).or(op.parameter.map(|_| "launch")),
+        "interface": interface, "implemented": op.implemented(),
+        "verified": verified, "available": available,
+        "requires_instance": requires_instance, "implementations": routes
+    })
+}
+
+pub(crate) fn report(installed: &str) -> Value {
+    let mut operations = Map::new();
+    let mut reference = Map::new();
+    let mut groups = Map::new();
+    for &(group, entries) in GROUPS {
+        let total = groups
+            .get(group)
+            .and_then(Value::as_u64)
+            .unwrap_or_default()
+            + entries.len() as u64;
+        groups.insert(group.into(), json!(total));
+        for op in entries {
+            if let Some(contract) = op.contract {
+                operations.insert(contract.path.into(), json!(op.name));
+            }
+            reference.insert(op.name.into(), describe(op, group, installed));
+        }
+    }
+    let mut access = Map::new();
+    for (name, entry) in &reference {
+        for route in entry["implementations"].as_array().unwrap() {
+            let key = route["access"].as_str().unwrap();
+            let status = access.entry(key).or_insert_with(|| json!({}));
+            if route["verified"] == true || status.get(name).is_none() {
+                status[name] = route["verified"].clone();
+            }
+        }
+    }
+    let verified = reference
+        .values()
+        .filter(|entry| entry["verified"] == true)
+        .count();
+    json!({
+        "contract_version": CONTRACT_VERSION, "harness": NAME,
+        "installed_version": installed, "reference_version": TARGET,
+        "version_match": installed == TARGET, "coverage": "minimal",
+        "interface": "native CLI",
+        "counts_provisional": true,
+        "unresolved_overlaps": OVERLAPS.iter().map(|(a, b, question)| json!({"operations": [a, b], "question": question})).collect::<Vec<_>>(),
+        "counts": {
+            "known": reference.len(),
+            "commands": operations.len(),
+            "implemented": reference.values().filter(|v| v["implemented"] == true).count(),
+            "verified": verified
+        },
+        "verification_by_access": access, "groups": groups, "commands": operations, "reference": reference,
+        "checked_hooks": [],
+        "hook_checks": [],
+        "tested_platform": "macOS arm64", "tested_version": TESTED,
+        "limits": [
+            "Only capabilities discovery is implemented in this base Codex adapter; launch, App Server, hooks, session, interactive, and subagent operations remain unimplemented.",
+            "Verification is scoped to the exercised implementation and fixture. Access summaries cover implemented routes only.",
+            "Sources describe the reference revision (rust-v0.179.0). Cross-interface overlaps remain provisional until contracts are implemented and compared."
+        ]
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{operations, parse_version, require_target_version};
+    use super::*;
+
+    #[test]
+    fn another_version_does_not_inherit_verification() {
+        let r = report("0.178.0");
+        assert_eq!(r["version_match"], false);
+        assert_eq!(r["counts"]["verified"], 0);
+        assert_eq!(r["counts"]["implemented"], 1);
+        assert_eq!(r["reference"]["capabilities"]["verified"], false);
+        assert_eq!(r["reference"]["launch.exec"]["implemented"], false);
+        assert_eq!(r["reference"]["launch.exec"]["available"], false);
+    }
+
+    #[test]
+    fn target_version_reports_matching_evidence() {
+        let r = report(TARGET);
+        assert_eq!(r["version_match"], true);
+        assert_eq!(r["harness"], "codex");
+        assert_eq!(r["counts"]["commands"], 1);
+        assert_eq!(r["counts"]["implemented"], 1);
+        if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+            assert_eq!(r["counts"]["verified"], 1);
+            assert_eq!(r["reference"]["capabilities"]["verified"], true);
+        } else {
+            assert_eq!(r["counts"]["verified"], 0);
+        }
+    }
+
+    #[test]
+    fn parse_version_and_gating() {
+        assert_eq!(parse_version("codex-cli 0.179.0\n").unwrap(), "0.179.0");
+        assert_eq!(parse_version("codex 0.179.0").unwrap(), "0.179.0");
+        assert_eq!(parse_version("0.179.0\n").unwrap(), "0.179.0");
+        assert!(parse_version("").is_err());
+        assert!(parse_version("unexpected output string").is_err());
+        assert!(require_target_version(TARGET).is_ok());
+        assert!(require_target_version("0.178.0").is_err());
+    }
+
+    #[test]
+    fn inventory_has_unique_names_and_checked_handlers() {
+        let mut names = std::collections::BTreeSet::new();
+        let mut commands = std::collections::BTreeSet::new();
+        for op in operations() {
+            if let Some(contract) = op.contract {
+                assert!(commands.insert(contract.path));
+                contract.parser().debug_assert();
+            }
+            assert_eq!(
+                op.implemented(),
+                op.parameter.is_some() ^ op.contract.is_some(),
+                "{}",
+                op.name
+            );
+            let mut ids = std::collections::BTreeSet::new();
+            for route in op.implementations {
+                assert!(ids.insert(route.id));
+                if let Some(e) = &route.tested {
+                    assert!(!e.scope.is_empty());
+                    assert!(
+                        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                            .join(e.test)
+                            .is_file(),
+                        "{}",
+                        e.test
+                    );
+                }
+            }
+            assert!(names.insert(op.name), "duplicate operation {}", op.name);
+            assert!(!op.name.is_empty() && !op.name.contains(char::is_whitespace));
+            assert!(
+                !op.source.trim().is_empty() && !op.usage.trim().is_empty(),
+                "{}",
+                op.name
+            );
+        }
+        let r = report(TARGET);
+        assert_eq!(r["reference"].as_object().unwrap().len(), names.len());
+        for (a, b, _) in OVERLAPS {
+            assert!(
+                names.contains(a) && names.contains(b),
+                "missing overlap pair: {a}, {b}"
+            );
+        }
+    }
+
+    #[test]
+    fn version_gated_route_rejects_mismatched_revision() {
+        let route = Implementation {
+            id: "rpc",
+            interface: "App Server",
+            custom: false,
+            target: Target::Socket("thread/list"),
+            tested: None,
+        };
+        let (ok, reason) = Access {
+            installed: Some("0.178.0"),
+        }
+        .eligible(&route);
+        assert_eq!(ok, Some(false));
+        assert_eq!(reason, Some("unsupported Codex revision"));
+    }
+
+    #[test]
+    fn prefer_eligible_provider_and_never_repeat_a_failed_call() {
+        const DUAL: Operation = Operation::new(
+            "example",
+            "test",
+            "fixture",
+            &[
+                Implementation {
+                    id: "custom",
+                    interface: "fixture",
+                    custom: true,
+                    target: Target::Global(|_| panic!("unexpected retry")),
+                    tested: None,
+                },
+                Implementation::native(Target::Global(|_| Err("provider failed".into())))
+                    .tested_on("0.179.0", "fixture", "fixture"),
+            ],
+        );
+        assert_eq!(DUAL.select(|_| Ok(true)).unwrap().id, "cli");
+        assert_eq!(DUAL.select(|r| Ok(r.custom)).unwrap().id, "custom");
+        let err = super::super::dispatch(&DUAL, &[]).err().unwrap();
+        assert_eq!(err.to_string(), "provider failed");
+    }
+}
