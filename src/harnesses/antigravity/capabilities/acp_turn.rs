@@ -85,7 +85,7 @@ impl RequestId {
             return Ok(Self::Integer(n));
         }
         if let Some(s) = value.as_str() {
-            if s.is_empty() {
+            if s.trim().is_empty() {
                 return Err(TurnError::MalformedFrame(
                     "JSON-RPC id string must not be empty".into(),
                 ));
@@ -515,6 +515,7 @@ impl PromptResponse {
         let obj = value.as_object().ok_or_else(|| {
             TurnError::MalformedFrame("session/prompt result must be a JSON object".into())
         })?;
+        let _ = optional_non_empty_str(obj, "sessionId", "session/prompt result")?;
         let stop_reason_str = required_non_empty_str(obj, "stopReason", "session/prompt result")?;
         let stop_reason = StopReason::parse(stop_reason_str)?;
         let usage = match obj.get("usage") {
@@ -1193,7 +1194,25 @@ impl TurnAggregator {
                                 received_id: id,
                             });
                         }
-                        if result_val.is_some() {
+                        if let Some(res) = result_val {
+                            let res_obj = res.as_object().ok_or_else(|| {
+                                TurnError::MalformedFrame(
+                                    "session/load result must be a JSON object".into(),
+                                )
+                            })?;
+                            if let Some(echoed_session_id) =
+                                optional_non_empty_str(res_obj, "sessionId", "session/load result")?
+                                && echoed_session_id != self.session_id
+                            {
+                                let reason = format!(
+                                    "session/load response sessionId mismatch: expected `{}`, got `{echoed_session_id}`",
+                                    self.session_id
+                                );
+                                self.replay_failure =
+                                    Some(TerminalFailure::ProtocolViolation(reason.clone()));
+                                self.state = AggregatorState::Finished;
+                                return Err(TurnError::MalformedFrame(reason));
+                            }
                             self.replay_completed = true;
                             self.state = AggregatorState::Idle;
                             Ok(IngestDisposition::ReplayCompleted)
@@ -1217,7 +1236,16 @@ impl TurnAggregator {
                         }
                         let outcome = if let Some(res) = result_val {
                             let response = PromptResponse::from_json(res)?;
-                            if response.stop_reason.is_cancelled() {
+                            if let Some(echoed_session_id) = res
+                                .as_object()
+                                .and_then(|obj| obj.get("sessionId").and_then(Value::as_str))
+                                && echoed_session_id != self.session_id
+                            {
+                                TurnOutcome::Failed(TerminalFailure::ProtocolViolation(format!(
+                                    "session/prompt response sessionId mismatch: expected `{}`, got `{echoed_session_id}`",
+                                    self.session_id
+                                )))
+                            } else if response.stop_reason.is_cancelled() {
                                 TurnOutcome::Cancelled {
                                     response: Some(response),
                                     rpc_error: None,
@@ -1318,7 +1346,7 @@ fn validate_session_id(session_id: String) -> Result<String, TurnError> {
 
 fn validate_request_id(request_id: RequestId) -> Result<RequestId, TurnError> {
     if let RequestId::String(ref s) = request_id
-        && s.is_empty()
+        && s.trim().is_empty()
     {
         return Err(TurnError::InvalidInput(
             "string request_id must not be empty".into(),
@@ -1365,6 +1393,23 @@ fn optional_str(
     match obj.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(_) => Err(TurnError::MalformedFrame(format!(
+            "{context} field `{key}` must be a string"
+        ))),
+    }
+}
+
+fn optional_non_empty_str<'a>(
+    obj: &'a Map<String, Value>,
+    key: &str,
+    context: &str,
+) -> Result<Option<&'a str>, TurnError> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if !s.trim().is_empty() => Ok(Some(s.as_str())),
+        Some(Value::String(_)) => Err(TurnError::MalformedFrame(format!(
+            "{context} field `{key}` must not be empty"
+        ))),
         Some(_) => Err(TurnError::MalformedFrame(format!(
             "{context} field `{key}` must be a string"
         ))),

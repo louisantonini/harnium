@@ -135,7 +135,7 @@ impl JsonRpcId {
     pub fn from_json(value: &Value) -> Option<Self> {
         match value {
             Value::Number(n) => n.as_i64().map(Self::Integer),
-            Value::String(s) => Some(Self::String(s.clone())),
+            Value::String(s) if !s.trim().is_empty() => Some(Self::String(s.clone())),
             _ => None,
         }
     }
@@ -211,6 +211,13 @@ pub fn build_jsonrpc_request<R: AcpRequest>(
     id: JsonRpcId,
     request: &R,
 ) -> Result<Value, AcpSessionError> {
+    if let JsonRpcId::String(ref s) = id
+        && s.trim().is_empty()
+    {
+        return Err(AcpSessionError::InvalidInput(
+            "JSON-RPC request `id` string must not be empty".into(),
+        ));
+    }
     let params = request.to_params()?;
     Ok(json!({
         "jsonrpc": JSONRPC_VERSION,
@@ -235,6 +242,11 @@ pub fn parse_jsonrpc_response<R: AcpResponse>(
     };
 
     validate_jsonrpc_version(&obj)?;
+    if obj.contains_key("method") {
+        return Err(AcpSessionError::InvalidMessage(
+            "JSON-RPC response must not contain `method`".into(),
+        ));
+    }
 
     let actual_id = match obj.get("id") {
         Some(raw_id) => Some(JsonRpcId::from_json(raw_id).ok_or_else(|| {
