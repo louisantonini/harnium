@@ -7,6 +7,7 @@ pub mod hooks;
 pub mod interactive;
 pub mod launch;
 pub mod models;
+mod pending;
 pub mod protocol;
 pub mod session;
 pub mod session_read;

@@ -111,7 +111,7 @@ pub enum RequestId {
 }
 
 impl RequestId {
-    fn from_json(value: &Value) -> Option<Self> {
+    pub(crate) fn from_json(value: &Value) -> Option<Self> {
         match value {
             Value::Number(n) => n.as_i64().map(Self::Integer),
             Value::String(s) => Some(Self::String(s.clone())),

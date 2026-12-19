@@ -15,30 +15,23 @@
 //! - Reports `Effect::Submit` (`meta.outcome = "dispatched"`) on reply, with an explicit
 //!   `resolved: bool` field reflecting whether matching `serverRequest/resolved` was observed.
 
+use super::super::pending::{
+    self, best_effort_unsubscribe, daemon_metadata, request_id_to_json, sha256_hex,
+};
 use super::rpc::{
     QuestionAnswer, UserInputError, UserInputQuestion, UserInputRequest, build_reply,
-    parse_server_request, parse_server_request_resolved,
+    parse_server_request,
 };
 use crate::core::{Output, Result, contract::*};
-use crate::harnesses::codex::interfaces::app_server::{
-    Notification as AppNotification, RequestId as AppRequestId,
-};
-use crate::harnesses::codex::interfaces::daemon::{
-    DaemonClient, Error as DaemonError, IncomingEvent, RequestId as DaemonRequestId,
-};
+use crate::harnesses::codex::interfaces::app_server::RequestId as AppRequestId;
+use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::fmt;
-use std::time::{Duration, Instant};
 
 pub const PENDING_SELECTOR: &str = "user_input/pending";
 pub const REPLY_SELECTOR: &str = "user_input/reply";
-
-const REPLAY_FIRST_TIMEOUT: Duration = Duration::from_millis(1200);
-const REPLAY_QUIET_TIMEOUT: Duration = Duration::from_millis(150);
-const RESOLVED_WAIT_TIMEOUT: Duration = Duration::from_millis(1500);
-const MAX_REPLAY_EVENTS: usize = 128;
 
 const OPTION_SHAPE: Shape =
     Shape::Object(&[("label", Shape::String), ("description", Shape::String)]);
@@ -251,11 +244,10 @@ fn require_attach(matches: &ArgMatches) -> std::result::Result<(), DaemonUserInp
 
 fn parse_request_id_arg(raw: &str) -> std::result::Result<AppRequestId, DaemonUserInputError> {
     validate_identifier("request-id", raw)?;
-    if let Ok(n) = raw.parse::<i64>() {
-        Ok(AppRequestId::Integer(n))
-    } else {
-        Ok(AppRequestId::String(raw.to_owned()))
-    }
+    pending::parse_id(raw).ok_or_else(|| DaemonUserInputError::InvalidIdentifier {
+        field: "request-id",
+        detail: "invalid quoted JSON string".into(),
+    })
 }
 
 fn parse_payload_sha256_arg(raw: &str) -> std::result::Result<String, DaemonUserInputError> {
@@ -430,27 +422,6 @@ fn question_to_json(q: &UserInputQuestion) -> Value {
     })
 }
 
-fn request_id_to_json(id: &AppRequestId) -> Value {
-    match id {
-        AppRequestId::Integer(n) => Value::from(*n),
-        AppRequestId::String(s) => Value::String(s.clone()),
-    }
-}
-
-fn daemon_to_app_request_id(id: DaemonRequestId) -> AppRequestId {
-    match id {
-        DaemonRequestId::Integer(n) => AppRequestId::Integer(n),
-        DaemonRequestId::String(s) => AppRequestId::String(s),
-    }
-}
-
-fn app_to_daemon_request_id(id: &AppRequestId) -> DaemonRequestId {
-    match id {
-        AppRequestId::Integer(n) => DaemonRequestId::Integer(*n),
-        AppRequestId::String(s) => DaemonRequestId::String(s.clone()),
-    }
-}
-
 fn ensure_loaded_waiting_on_user_input(
     expected_thread_id: &str,
     raw: &Value,
@@ -541,94 +512,15 @@ fn attach_and_collect_pending(
     ensure_loaded_waiting_on_user_input(thread_id, &raw_read)?;
 
     // 2. Opt in to buffering server requests so unselected requests are NEVER implicitly rejected.
-    client.set_buffer_server_requests(true);
-
-    // 3. Minimal thread/resume: threadId ONLY (no policy overrides, no persistence flags).
-    let raw_resume = client.request_raw("thread/resume", Some(json!({ "threadId": thread_id })))?;
-    let resumed_id = raw_resume
-        .as_object()
-        .and_then(|o| o.get("thread"))
-        .and_then(Value::as_object)
-        .and_then(|t| t.get("id"))
-        .and_then(Value::as_str)
-        .ok_or_else(|| {
-            DaemonUserInputError::InvalidResponse("thread/resume result missing `thread.id`".into())
-        })?;
-    if resumed_id != thread_id {
-        return Err(DaemonUserInputError::ThreadIdMismatch {
-            expected: thread_id.to_owned(),
-            actual: resumed_id.to_owned(),
-        });
-    }
-
-    // 4. Collect replayed item/tool/requestUserInput requests for this thread without rejecting others.
-    let mut collected: Vec<UserInputRequest> = Vec::new();
-    let mut resolved_ids: HashSet<AppRequestId> = HashSet::new();
-    let mut events_seen = 0usize;
-    let mut seen_ids = HashSet::new();
-    let deadline = Instant::now() + REPLAY_FIRST_TIMEOUT + REPLAY_QUIET_TIMEOUT;
-
-    while events_seen < MAX_REPLAY_EVENTS {
-        let wait = if collected.is_empty() {
-            REPLAY_FIRST_TIMEOUT
-        } else {
-            REPLAY_QUIET_TIMEOUT
-        };
-        let remaining = deadline
-            .checked_duration_since(Instant::now())
-            .ok_or_else(|| {
-                DaemonUserInputError::InvalidResponse("pending request replay timed out".into())
-            })?;
-        let Some(event) = client.read_incoming(wait.min(remaining))? else {
-            break;
-        };
-        events_seen += 1;
-        match event {
-            IncomingEvent::ServerRequest(req) => {
-                if !seen_ids.insert(req.id.clone()) {
-                    return Err(DaemonUserInputError::InvalidResponse(
-                        "duplicate daemon request ID during replay".into(),
-                    ));
-                }
-                let app_id = daemon_to_app_request_id(req.id);
-                match parse_server_request(app_id, &req.method, req.params.as_ref()) {
-                    Ok(parsed) if parsed.thread_id == thread_id => {
-                        collected.push(parsed);
-                    }
-                    Ok(_) => {
-                        // Different thread: leave untouched (no implicit rejection).
-                    }
-                    Err(UserInputError::UnsupportedServerRequest { .. }) => {
-                        // Non-requestUserInput (e.g. approval/elicitation): leave untouched.
-                    }
-                    Err(err) => return Err(err.into()),
-                }
-            }
-            IncomingEvent::Notification(notif) => {
-                let converted = AppNotification {
-                    method: notif.method,
-                    params: notif.params,
-                };
-                if let Some(done) = parse_server_request_resolved(&converted)?
-                    && done.thread_id == thread_id
-                {
-                    resolved_ids.insert(done.request_id);
-                }
-            }
-        }
-    }
-
-    if events_seen == MAX_REPLAY_EVENTS {
-        return Err(DaemonUserInputError::InvalidResponse(
-            "incomplete pending request replay".into(),
-        ));
-    }
-    collected.retain(|req| !resolved_ids.contains(&req.request_id));
-    Ok(collected)
-}
-
-fn best_effort_unsubscribe(client: &mut DaemonClient, thread_id: &str) {
-    let _ = client.request_raw("thread/unsubscribe", Some(json!({ "threadId": thread_id })));
+    pending::replay(
+        client,
+        thread_id,
+        |id, method, params| match parse_server_request(id, method, params) {
+            Ok(req) if req.thread_id == thread_id => Ok(Some(req)),
+            Ok(_) | Err(UserInputError::UnsupportedServerRequest { .. }) => Ok(None),
+            Err(err) => Err(err.into()),
+        },
+    )
 }
 
 pub fn observe_pending(
@@ -680,31 +572,7 @@ pub fn reply_exact(
         let result_obj = wire.get("result").cloned().ok_or_else(|| {
             DaemonUserInputError::InvalidResponse("missing encoded reply result".into())
         })?;
-        let daemon_id = app_to_daemon_request_id(&cmd.request_id);
-        client.respond_server_request(&daemon_id, result_obj)?;
-
-        // Wait briefly for matching serverRequest/resolved notification; report honestly.
-        let mut resolved = false;
-        let deadline = Instant::now() + RESOLVED_WAIT_TIMEOUT;
-        while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
-            let Some(event) = client.read_incoming(remaining)? else {
-                break;
-            };
-            if let IncomingEvent::Notification(notif) = event {
-                let converted = AppNotification {
-                    method: notif.method,
-                    params: notif.params,
-                };
-                if let Some(done) = parse_server_request_resolved(&converted)?
-                    && done.thread_id == cmd.thread_id
-                    && done.request_id == cmd.request_id
-                {
-                    resolved = true;
-                    break;
-                }
-            }
-        }
-
+        let resolved = pending::respond(client, &cmd.thread_id, &cmd.request_id, result_obj)?;
         Ok(ReplyOutcome {
             thread_id: target.thread_id.clone(),
             turn_id: target.turn_id.clone(),
@@ -717,18 +585,6 @@ pub fn reply_exact(
 
     best_effort_unsubscribe(client, &cmd.thread_id);
     result
-}
-
-fn daemon_metadata(client: &DaemonClient) -> Value {
-    let init = client.initialize_response();
-    json!({
-        "socket": client.socket_path().display().to_string(),
-        "version": init.version,
-        "user_agent": init.user_agent,
-        "codex_home": init.codex_home,
-        "platform_family": init.platform_family,
-        "platform_os": init.platform_os,
-    })
 }
 
 pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
@@ -772,91 +628,6 @@ pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) 
         }
         other => Err(format!("unsupported daemon user-input selector `{other}`").into()),
     }
-}
-
-/// Minimal FIPS 180-4 SHA-256 (zero external dependencies) for canonical payload digests.
-fn sha256_hex(data: &[u8]) -> String {
-    const K: [u32; 64] = [
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
-        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
-        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
-        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
-        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
-        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
-        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
-        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
-        0xc67178f2,
-    ];
-    let mut h: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
-        0x5be0cd19,
-    ];
-    let bit_len = (data.len() as u64).wrapping_mul(8);
-    let mut padded = Vec::with_capacity((data.len() + 9 + 63) & !63);
-    padded.extend_from_slice(data);
-    padded.push(0x80);
-    while padded.len() % 64 != 56 {
-        padded.push(0);
-    }
-    padded.extend_from_slice(&bit_len.to_be_bytes());
-
-    for chunk in padded.as_chunks::<64>().0 {
-        let mut w = [0u32; 64];
-        for i in 0..16 {
-            w[i] = u32::from_be_bytes([
-                chunk[4 * i],
-                chunk[4 * i + 1],
-                chunk[4 * i + 2],
-                chunk[4 * i + 3],
-            ]);
-        }
-        for i in 16..64 {
-            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
-            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16]
-                .wrapping_add(s0)
-                .wrapping_add(w[i - 7])
-                .wrapping_add(s1);
-        }
-        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
-        for i in 0..64 {
-            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-            let ch = (e & f) ^ ((!e) & g);
-            let temp1 = hh
-                .wrapping_add(s1)
-                .wrapping_add(ch)
-                .wrapping_add(K[i])
-                .wrapping_add(w[i]);
-            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-            let maj = (a & b) ^ (a & c) ^ (b & c);
-            let temp2 = s0.wrapping_add(maj);
-
-            hh = g;
-            g = f;
-            f = e;
-            e = d.wrapping_add(temp1);
-            d = c;
-            c = b;
-            b = a;
-            a = temp1.wrapping_add(temp2);
-        }
-        h[0] = h[0].wrapping_add(a);
-        h[1] = h[1].wrapping_add(b);
-        h[2] = h[2].wrapping_add(c);
-        h[3] = h[3].wrapping_add(d);
-        h[4] = h[4].wrapping_add(e);
-        h[5] = h[5].wrapping_add(f);
-        h[6] = h[6].wrapping_add(g);
-        h[7] = h[7].wrapping_add(hh);
-    }
-
-    let mut out = String::with_capacity(64);
-    for word in h {
-        use std::fmt::Write;
-        let _ = write!(&mut out, "{word:08x}");
-    }
-    out
 }
 
 #[cfg(test)]
