@@ -46,6 +46,11 @@ pub const INVENTORY: &[Operation] = &[
         "Disable slash command and skill expansion in print mode",
         "agy --help · --disable-slash-commands",
     ),
+    Operation::discovered(
+        "launch.print.slash-commands",
+        "Execute supported slash commands headlessly via agy --print \"/<cmd>\" with text, json, or stream-json output",
+        "third_party/jetski/cli/printmode/printmode.go#runCommand",
+    ),
 ];
 
 fn arguments() -> Vec<Arg> {

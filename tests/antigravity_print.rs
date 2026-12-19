@@ -237,7 +237,16 @@ fn capabilities_reports_print_contract_and_scoped_evidence() {
     let payload: Value = serde_json::from_slice(&out.stdout).expect("parse capabilities json");
     let result = &payload["result"];
     assert_eq!(result["commands"]["print"], "launch.print");
-    assert_eq!(result["groups"]["print"], 6);
+    let print_entries = result["reference"]
+        .as_object()
+        .unwrap()
+        .values()
+        .filter(|entry| entry["group"] == "print")
+        .count();
+    assert_eq!(result["groups"]["print"], print_entries);
+    let slash = &result["reference"]["launch.print.slash-commands"];
+    assert_eq!(slash["group"], "print");
+    assert_eq!(slash["implemented"], false);
 
     let entry = &result["reference"]["launch.print"];
     assert_eq!(entry["group"], "print");

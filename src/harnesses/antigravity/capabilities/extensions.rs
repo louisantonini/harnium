@@ -94,6 +94,96 @@ pub const INVENTORY: &[Operation] = &[
         effect: Effect::Read,
         response: Response::Native("Antigravity streams and exit status"),
     }),
+    Operation::discovered(
+        "hooks.register.config",
+        "Discover and load hooks.json definitions from workspace .agents/ (and .agent/, _agents/, _agent/), ~/.gemini/config/hooks.json, and enabled plugins",
+        "agy-customizations/docs/hooks.md; cortex/customization/hooks/jsonhook#ParseHooksFile",
+    ),
+    Operation::discovered(
+        "hooks.SessionStart",
+        "Run SessionStart command hooks once when a new session starts and optionally inject steps",
+        "agy-customizations/docs/hooks.md; hooks_pb.SessionStartHookArgs/Result; hookcaller.CallSessionStartHook",
+    ),
+    Operation::discovered(
+        "hooks.PreToolUse",
+        "Run regex-matched PreToolUse command hooks before tool execution to allow, deny, ask, override permissions, or overwrite arguments",
+        "agy-customizations/docs/hooks.md; hooks_pb.PreToolHookArgs/Result; hookcaller.CallPreToolHook",
+    ),
+    Operation::discovered(
+        "hooks.PostToolUse",
+        "Run regex-matched PostToolUse command hooks after tool completion to inspect results or overwriteResult",
+        "agy-customizations/docs/hooks.md; hooks_pb.PostToolHookArgs/Result; hookcaller.CallPostToolHook",
+    ),
+    Operation::discovered(
+        "hooks.PreInvocation",
+        "Run PreInvocation command hooks before each model call to inject steps or terminate the turn",
+        "agy-customizations/docs/hooks.md; hooks_pb.PreInvocationHookArgs/Result; hookcaller.CallPreInvocationHook",
+    ),
+    Operation::discovered(
+        "hooks.PostInvocation",
+        "Run PostInvocation command hooks after model/tool invocation to inject steps or force continuation/termination",
+        "agy-customizations/docs/hooks.md; hooks_pb.PostInvocationHookArgs/Result; hookcaller.CallPostInvocationHook",
+    ),
+    Operation::discovered(
+        "hooks.Stop",
+        "Run Stop command hooks on loop termination with decision=continue to keep executing",
+        "agy-customizations/docs/hooks.md; hooks_pb.StopHookArgs/Result; hookcaller.CallStopHook",
+    ),
+    Operation::discovered(
+        "extensions.skill.discover",
+        "Discover skills (SKILL.md, .agents/skills, ~/.gemini/config/skills, ~/.agents/skills, skills.json, plugin skills/) for progressive-disclosure model injection",
+        "agy-customizations/SKILL.md; agy-customizations/docs/skills.md; language_server/backend/skills.go",
+    ),
+    Operation::discovered(
+        "extensions.skill.invoke",
+        "Invoke discovered skills or workflows as stackable leading /<name> slash commands (disabled in print mode via --disable-slash-commands)",
+        "third_party/jetski/cli/slashcmd/slashcmd.go; cortex/slashcommands#GetSkillSlashCommands",
+    ),
+    Operation::discovered(
+        "extensions.plugin.register",
+        "Discover and load plugins (plugin.json, .antigravity-plugin, .gemini-plugin, .claude-plugin) from .agents/plugins/, ~/.gemini/config/plugins/, and plugins.json",
+        "agy-customizations/docs/plugins.md; third_party/jetski/cli/plugins/plugin.go",
+    ),
+    Operation::discovered(
+        "extensions.mcp.register",
+        "Load configured stdio and Streamable HTTP MCP servers from ~/.gemini/config/mcp_config.json and enabled plugin mcp_config.json/.mcp.json into the agent toolset",
+        "agy-customizations/docs/mcp_servers.md; cortex/core/components/mcp_loader.go",
+    ),
+    Operation::discovered(
+        "extensions.agent.register",
+        "Discover and load custom Markdown agents (agent.md / agents/*.md) from .agents/agents/, ~/.gemini/config/agents/, and agents.json",
+        "third_party/jetski/cli/plugins/plugin.go#scanAgents",
+    ),
+    Operation::discovered(
+        "extensions.rules.register",
+        "Discover and apply hierarchical and contextual rules from GEMINI.md, AGENTS.md, .agents/rules/*.md, rules.json, and plugin rules/",
+        "agy-customizations/SKILL.md; agy-customizations/docs/rules.md; cortex/core/prehooks/directory_customizations_hook.go",
+    ),
+    Operation::discovered(
+        "extensions.workflows.register",
+        "Discover legacy Markdown workflows from .agents/workflows/*.md, ~/.gemini/config/workflows/*.md, and workflows.json",
+        "cortex/slashcommands/slash_commands.go#GetWorkflowSlashCommands",
+    ),
+    Operation::discovered(
+        "extensions.subagent.define",
+        "Define custom subagent types dynamically at runtime via the define_subagent tool",
+        "cortex/tools/subagent/define.go",
+    ),
+    Operation::discovered(
+        "extensions.subagent.invoke",
+        "Invoke an isolated subagent with model and workspace mode (inherit, branch, share) via the invoke_subagent tool",
+        "cortex/tools/subagent/invoke.go",
+    ),
+    Operation::discovered(
+        "extensions.subagent.manage",
+        "List or kill running subagents via the manage_subagents tool",
+        "cortex/tools/subagent/manage.go",
+    ),
+    Operation::discovered(
+        "extensions.workflow.run",
+        "Execute Python multi-agent workflow orchestration scripts via the run_workflow tool",
+        "cortex/core/tools/runworkflow",
+    ),
 ];
 
 fn plugin_list(_: &clap::ArgMatches) -> Result<Output> {

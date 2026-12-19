@@ -14,6 +14,9 @@ mod capabilities {
     pub mod acp_stream;
     #[allow(dead_code)]
     pub mod acp_turn;
+    pub mod interactive;
+    pub mod config;
+    pub mod cli;
     pub mod extensions;
     pub mod instances;
     pub mod launch;
@@ -47,6 +50,9 @@ const GROUPS: &[(&str, &[Operation])] = &[
     ("launch", launch::INVENTORY),
     ("print", print::INVENTORY),
     ("session", session::INVENTORY),
+    ("interactive", capabilities::interactive::INVENTORY),
+    ("config", capabilities::config::INVENTORY),
+    ("cli", capabilities::cli::INVENTORY),
     ("extensions", extensions::INVENTORY),
     ("models", models::INVENTORY),
     ("acp", acp::INVENTORY),

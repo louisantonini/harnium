@@ -245,6 +245,136 @@ pub const INVENTORY: &[Operation] = &[
         &[stdio(prompt)],
     )
     .parameter("append-system-prompt"),
+    Operation::discovered(
+        "acp.launch.login",
+        "Authenticate interactively in terminal via ACP login flow and exit",
+        "agy help acp · --login",
+    ),
+    Operation::discovered(
+        "acp.launch.process-per-session",
+        "Serve each ACP session from an isolated worker process",
+        "agy help acp · --process-per-session; cli/acp/router/router.go#SpawnWorkerProcesses",
+    ),
+    Operation::discovered(
+        "acp.launch.ide-mcp-port",
+        "Attach host IDE tools MCP server to the ACP server on a TCP port (requires nc in PATH)",
+        "agy help acp · --ide-mcp-port / --ide_mcp_port",
+    ),
+    Operation::discovered(
+        "acp.launch.include-default-customizations",
+        "Toggle loading built-in default customizations in the ACP server",
+        "agy help acp · --include-default-customizations",
+    ),
+    Operation::discovered(
+        "acp.launch.disable-telemetry",
+        "Disable telemetry emission in the ACP server",
+        "agy help acp · --disable-telemetry / --disable_telemetry",
+    ),
+    Operation::discovered(
+        "acp.launch.app-data-dir",
+        "Override the application data directory and CLI subdirectory for the ACP server",
+        "agy help acp · --app-data-dir / --app_data_dir · --cli_dir_name",
+    ),
+    Operation::discovered(
+        "acp.launch.gemini-dir",
+        "Override the .gemini customization and state directory path for the ACP server",
+        "agy help acp · --gemini-dir / --gemini_dir",
+    ),
+    Operation::discovered(
+        "acp.auth.authenticate",
+        "Authenticate the ACP server using an advertised authMethods ID (oauth-personal, gemini-api-key, agent-platform)",
+        "agy acp · initialize.authMethods · authenticate",
+    ),
+    Operation::discovered(
+        "acp.auth.logout",
+        "Sign out of the ACP server, cancel active sessions, and clear saved credentials",
+        "agy acp · initialize.agentCapabilities.auth.logout · logout",
+    ),
+    Operation::discovered(
+        "acp.session.thought-level",
+        "Select the reasoning thought level for the active ACP session via session/set_config_option (thought_level / thinking_level)",
+        "agy acp · session/set_config_option · cli/acp/server/config_options.go",
+    ),
+    Operation::discovered(
+        "acp.session.additional-directories",
+        "Attach additional workspace directories to an ACP session on session/new, session/fork, session/prompt, or agy acp --add-dir",
+        "agy acp · initialize.agentCapabilities.sessionCapabilities.additionalDirectories · agy help acp · --add-dir",
+    ),
+    Operation::discovered(
+        "acp.session.mcp",
+        "Attach per-session stdio or Streamable HTTP MCP servers on session/new or session/fork",
+        "agy acp · initialize.agentCapabilities.mcpCapabilities.http · mcpServers",
+    ),
+    Operation::discovered(
+        "acp.session.fork-at-message",
+        "Fork an ACP session from a specific messageId step rather than the latest turn",
+        "agy acp · session/fork · _meta.jetbrains.air.fork.messageId",
+    ),
+    Operation::discovered(
+        "acp.turn.steer",
+        "Steer an active in-flight turn by submitting another session/prompt on the same session",
+        "agy acp · session/prompt · cli/acp/server/prompt.go#promptTurn",
+    ),
+    Operation::discovered(
+        "acp.turn.prompt.image",
+        "Submit inline image content blocks in ACP session/prompt",
+        "agy acp · initialize.agentCapabilities.promptCapabilities.image · session/prompt",
+    ),
+    Operation::discovered(
+        "acp.turn.prompt.audio",
+        "Submit inline audio content blocks in ACP session/prompt",
+        "agy acp · initialize.agentCapabilities.promptCapabilities.audio · session/prompt",
+    ),
+    Operation::discovered(
+        "acp.turn.prompt.embedded-context",
+        "Attach embedded resource context in ACP session/prompt",
+        "agy acp · initialize.agentCapabilities.promptCapabilities.embeddedContext · session/prompt",
+    ),
+    Operation::discovered(
+        "acp.turn.thought",
+        "Observe streamed assistant reasoning chunks via ACP session/update (agent_thought_chunk)",
+        "agy acp · session/update.agent_thought_chunk",
+    ),
+    Operation::discovered(
+        "acp.turn.tool-calls",
+        "Observe tool call creation and status/output updates via ACP session/update (tool_call, tool_call_update)",
+        "agy acp · session/update.tool_call · session/update.tool_call_update",
+    ),
+    Operation::discovered(
+        "acp.turn.auto-review",
+        "Observe auto-approval and escalation trigger metadata on tool_call and session/request_permission",
+        "agy acp · initialize.agentCapabilities._meta.antigravity.autoReview",
+    ),
+    Operation::discovered(
+        "acp.turn.usage-command",
+        "Query session token usage and account quota via the /usage prompt command over ACP",
+        "agy acp · session/prompt · /usage · cli/acp/server/usage_command.go",
+    ),
+    Operation::discovered(
+        "acp.session.available-commands",
+        "Observe per-session advertised slash commands and skills via session/update (available_commands_update)",
+        "agy acp · session/update.available_commands_update",
+    ),
+    Operation::discovered(
+        "acp.session.info-update",
+        "Observe session title and metadata updates via session/update (session_info_update)",
+        "agy acp · session/update.session_info_update",
+    ),
+    Operation::discovered(
+        "acp.elicitation.question",
+        "Answer agent-initiated structured question forms via server-to-client elicitation/create requests",
+        "agy acp · elicitation/create · cli/acp/server/elicitation.go",
+    ),
+    Operation::discovered(
+        "acp.launch.cli-dir-name",
+        "Select the settings and log subdirectory under the ACP data directory",
+        "agy help acp · --cli_dir_name",
+    ),
+    Operation::discovered(
+        "acp.session.config-option-updates",
+        "Observe changes to session configuration options",
+        "agy acp · session/update.config_option_update · server.(*Server).sendConfigOptionUpdate",
+    ),
 ];
 
 use super::super::{
