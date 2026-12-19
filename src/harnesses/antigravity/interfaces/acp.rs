@@ -138,7 +138,7 @@ impl RequestId {
     fn from_json(value: &Value) -> Option<Self> {
         match value {
             Value::Number(n) => n.as_i64().map(Self::Integer),
-            Value::String(s) => Some(Self::String(s.clone())),
+            Value::String(s) if !s.trim().is_empty() => Some(Self::String(s.clone())),
             _ => None,
         }
     }
@@ -546,6 +546,7 @@ pub struct AcpClient {
     notifications: VecDeque<Notification>,
     dropped_notifications: usize,
     closed: bool,
+    poisoned: bool,
 }
 
 impl AcpClient {
@@ -590,7 +591,19 @@ impl AcpClient {
             notifications: VecDeque::new(),
             dropped_notifications: 0,
             closed: false,
+            poisoned: false,
         };
+
+        if let Err(err) = set_nonblocking(
+            client
+                .stdin
+                .as_ref()
+                .expect("stdin present")
+                .as_raw_fd(),
+        ) {
+            client.force_cleanup();
+            return Err(err);
+        }
 
         let init_params = json!({
             "protocolVersion": client.config.protocol_version,
@@ -678,7 +691,7 @@ impl AcpClient {
     where
         F: FnMut(ClientRequest) -> ClientRequestAction,
     {
-        if self.closed {
+        if self.closed || self.poisoned {
             return Err(Error::Closed);
         }
         let id = self.next_id;
@@ -698,9 +711,9 @@ impl AcpClient {
         if let Some(params) = params {
             payload.insert("params".to_string(), params);
         }
-        self.write_frame(&Value::Object(payload))?;
-
         let deadline = Instant::now() + timeout;
+        self.write_frame_until(&Value::Object(payload), method, timeout, deadline)?;
+
         let mut interleaved = 0usize;
 
         loop {
@@ -743,7 +756,7 @@ impl AcpClient {
                                 "id": id.to_json(),
                                 "result": result,
                             });
-                            self.write_frame(&reply)?;
+                            self.write_frame_until(&reply, &req_method, timeout, deadline)?;
                             interleaved += 1;
                         }
                         ClientRequestAction::Refuse => {
@@ -756,7 +769,7 @@ impl AcpClient {
                                     "message": CLIENT_REQUEST_REJECT_MESSAGE,
                                 }
                             });
-                            let _ = self.write_frame(&reject);
+                            let _ = self.write_frame_until(&reject, &req_method, timeout, deadline);
                             return Err(Error::ClientRequestRefused {
                                 id,
                                 method: req_method,
@@ -777,7 +790,7 @@ impl AcpClient {
 
     /// Send a JSON-RPC 2.0 notification (no `id`, no response expected).
     pub fn notify(&mut self, method: &str, params: Option<Value>) -> Result<(), Error> {
-        if self.closed {
+        if self.closed || self.poisoned {
             return Err(Error::Closed);
         }
         let mut payload = Map::new();
@@ -789,7 +802,9 @@ impl AcpClient {
         if let Some(params) = params {
             payload.insert("params".to_string(), params);
         }
-        self.write_frame(&Value::Object(payload))
+        let timeout = self.config.timeout;
+        let deadline = Instant::now() + timeout;
+        self.write_frame_until(&Value::Object(payload), method, timeout, deadline)
     }
 
     /// Inspect buffered notifications observed while awaiting responses (oldest first).
@@ -858,13 +873,66 @@ impl AcpClient {
         self.notifications.push_back(notification);
     }
 
-    fn write_frame(&mut self, value: &Value) -> Result<(), Error> {
-        let stdin = self.stdin.as_mut().ok_or(Error::Closed)?;
+    fn write_frame_until(
+        &mut self,
+        value: &Value,
+        method: &str,
+        timeout: Duration,
+        deadline: Instant,
+    ) -> Result<(), Error> {
         let mut bytes = serde_json::to_vec(value)?;
         bytes.push(b'\n');
-        stdin.write_all(&bytes)?;
-        stdin.flush()?;
+
+        let mut written = 0usize;
+        while written < bytes.len() {
+            let fd = self.stdin.as_ref().ok_or(Error::Closed)?.as_raw_fd();
+            if !poll_writable_until(fd, deadline)? {
+                if written > 0 {
+                    self.poison_transport();
+                }
+                return Err(Error::Timeout {
+                    method: method.to_string(),
+                    timeout,
+                });
+            }
+
+            let stdin = self.stdin.as_mut().ok_or(Error::Closed)?;
+            match stdin.write(&bytes[written..]) {
+                Ok(0) => {
+                    if written > 0 {
+                        self.poison_transport();
+                    }
+                    return Err(Error::Io(std::io::Error::new(
+                        std::io::ErrorKind::WriteZero,
+                        "failed to write ACP frame to child stdin",
+                    )));
+                }
+                Ok(n) => {
+                    written += n;
+                }
+                Err(err)
+                    if err.kind() == std::io::ErrorKind::Interrupted
+                        || err.kind() == std::io::ErrorKind::WouldBlock =>
+                {
+                    continue;
+                }
+                Err(err) => {
+                    if written > 0 {
+                        self.poison_transport();
+                    }
+                    return Err(Error::Io(err));
+                }
+            }
+        }
         Ok(())
+    }
+
+    fn poison_transport(&mut self) {
+        self.poisoned = true;
+        self.stdin.take();
+        self.stdout.take();
+        self.read_buf.clear();
+        self.read_buf.shrink_to_fit();
     }
 
     fn read_line_until(
@@ -875,7 +943,13 @@ impl AcpClient {
     ) -> Result<String, Error> {
         loop {
             if let Some(newline_pos) = self.read_buf.iter().position(|&b| b == b'\n') {
-                if newline_pos > self.config.max_line_bytes {
+                let line_len = if newline_pos > 0 && self.read_buf[newline_pos - 1] == b'\r' {
+                    newline_pos - 1
+                } else {
+                    newline_pos
+                };
+                if line_len > self.config.max_line_bytes {
+                    self.poison_transport();
                     return Err(Error::FrameTooLarge {
                         limit: self.config.max_line_bytes,
                     });
@@ -890,6 +964,7 @@ impl AcpClient {
             }
 
             if self.read_buf.len() > self.config.max_line_bytes {
+                self.poison_transport();
                 return Err(Error::FrameTooLarge {
                     limit: self.config.max_line_bytes,
                 });
@@ -912,6 +987,7 @@ impl AcpClient {
             if n == 0 {
                 if !self.read_buf.is_empty() {
                     if self.read_buf.len() > self.config.max_line_bytes {
+                        self.poison_transport();
                         return Err(Error::FrameTooLarge {
                             limit: self.config.max_line_bytes,
                         });
@@ -1004,12 +1080,22 @@ fn parse_incoming(line: &str) -> Result<IncomingMessage, Error> {
                 "JSON-RPC `method` field must be a string".into(),
             ));
         };
+        if method.trim().is_empty() {
+            return Err(Error::InvalidMessage(
+                "JSON-RPC `method` field must not be empty".into(),
+            ));
+        }
+        if map.contains_key("result") || map.contains_key("error") {
+            return Err(Error::InvalidMessage(
+                "JSON-RPC request or notification must not contain `result` or `error`".into(),
+            ));
+        }
         let params = map.remove("params");
-        if let Some(id_val) = map.remove("id")
-            && !id_val.is_null()
-        {
+        if let Some(id_val) = map.remove("id") {
             let id = RequestId::from_json(&id_val).ok_or_else(|| {
-                Error::InvalidMessage("client request `id` must be an integer or string".into())
+                Error::InvalidMessage(
+                    "client request `id` must be an integer or non-empty string".into(),
+                )
             })?;
             return Ok(IncomingMessage::ClientRequest { id, method, params });
         }
@@ -1023,7 +1109,7 @@ fn parse_incoming(line: &str) -> Result<IncomingMessage, Error> {
         .remove("id")
         .ok_or_else(|| Error::InvalidMessage("response missing `id` field".into()))?;
     let id = RequestId::from_json(&id_val).ok_or_else(|| {
-        Error::InvalidMessage("response `id` must be an integer or string".into())
+        Error::InvalidMessage("response `id` must be an integer or non-empty string".into())
     })?;
 
     let error_val = map.remove("error");
@@ -1068,15 +1154,39 @@ fn parse_rpc_error(value: Value) -> Result<RpcError, Error> {
     })
 }
 
+fn set_nonblocking(fd: i32) -> Result<(), Error> {
+    // SAFETY: `fcntl(F_GETFL)` / `fcntl(F_SETFL)` on a valid owned pipe file descriptor.
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+    if flags < 0 {
+        return Err(Error::Io(std::io::Error::last_os_error()));
+    }
+    let rc = unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) };
+    if rc < 0 {
+        return Err(Error::Io(std::io::Error::last_os_error()));
+    }
+    Ok(())
+}
+
 fn poll_readable_until(fd: i32, deadline: Instant) -> Result<bool, Error> {
+    poll_fd_until(fd, libc::POLLIN, deadline)
+}
+
+fn poll_writable_until(fd: i32, deadline: Instant) -> Result<bool, Error> {
+    poll_fd_until(fd, libc::POLLOUT, deadline)
+}
+
+fn poll_fd_until(fd: i32, events: libc::c_short, deadline: Instant) -> Result<bool, Error> {
     loop {
         let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
             return Ok(false);
         };
+        if remaining.is_zero() {
+            return Ok(false);
+        }
         let timeout_ms = remaining.as_millis().max(1).min(i32::MAX as u128) as libc::c_int;
         let mut pfd = libc::pollfd {
             fd,
-            events: libc::POLLIN,
+            events,
             revents: 0,
         };
         // SAFETY: `pfd` is a valid single-element pollfd struct for the duration of `poll`.
@@ -1091,7 +1201,7 @@ fn poll_readable_until(fd: i32, deadline: Instant) -> Result<bool, Error> {
         if rc == 0 {
             return Ok(false);
         }
-        if pfd.revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 {
+        if pfd.revents & (events | libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 {
             return Ok(true);
         }
     }
