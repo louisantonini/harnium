@@ -42,6 +42,7 @@ fn report(version: &str) -> Value {
                 let available = match (op.name, version, route.id) {
                     ("capabilities", _, _) => Some(true),
                     (_, v, _) if v != TARGET => Some(false),
+                    (_, _, "terminal-process") => Some(cfg!(target_os="macos")),
                     ("account.usage", _, _) | (_, _, "acp") => None,
                     _ => Some(true),
                 };

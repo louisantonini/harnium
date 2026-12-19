@@ -11,6 +11,7 @@ mod capabilities {
     #[allow(dead_code)]
     pub mod acp_turn;
     pub mod extensions;
+    pub mod instances;
     pub mod launch;
     pub mod session;
 }
@@ -36,6 +37,7 @@ pub const TARGET: &str = interfaces::acp::TARGET_ANTIGRAVITY_REVISION;
 pub const HELP: &str = "Antigravity CLI 1.5.31 (agy). ACP commands start a disposable stdio server. Session targets are scoped to a canonical project directory. A saved session ID does not identify a running TUI.";
 const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
+    ("instance", &[capabilities::instances::DISCOVER]),
     ("launch", launch::INVENTORY),
     ("session", session::INVENTORY),
     ("extensions", extensions::INVENTORY),

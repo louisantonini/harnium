@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import threading
 
 binary = Path(sys.argv[1]).resolve()
 cli = [binary, "antigravity", "--trace=" + sys.argv[2]]
@@ -36,6 +37,12 @@ with tempfile.TemporaryDirectory() as home:
             assert response["result"]["agentInfo"]["version"] == "1.5.31"
         finally:
             proc.kill()
+    def terminals(path):
+        result = invoke("instance", "list", "--project", path)
+        assert result.returncode == 0, result.stderr
+        return json.loads(result.stdout)["result"]["instances"]
+
+    assert not terminals(home)
     master, slave = pty.openpty()
     proc = subprocess.Popen([*cli, "launch"], env=env, cwd=home, stdin=slave, stdout=slave,
                             stderr=slave, start_new_session=True)
@@ -49,11 +56,26 @@ with tempfile.TemporaryDirectory() as home:
                 if b"antigravity" in output.lower():
                     break
         assert proc.poll() is None and b"antigravity" in output.lower(), "expected Antigravity TUI"
+        def drain():
+            try:
+                while os.read(master, 8192):
+                    pass
+            except OSError:
+                pass
+        reader = threading.Thread(target=drain, daemon=True)
+        reader.start()
+        rows = terminals(home)
+        assert len(rows) == 1 and rows[0]["pid"] == proc.pid and not rows[0]["attachable"], rows
+        assert rows[0]["project"] == str(Path(home).resolve())
+        child = Path(home) / "nested"
+        child.mkdir()
+        assert not terminals(child)
     finally:
         if proc.poll() is None:
             os.killpg(proc.pid, signal.SIGKILL)
-        proc.wait()
         os.close(master)
+        proc.wait(timeout=5)
+    assert not terminals(home)
     fake = Path(home) / "agy"
     fake.write_text("#!/bin/sh\necho 0.0.0\n")
     fake.chmod(0o700)
