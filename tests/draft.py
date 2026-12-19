@@ -279,6 +279,7 @@ def run_test(home: Path, port: int) -> None:
         expect(value, value_u16)
         held = stream("intercept","enter","--expect",value,"--timeout-ms","3000")
         assert event(held)["event"] == "armed"
+        assert invoke("intercept","enter","--expect",value,"--timeout-ms","500",*target).returncode != 0
         os.write(master,b"\r")
         drain(.15)
         assert event(held)["event"] == "held"
@@ -287,6 +288,28 @@ def run_test(home: Path, port: int) -> None:
         assert not entered.is_set()
         expiry = invoke("intercept","enter","--expect",value,"--timeout-ms","120",*target)
         assert [json.loads(line)["result"]["event"] for line in expiry.stdout.splitlines()] == ["armed","expired"], expiry.stderr
+        changed = stream("intercept","enter","--expect",value,"--timeout-ms","5000")
+        assert event(changed)["event"] == "armed"
+        os.write(master,b"!")
+        drain(.15)
+        assert event(changed)["event"] == "changed"
+        assert changed.wait(timeout=3) == 0
+        expect(value + "!",len((value + "!").encode("utf-16-le"))//2)
+        assert invoke("draft","edit",*target,"--expect",value + "!","--text",value).returncode == 0
+        expect(value,len(value.encode("utf-16-le"))//2)
+        aborted = stream("intercept","enter","--expect",value,"--timeout-ms","10000")
+        assert event(aborted)["event"] == "armed"
+        aborted.kill()
+        aborted.wait(timeout=3)
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline:
+            drain(.15)
+            rearmed = invoke("intercept","enter","--expect",value,"--timeout-ms","80",*target)
+            if rearmed.returncode == 0:
+                assert [json.loads(line)["result"]["event"] for line in rearmed.stdout.splitlines()] == ["armed","expired"], rearmed.stderr
+                break
+        else:
+            raise AssertionError("hold binding did not tear down after client kill")
         assert invoke("draft","edit",*target,"--expect",value,"--text","").returncode == 0
         expect("",0)
         abandoned = stream("observe", "turn")

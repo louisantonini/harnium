@@ -68,18 +68,26 @@ function control(input) {
     function hold(field) {
         if (!field || field.onKeyDown.harnctlHold) return {error:"no unique unguarded text field"};
         const original = field.onKeyDown;
-        let finish;
-        const done = new Promise(resolve => {finish = resolve;});
+        let pending, lease, wake, result, closed = false;
         function close(reason) {
+            if (closed) return;
+            closed = true;
             clearTimeout(timer);
+            clearInterval(watch);
+            clearTimeout(lease);
+            clearTimeout(wake);
             if (field.onKeyDown === guard) field.onKeyDown = original;
-            finish({event:reason});
+            result = {event:reason};
+            if (pending) pending(result);
+        }
+        function matchesDraft() {
+            const current = find();
+            return current?.field === field && current.draft?.value === input.expected &&
+                current.draft.getInputMode() === "prompt";
         }
         function guard(event) {
             if (event.name === "return" && !event.ctrl && !event.shift && !event.meta && !event.defaultPrevented) {
-                const current = find();
-                if (current?.field === field && current.draft?.value === input.expected &&
-                    current.draft.getInputMode() === "prompt") {
+                if (matchesDraft()) {
                     event.preventDefault();
                     event.stopImmediatePropagation?.();
                     close("held");
@@ -89,10 +97,26 @@ function control(input) {
             }
             return original.call(this, event);
         }
+        function renew() {
+            clearTimeout(lease);
+            lease = setTimeout(() => close("closed"), 1500);
+        }
+        function next() {
+            if (result) return Promise.resolve(result);
+            renew();
+            return new Promise(resolve => {
+                pending = item => {clearTimeout(wake); pending = null; resolve(item);};
+                wake = setTimeout(() => pending?.({heartbeat:true}), 400);
+            });
+        }
         guard.harnctlHold = true;
         const timer = setTimeout(() => close("expired"), input.timeout);
+        const watch = setInterval(() => {
+            if (field.onKeyDown !== guard || !matchesDraft()) close("changed");
+        }, 50);
+        renew();
         field.onKeyDown = guard;
-        return {next:()=>done, close:()=>close("closed")};
+        return {next, close:()=>close("closed")};
     }
 
     function observe(turn) {

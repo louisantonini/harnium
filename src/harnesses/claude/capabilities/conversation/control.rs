@@ -171,7 +171,7 @@ fn stream(
         let expected = options.get_one::<String>("expect").unwrap();
         (
             json!({"kind":"hold","expected":expected,"timeout":timeout}),
-            timeout + 2000,
+            2500,
             1,
         )
     } else {
