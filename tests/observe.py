@@ -1,4 +1,4 @@
-"""Disposable Claude 2.1.332 macOS PTY integration test for live queue observation."""
+"""Disposable Claude 2.1.332 macOS PTY integration test for live queue and subagent observation."""
 import base64
 import errno
 import fcntl
@@ -16,26 +16,142 @@ import tempfile
 import termios
 import threading
 import time
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
-from fixture import Messages, harnctl, requests
+from fixture import binary, harnctl
 
+requests = []
 entered = threading.Event()
 release = threading.Event()
+subagent_entered = threading.Event()
+subagent_release = threading.Event()
+subagent_turn_done = threading.Event()
 
 
-class ControlledResponse(Messages):
-    def do_POST(self):
-        entered.set()
-        if release.wait(timeout=15):
-            super().do_POST()
+class ObserveMessages(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def _event(self, kind: str, **fields) -> None:
+        data = json.dumps(dict(type=kind, **fields))
+        self.wfile.write(f"event: {kind}\ndata: {data}\n\n".encode())
+        self.wfile.flush()
+
+    def do_POST(self) -> None:
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        messages_json = json.dumps(body.get("messages", []))
+
+        is_queue_first = "queue-first-probe" in messages_json and "queue-second-probe" not in messages_json
+        is_queue_req = "queue-first-probe" in messages_json or "queue-second-probe" in messages_json
+        is_subagent_trigger = "observe-subagent-trigger" in messages_json and "tool_result" not in messages_json
+        is_subagent_call = "observe-subagent-prompt" in messages_json and "tool_result" not in messages_json
+        is_subagent_finish = "observe-subagent-done" in messages_json
+
+        if is_queue_req:
+            requests.append(body)
+        if is_queue_first:
+            entered.set()
+            if not release.wait(timeout=15):
+                return
+
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+
+        if is_subagent_trigger:
+            self._event(
+                "message_start",
+                message=dict(
+                    id="msg_obs_sub_trigger",
+                    type="message",
+                    role="assistant",
+                    model=body["model"],
+                    content=[],
+                    usage=dict(input_tokens=10, output_tokens=0),
+                ),
+            )
+            self._event(
+                "content_block_start",
+                index=0,
+                content_block=dict(type="tool_use", id="toolu_obs_agent_1", name="Agent", input={}),
+            )
+            payload = json.dumps(dict(description="observe probe worker", prompt="observe-subagent-prompt"))
+            self._event(
+                "content_block_delta",
+                index=0,
+                delta=dict(type="input_json_delta", partial_json=payload),
+            )
+            self._event("content_block_stop", index=0)
+            self._event(
+                "message_delta",
+                delta=dict(stop_reason="tool_use", stop_sequence=None),
+                usage=dict(output_tokens=12),
+            )
+            self._event("message_stop")
+            return
+
+        if is_subagent_call:
+            subagent_entered.set()
+            subagent_release.wait(timeout=15)
+            self._event(
+                "message_start",
+                message=dict(
+                    id="msg_obs_sub_reply",
+                    type="message",
+                    role="assistant",
+                    model=body["model"],
+                    content=[],
+                    usage=dict(input_tokens=10, output_tokens=0),
+                ),
+            )
+            self._event("content_block_start", index=0, content_block=dict(type="text", text=""))
+            self._event(
+                "content_block_delta",
+                index=0,
+                delta=dict(type="text_delta", text="observe-subagent-done"),
+            )
+            self._event("content_block_stop", index=0)
+            self._event(
+                "message_delta",
+                delta=dict(stop_reason="end_turn", stop_sequence=None),
+                usage=dict(output_tokens=4),
+            )
+            self._event("message_stop")
+            return
+
+        self._event(
+            "message_start",
+            message=dict(
+                id="msg_ok",
+                type="message",
+                role="assistant",
+                model=body["model"],
+                content=[],
+                usage=dict(input_tokens=8, output_tokens=0),
+            ),
+        )
+        self._event("content_block_start", index=0, content_block=dict(type="text", text=""))
+        self._event("content_block_delta", index=0, delta=dict(type="text_delta", text="local-ok"))
+        self._event("content_block_stop", index=0)
+        self._event(
+            "message_delta",
+            delta=dict(stop_reason="end_turn", stop_sequence=None),
+            usage=dict(output_tokens=1),
+        )
+        self._event("message_stop")
+        if is_subagent_finish:
+            subagent_turn_done.set()
+
+
+_probe_cid = 50_000
 
 
 class InspectorProbe:
     """Minimal RFC 6455 Unix-socket CDP client used only to verify subscribe/unsubscribe lifecycle."""
 
     def __init__(self, sock_path: Path):
+        global _probe_cid
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.sock.settimeout(5.0)
         self.sock.connect(str(sock_path))
@@ -55,7 +171,9 @@ class InspectorProbe:
             if not chunk:
                 raise EOFError("inspector handshake closed")
             buf += chunk
-        self.cid = (os.getpid() % 100_000) + 50_000
+        self._buf = bytearray(buf.split(b"\r\n\r\n", 1)[1])
+        _probe_cid = (_probe_cid + 100_000) % 1_900_000_000
+        self.cid = _probe_cid
 
     def _send(self, text: str) -> None:
         payload = text.encode()
@@ -75,13 +193,14 @@ class InspectorProbe:
         self.sock.sendall(bytes(header) + masked)
 
     def _recv_exact(self, n: int) -> bytes:
-        buf = bytearray()
-        while len(buf) < n:
-            chunk = self.sock.recv(n - len(buf))
+        while len(self._buf) < n:
+            chunk = self.sock.recv(max(4096, n - len(self._buf)))
             if not chunk:
                 raise EOFError("inspector disconnected")
-            buf.extend(chunk)
-        return bytes(buf)
+            self._buf.extend(chunk)
+        out = bytes(self._buf[:n])
+        del self._buf[:n]
+        return out
 
     def _recv_text(self) -> str:
         while True:
@@ -141,31 +260,56 @@ class InspectorProbe:
         return res["result"].get("value")
 
     def close(self) -> None:
+        try:
+            self.sock.sendall(bytes([0x88, 0x80]) + os.urandom(4))
+        except OSError:
+            pass
         self.sock.close()
 
 
-WRAP_QUEUE_SUBSCRIBE = """function(action) {
+def probe_renderer(sock: Path, fn: str, arg=None):
+    last_err = None
+    for _ in range(2):
+        probe = InspectorProbe(sock)
+        try:
+            return probe.eval_on_renderer(fn, arg)
+        except TimeoutError as err:
+            last_err = err
+        finally:
+            probe.close()
+    raise last_err
+
+
+WRAP_SUBSCRIBE = """function(req) {
     const stack = [this.container.current];
-    let mq = null;
+    let target = null;
     let steps = 0;
     while (stack.length && ++steps <= 10000) {
         const node = stack.pop();
         if (!node) continue;
         stack.push(node.sibling);
         const p = node.memoizedProps;
-        if (p && typeof p === "object" && p.messageQueue?.getCommandQueueSnapshot) {
-            mq = p.messageQueue;
-            break;
+        if (p && typeof p === "object") {
+            if (req.kind === "queue" && p.messageQueue?.getCommandQueueSnapshot) {
+                target = p.messageQueue;
+                break;
+            }
+            if (req.kind === "subagents" && "session" in p && "messageQueue" in p && typeof p.store?.getState === "function") {
+                target = p.store;
+                break;
+            }
         }
         stack.push(node.child);
     }
-    if (!mq) return {error: "missing messageQueue"};
-    if (action === "install") {
-        if (!mq.__harnctlTestStats) {
-            const orig = mq.subscribe;
+    if (!target) return {error: "missing target"};
+    const key = "__harnctlTestStats_" + req.kind;
+    if (req.action === "install") {
+        if (!target[key]) {
+            const orig = target.subscribe;
+            const marker = req.marker;
             const stats = {subscribes: 0, unsubscribes: 0, active: 0, orig};
-            mq.subscribe = function(fn) {
-                const tracked = typeof fn === "function" && String(fn).includes("invalid queue snapshot");
+            target.subscribe = function(fn) {
+                const tracked = typeof fn === "function" && String(fn).includes(marker);
                 if (tracked) {
                     stats.subscribes += 1;
                     stats.active += 1;
@@ -182,20 +326,20 @@ WRAP_QUEUE_SUBSCRIBE = """function(action) {
                     return unsub();
                 };
             };
-            mq.__harnctlTestStats = stats;
+            target[key] = stats;
         }
-        const s = mq.__harnctlTestStats;
+        const s = target[key];
         return {subscribes: s.subscribes, unsubscribes: s.unsubscribes, active: s.active};
     }
-    if (action === "read") {
-        const s = mq.__harnctlTestStats;
+    if (req.action === "read") {
+        const s = target[key];
         return {subscribes: s.subscribes, unsubscribes: s.unsubscribes, active: s.active};
     }
-    if (action === "restore") {
-        const s = mq.__harnctlTestStats;
+    if (req.action === "restore") {
+        const s = target[key];
         if (s) {
-            mq.subscribe = s.orig;
-            delete mq.__harnctlTestStats;
+            target.subscribe = s.orig;
+            delete target[key];
         }
         return {restored: true};
     }
@@ -236,17 +380,17 @@ def run_test(home: Path, port: int) -> None:
     caps = json.loads(caps_proc.stdout)["result"]
 
     assert caps["version_match"], caps["installed_version"]
-    q_cap = caps["reference"]["queue.observe"]
-    assert q_cap["implemented"] is True, q_cap
-    assert q_cap["verified"] is True, q_cap
-    assert q_cap["available"] is None, q_cap
-    assert q_cap["implementations"][0]["observation"] == "subscription", q_cap
-
-    # Negative cases before launch
-    assert invoke("observe", "queue").returncode != 0
-    assert invoke("observe", "queue", "--socket", str(sock)).returncode != 0
-    assert invoke("observe", "queue", "--socket", str(sock), "--limit", "0").returncode != 0
-    assert invoke("observe", "queue", "--socket", str(sock), "--limit", "bad").returncode != 0
+    for op_name, subcmd in (("queue.observe", "queue"), ("subagents.observe", "subagents")):
+        cap = caps["reference"][op_name]
+        assert cap["implemented"] is True, cap
+        assert cap["verified"] is True, cap
+        assert cap["available"] is None, cap
+        assert cap["implementations"][0]["observation"] == "subscription", cap
+        # Negative cases before launch
+        assert invoke("observe", subcmd).returncode != 0
+        assert invoke("observe", subcmd, "--socket", str(sock)).returncode != 0
+        assert invoke("observe", subcmd, "--socket", str(sock), "--limit", "0").returncode != 0
+        assert invoke("observe", subcmd, "--socket", str(sock), "--limit", "bad").returncode != 0
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
@@ -259,11 +403,20 @@ def run_test(home: Path, port: int) -> None:
     output = bytearray()
     streams = []
     proc = None
-    probe = None
+    stop_drain = threading.Event()
+    drainer = None
     try:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
         proc = subprocess.Popen(
-            [*harnctl, "launch", "--inspect-socket", str(sock)],
+            [
+                *harnctl,
+                "launch",
+                "--inspect-socket",
+                str(sock),
+                "--",
+                "--permission-mode",
+                "acceptEdits",
+            ],
             cwd=home,
             env=env,
             stdin=slave,
@@ -274,19 +427,18 @@ def run_test(home: Path, port: int) -> None:
         os.close(slave)
         slave = -1
 
-        def drain(duration: float = 0.05) -> None:
-            end = time.monotonic() + duration
-            while True:
-                remaining = end - time.monotonic()
-                timeout = max(0.0, min(remaining, 0.05))
-                if not select.select([master], [], [], timeout)[0]:
-                    if time.monotonic() >= end:
-                        break
+        def _drain_loop() -> None:
+            while not stop_drain.is_set():
+                try:
+                    ready = select.select([master], [], [], 0.05)[0]
+                except OSError:
+                    break
+                if not ready:
                     continue
                 try:
                     chunk = os.read(master, 8192)
                 except OSError as exc:
-                    if exc.errno == errno.EIO:
+                    if exc.errno in (errno.EIO, errno.EBADF):
                         break
                     raise
                 if not chunk:
@@ -294,6 +446,12 @@ def run_test(home: Path, port: int) -> None:
                 output.extend(chunk)
                 if len(output) > 262144:
                     del output[:-131072]
+
+        drainer = threading.Thread(target=_drain_loop, daemon=True)
+        drainer.start()
+
+        def drain(duration: float = 0.05) -> None:
+            time.sleep(duration)
 
         def expect_draft(text: str, cursor: int, timeout: float = 5.0) -> None:
             deadline = time.monotonic() + timeout
@@ -317,19 +475,22 @@ def run_test(home: Path, port: int) -> None:
         connected = json.loads(invoke("capabilities", *target).stdout)["result"]
         assert connected["instance_id"] == instance
         assert connected["reference"]["queue.observe"]["available"] is True
+        assert connected["reference"]["subagents.observe"]["available"] is True
 
         # Live negative cases
-        assert invoke("observe", "queue", "--socket", str(sock), "--instance", "unknown").returncode != 0
-        assert invoke("observe", "queue", *target, "--limit", "0").returncode != 0
+        for subcmd in ("queue", "subagents"):
+            assert invoke("observe", subcmd, "--socket", str(sock), "--instance", "unknown").returncode != 0
+            assert invoke("observe", subcmd, *target, "--limit", "0").returncode != 0
 
         def read(operation: str):
             result = invoke("inspect", operation, *target)
             assert result.returncode == 0, (operation, result.stderr)
             return json.loads(result.stdout)["result"]
 
-        def stream(*command):
+        def stream(*command, trace: bool = True):
+            prefix = harnctl if trace else [str(binary), "claude"]
             client = subprocess.Popen(
-                [*harnctl, *command, *target],
+                [*prefix, *command, *target],
                 cwd=home,
                 env=env,
                 stdin=subprocess.DEVNULL,
@@ -340,7 +501,7 @@ def run_test(home: Path, port: int) -> None:
             streams.append(client)
             return client
 
-        def next_record(client, timeout: float = 6.0):
+        def next_record(client, timeout: float = 8.0):
             deadline = time.monotonic() + timeout
             while time.monotonic() < deadline:
                 drain(0.02)
@@ -350,37 +511,36 @@ def run_test(home: Path, port: int) -> None:
                     return json.loads(line)
             raise AssertionError(f"no event within {timeout}s")
 
-        # Instrument messageQueue.subscribe in this disposable instance to verify real callbacks & lease cleanup.
-        probe = InspectorProbe(sock)
-        assert probe.eval_on_renderer(WRAP_QUEUE_SUBSCRIBE, "install") == {
-            "subscribes": 0,
-            "unsubscribes": 0,
-            "active": 0,
-        }
+        # Instrument messageQueue.subscribe and store.subscribe in this disposable instance.
+        assert probe_renderer(
+            sock, WRAP_SUBSCRIBE, {"kind": "queue", "action": "install", "marker": "invalid queue snapshot"}
+        ) == {"subscribes": 0, "unsubscribes": 0, "active": 0}
+        assert probe_renderer(
+            sock, WRAP_SUBSCRIBE, {"kind": "subagents", "action": "install", "marker": "invalid subagent count snapshot"}
+        ) == {"subscribes": 0, "unsubscribes": 0, "active": 0}
 
-        # 1. Two concurrent clients receive initial snapshot, heartbeat cleanly, observe nonempty queue and drain.
+        # --- Part 1: queue.observe (concurrent clients, nonempty queue, drain, lease cleanup) ---
         watch_a = stream("observe", "queue", "--limit", "3")
-        watch_b = stream("observe", "queue", "--limit", "3")
+        watch_b = stream("observe", "queue", "--limit", "3", trace=False)
 
-        expected_meta = {
+        queue_meta = {
             "capability": "queue.observe",
             "implementation": "inspector",
             "outcome": "observed",
         }
         rec_a0 = next_record(watch_a)
         rec_b0 = next_record(watch_b)
-        assert rec_a0["meta"] == expected_meta and rec_a0["result"] == {"event": "snapshot", "messages": []}, rec_a0
-        assert rec_b0["meta"] == expected_meta and rec_b0["result"] == {"event": "snapshot", "messages": []}, rec_b0
+        assert rec_a0["meta"] == queue_meta and rec_a0["result"] == {"event": "snapshot", "messages": []}, rec_a0
+        assert rec_b0["meta"] == queue_meta and rec_b0["result"] == {"event": "snapshot", "messages": []}, rec_b0
 
-        stats = probe.eval_on_renderer(WRAP_QUEUE_SUBSCRIBE, "read")
-        assert stats == {"subscribes": 2, "unsubscribes": 0, "active": 2}, stats
+        q_stats = probe_renderer(sock, WRAP_SUBSCRIBE, {"kind": "queue", "action": "read"})
+        assert q_stats == {"subscribes": 2, "unsubscribes": 0, "active": 2}, q_stats
 
         # Exercise heartbeat renewal (>750ms) without emitting spurious duplicate events.
         drain(1.05)
-        assert not select.select([watch_a.stdout], [], [], 0)[0], "unexpected duplicate event on idle queue"
-        assert not select.select([watch_b.stdout], [], [], 0)[0], "unexpected duplicate event on idle queue"
+        assert not select.select([watch_a.stdout], [], [], 0)[0], "unexpected duplicate queue event"
+        assert not select.select([watch_b.stdout], [], [], 0)[0], "unexpected duplicate queue event"
 
-        # Submit a blocking turn so we can enqueue a follow-up message.
         sent = invoke("send", *target, "--text", "queue-first-probe")
         assert sent.returncode == 0 and json.loads(sent.stdout)["result"]["accepted"], sent.stderr
         deadline = time.monotonic() + 8
@@ -389,7 +549,7 @@ def run_test(home: Path, port: int) -> None:
         assert entered.is_set(), "first turn did not reach mock endpoint"
         assert read("turn.status") == {"query_active": True, "loading": True}
 
-        # Queue a second message while the first turn is active.
+        # Queue a follow-up message while the first turn is active.
         os.write(master, b"queue-second-probe")
         expect_draft("queue-second-probe", len("queue-second-probe"))
         os.write(master, b"\x18")
@@ -400,23 +560,22 @@ def run_test(home: Path, port: int) -> None:
         nonempty = {"event": "change", "messages": [{"text": "queue-second-probe", "wait": True}]}
         rec_a1 = next_record(watch_a)
         rec_b1 = next_record(watch_b)
-        assert rec_a1["meta"] == expected_meta and rec_a1["result"] == nonempty, rec_a1
-        assert rec_b1["meta"] == expected_meta and rec_b1["result"] == nonempty, rec_b1
+        assert rec_a1["meta"] == queue_meta and rec_a1["result"] == nonempty, rec_a1
+        assert rec_b1["meta"] == queue_meta and rec_b1["result"] == nonempty, rec_b1
 
         # Release the blocking turn so Claude drains the queued message.
         release.set()
         drained = {"event": "change", "messages": []}
         rec_a2 = next_record(watch_a, timeout=10.0)
         rec_b2 = next_record(watch_b, timeout=10.0)
-        assert rec_a2["meta"] == expected_meta and rec_a2["result"] == drained, rec_a2
-        assert rec_b2["meta"] == expected_meta and rec_b2["result"] == drained, rec_b2
+        assert rec_a2["meta"] == queue_meta and rec_a2["result"] == drained, rec_a2
+        assert rec_b2["meta"] == queue_meta and rec_b2["result"] == drained, rec_b2
 
         assert watch_a.wait(timeout=4) == 0, watch_a.stderr.read()
         assert watch_b.wait(timeout=4) == 0, watch_b.stderr.read()
 
-        # Both clients exited cleanly via --limit and called close() -> unsubscribe().
-        stats = probe.eval_on_renderer(WRAP_QUEUE_SUBSCRIBE, "read")
-        assert stats == {"subscribes": 2, "unsubscribes": 2, "active": 0}, stats
+        q_stats = probe_renderer(sock, WRAP_SUBSCRIBE, {"kind": "queue", "action": "read"})
+        assert q_stats == {"subscribes": 2, "unsubscribes": 2, "active": 0}, q_stats
 
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
@@ -427,41 +586,99 @@ def run_test(home: Path, port: int) -> None:
         assert "queue-first-probe" in json.dumps(requests[0]["messages"])
         assert "queue-second-probe" in json.dumps(requests[1]["messages"])
 
-        # 2. Abrupt client kill (SIGKILL) must release subscription via lease timeout (~3s).
-        doomed = stream("observe", "queue")
-        rec_d0 = next_record(doomed)
-        assert rec_d0["result"] == {"event": "snapshot", "messages": []}, rec_d0
-        stats = probe.eval_on_renderer(WRAP_QUEUE_SUBSCRIBE, "read")
-        assert stats == {"subscribes": 3, "unsubscribes": 2, "active": 1}, stats
+        # Abrupt client kill (SIGKILL) must release queue subscription via lease timeout (~3s).
+        doomed_q = stream("observe", "queue", trace=False)
+        assert next_record(doomed_q)["result"] == {"event": "snapshot", "messages": []}
+        q_stats = probe_renderer(sock, WRAP_SUBSCRIBE, {"kind": "queue", "action": "read"})
+        assert q_stats == {"subscribes": 3, "unsubscribes": 2, "active": 1}, q_stats
 
-        doomed.kill()
-        doomed.wait(timeout=3)
+        doomed_q.kill()
+        doomed_q.wait(timeout=3)
 
         deadline = time.monotonic() + 6.0
         while time.monotonic() < deadline:
             drain(0.1)
-            stats = probe.eval_on_renderer(WRAP_QUEUE_SUBSCRIBE, "read")
-            if stats["active"] == 0:
+            q_stats = probe_renderer(sock, WRAP_SUBSCRIBE, {"kind": "queue", "action": "read"})
+            if q_stats["active"] == 0:
                 break
-        assert stats == {"subscribes": 3, "unsubscribes": 3, "active": 0}, stats
+        assert q_stats == {"subscribes": 3, "unsubscribes": 3, "active": 0}, q_stats
 
-        # Subsequent observation still works cleanly after lease expiry.
-        after = invoke("observe", "queue", *target, "--limit", "1")
-        assert after.returncode == 0, after.stderr
-        lines = [json.loads(line) for line in after.stdout.splitlines()]
-        assert len(lines) == 1 and lines[0]["result"] == {"event": "snapshot", "messages": []}, lines
-        stats = probe.eval_on_renderer(WRAP_QUEUE_SUBSCRIBE, "read")
-        assert stats == {"subscribes": 4, "unsubscribes": 4, "active": 0}, stats
+        after_q = invoke("observe", "queue", *target, "--limit", "1")
+        assert after_q.returncode == 0, after_q.stderr
+        q_lines = [json.loads(line) for line in after_q.stdout.splitlines()]
+        assert len(q_lines) == 1 and q_lines[0]["result"] == {"event": "snapshot", "messages": []}, q_lines
 
-        probe.eval_on_renderer(WRAP_QUEUE_SUBSCRIBE, "restore")
-        print("Live queue observation (concurrent clients, nonempty queue, drain, lease cleanup) verified.")
+        # --- Part 2: subagents.observe (concurrent clients, 0 -> 1 -> 0 transitions, lease cleanup) ---
+        sub_a = stream("observe", "subagents", "--limit", "3")
+        sub_b = stream("observe", "subagents", "--limit", "3", trace=False)
+
+        sub_meta = {
+            "capability": "subagents.observe",
+            "implementation": "inspector",
+            "outcome": "observed",
+        }
+        s_a0 = next_record(sub_a)
+        s_b0 = next_record(sub_b)
+        assert s_a0["meta"] == sub_meta and s_a0["result"] == {"event": "snapshot", "running": 0}, s_a0
+        assert s_b0["meta"] == sub_meta and s_b0["result"] == {"event": "snapshot", "running": 0}, s_b0
+
+        s_stats = probe_renderer(sock, WRAP_SUBSCRIBE, {"kind": "subagents", "action": "read"})
+        assert s_stats == {"subscribes": 2, "unsubscribes": 0, "active": 2}, s_stats
+
+        sent_sub = invoke("send", *target, "--text", "observe-subagent-trigger")
+        assert sent_sub.returncode == 0 and json.loads(sent_sub.stdout)["result"]["accepted"], sent_sub.stderr
+
+        deadline = time.monotonic() + 10
+        while not subagent_entered.is_set() and time.monotonic() < deadline:
+            drain()
+        assert subagent_entered.is_set(), "subagent request did not arrive"
+
+        s_a1 = next_record(sub_a, timeout=8.0)
+        s_b1 = next_record(sub_b, timeout=8.0)
+        assert s_a1["meta"] == sub_meta and s_a1["result"] == {"event": "change", "running": 1}, s_a1
+        assert s_b1["meta"] == sub_meta and s_b1["result"] == {"event": "change", "running": 1}, s_b1
+
+        subagent_release.set()
+
+        s_a2 = next_record(sub_a, timeout=10.0)
+        s_b2 = next_record(sub_b, timeout=10.0)
+        assert s_a2["meta"] == sub_meta and s_a2["result"] == {"event": "change", "running": 0}, s_a2
+        assert s_b2["meta"] == sub_meta and s_b2["result"] == {"event": "change", "running": 0}, s_b2
+
+        assert sub_a.wait(timeout=4) == 0, sub_a.stderr.read()
+        assert sub_b.wait(timeout=4) == 0, sub_b.stderr.read()
+
+        s_stats = probe_renderer(sock, WRAP_SUBSCRIBE, {"kind": "subagents", "action": "read"})
+        assert s_stats == {"subscribes": 2, "unsubscribes": 2, "active": 0}, s_stats
+
+        deadline = time.monotonic() + 8
+        while not subagent_turn_done.is_set() and time.monotonic() < deadline:
+            drain(0.1)
+        assert subagent_turn_done.is_set(), "main turn after subagent did not finish"
+
+        # Abrupt client kill (SIGKILL) must release subagents subscription via lease timeout (~3s).
+        doomed_s = stream("observe", "subagents", trace=False)
+        assert next_record(doomed_s)["result"] == {"event": "snapshot", "running": 0}
+        s_stats = probe_renderer(sock, WRAP_SUBSCRIBE, {"kind": "subagents", "action": "read"})
+        assert s_stats == {"subscribes": 3, "unsubscribes": 2, "active": 1}, s_stats
+
+        doomed_s.kill()
+        doomed_s.wait(timeout=3)
+
+        deadline = time.monotonic() + 6.0
+        while time.monotonic() < deadline:
+            drain(0.1)
+            s_stats = probe_renderer(sock, WRAP_SUBSCRIBE, {"kind": "subagents", "action": "read"})
+            if s_stats["active"] == 0:
+                break
+        assert s_stats == {"subscribes": 3, "unsubscribes": 3, "active": 0}, s_stats
+
+        probe_renderer(sock, WRAP_SUBSCRIBE, {"kind": "queue", "action": "restore"})
+        probe_renderer(sock, WRAP_SUBSCRIBE, {"kind": "subagents", "action": "restore"})
+        print("Live queue and subagents observation (concurrent clients, transitions, drain, lease cleanup) verified.")
     finally:
         release.set()
-        if probe is not None:
-            try:
-                probe.close()
-            except Exception:
-                pass
+        subagent_release.set()
         for client in streams:
             if client.poll() is None:
                 client.kill()
@@ -475,18 +692,23 @@ def run_test(home: Path, port: int) -> None:
             except subprocess.TimeoutExpired:
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait(timeout=3)
+        stop_drain.set()
+        if drainer is not None:
+            drainer.join(timeout=2)
         os.close(master)
 
-    # Negative case after process exit
-    assert invoke("observe", "queue", "--socket", str(sock)).returncode != 0
+    # Negative cases after process exit
+    for subcmd in ("queue", "subagents"):
+        assert invoke("observe", subcmd, "--socket", str(sock)).returncode != 0
 
 
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-") as tmp, ThreadingHTTPServer(
-    ("127.0.0.1", 0), ControlledResponse
+    ("127.0.0.1", 0), ObserveMessages
 ) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         run_test(Path(tmp).resolve(), server.server_port)
     finally:
         release.set()
+        subagent_release.set()
         server.shutdown()

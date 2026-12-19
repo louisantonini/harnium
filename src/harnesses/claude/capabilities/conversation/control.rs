@@ -125,6 +125,39 @@ pub const QUEUE_OBSERVE: Operation = Operation::new(
     ])),
 });
 
+const SUBAGENTS_OBSERVE_ROUTES: &[Implementation] = &[Implementation {
+    id: "inspector",
+    interface: "Bun inspector over private Unix socket",
+    custom: true,
+    target: Target::Socket(include_str!("subagents_observe.js")),
+    tested: None,
+}
+.tested_on(
+    "2.1.332",
+    "tests/observe.py",
+    "interactive prompt on a private inspector socket",
+)];
+
+pub const SUBAGENTS_OBSERVE: Operation = Operation::new(
+    "subagents.observe",
+    "Stream initial running subagent count and count transitions as NDJSON",
+    "Claude TUI · store.subscribe and getState().runningSubagents",
+    SUBAGENTS_OBSERVE_ROUTES,
+)
+.bind(Contract {
+    path: "observe subagents",
+    args: || {
+        let mut args = target();
+        args.push(option("limit", "RECORDS"));
+        args
+    },
+    effect: Effect::Observe,
+    response: Response::Stream(Shape::Object(&[
+        ("event", Shape::String),
+        ("running", Shape::Integer),
+    ])),
+});
+
 pub const HOLD: Operation = Operation::new(
     "prompt.hold",
     "Hold one matching Enter on an exact draft for up to 10 seconds",

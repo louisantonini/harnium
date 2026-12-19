@@ -46,6 +46,7 @@ pub const OPERATIONS: &[Operation] = &[
     control::SEND,
     control::OBSERVE,
     control::QUEUE_OBSERVE,
+    control::SUBAGENTS_OBSERVE,
     control::HOLD,
     control::HOLD_BACKSPACE,
     live!(
