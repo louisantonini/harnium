@@ -85,14 +85,14 @@ pub const INVENTORY: &[Operation] = &[
         "agy --help · --model",
         &[Implementation::native(Target::Library(launch))],
     )
-    .parameter("model"),
+    .parameter("launch", "model"),
     Operation::new(
         "launch.effort",
         "Set the reasoning effort for the current CLI session",
         "agy --help · --effort",
         &[Implementation::native(Target::Library(launch))],
     )
-    .parameter("effort"),
+    .parameter("launch", "effort"),
     Operation::discovered(
         "launch.agent",
         "Select the agent for the current CLI session",
@@ -119,7 +119,7 @@ pub const INVENTORY: &[Operation] = &[
         "agy --help · --sandbox",
         &[Implementation::native(Target::Library(launch))],
     )
-    .parameter("sandbox"),
+    .parameter("launch", "sandbox"),
     Operation::discovered(
         "launch.settings",
         "Apply ephemeral session-only settings from inline JSON or a file path",

@@ -53,10 +53,20 @@ fn root_help() -> Result<()> {
     Ok(())
 }
 
-fn harness_help(adapter: &Adapter) -> Result<()> {
+fn harness_help(adapter: &Adapter, prefix: &[String]) -> Result<()> {
     println!("harnctl {} [--trace[=PATH]] COMMAND\n", adapter.name);
+    let mut found = false;
     for op in (adapter.operations)() {
         let Some(spec) = op.contract else { continue };
+        if !spec
+            .path
+            .split_whitespace()
+            .take(prefix.len())
+            .eq(prefix.iter().map(String::as_str))
+        {
+            continue;
+        }
+        found = true;
         println!(
             "  {:52} {}",
             spec.parser()
@@ -67,6 +77,9 @@ fn harness_help(adapter: &Adapter) -> Result<()> {
                 .split_once("  ")
                 .map_or(op.usage, |(_, description)| description)
         );
+    }
+    if !found {
+        return Err("unknown interface or command".into());
     }
     if !adapter.help.is_empty() {
         println!("\n{}", adapter.help);
@@ -96,7 +109,19 @@ pub fn run() -> Result<()> {
     };
     let rest = &rest[usize::from(trace.is_some())..];
     if rest.is_empty() || rest[0] == "--help" {
-        return harness_help(adapter);
+        return harness_help(adapter, &[]);
+    }
+    if let [prefix @ .., flag] = rest
+        && flag == "--help"
+        && !(adapter.operations)()
+            .filter_map(|op| op.contract)
+            .any(|spec| {
+                spec.path
+                    .split_whitespace()
+                    .eq(prefix.iter().map(String::as_str))
+            })
+    {
+        return harness_help(adapter, prefix);
     }
     let (op, spec) = (adapter.operations)()
         .filter_map(|op| Some((op, op.contract?)))
@@ -114,9 +139,7 @@ pub fn run() -> Result<()> {
             .split_once("  ")
             .map_or(op.usage, |(_, description)| description),
     );
-    for control in
-        (adapter.operations)().filter(|item| item.parameter.is_some() && spec.path == "launch")
-    {
+    for control in (adapter.operations)().filter(|item| item.parent == Some(spec.path)) {
         parser = parser.mut_arg(control.parameter.unwrap(), |arg| arg.help(control.usage));
     }
     let matches = match parser

@@ -53,37 +53,37 @@ pub const INVENTORY: &[Operation] = &[
         "Run SessionStart command hooks once when a new session starts and optionally inject steps",
         "agy-customizations/docs/hooks.md; hooks_pb.SessionStartHookArgs/Result; hookcaller.CallSessionStartHook",
         &[ROUTE],
-    ).parameter("session-start"),
+    ).parameter("hooks create", "session-start"),
     Operation::new(
         "hooks.PreToolUse",
         "Run regex-matched PreToolUse command hooks before tool execution to allow, deny, ask, override permissions, or overwrite arguments",
         "agy-customizations/docs/hooks.md; hooks_pb.PreToolHookArgs/Result; hookcaller.CallPreToolHook",
         &[ROUTE],
-    ).parameter("pre-tool-use"),
+    ).parameter("hooks create", "pre-tool-use"),
     Operation::new(
         "hooks.PostToolUse",
         "Run regex-matched PostToolUse command hooks after tool completion to inspect results or overwriteResult",
         "agy-customizations/docs/hooks.md; hooks_pb.PostToolHookArgs/Result; hookcaller.CallPostToolHook",
         &[ROUTE],
-    ).parameter("post-tool-use"),
+    ).parameter("hooks create", "post-tool-use"),
     Operation::new(
         "hooks.PreInvocation",
         "Run PreInvocation command hooks before each model call to inject steps or terminate the turn",
         "agy-customizations/docs/hooks.md; hooks_pb.PreInvocationHookArgs/Result; hookcaller.CallPreInvocationHook",
         &[ROUTE],
-    ).parameter("pre-invocation"),
+    ).parameter("hooks create", "pre-invocation"),
     Operation::new(
         "hooks.PostInvocation",
         "Run PostInvocation command hooks after model/tool invocation to inject steps or force continuation/termination",
         "agy-customizations/docs/hooks.md; hooks_pb.PostInvocationHookArgs/Result; hookcaller.CallPostInvocationHook",
         &[ROUTE],
-    ).parameter("post-invocation"),
+    ).parameter("hooks create", "post-invocation"),
     Operation::new(
         "hooks.Stop",
         "Run Stop command hooks on loop termination with decision=continue to keep executing",
         "agy-customizations/docs/hooks.md; hooks_pb.StopHookArgs/Result; hookcaller.CallStopHook",
         &[ROUTE],
-    ).parameter("stop"),
+    ).parameter("hooks create", "stop"),
 
 ];
 

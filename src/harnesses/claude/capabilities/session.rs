@@ -296,15 +296,15 @@ pub const INVENTORY:&[Operation]=&[
     export!("session.startup",startup,"Pre-warm a Claude Code subprocess for a known SDK session configuration"),
     export!("session.prewarm",prewarm,"Start a parked spare Claude Code process to claim later for a session"),
     Operation::new("sessions.list","List persisted sessions for one project with optional pagination and SDK filters","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#listSessions",SDK_LIST)
-        .bind(Contract::read("session list",||{let mut args=sdk_inputs();args.extend([option("limit","COUNT"),option("offset","COUNT"),flag("include-worktrees"),flag("exclude-programmatic")]);args},Shape::Array(&SESSION_INFO))),
+        .bind(Contract::read("sdk listSessions",||{let mut args=sdk_inputs();args.extend([option("limit","COUNT"),option("offset","COUNT"),flag("include-worktrees"),flag("exclude-programmatic")]);args},Shape::Array(&SESSION_INFO))),
     Operation::new("session.info","Read persisted session metadata by ID","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSessionInfo",SDK_INFO)
-        .bind(Contract::read("session info",||{let mut args=sdk_inputs();args.push(positional("SESSION_ID"));args},SESSION_INFO)),
+        .bind(Contract::read("sdk getSessionInfo",||{let mut args=sdk_inputs();args.push(positional("SESSION_ID"));args},SESSION_INFO)),
     Operation::new("session.messages","Read chronological conversation messages from a persisted session transcript","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSessionMessages",SDK_MESSAGES)
-        .bind(Contract::read("session messages",||{let mut args=sdk_inputs();args.extend([positional("SESSION_ID"),option("limit","COUNT"),option("offset","COUNT"),flag("include-system-messages")]);args},Shape::Array(&SESSION_MESSAGE))),
+        .bind(Contract::read("sdk getSessionMessages",||{let mut args=sdk_inputs();args.extend([positional("SESSION_ID"),option("limit","COUNT"),option("offset","COUNT"),flag("include-system-messages")]);args},Shape::Array(&SESSION_MESSAGE))),
     Operation::new("session.subagents","List subagent IDs recorded under a persisted session","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#listSubagents",SDK_SUBAGENTS)
-        .bind(Contract::read("session subagents",||{let mut args=sdk_inputs();args.push(positional("SESSION_ID"));args},Shape::Array(&Shape::String))),
+        .bind(Contract::read("sdk listSubagents",||{let mut args=sdk_inputs();args.push(positional("SESSION_ID"));args},Shape::Array(&Shape::String))),
     Operation::new("session.subagent-messages","Read chronological conversation messages from a subagent transcript","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSubagentMessages",SDK_SUBAGENT_MESSAGES)
-        .bind(Contract::read("session subagent-messages",||{let mut args=sdk_inputs();args.extend([positional("SESSION_ID"),positional("AGENT_ID"),option("limit","COUNT"),option("offset","COUNT")]);args},Shape::Array(&SESSION_MESSAGE))),
+        .bind(Contract::read("sdk getSubagentMessages",||{let mut args=sdk_inputs();args.extend([positional("SESSION_ID"),positional("AGENT_ID"),option("limit","COUNT"),option("offset","COUNT")]);args},Shape::Array(&SESSION_MESSAGE))),
     export!("session.fork",forkSession,"Fork a persisted session transcript into a new branch with fresh UUIDs"),
     export!("session.rename",renameSession,"Rename a persisted session by appending a custom-title entry"),
     export!("session.tag",tagSession,"Set or clear a tag on a persisted session"),

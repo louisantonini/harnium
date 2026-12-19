@@ -135,7 +135,7 @@ pub fn execute(
     let mut rows = [None, None];
     let mut version = None;
     let mut connection = None;
-    let selected = op.select(|route| {
+    let selected = op.require(|route| {
         let mut access = Access::default();
         match route.target {
             Target::Session {

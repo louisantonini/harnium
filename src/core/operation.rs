@@ -66,7 +66,8 @@ pub struct Operation {
     pub source: &'static str,
     pub contract: Option<Contract>,
     pub parameter: Option<&'static str>,
-    pub implementations: &'static [Implementation],
+    pub implementation: Option<&'static Implementation>,
+    pub parent: Option<&'static str>,
 }
 
 impl Operation {
@@ -82,7 +83,12 @@ impl Operation {
             source,
             contract: None,
             parameter: None,
-            implementations,
+            parent: None,
+            implementation: match implementations {
+                [] => None,
+                [binding] => Some(binding),
+                _ => panic!("declare each interface binding separately"),
+            },
         }
     }
     pub const fn discovered(name: &'static str, usage: &'static str, source: &'static str) -> Self {
@@ -93,28 +99,29 @@ impl Operation {
         self.contract = Some(contract);
         self
     }
-    pub const fn parameter(mut self, name: &'static str) -> Self {
+    pub const fn parameter(mut self, parent: &'static str, name: &'static str) -> Self {
+        self.parent = Some(parent);
         self.parameter = Some(name);
         self
     }
     pub fn implemented(&self) -> bool {
-        !self.implementations.is_empty()
+        self.implementation.is_some()
     }
 
-    pub fn select(
+    pub fn command(&self) -> Option<&'static str> {
+        self.contract.map(|spec| spec.path).or(self.parent)
+    }
+
+    pub fn require(
         &self,
-        mut eligible: impl FnMut(&Implementation) -> Result<bool>,
-    ) -> Result<&Implementation> {
-        if !self.implemented() {
-            return Err(format!("{} is not implemented", self.name).into());
+        eligible: impl FnOnce(&Implementation) -> Result<bool>,
+    ) -> Result<&'static Implementation> {
+        let binding = self
+            .implementation
+            .ok_or_else(|| format!("{} is not implemented", self.name))?;
+        if !eligible(binding)? {
+            return Err("binding unavailable for this session".into());
         }
-        for custom in [false, true] {
-            for implementation in self.implementations {
-                if implementation.custom == custom && eligible(implementation)? {
-                    return Ok(implementation);
-                }
-            }
-        }
-        Err("operation unavailable for this session".into())
+        Ok(binding)
     }
 }

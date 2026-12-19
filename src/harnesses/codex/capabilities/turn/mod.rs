@@ -65,15 +65,21 @@ mod tests {
     #[test]
     fn turn_inventory_binds_steer_and_interrupt_to_daemon_socket_contracts() {
         let names: Vec<&str> = INVENTORY.iter().map(|op| op.name).collect();
-        assert_eq!(names, vec!["protocol.turn.steer", "protocol.turn.interrupt"]);
+        assert_eq!(
+            names,
+            vec!["protocol.turn.steer", "protocol.turn.interrupt"]
+        );
         assert_eq!(STEER.contract.unwrap().path, "turn steer");
         assert_eq!(INTERRUPT.contract.unwrap().path, "turn interrupt");
         for op in INVENTORY {
             assert!(op.implemented(), "{} should be implemented", op.name);
             assert!(op.parameter.is_none());
-            assert_eq!(op.implementations.len(), 1);
-            assert_eq!(op.implementations[0].id, "daemon");
-            assert!(matches!(op.implementations[0].target, Target::Socket(_)));
+            assert!(op.implemented());
+            assert_eq!(op.implementation.unwrap().id, "daemon");
+            assert!(matches!(
+                op.implementation.unwrap().target,
+                Target::Socket(_)
+            ));
         }
     }
 }

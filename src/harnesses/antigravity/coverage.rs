@@ -173,7 +173,7 @@ fn report(version: &str) -> Value {
                 commands.insert(spec.path.into(), json!(op.name));
             }
             let mut routes = Vec::new();
-            for route in op.implementations {
+            for route in op.implementation.iter().copied() {
                 let evidence = route.tested.as_ref();
                 let verified = version == TARGET
                     && cfg!(all(target_os = "macos", target_arch = "aarch64"))
@@ -216,7 +216,7 @@ fn report(version: &str) -> Value {
             let mut entry = json!({
                 "group": group, "source": op.source, "usage": op.usage,
                 "contract": op.contract.map(|s| s.describe()),
-                "command": op.contract.map(|s| s.path).or_else(|| super::parameter_command(group, op)),
+                "command": op.command(),
                 "parameter": op.parameter, "implemented": op.implemented(),
                 "verified": route["verified"] == true, "available": available, "interface": route["interface"],
                 "requires_instance": op.implemented().then_some(false), "implementations": routes

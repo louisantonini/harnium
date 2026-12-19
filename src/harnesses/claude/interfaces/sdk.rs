@@ -250,19 +250,19 @@ mod tests {
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["session list", "--sdk", "/sdk"])
+                .try_get_matches_from(["sdk listSessions", "--sdk", "/sdk"])
                 .is_err()
         );
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["session list", "--project", "/proj"])
+                .try_get_matches_from(["sdk listSessions", "--project", "/proj"])
                 .is_err()
         );
 
         let default_matches = parser
             .clone()
-            .try_get_matches_from(["session list", "--sdk", "/sdk", "--project", "/proj"])
+            .try_get_matches_from(["sdk listSessions", "--sdk", "/sdk", "--project", "/proj"])
             .unwrap();
         assert_eq!(
             list_request("/proj".into(), &default_matches).unwrap(),
@@ -272,7 +272,7 @@ mod tests {
         let full_matches = parser
             .clone()
             .try_get_matches_from([
-                "session list",
+                "sdk listSessions",
                 "--sdk",
                 "/sdk",
                 "--project",
@@ -303,7 +303,7 @@ mod tests {
             vec!["--offset=-1"],
             vec!["--offset", "abc"],
         ] {
-            let mut argv = vec!["session list", "--sdk", "/sdk", "--project", "/proj"];
+            let mut argv = vec!["sdk listSessions", "--sdk", "/sdk", "--project", "/proj"];
             argv.extend(bad);
             let matches = parser.clone().try_get_matches_from(argv).unwrap();
             assert!(list_request("/proj".into(), &matches).is_err());

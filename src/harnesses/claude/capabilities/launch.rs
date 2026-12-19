@@ -125,7 +125,7 @@ macro_rules! control {
                     .tested_on("2.1.332", $test, $scope),
             ],
         )
-        .parameter($name)
+        .parameter("launch", $name)
     };
 }
 pub const CONTROLS: &[Operation] = &[
@@ -1562,7 +1562,14 @@ mod tests {
                 .get_args()
                 .map(|arg| arg.to_str().unwrap())
                 .collect::<Vec<_>>(),
-            ["--model", "sonnet", "--permission-mode", "plan", "--", "hello"]
+            [
+                "--model",
+                "sonnet",
+                "--permission-mode",
+                "plan",
+                "--",
+                "hello"
+            ]
         );
         let mut combined_receipt = json!({});
         annotate(

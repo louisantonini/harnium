@@ -76,9 +76,12 @@ mod tests {
         for op in INVENTORY {
             assert!(op.implemented(), "{} should be implemented", op.name);
             assert!(op.parameter.is_none());
-            assert_eq!(op.implementations.len(), 1);
-            assert_eq!(op.implementations[0].id, "daemon");
-            assert!(matches!(op.implementations[0].target, Target::Socket(_)));
+            assert!(op.implemented());
+            assert_eq!(op.implementation.unwrap().id, "daemon");
+            assert!(matches!(
+                op.implementation.unwrap().target,
+                Target::Socket(_)
+            ));
         }
     }
 }

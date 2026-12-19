@@ -94,7 +94,7 @@ pub const INVENTORY: &[Operation] = &[
         "agy acp · initialize.agentCapabilities.sessionCapabilities.resume",
         &[stdio(prompt)],
     )
-    .parameter("session"),
+    .parameter("turn start", "session"),
     Operation::new(
         "acp.session.fork",
         "Fork a session by ID",
@@ -137,7 +137,7 @@ pub const INVENTORY: &[Operation] = &[
         "agy acp · session/close",
         &[live_events()],
     )
-    .parameter("close"),
+    .parameter("turn events", "close"),
     Operation::new(
         "acp.session.mode",
         "Select the mode for the active ACP session",
@@ -206,7 +206,7 @@ pub const INVENTORY: &[Operation] = &[
             ]);
             for op in INVENTORY {
                 if let Some(name) = op.parameter
-                    && super::super::parameter_command("acp", op) == Some("turn start")
+                    && op.parent == Some("turn start")
                 {
                     let input = a
                         .iter_mut()
@@ -239,7 +239,7 @@ pub const INVENTORY: &[Operation] = &[
         "agy acp · session/cancel",
         &[stdio_unverified(prompt).tested_on("1.5.31","tests/antigravity_control.py","SIGINT during an owned ACP turn, cancellation acknowledged by AGY")],
     )
-    .parameter("cancel-grace-ms"),
+    .parameter("turn start", "cancel-grace-ms"),
     Operation::new(
         "acp.turn.text",
         "Submit a prompt and stream assistant text chunks as NDJSON before completion",
@@ -271,14 +271,14 @@ pub const INVENTORY: &[Operation] = &[
         "agy acp · session/update.usage_update",
         &[stdio(prompt)],
     )
-    .parameter("include-context"),
+    .parameter("turn start", "include-context"),
     Operation::new(
         "acp.system-prompt.append",
         "Append session instructions through the Antigravity extension",
         "agy acp · initialize.agentCapabilities._meta.antigravity.systemPrompt.append",
         &[stdio(prompt)],
     )
-    .parameter("append-system-prompt"),
+    .parameter("turn start", "append-system-prompt"),
     Operation::discovered(
         "acp.launch.login",
         "Authenticate interactively in terminal via ACP login flow and exit",
@@ -330,7 +330,7 @@ pub const INVENTORY: &[Operation] = &[
         "agy acp · session/set_config_option · thought_level",
         &[stdio_scoped(prompt, "ACP thought_level readback and effective model in a SessionStart hook")],
     )
-    .parameter("effort"),
+    .parameter("turn start", "effort"),
     Operation::discovered(
         "acp.session.additional-directories",
         "Attach additional workspace directories to an ACP session on session/new, session/fork, session/prompt, or agy acp --add-dir",
@@ -377,7 +377,7 @@ pub const INVENTORY: &[Operation] = &[
         "agy acp · session/update.tool_call · session/update.tool_call_update",
         &[live_events()],
     )
-    .parameter("tools"),
+    .parameter("turn events", "tools"),
     Operation::discovered(
         "acp.turn.auto-review",
         "Observe auto-approval and escalation trigger metadata on tool_call and session/request_permission",
@@ -987,10 +987,10 @@ mod tests {
             .find(|op| op.name == "acp.session.model")
             .expect("acp.session.model registered in INVENTORY");
         assert!(op.implemented());
-        assert_eq!(op.implementations.len(), 1);
-        assert_eq!(op.implementations[0].id, "acp");
+        assert!(op.implemented());
+        assert_eq!(op.implementation.unwrap().id, "acp");
         assert_eq!(
-            op.implementations[0].tested.as_ref().unwrap().test,
+            op.implementation.unwrap().tested.as_ref().unwrap().test,
             "tests/antigravity_account.py"
         );
         let spec = op.contract.expect("acp.session.model has contract");

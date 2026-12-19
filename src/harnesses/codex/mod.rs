@@ -44,23 +44,8 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
     ("subagents", capabilities::subagents::INVENTORY),
 ];
 
-pub(crate) fn parameter_command(op: &Operation) -> Option<&'static str> {
-    op.parameter?;
-    if op.name.starts_with("launch.exec.") {
-        Some("exec")
-    } else {
-        Some("launch")
-    }
-}
-
 pub fn operations() -> impl Iterator<Item = &'static Operation> {
-    // The shared CLI binds every exposed parameter in operations() to `launch`.
-    // Keep non-launch parameters (such as `exec` instructions) in GROUPS for coverage/tracing,
-    // while excluding them from operations() so `launch --help` only sees launch inputs.
-    GROUPS.iter().flat_map(|(_, ops)| {
-        ops.iter()
-            .filter(|op| op.parameter.is_none() || parameter_command(op) == Some("launch"))
-    })
+    GROUPS.iter().flat_map(|(_, ops)| ops.iter())
 }
 
 pub fn parse_version(raw: &str) -> Result<String> {
@@ -124,11 +109,6 @@ impl Access<'_> {
     }
 }
 
-#[cfg(test)]
-pub fn dispatch(op: &Operation, args: &[String]) -> Result<Output> {
-    execute(op, args, None, None)
-}
-
 pub fn execute(
     op: &Operation,
     args: &[String],
@@ -137,7 +117,7 @@ pub fn execute(
 ) -> Result<Output> {
     let mut version = None;
     let mut daemon_client = None;
-    let selected = op.select(|route| {
+    let selected = op.require(|route| {
         let mut access = Access::default();
         match route.target {
             Target::Global(_) => {}

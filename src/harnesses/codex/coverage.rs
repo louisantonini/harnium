@@ -108,7 +108,7 @@ fn describe(op: &Operation, group: &str, installed: &str) -> Value {
     let mut available = Some(false);
     let mut verified = false;
     let mut routes = Vec::new();
-    for route in op.implementations {
+    for route in op.implementation.iter().copied() {
         let (eligible, reason) = Access {
             installed: Some(installed),
             socket: None,
@@ -148,7 +148,7 @@ fn describe(op: &Operation, group: &str, installed: &str) -> Value {
     json!({
         "group": group, "source": op.source, "usage": op.usage,
         "contract": op.contract.map(|s| s.describe()), "parameter": op.parameter,
-        "command": op.contract.map(|s| s.path).or_else(|| super::parameter_command(op)),
+        "command": op.command(),
         "interface": interface, "implemented": op.implemented(),
         "verified": verified, "available": available,
         "requires_instance": requires_instance, "implementations": routes
@@ -879,7 +879,7 @@ mod tests {
                 op.name
             );
             let mut ids = std::collections::BTreeSet::new();
-            for route in op.implementations {
+            for route in op.implementation.iter().copied() {
                 assert!(ids.insert(route.id));
                 if let Some(e) = &route.tested {
                     assert!(!e.scope.is_empty());
@@ -998,29 +998,5 @@ mod tests {
         .eligible(&route);
         assert_eq!(ok, Some(false));
         assert_eq!(reason, Some("unsupported Codex revision"));
-    }
-
-    #[test]
-    fn prefer_eligible_provider_and_never_repeat_a_failed_call() {
-        const DUAL: Operation = Operation::new(
-            "example",
-            "test",
-            "fixture",
-            &[
-                Implementation {
-                    id: "custom",
-                    interface: "fixture",
-                    custom: true,
-                    target: Target::Global(|_| panic!("unexpected retry")),
-                    tested: None,
-                },
-                Implementation::native(Target::Global(|_| Err("provider failed".into())))
-                    .tested_on("0.179.0", "fixture", "fixture"),
-            ],
-        );
-        assert_eq!(DUAL.select(|_| Ok(true)).unwrap().id, "cli");
-        assert_eq!(DUAL.select(|r| Ok(r.custom)).unwrap().id, "custom");
-        let err = super::super::dispatch(&DUAL, &[]).err().unwrap();
-        assert_eq!(err.to_string(), "provider failed");
     }
 }

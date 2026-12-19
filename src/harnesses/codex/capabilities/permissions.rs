@@ -732,10 +732,10 @@ mod tests {
         assert_eq!(PERMISSIONS.name, "protocol.approval.permissions");
         assert!(PERMISSIONS.implemented());
         assert_eq!(PERMISSIONS.contract.unwrap().path, "approval permissions");
-        assert_eq!(PERMISSIONS.implementations.len(), 1);
-        assert_eq!(PERMISSIONS.implementations[0].id, "daemon");
+        assert!(PERMISSIONS.implemented());
+        assert_eq!(PERMISSIONS.implementation.unwrap().id, "daemon");
         assert!(matches!(
-            PERMISSIONS.implementations[0].target,
+            PERMISSIONS.implementation.unwrap().target,
             Target::Socket(SELECTOR)
         ));
     }

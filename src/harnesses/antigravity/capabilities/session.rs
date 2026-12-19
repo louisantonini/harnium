@@ -79,7 +79,7 @@ pub const INVENTORY: &[Operation] = &[
         "agy --help · --conversation / --resume / -r",
         &[Implementation::native(Target::Library(super::launch::launch))],
     )
-    .parameter("resume"),
+    .parameter("launch", "resume"),
     Operation::discovered(
         "session.project.select",
         "Select a local or remote project by ID or name for the current CLI session",

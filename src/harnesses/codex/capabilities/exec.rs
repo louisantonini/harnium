@@ -80,7 +80,7 @@ pub const CONTROLS: &[Operation] = &[Operation::new(
         "isolated non-interactive exec with local fake Responses endpoint confirming base system instructions delivery",
     )],
 )
-.parameter("instructions")];
+.parameter("exec", "instructions")];
 
 pub fn annotate(receipt: &mut Value, args: &[String]) -> Result<()> {
     let matches = parse(args)?;

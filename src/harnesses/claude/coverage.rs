@@ -128,7 +128,7 @@ fn describe(
     let mut available = Some(false);
     let mut verified = false;
     let mut routes = Vec::new();
-    for route in op.implementations {
+    for route in op.implementation.iter().copied() {
         let (eligible, reason) = Access {
             row: instance,
             installed: Some(installed),
@@ -169,7 +169,7 @@ fn describe(
     let mut entry = json!({
         "group":group, "source":op.source, "usage":op.usage,
         "contract":op.contract.map(|s|s.describe()), "parameter":op.parameter,
-        "command":op.contract.map(|s|s.path).or(op.parameter.map(|_|"launch")),
+        "command":op.command(),
         "interface":interface, "implemented":op.implemented(),
         "verified":verified, "available":available,
         "requires_instance":requires_instance, "implementations":routes
@@ -300,7 +300,7 @@ mod tests {
                 op.parameter.is_some() ^ op.contract.is_some()
             );
             let mut ids = std::collections::BTreeSet::new();
-            for route in op.implementations {
+            for route in op.implementation.iter().copied() {
                 assert!(ids.insert(route.id));
                 if let Some(e) = &route.tested {
                     assert!(!e.scope.is_empty());
@@ -732,53 +732,5 @@ mod tests {
             assert!(reference.contains_key(distinct), "missing {distinct}");
             assert!(reference[distinct].get("invocations").is_none());
         }
-    }
-}
-
-#[cfg(test)]
-mod selection_tests {
-    use super::*;
-    const DUAL: Operation = Operation::new(
-        "example",
-        "test",
-        "fixture",
-        &[
-            Implementation {
-                id: "custom",
-                interface: "fixture",
-                custom: true,
-                target: Target::Global(|_| panic!("unexpected retry")),
-                tested: None,
-            },
-            Implementation::native(Target::Global(|_| Err("provider failed".into())))
-                .tested_on("2.1.332", "fixture", "fixture"),
-        ],
-    );
-
-    #[test]
-    fn prefer_eligible_provider_and_never_repeat_a_failed_call() {
-        assert_eq!(DUAL.select(|_| Ok(true)).unwrap().id, "cli");
-        assert_eq!(DUAL.select(|r| Ok(r.custom)).unwrap().id, "custom");
-        assert!(DUAL.select(|_| Ok(false)).is_err());
-        assert!(
-            DUAL.select(|r| if r.custom {
-                Ok(true)
-            } else {
-                Err("unknown".into())
-            })
-            .is_err()
-        );
-        let err = super::super::dispatch(&DUAL, &[]).err().unwrap();
-        assert_eq!(err.to_string(), "provider failed");
-    }
-
-    #[test]
-    fn one_operation_has_independent_evidence() {
-        let entry = describe(&DUAL, "fixture", TARGET, None, None, None);
-        assert!(entry["interface"].is_null());
-        assert_eq!(entry["implementations"].as_array().unwrap().len(), 2);
-        assert_eq!(entry["implementations"][0]["verified"], false);
-        assert_eq!(entry["implementations"][1]["verified"], entry["verified"]);
-        assert_eq!(entry["available"], true);
     }
 }

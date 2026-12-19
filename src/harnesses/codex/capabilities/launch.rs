@@ -98,7 +98,7 @@ pub const CONTROLS: &[Operation] = &[
                 ),
         ],
     )
-    .parameter("model"),
+    .parameter("launch", "model"),
     Operation::new(
         "launch.control.effort",
         "Select initial reasoning effort via `-c model_reasoning_effort=<LEVEL>`",
@@ -112,7 +112,7 @@ pub const CONTROLS: &[Operation] = &[
                 ),
         ],
     )
-    .parameter("effort"),
+    .parameter("launch", "effort"),
     Operation::new(
         "launch.control.resume",
         "Resume a saved interactive session by explicit UUID via `codex resume <SESSION_ID>`",
@@ -126,7 +126,7 @@ pub const CONTROLS: &[Operation] = &[
                 ),
         ],
     )
-    .parameter("resume"),
+    .parameter("launch", "resume"),
     Operation::new(
         "launch.control.fork",
         "Fork a saved interactive session by explicit UUID via `codex fork <SESSION_ID>`",
@@ -140,7 +140,7 @@ pub const CONTROLS: &[Operation] = &[
                 ),
         ],
     )
-    .parameter("fork"),
+    .parameter("launch", "fork"),
     Operation::new(
         "launch.control.sandbox",
         "Select the shell command sandbox policy (`read-only`, `workspace-write`, `danger-full-access`) via `-s`/`--sandbox` (incompatible with `--cloud`, `--approve-for-me`, and bypass)",
@@ -154,7 +154,7 @@ pub const CONTROLS: &[Operation] = &[
                 ),
         ],
     )
-    .parameter("sandbox"),
+    .parameter("launch", "sandbox"),
     Operation::new(
         "launch.control.approval_policy",
         "Configure when human approval is required (`on-request`, `never`) via `-a`/`--ask-for-approval` (interactive TUI only; conflicts with `--cloud`, `--approve-for-me`, and bypass)",
@@ -168,7 +168,7 @@ pub const CONTROLS: &[Operation] = &[
                 ),
         ],
     )
-    .parameter("approval-policy"),
+    .parameter("launch", "approval-policy"),
 ];
 
 fn parse(args: &[String]) -> Result<clap::ArgMatches> {

@@ -62,39 +62,18 @@ const GROUPS: &[(&str, &[Operation])] = &[
     ("acp", acp::INVENTORY),
     ("permission", capabilities::acp_permission_prompt::INVENTORY),
 ];
-pub(crate) fn parameter_command(group: &str, op: &Operation) -> Option<&'static str> {
-    op.parameter?;
-    match group {
-        "hooks" => Some("hooks create"),
-        "acp" if matches!(op.name, "acp.session.close" | "acp.turn.tool-calls") => {
-            Some("turn events")
-        }
-        "acp" => Some("turn start"),
-        "launch" | "session" => Some("launch"),
-        _ => None,
-    }
+pub fn operations() -> impl Iterator<Item = &'static Operation> {
+    GROUPS.iter().flat_map(|(_, ops)| ops.iter())
 }
 fn command_controls(command_path: &str, matches: &clap::ArgMatches) -> Vec<&'static str> {
-    GROUPS
-        .iter()
-        .flat_map(|(group, ops)| ops.iter().map(move |op| (*group, op)))
-        .filter_map(|(group, op)| {
+    operations()
+        .filter_map(|op| {
             let input = op.parameter?;
-            (parameter_command(group, op) == Some(command_path)
+            (op.parent == Some(command_path)
                 && matches.value_source(input) == Some(clap::parser::ValueSource::CommandLine))
             .then_some(op.name)
         })
         .collect()
-}
-pub fn operations() -> impl Iterator<Item = &'static Operation> {
-    // The shared CLI binds every exposed parameter to `launch`.
-    // Keep non-launch parameters (such as ACP turn controls) in GROUPS for coverage/tracing,
-    // but exclude them from operations() so `launch --help` only sees launch inputs.
-    GROUPS.iter().flat_map(|(group, ops)| {
-        ops.iter().filter(move |op| {
-            op.parameter.is_none() || parameter_command(group, op) == Some("launch")
-        })
-    })
 }
 fn installed() -> Result<String> {
     Ok(capture("agy", &["--version"])?.trim().to_owned())
@@ -105,7 +84,7 @@ pub fn execute(
     trace: Option<Box<dyn std::io::Write>>,
     matches: Option<&clap::ArgMatches>,
 ) -> Result<Output> {
-    let route = op.select(|_| Ok(true))?;
+    let route = op.require(|_| Ok(true))?;
     let spec = op.contract.ok_or("missing contract")?;
     let result: Result<Output> = (|| {
         if op.name != "capabilities" && installed()? != TARGET {
@@ -198,7 +177,8 @@ fn unique_inventory_and_command_paths() {
                 op.name
             );
             if let Some(parameter) = op.parameter {
-                let command = parameter_command(group, op)
+                let command = op
+                    .parent
                     .unwrap_or_else(|| panic!("unbound parameter {} in group {group}", op.name));
                 let inputs = inputs_by_command
                     .get(command)
@@ -217,7 +197,7 @@ fn unique_inventory_and_command_paths() {
         .and_then(|op| op.contract)
         .expect("launch.interactive contract")
         .parser();
-    for control in operations().filter(|item| item.parameter.is_some()) {
+    for control in operations().filter(|item| item.parent == Some("launch")) {
         launch_parser =
             launch_parser.mut_arg(control.parameter.unwrap(), |arg| arg.help(control.usage));
     }

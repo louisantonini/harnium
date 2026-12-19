@@ -62,10 +62,10 @@ mod tests {
         let op = &INVENTORY[0];
         assert_eq!(op.name, "models.list");
         assert!(op.implemented());
-        assert_eq!(op.implementations.len(), 1);
-        assert_eq!(op.implementations[0].id, "cli");
-        assert!(!op.implementations[0].custom);
-        assert!(op.implementations[0].tested.is_none());
+        assert!(op.implemented());
+        assert_eq!(op.implementation.unwrap().id, "cli");
+        assert!(!op.implementation.unwrap().custom);
+        assert!(op.implementation.unwrap().tested.is_none());
 
         let spec = op.contract.expect("contract");
         assert_eq!(spec.path, "model list");

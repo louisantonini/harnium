@@ -372,7 +372,7 @@ mod tests {
             );
             assert_eq!(op.implemented(), expected_impl, "op {}", op.name);
             assert_eq!(op.contract.is_some(), expected_impl, "contract {}", op.name);
-            for route in op.implementations {
+            for route in op.implementation.iter().copied() {
                 assert!(
                     route.tested.is_none(),
                     "fake-argv tests must not claim live agy verification for {}",
@@ -411,10 +411,10 @@ mod tests {
             .find(|op| op.name == "extensions.agent.list")
             .expect("extensions.agent.list operation");
         assert!(op.implemented());
-        assert_eq!(op.implementations.len(), 1);
-        assert_eq!(op.implementations[0].id, "cli");
-        assert!(!op.implementations[0].custom);
-        assert!(op.implementations[0].tested.is_none());
+        assert!(op.implemented());
+        assert_eq!(op.implementation.unwrap().id, "cli");
+        assert!(!op.implementation.unwrap().custom);
+        assert!(op.implementation.unwrap().tested.is_none());
 
         let spec = op.contract.expect("contract");
         assert_eq!(spec.path, "agent list");
