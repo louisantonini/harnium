@@ -1,4 +1,8 @@
+#[path = "subagents_list.rs"]
+mod list;
+
 use crate::core::Operation;
+use crate::core::contract::Contract;
 
 pub const INVENTORY: &[Operation] = &[
     Operation::discovered(
@@ -21,11 +25,17 @@ pub const INVENTORY: &[Operation] = &[
         "Detect and import external subagent definitions (such as Claude Code .md agents) into Codex agent role .toml files",
         "external-agent-migration/src/subagents.rs#import_subagents_with_rewrite_profile · externalAgentConfig/detect (client->server) · externalAgentConfig/import (client->server)",
     ),
-    Operation::discovered(
+    Operation::new(
         "subagents.protocol.list",
-        "List subagent threads over App Server JSON-RPC filtered by sourceKinds (subAgent, subAgentReview, subAgentCompact, subAgentThreadSpawn, subAgentOther), parentThreadId, or ancestorThreadId",
+        "List subagent threads for an explicit project and parent thread over App Server JSON-RPC (direct children via parentThreadId, or full tree via --descendants / ancestorThreadId)",
         "thread/list (client->server) · app-server/src/request_processors/thread_processor.rs",
-    ),
+        list::APP_SERVER_LIST,
+    )
+    .bind(Contract::read(
+        "subagents list",
+        list::args,
+        list::RESPONSE_SHAPE,
+    )),
     Operation::discovered(
         "subagents.protocol.read",
         "Read or attach to a spawned subagent thread's transcript, metadata, and status by thread ID over App Server JSON-RPC",

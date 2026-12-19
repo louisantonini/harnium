@@ -7,7 +7,7 @@ use interfaces::native::capture as native;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = "0.179.0";
-pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing, reading, and paged turn/item snapshot recovery use a disposable stdio App Server scoped to an explicit `--project` directory. Loaded thread discovery (`session loaded`) and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`.";
+pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing, reading, paged turn/item snapshot recovery, and parent-scoped subagent discovery use a disposable stdio App Server scoped to an explicit `--project` directory. Loaded thread discovery (`session loaded`) and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`.";
 
 pub const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
