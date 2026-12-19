@@ -230,7 +230,7 @@ pub(crate) fn report(installed: &str) -> Value {
         "hook_checks": [],
         "tested_platform": "macOS arm64", "tested_version": TESTED,
         "limits": [
-            "Implemented operations are capabilities discovery, interactive launch (launch.interactive), guarded launch controls (--model, --resume, --fork), typed non-interactive exec (launch.exec), persisted session listing/reading (session.thread.list, session.thread.read), paged turn/item snapshot recovery (session.thread.turns.list, session.thread.items.list, session.thread.items.read), read-only parent-scoped subagent discovery (subagents.protocol.list), read-only model catalog listing (protocol.model.list), and read-only project-scoped skill discovery (protocol.skills.list) over a disposable stdio App Server, plus read-only loaded thread discovery (session.thread.loaded.list), read-only active turn status inspection (protocol.turn.status), guarded pending user input discovery and exact-ID replies, bounded turn observation (protocol.turn.events), idle loaded thread turn start (protocol.turn.start), and explicitly targeted live turn steering and interruption (protocol.turn.steer, protocol.turn.interrupt) over an explicitly targeted local daemon socket (no auto-start or live user daemon access); other live App Server operations, hooks, interactive TUI controls, and remaining subagent operations remain unimplemented.",
+            "Implemented operations are capabilities discovery, interactive launch (launch.interactive), guarded launch controls (--model, --resume, --fork), typed non-interactive exec (launch.exec), persisted session listing/reading (session.thread.list, session.thread.read), paged turn/item snapshot recovery (session.thread.turns.list, session.thread.items.list, session.thread.items.read), read-only parent-scoped subagent discovery (subagents.protocol.list), read-only model catalog listing (protocol.model.list), and read-only project-scoped skill discovery (protocol.skills.list) over a disposable stdio App Server, plus read-only loaded thread discovery (session.thread.loaded.list), read-only active turn status inspection (protocol.turn.status), ordinary once-only approvals, guarded pending user input discovery and exact-ID replies, bounded turn observation (protocol.turn.events), idle loaded thread turn start (protocol.turn.start), and explicitly targeted live turn steering and interruption (protocol.turn.steer, protocol.turn.interrupt) over an explicitly targeted local daemon socket (no auto-start or live user daemon access); other live App Server operations, hooks, interactive TUI controls, and remaining subagent operations remain unimplemented.",
             "Verification is scoped to the exercised implementation and fixture. Interactive launch, --model, --resume, and --fork handoffs are verified in a disposable isolated PTY with a local mock provider and no live model requests (handoff does not claim turn delivery); non-interactive exec is verified against a local mock Responses endpoint; persisted session reads, paged turn/item snapshot recovery, parent-scoped subagent discovery, and project-scoped skill discovery are verified against isolated local Codex fixtures with cross-project isolation, parent-child linkage, and experimental gating checks (persisted snapshots are not event replay); model catalog listing is verified against isolated local-only Codex provider fixtures with pagination and supported reasoning effort checks; loaded daemon thread discovery, read-only active turn status inspection, guarded user input on waiting threads, bounded observation via thread/resume on loaded threads, idle-thread turn start, and live turn steer/interrupt controls are verified against an owned temporary isolated Codex daemon socket with a fake local Responses endpoint. Native passthrough alone earns no coverage.",
             "Sources describe the reference revision (rust-v0.179.0). Cross-interface overlaps remain provisional until contracts are implemented and compared."
         ]
@@ -247,7 +247,7 @@ mod tests {
         let r = report("0.178.0");
         assert_eq!(r["version_match"], false);
         assert_eq!(r["counts"]["verified"], 0);
-        assert_eq!(r["counts"]["implemented"], 22);
+        assert_eq!(r["counts"]["implemented"], 25);
         assert_eq!(r["reference"]["capabilities"]["verified"], false);
         assert_eq!(r["reference"]["launch.interactive"]["implemented"], true);
         assert_eq!(r["reference"]["launch.interactive"]["verified"], false);
@@ -328,8 +328,8 @@ mod tests {
         let r = report(TARGET);
         assert_eq!(r["version_match"], true);
         assert_eq!(r["harness"], "codex");
-        assert_eq!(r["counts"]["commands"], 19);
-        assert_eq!(r["counts"]["implemented"], 22);
+        assert_eq!(r["counts"]["commands"], 22);
+        assert_eq!(r["counts"]["implemented"], 25);
         assert_eq!(r["commands"]["launch"], "launch.interactive");
         assert_eq!(r["commands"]["exec"], "launch.exec");
         assert_eq!(r["commands"]["session list"], "session.thread.list");
@@ -353,6 +353,18 @@ mod tests {
         assert_eq!(
             r["commands"]["user-input reply"],
             "protocol.tool.request_user_input"
+        );
+        assert_eq!(
+            r["commands"]["approval pending"],
+            "protocol.approval.pending"
+        );
+        assert_eq!(
+            r["commands"]["approval command"],
+            "protocol.approval.command"
+        );
+        assert_eq!(
+            r["commands"]["approval file-change"],
+            "protocol.approval.file_change"
         );
         assert_eq!(r["commands"]["subagents list"], "subagents.protocol.list");
         assert_eq!(r["commands"]["model list"], "protocol.model.list");
@@ -417,7 +429,7 @@ mod tests {
             true
         );
         if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            assert_eq!(r["counts"]["verified"], 22);
+            assert_eq!(r["counts"]["verified"], 25);
             assert_eq!(r["reference"]["capabilities"]["verified"], true);
             assert_eq!(r["reference"]["launch.interactive"]["verified"], true);
             assert_eq!(r["reference"]["launch.control.model"]["verified"], true);
@@ -444,6 +456,18 @@ mod tests {
             );
             assert_eq!(
                 r["reference"]["protocol.tool.request_user_input"]["verified"],
+                true
+            );
+            assert_eq!(
+                r["reference"]["protocol.approval.pending"]["verified"],
+                true
+            );
+            assert_eq!(
+                r["reference"]["protocol.approval.command"]["verified"],
+                true
+            );
+            assert_eq!(
+                r["reference"]["protocol.approval.file_change"]["verified"],
                 true
             );
             assert_eq!(r["reference"]["subagents.protocol.list"]["verified"], true);

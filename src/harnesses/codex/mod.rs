@@ -7,7 +7,7 @@ use interfaces::native::capture as native;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = "0.179.0";
-pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing, reading, paged turn/item snapshot recovery, parent-scoped subagent discovery, skill discovery (`skills list`), and read-only model catalog listing (`model list`) use a disposable stdio App Server. Loaded thread discovery (`session loaded`), read-only active turn status inspection (`turn status`), bounded observation (`turn events`), idle-thread turn start (`turn start`), and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`. Use `user-input pending` and `user-input reply` with explicit `--attach` on a loaded waiting thread. For discovery, `session loaded --codex-home DIR` resolves the standard control socket and checks its reported home.";
+pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing, reading, paged turn/item snapshot recovery, parent-scoped subagent discovery, skill discovery (`skills list`), and read-only model catalog listing (`model list`) use a disposable stdio App Server. Loaded thread discovery (`session loaded`), read-only active turn status inspection (`turn status`), bounded observation (`turn events`), idle-thread turn start (`turn start`), and live turn controls (`turn steer`, `turn interrupt`) target an explicit local daemon `--socket PATH`. Use `approval` and `user-input` commands with explicit `--attach` on a loaded waiting thread. For discovery, `session loaded --codex-home DIR` resolves the standard control socket and checks its reported home.";
 
 pub const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
@@ -123,6 +123,8 @@ pub fn execute(
                     capabilities::turn_start::validate_args(selector, parsed)?;
                 } else if capabilities::user_input::handles(selector) {
                     capabilities::user_input::validate_args(selector, parsed)?;
+                } else if capabilities::decisions::handles(selector) {
+                    capabilities::decisions::validate_args(selector, parsed)?;
                 } else if capabilities::status::handles(selector) {
                     capabilities::status::validate_args(selector, parsed)?;
                 } else if capabilities::events::handles(selector) {
@@ -148,6 +150,7 @@ pub fn execute(
                     let mut config = interfaces::daemon::Config::default();
                     if capabilities::events::handles(selector)
                         || capabilities::user_input::handles(selector)
+                        || capabilities::decisions::handles(selector)
                     {
                         config.server_request_policy =
                             interfaces::daemon::ServerRequestPolicy::PassiveAbort;
@@ -186,6 +189,8 @@ pub fn execute(
                 capabilities::turn_start::execute(&mut client, selector, parsed)
             } else if capabilities::user_input::handles(selector) {
                 capabilities::user_input::execute(&mut client, selector, parsed)
+            } else if capabilities::decisions::handles(selector) {
+                capabilities::decisions::execute(&mut client, selector, parsed)
             } else if capabilities::status::handles(selector) {
                 capabilities::status::execute(&mut client, selector, parsed)
             } else if capabilities::events::handles(selector) {
