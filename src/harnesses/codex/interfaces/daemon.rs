@@ -230,6 +230,22 @@ pub struct Notification {
     pub params: Option<Value>,
 }
 
+/// Server-initiated JSON-RPC request observed when opt-in buffering is enabled.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ServerRequest {
+    pub id: RequestId,
+    pub method: String,
+    pub params: Option<Value>,
+}
+
+/// Inbound server-initiated message returned by [`DaemonClient::read_incoming`].
+#[allow(dead_code)]
+#[derive(Debug, Clone, PartialEq)]
+pub enum IncomingEvent {
+    Notification(Notification),
+    ServerRequest(ServerRequest),
+}
+
 /// Errors produced by [`DaemonClient`].
 #[derive(Debug)]
 pub enum Error {
@@ -358,6 +374,8 @@ pub struct DaemonClient {
     config: Config,
     initialize_response: InitializeResponse,
     notifications: VecDeque<Notification>,
+    server_requests: VecDeque<ServerRequest>,
+    buffer_server_requests: bool,
     closed: bool,
 }
 
@@ -403,6 +421,8 @@ impl DaemonClient {
                 platform_os: String::new(),
             },
             notifications: VecDeque::new(),
+            server_requests: VecDeque::new(),
+            buffer_server_requests: false,
             closed: false,
         };
 
@@ -667,7 +687,11 @@ impl DaemonClient {
                     skipped += 1;
                 }
                 IncomingMessage::ServerRequest { id, method, params } => {
-                    return Err(self.handle_server_request(id, method, params));
+                    if !self.buffer_server_requests {
+                        return Err(self.handle_server_request(id, method, params));
+                    }
+                    self.push_server_request(ServerRequest { id, method, params });
+                    skipped += 1;
                 }
             }
             if skipped > self.config.max_skipped_messages {
@@ -740,6 +764,125 @@ impl DaemonClient {
         self.ws
             .send(Message::text(text))
             .map_err(|err| Error::WebSocket(err.to_string()))
+    }
+
+    /// Opt in to buffering inbound server->client requests instead of implicitly rejecting them
+    /// with JSON-RPC `-32601`.
+    #[allow(dead_code)]
+    pub fn set_buffer_server_requests(&mut self, enabled: bool) {
+        self.buffer_server_requests = enabled;
+    }
+
+    /// Send a JSON-RPC response (`{ "id": ..., "result": ... }`) for an exact server request ID.
+    #[allow(dead_code)]
+    pub fn respond_server_request(&mut self, id: &RequestId, result: Value) -> Result<(), Error> {
+        if self.closed {
+            return Err(Error::Closed);
+        }
+        let payload = json!({
+            "id": id.to_json(),
+            "result": result,
+        });
+        self.send_json(&payload)
+    }
+
+    /// Read the next inbound server request or notification within `timeout` without implicitly
+    /// rejecting server requests.
+    #[allow(dead_code)]
+    pub fn read_incoming(&mut self, timeout: Duration) -> Result<Option<IncomingEvent>, Error> {
+        if let Some(req) = self.server_requests.pop_front() {
+            return Ok(Some(IncomingEvent::ServerRequest(req)));
+        }
+        if let Some(notif) = self.notifications.pop_front() {
+            return Ok(Some(IncomingEvent::Notification(notif)));
+        }
+        if self.closed {
+            return Err(Error::Closed);
+        }
+
+        let deadline = Instant::now() + timeout;
+        let mut skipped = 0usize;
+
+        loop {
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                return Ok(None);
+            };
+            if let Err(err) = self
+                .ws
+                .get_mut()
+                .set_read_timeout(Some(remaining.max(Duration::from_millis(1))))
+                && err.kind() != io::ErrorKind::InvalidInput
+            {
+                return Err(Error::Io(err));
+            }
+
+            let frame = match self.ws.read() {
+                Ok(msg) => msg,
+                Err(tungstenite::Error::Io(err))
+                    if matches!(
+                        err.kind(),
+                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    return Ok(None);
+                }
+                Err(tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed) => {
+                    return Err(Error::Disconnected {
+                        method: "incoming".to_string(),
+                    });
+                }
+                Err(err) => return Err(Error::WebSocket(err.to_string())),
+            };
+
+            let text = match frame {
+                Message::Text(t) => t,
+                Message::Close(_) => {
+                    return Err(Error::Disconnected {
+                        method: "incoming".to_string(),
+                    });
+                }
+                Message::Ping(_) | Message::Pong(_) => continue,
+                Message::Binary(_) | Message::Frame(_) => {
+                    return Err(Error::InvalidMessage(
+                        "unexpected non-text WebSocket frame from daemon".into(),
+                    ));
+                }
+            };
+
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            match parse_incoming(trimmed)? {
+                IncomingMessage::Notification(notification) => {
+                    return Ok(Some(IncomingEvent::Notification(notification)));
+                }
+                IncomingMessage::ServerRequest { id, method, params } => {
+                    return Ok(Some(IncomingEvent::ServerRequest(ServerRequest {
+                        id,
+                        method,
+                        params,
+                    })));
+                }
+                IncomingMessage::Response { .. } | IncomingMessage::Error { .. } => {
+                    skipped += 1;
+                    if skipped > self.config.max_skipped_messages {
+                        return Err(Error::SkippedMessageLimit {
+                            method: "incoming".to_string(),
+                            limit: self.config.max_skipped_messages,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    fn push_server_request(&mut self, request: ServerRequest) {
+        let limit = self.config.max_notifications.max(1);
+        if self.server_requests.len() >= limit {
+            self.server_requests.pop_front();
+        }
+        self.server_requests.push_back(request);
     }
 }
 

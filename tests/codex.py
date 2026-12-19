@@ -172,9 +172,9 @@ trust_level = "trusted"
     assert res["installed_version"] == "0.179.0"
     assert res["reference_version"] == "0.179.0"
     assert res["version_match"] is True
-    assert res["counts"]["commands"] == 17
-    assert res["counts"]["implemented"] == 20
-    assert res["counts"]["verified"] == 20
+    assert res["counts"]["commands"] == 19
+    assert res["counts"]["implemented"] == 22
+    assert res["counts"]["verified"] == 22
     assert res["commands"] == {
         "capabilities": "capabilities",
         "launch": "launch.interactive",
@@ -187,6 +187,8 @@ trust_level = "trusted"
         "session loaded": "session.thread.loaded.list",
         "turn start": "protocol.turn.start",
         "turn events": "protocol.turn.events",
+        "user-input pending": "protocol.tool.request_user_input.pending",
+        "user-input reply": "protocol.tool.request_user_input",
         "turn steer": "protocol.turn.steer",
         "turn interrupt": "protocol.turn.interrupt",
         "turn status": "protocol.turn.status",
@@ -233,6 +235,8 @@ trust_level = "trusted"
         "session.thread.loaded.list",
         "protocol.turn.start",
         "protocol.turn.events",
+        "protocol.tool.request_user_input.pending",
+        "protocol.tool.request_user_input",
         "protocol.turn.steer",
         "protocol.turn.interrupt",
         "protocol.turn.status",
@@ -244,7 +248,6 @@ trust_level = "trusted"
     assert res["reference"]["session.thread.fork"]["implemented"] is False
     assert res["reference"]["protocol.approval.command"]["implemented"] is False
     assert res["reference"]["protocol.approval.file_change"]["implemented"] is False
-    assert res["reference"]["protocol.tool.request_user_input"]["implemented"] is False
     assert set(res["groups"].keys()) == {
         "adapter",
         "launch",
