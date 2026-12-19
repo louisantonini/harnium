@@ -26,6 +26,11 @@ const STREAM_SHAPE: Shape =
     Shape::Object(&[("event", Shape::String), ("session_id", Shape::String)]);
 
 pub const INVENTORY: &[Operation] = &[
+    Operation::discovered(
+        "acp.session.mode.config-option",
+        "Set ACP session mode via session/set_config_option (configId=mode)",
+        "agy acp · session/set_config_option (configId=mode)",
+    ),
     Operation::new(
         "acp.session.new",
         "Create an ACP session in a disposable connection. Empty sessions may not persist",

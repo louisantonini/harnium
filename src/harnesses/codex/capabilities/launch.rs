@@ -341,14 +341,12 @@ fn launch(args: &[String]) -> Result<Command> {
     Ok(cmd)
 }
 
-pub const INVOCATIONS: &[(&str, &str, &str, &str)] = &[(
-    "subagents.config.enable",
-    "launch.exec.subagents",
-    "Enable or disable default subagent tools for a fresh local `exec` thread via `--subagents` / `--no-subagents` (local prompt only; incompatible with subcommands, `--remote`, and `--cloud`)",
-    "exec/src/launch_flags.rs#ExecLaunchFlags",
-)];
-
 pub const INVENTORY: &[Operation] = &[
+    Operation::discovered(
+        "launch.exec.subagents",
+        "Enable or disable default subagent tools for a fresh local `exec` thread via `--subagents` / `--no-subagents` (local prompt only; incompatible with subcommands, `--remote`, and `--cloud`)",
+        "exec/src/launch_flags.rs#ExecLaunchFlags",
+    ),
     Operation::discovered(
         "launch.agents",
         "Open the interactive agent command center to browse, switch, and manage top-level agent sessions",

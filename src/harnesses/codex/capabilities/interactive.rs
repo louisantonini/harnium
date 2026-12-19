@@ -1,51 +1,41 @@
 use crate::core::Operation;
 
-pub const INVOCATIONS: &[(&str, &str, &str, &str)] = &[
-    (
-        "session.thread.compact.start",
-        "interactive.command.compact",
-        "Compact and summarize the conversation to free context (active idle primary TUI thread; unavailable in side conversations)",
-        "tui/src/slash_command.rs#SlashCommand::Compact",
-    ),
-    (
-        "session.thread.background_terminals.clean",
-        "interactive.command.stop",
-        "Stop and clean all running background terminals (alias /clean; active primary TUI thread, unavailable in side conversations)",
-        "tui/src/slash_command.rs#SlashCommand::Stop",
-    ),
-    (
-        "session.thread.shell_command",
-        "interactive.input.shell-escape",
-        "Prefix a composer prompt with ! to execute a local user shell command (active local non-Cloud TUI thread; default timeout_ms: None)",
-        "tui/src/chatwidget/input_submission.rs#submit_user_message_with_history_and_shell_escape_policy",
-    ),
-    (
-        "session.thread.name.set",
-        "interactive.command.rename",
-        "Rename the current thread via prompt or inline argument",
-        "tui/src/slash_command.rs#SlashCommand::Rename, tui/src/app_server_session.rs#ThreadSetNameParams",
-    ),
-    (
-        "protocol.review.start",
+pub const INVENTORY: &[Operation] = &[
+    Operation::discovered(
         "interactive.command.review",
         "Open the interactive code review picker or start a custom review",
         "tui/src/slash_command.rs#SlashCommand::Review, tui/src/app_server_session.rs#ReviewStartParams",
     ),
-    (
-        "protocol.windows_sandbox.setup_start",
-        "interactive.command.setup-default-sandbox",
-        "Set up the elevated Windows agent sandbox (Windows only; unavailable on macOS arm64)",
-        "tui/src/slash_command.rs#SlashCommand::ElevateSandbox, tui/src/chatwidget/slash_dispatch.rs#builtin_command_flags, tui/src/app/platform_actions.rs#WindowsSandboxSetupStartParams",
-    ),
-    (
-        "protocol.turn.interrupt",
+    Operation::discovered(
         "interactive.key.chat.interrupt-turn",
         "Interrupt the active agent turn",
         "tui/src/keymap/bindings.rs#chat.interrupt_turn, tui/src/app/thread_routing.rs#TurnInterruptParams",
     ),
-];
-
-pub const INVENTORY: &[Operation] = &[
+    Operation::discovered(
+        "interactive.command.setup-default-sandbox",
+        "Set up the elevated Windows agent sandbox (Windows only; unavailable on macOS arm64)",
+        "tui/src/slash_command.rs#SlashCommand::ElevateSandbox, tui/src/chatwidget/slash_dispatch.rs#builtin_command_flags, tui/src/app/platform_actions.rs#WindowsSandboxSetupStartParams",
+    ),
+    Operation::discovered(
+        "interactive.command.stop",
+        "Stop and clean all running background terminals (alias /clean; active primary TUI thread, unavailable in side conversations)",
+        "tui/src/slash_command.rs#SlashCommand::Stop",
+    ),
+    Operation::discovered(
+        "interactive.command.compact",
+        "Compact and summarize the conversation to free context (active idle primary TUI thread; unavailable in side conversations)",
+        "tui/src/slash_command.rs#SlashCommand::Compact",
+    ),
+    Operation::discovered(
+        "interactive.command.rename",
+        "Rename the current thread via prompt or inline argument",
+        "tui/src/slash_command.rs#SlashCommand::Rename, tui/src/app_server_session.rs#ThreadSetNameParams",
+    ),
+    Operation::discovered(
+        "interactive.input.shell-escape",
+        "Prefix a composer prompt with ! to execute a local user shell command (active local non-Cloud TUI thread; default timeout_ms: None)",
+        "tui/src/chatwidget/input_submission.rs#submit_user_message_with_history_and_shell_escape_policy",
+    ),
     Operation::discovered(
         "interactive.command.agents",
         "Open and focus the Agent Command Center overview",

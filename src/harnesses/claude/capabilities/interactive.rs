@@ -3,6 +3,11 @@ use crate::core::Operation;
 #[rustfmt::skip]
 pub const INVENTORY:&[Operation]=&[
     Operation::discovered(
+        "interactive.key.chat.clear-input",
+        "Clear the terminal display (binds to the same redraw handler as chat:clearScreen in 2.1.332; does not clear composer input)",
+        "chat:clearInput",
+    ),
+    Operation::discovered(
         "interactive.command.access",
         "View account verification program membership",
         "/access",
@@ -813,12 +818,3 @@ pub const INVENTORY:&[Operation]=&[
         "agents:setGroup",
     ),
 ];
-
-/// Native interactive invocations collapsed into canonical operations:
-/// `(canonical_id, invocation_id, usage, source)`.
-pub const INVOCATIONS: &[(&str, &str, &str, &str)] = &[(
-    "interactive.key.chat.clear-screen",
-    "interactive.key.chat.clear-input",
-    "Clear the terminal display (binds to the same redraw handler as chat:clearScreen in 2.1.332; does not clear composer input)",
-    "chat:clearInput",
-)];

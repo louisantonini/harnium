@@ -5,11 +5,6 @@ use serde_json::{Map, Value, json};
 
 // Evidence is pinned independently of the rolling target. Changing TARGET cannot renew it.
 const TESTED: &str = "2.1.332";
-const OVERLAPS: &[(&str, &str, &str)] = &[(
-    "interactive.key.app.redraw",
-    "interactive.key.chat.clear-screen",
-    "Verify whether Global app:redraw shares stdout.forceRedraw() semantics with Chat chat:clearScreen beyond context guards.",
-)];
 const HOOKS: &[(&str, &str, &str)] = &[
     (
         "SessionStart",
@@ -166,7 +161,7 @@ fn describe(
     let requires_instance = op
         .implemented()
         .then(|| routes.iter().all(|r| r["requires_instance"] == true));
-    let mut entry = json!({
+    let entry = json!({
         "group":group, "source":op.source, "usage":op.usage,
         "contract":op.contract.map(|s|s.describe()), "parameter":op.parameter,
         "command":op.command(),
@@ -174,14 +169,6 @@ fn describe(
         "verified":verified, "available":available,
         "requires_instance":requires_instance, "implementations":routes
     });
-    let invocations: Vec<Value> = super::capabilities::interactive::INVOCATIONS
-        .iter()
-        .filter(|&&(canonical, _, _, _)| canonical == op.name)
-        .map(|&(_, id, usage, source)| json!({"id": id, "usage": usage, "source": source}))
-        .collect();
-    if !invocations.is_empty() {
-        entry["invocations"] = Value::Array(invocations);
-    }
     entry
 }
 
@@ -240,7 +227,6 @@ fn report(
         "contract_version":CONTRACT_VERSION,"harness":NAME,"installed_version":installed,"reference_version":TARGET,
         "version_match":installed==TARGET,"coverage":"partial","interface":"native CLI, optional Agent SDK and opt-in Bun inspection",
         "counts_provisional":true,
-        "unresolved_overlaps":OVERLAPS.iter().map(|(a,b,question)|json!({"operations":[a,b],"question":question})).collect::<Vec<_>>(),
         "counts":{"known":reference.len(),"commands":operations.len(),"implemented":reference.values().filter(|v|v["implemented"]==true).count(),"verified":verified},
         "verification_by_access":access, "groups":groups, "commands":operations,"reference":reference,
         "instance_id":instance.and_then(|row|row["id"].as_str()),
@@ -323,9 +309,6 @@ mod tests {
         }
         let r = report(TARGET, None, None, None);
         assert_eq!(r["reference"].as_object().unwrap().len(), names.len());
-        for (a, b, _) in OVERLAPS {
-            assert!(names.contains(a) && names.contains(b));
-        }
         for (event, _, test) in HOOKS {
             assert!(
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -691,46 +674,4 @@ mod tests {
         assert_eq!(other["reference"]["cli.print.stream"]["verified"], false);
     }
 
-    #[test]
-    fn interactive_invocations_and_overlaps_maintain_inventory_integrity() {
-        let r = report(TARGET, None, None, None);
-        let reference = r["reference"].as_object().unwrap();
-        let mut ids = std::collections::BTreeSet::new();
-        for &(canonical, id, usage, source) in super::super::capabilities::interactive::INVOCATIONS
-        {
-            assert!(ids.insert(id) && !reference.contains_key(id));
-            assert!(
-                reference[canonical]["invocations"]
-                    .as_array()
-                    .unwrap()
-                    .contains(&json!({"id": id, "usage": usage, "source": source}))
-            );
-        }
-
-        // Specific deduplicated alias preserves exact ID/source and corrected usage.
-        assert!(!reference.contains_key("interactive.key.chat.clear-input"));
-        let clear_screen = &reference["interactive.key.chat.clear-screen"];
-        let clear_invocations = clear_screen["invocations"].as_array().unwrap();
-        assert_eq!(clear_invocations.len(), 1);
-        assert_eq!(
-            clear_invocations[0]["id"],
-            "interactive.key.chat.clear-input"
-        );
-        assert_eq!(clear_invocations[0]["source"], "chat:clearInput");
-        assert!(
-            clear_invocations[0]["usage"]
-                .as_str()
-                .unwrap()
-                .contains("does not clear composer input")
-        );
-
-        // Prompt submit/queue remain distinct from draft-state keybindings.
-        for distinct in [
-            "interactive.key.chat.submit",
-            "interactive.key.chat.queue-submit",
-        ] {
-            assert!(reference.contains_key(distinct), "missing {distinct}");
-            assert!(reference[distinct].get("invocations").is_none());
-        }
-    }
 }

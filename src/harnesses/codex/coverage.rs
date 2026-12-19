@@ -5,93 +5,6 @@ use serde_json::{Map, Value, json};
 
 // Evidence is pinned independently of the rolling target. Changing TARGET cannot renew it.
 const TESTED: &str = "0.179.0";
-// CLI status reports credential type, MCP list reads configuration, and debug models
-// exposes the raw catalog. Their protocol counterparts return account details,
-// live server status and selectable models. Launch resume/fork also start a client
-// process, unlike thread RPCs operating inside a running server.
-const OVERLAPS: &[(&str, &str, &str)] = &[
-    (
-        "launch.auth.login",
-        "protocol.account.login.start",
-        "Compare CLI OAuth/API-key login with App Server account/login/start.",
-    ),
-    (
-        "launch.features.list",
-        "protocol.experimental_feature.list",
-        "Compare CLI features list with App Server experimentalFeature/list.",
-    ),
-    (
-        "launch.plugin.list",
-        "protocol.plugin.list",
-        "Compare CLI plugin list with App Server plugin/list.",
-    ),
-    (
-        "launch.plugin.add",
-        "protocol.plugin.install",
-        "Compare CLI plugin add with App Server plugin/install.",
-    ),
-    (
-        "launch.plugin.remove",
-        "protocol.plugin.uninstall",
-        "Compare CLI plugin remove with App Server plugin/uninstall.",
-    ),
-    (
-        "launch.mcp.login",
-        "protocol.mcp_server.oauth.login",
-        "Compare CLI mcp login with App Server mcpServer/oauth/login.",
-    ),
-    (
-        "launch.agents",
-        "interactive.command.agents",
-        "Compare codex agents launch mode with in-session /agents command.",
-    ),
-    (
-        "session.thread.start",
-        "interactive.command.new",
-        "Compare thread/start with in-session /new (including managed worktree checkout picker).",
-    ),
-    (
-        "session.thread.resume",
-        "interactive.command.resume",
-        "Compare thread/resume and CLI resume with in-session /resume.",
-    ),
-    (
-        "session.thread.fork",
-        "interactive.command.fork",
-        "Compare thread/fork and CLI fork with in-session /fork.",
-    ),
-    (
-        "session.thread.background_terminals.list",
-        "interactive.command.ps",
-        "Compare App Server thread/backgroundTerminals/list with in-session /ps local process display.",
-    ),
-    (
-        "protocol.mcp_server.status.list",
-        "interactive.command.mcp",
-        "Compare App Server mcpServerStatus/list (and mcpServer/oauth/login) with in-session /mcp command.",
-    ),
-    (
-        "subagents.protocol.direct-input",
-        "protocol.turn.start",
-        "Compare subagent-targeted turn submission with general turn/start and turn/steer.",
-    ),
-    (
-        "subagents.protocol.read",
-        "session.thread.read",
-        "Compare subagent thread inspection with general thread/read and thread/resume.",
-    ),
-    (
-        "subagents.protocol.inject-mail",
-        "session.thread.inject_items",
-        "Compare inter-agent mailbox injection with general thread/inject_items.",
-    ),
-    (
-        "subagents.roles.import",
-        "protocol.external_agent_config.import",
-        "Compare subagent role import with general externalAgentConfig/detect and import.",
-    ),
-];
-
 pub const CAPABILITIES: Operation = Operation::new(
     "capabilities",
     "Report version, coverage and session availability as JSON",
@@ -173,23 +86,6 @@ pub(crate) fn report(installed: &str) -> Value {
             reference.insert(op.name.into(), describe(op, group, installed));
         }
     }
-    for &(canonical, id, usage, source) in super::capabilities::interactive::INVOCATIONS
-        .iter()
-        .chain(super::capabilities::launch::INVOCATIONS)
-    {
-        if let Some(entry) = reference.get_mut(canonical).and_then(Value::as_object_mut) {
-            let invocations = entry
-                .entry("invocations")
-                .or_insert_with(|| Value::Array(Vec::new()));
-            if let Some(list) = invocations.as_array_mut() {
-                list.push(json!({
-                    "id": id,
-                    "usage": usage,
-                    "source": source,
-                }));
-            }
-        }
-    }
     let mut access = Map::new();
     for (name, entry) in &reference {
         for route in entry["implementations"].as_array().unwrap() {
@@ -208,9 +104,7 @@ pub(crate) fn report(installed: &str) -> Value {
         "contract_version": CONTRACT_VERSION, "harness": NAME,
         "installed_version": installed, "reference_version": TARGET,
         "version_match": installed == TARGET, "coverage": "minimal",
-        "interface": "native CLI",
         "counts_provisional": true,
-        "unresolved_overlaps": OVERLAPS.iter().map(|(a, b, question)| json!({"operations": [a, b], "question": question})).collect::<Vec<_>>(),
         "counts": {
             "known": reference.len(),
             "commands": operations.len(),
@@ -224,14 +118,14 @@ pub(crate) fn report(installed: &str) -> Value {
         "limits": [
             "Discovery can list same-user processes. Live thread control requires a compatible App Server socket and a loaded thread.",
             "Verification covers the version, platform and fixture recorded on each route. Launch hooks apply to the child process.",
-            "Sources describe the reference revision (rust-v0.179.0). Cross-interface overlaps remain provisional until contracts are implemented and compared."
+            "Sources describe the reference revision (rust-v0.179.0). Discovery is incomplete."
         ]
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::{operations, parse_version, require_target_version};
+    use super::super::{parse_version, require_target_version};
     use super::*;
 
     #[test]
@@ -902,84 +796,6 @@ mod tests {
         }
         let r = report(TARGET);
         assert_eq!(r["reference"].as_object().unwrap().len(), names.len());
-        let mut overlap_pairs = std::collections::BTreeSet::new();
-        for (a, b, question) in OVERLAPS {
-            assert_ne!(a, b, "self-overlap: {a}");
-            assert!(
-                !question.trim().is_empty(),
-                "empty overlap question: {a}, {b}"
-            );
-            assert!(
-                names.contains(a) && names.contains(b),
-                "missing overlap pair: {a}, {b}"
-            );
-            let pair = if a <= b { (*a, *b) } else { (*b, *a) };
-            assert!(
-                overlap_pairs.insert(pair),
-                "duplicate overlap pair: {a}, {b}"
-            );
-        }
-    }
-
-    #[test]
-    fn interactive_invocations_overlaps_and_counts_are_consistent() {
-        let names: std::collections::BTreeSet<&str> = operations().map(|op| op.name).collect();
-        let r = report(TARGET);
-        let reference = r["reference"].as_object().unwrap();
-
-        assert_eq!(r["counts_provisional"], true);
-        assert_eq!(r["counts"]["known"], reference.len());
-        let mut ids = std::collections::BTreeSet::new();
-        for &(canonical, id, usage, source) in super::super::capabilities::interactive::INVOCATIONS
-            .iter()
-            .chain(super::super::capabilities::launch::INVOCATIONS)
-        {
-            assert!(names.contains(canonical));
-            assert!(ids.insert(id) && !names.contains(id));
-            assert!(
-                reference[canonical]["invocations"]
-                    .as_array()
-                    .unwrap()
-                    .contains(&json!({"id": id, "usage": usage, "source": source}))
-            );
-        }
-
-        for id in ["launch.auth.logout", "protocol.account.logout"] {
-            assert!(reference.contains_key(id));
-        }
-        for (canonical, redundant) in [
-            (
-                "session.thread.compact.start",
-                "interactive.command.compact",
-            ),
-            (
-                "session.thread.background_terminals.clean",
-                "interactive.command.stop",
-            ),
-            (
-                "session.thread.shell_command",
-                "interactive.input.shell-escape",
-            ),
-            ("session.thread.name.set", "interactive.command.rename"),
-            ("protocol.review.start", "interactive.command.review"),
-            (
-                "protocol.windows_sandbox.setup_start",
-                "interactive.command.setup-default-sandbox",
-            ),
-            (
-                "protocol.turn.interrupt",
-                "interactive.key.chat.interrupt-turn",
-            ),
-            ("subagents.config.enable", "launch.exec.subagents"),
-        ] {
-            let invocations = reference[canonical]["invocations"].as_array().unwrap();
-            assert_eq!(invocations.len(), 1);
-            assert_eq!(invocations[0]["id"], redundant);
-            assert!(!reference.contains_key(redundant));
-            assert!(!OVERLAPS.iter().any(|(a, b, _)| {
-                (*a == canonical && *b == redundant) || (*a == redundant && *b == canonical)
-            }));
-        }
     }
 
     #[test]

@@ -3,8 +3,23 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
+import os
+import tempfile
 
-from fundamentals import ROOT, operation, report
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def report(binary, harness):
+    with tempfile.TemporaryDirectory() as home:
+        env = dict(PATH=os.environ["PATH"], HOME=home, CLAUDE_CONFIG_DIR=home,
+                   CODEX_HOME=home, XDG_CONFIG_HOME=home, DISABLE_AUTOUPDATER="1",
+                   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1", ANTHROPIC_BASE_URL="http://127.0.0.1:1")
+        raw = subprocess.check_output([binary, harness, "capabilities"], cwd=home, env=env,
+                                      stdin=subprocess.DEVNULL, timeout=20)
+    result = json.loads(raw)["result"]
+    if result["harness"] != harness:
+        raise ValueError(f"Expected {harness} report")
+    return result
 
 
 def select(caps, rules):
@@ -16,30 +31,29 @@ def select(caps, rules):
                 raise ValueError(f"Invalid surface exception for {name}")
 
     included, omitted = {}, {}
-    for key in ref:
+    checks = {}
+    for check in caps.get("hook_checks", []):
+        owner = ref[caps["commands"][check["command"]]]
+        binding = next(route for route in owner["implementations"] if route["id"] == check["implementation"])
+        checks.setdefault("hook." + check["event"], []).append(dict(binding, verified=check["verified"]))
+    for key, entry in ref.items():
         if key in excluded or (key.startswith("interactive.") and key not in retained):
             omitted[key] = excluded.get(key, "Interactive interface")
             continue
-        entry = operation(caps, key)
-        included[key] = dict(group=ref[key]["group"], source=entry["source"],
-                             implemented=entry["implemented"], verified=entry["verified"],
-                             access=sorted({r["access"] for r in entry["implementations"]}))
+        routes = [*entry["implementations"], *checks.get(key, [])]
+        included[key] = dict(group=entry["group"], source=entry["source"],
+                             command=entry.get("command"), implemented=bool(routes),
+                             verified=caps["version_match"] and any(r["verified"] for r in routes),
+                             access=sorted({r["access"] for r in routes}))
         if key in retained:
             included[key]["reason"] = retained[key]
 
-    overlaps = []
-    for pair in caps.get("unresolved_overlaps", []):
-        a, b = pair["operations"]
-        if a not in ref or b not in ref:
-            raise ValueError(f"Stale overlap {a}, {b}")
-        if a in included and b in included:
-            overlaps.append(pair)
     counts = dict(known=len(included), excluded=len(omitted),
                   implemented=sum(v["implemented"] for v in included.values()),
                   verified=sum(v["verified"] for v in included.values()))
     return dict(reference_version=caps["reference_version"], installed_version=caps["installed_version"],
-                counts_provisional=bool(overlaps or caps["counts_provisional"]), counts=counts,
-                operations=included, excluded=omitted, unresolved_overlaps=overlaps)
+                counts_provisional=caps["counts_provisional"], counts=counts,
+                operations=included, excluded=omitted)
 
 
 def main():
@@ -59,12 +73,11 @@ def main():
     if args.json:
         print(json.dumps(results, indent=2))
         return
-    print("Harness    Reference   Installed   Known   Implemented   Verified   Excluded   Open pairs")
+    print("Harness    Reference   Installed   Known   Implemented   Verified   Excluded")
     for name, result in results.items():
         c = result["counts"]
         print(f"{name:10} {result['reference_version']:11} {result['installed_version']:11}"
-              f" {c['known']:5} {c['implemented']:13} {c['verified']:10} {c['excluded']:10}"
-              f" {len(result['unresolved_overlaps']):12}")
+              f" {c['known']:5} {c['implemented']:13} {c['verified']:10} {c['excluded']:10}")
     if any(v["counts_provisional"] for v in results.values()):
         print("Provisional inventory. Verification applies within recorded scopes.")
 

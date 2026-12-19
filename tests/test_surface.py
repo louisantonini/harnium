@@ -13,8 +13,7 @@ class Surface(unittest.TestCase):
         ref["launch"]["implementations"] = [dict(id="cli", access="global", available=True, verified=True)]
         self.caps = dict(reference=ref, commands={"launch": "launch"}, reference_version="1",
                          installed_version="1", version_match=True, counts_provisional=True,
-                         hook_checks=[dict(event="SessionEnd", command="launch", implementation="cli", verified=True)],
-                         unresolved_overlaps=[dict(operations=["launch", k]) for k in names[1:3]])
+                         hook_checks=[dict(event="SessionEnd", command="launch", implementation="cli", verified=True)])
         self.rules = dict(interface_only={"draft": "Composer state"},
                           runtime={"interactive.rename": "Changes saved title"})
 
@@ -22,7 +21,6 @@ class Surface(unittest.TestCase):
         r = select(self.caps, self.rules)
         self.assertEqual(r["counts"], dict(known=3, implemented=2, verified=2, excluded=2))
         self.assertEqual(set(r["excluded"]), {"draft", "interactive.panel"})
-        self.assertEqual(r["unresolved_overlaps"], [self.caps["unresolved_overlaps"][1]])
         self.assertFalse(r["operations"]["interactive.rename"]["implemented"])
         self.assertEqual(len(self.caps["reference"]), 5)
         self.caps["version_match"] = False

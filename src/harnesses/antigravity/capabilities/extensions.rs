@@ -3,6 +3,21 @@ use crate::core::{Implementation, Operation, Output, Result, Target};
 use std::process::Command;
 
 pub const INVENTORY: &[Operation] = &[
+    Operation::discovered(
+        "extensions.agent.list.singular",
+        "Singular CLI alias (agy agent) for agents listing",
+        "agy agent --help",
+    ),
+    Operation::discovered(
+        "extensions.plugin.list.plural",
+        "Plural CLI alias (agy plugins list) for plugin list",
+        "agy plugins --help · list",
+    ),
+    Operation::discovered(
+        "extensions.plugin.validate.plural",
+        "Plural CLI alias (agy plugins validate) for plugin validate",
+        "agy plugins --help · validate",
+    ),
     Operation::new(
         "extensions.plugin.list",
         "List installed plugins as JSON",

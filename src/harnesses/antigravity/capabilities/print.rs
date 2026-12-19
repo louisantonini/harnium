@@ -22,6 +22,16 @@ pub const INVENTORY: &[Operation] = &[
         response: Response::Native("text, json, or stream-json"),
     }),
     Operation::discovered(
+        "launch.print.short",
+        "Short CLI alias (-p) for --print",
+        "agy --help · -p",
+    ),
+    Operation::discovered(
+        "launch.print.prompt",
+        "Long CLI alias (--prompt) for --print",
+        "agy --help · --prompt",
+    ),
+    Operation::discovered(
         "launch.print.input-format",
         "Select the input format for print mode (text or stream-json)",
         "agy --help · --input-format",
