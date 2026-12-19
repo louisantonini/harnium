@@ -19,12 +19,14 @@ use crate::harnesses::codex::interfaces::daemon::{
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
 use std::fmt;
+use std::time::{Duration, Instant};
 
 pub const STEER_SELECTOR: &str = "turn/steer";
 pub const INTERRUPT_SELECTOR: &str = "turn/interrupt";
 
-const STRING_SHAPE: Shape = Shape::String;
-const NULLABLE_STRING: Shape = Shape::Nullable(&STRING_SHAPE);
+const INTERRUPT_READBACK_TIMEOUT: Duration = Duration::from_secs(2);
+const INTERRUPT_READBACK_POLL: Duration = Duration::from_millis(25);
+
 const DAEMON_SHAPE: Shape = Shape::Object(&[
     ("socket", Shape::String),
     ("version", Shape::String),
@@ -43,7 +45,7 @@ pub const STEER_RESPONSE_SHAPE: Shape = Shape::Object(&[
 pub const INTERRUPT_RESPONSE_SHAPE: Shape = Shape::Object(&[
     ("thread_id", Shape::String),
     ("turn_id", Shape::String),
-    ("terminal_status", NULLABLE_STRING),
+    ("terminal_status", Shape::String),
     ("daemon", DAEMON_SHAPE),
 ]);
 
@@ -178,7 +180,9 @@ pub fn steer_turn_daemon(
 ///
 /// Validates target locally (rejecting empty `turn_id` so Codex's untargeted startup interrupt
 /// fallback can never be triggered), sends `turn/interrupt`, strictly validates the empty response
-/// object, and inspects any buffered notifications for a matching `turn/completed` status.
+/// object, and confirms that the exact target turn reached `TurnStatus::Interrupted` (either via a
+/// matching `turn/completed` notification or via `thread/read` readback on the same daemon).
+/// Fails closed if the turn completed/failed instead or if interruption cannot be confirmed.
 pub fn interrupt_turn_daemon(
     client: &mut DaemonClient,
     request: &TurnInterruptRequest,
@@ -186,17 +190,123 @@ pub fn interrupt_turn_daemon(
     request.validate()?;
     let raw = client.request_raw(TurnInterruptRequest::METHOD, request.params())?;
     let _ = TurnInterruptResponse::from_json(raw).map_err(TurnControlError::from)?;
-    let terminal_status = find_terminal_status(
-        &client.drain_notifications(),
-        &request.target.thread_id,
-        &request.target.expected_turn_id,
-    )
-    .map_err(TurnControlError::from)?;
+    let thread_id = &request.target.thread_id;
+    let turn_id = &request.target.expected_turn_id;
+
+    if let Some(status) = find_terminal_status(&client.drain_notifications(), thread_id, turn_id)
+        .map_err(TurnControlError::from)?
+    {
+        return verify_interrupted_status(thread_id, turn_id, status);
+    }
+
+    let deadline = Instant::now() + INTERRUPT_READBACK_TIMEOUT;
+    loop {
+        let raw_thread = client.request_raw(
+            "thread/read",
+            Some(json!({
+                "threadId": thread_id,
+                "includeTurns": true,
+            })),
+        )?;
+        if let Some(status) =
+            find_terminal_status(&client.drain_notifications(), thread_id, turn_id)
+                .map_err(TurnControlError::from)?
+        {
+            return verify_interrupted_status(thread_id, turn_id, status);
+        }
+        let observed = parse_thread_read_turn_status(&raw_thread, thread_id, turn_id)
+            .map_err(TurnControlError::from)?;
+        let last_status = match observed {
+            Some(TurnStatus::Interrupted) => {
+                return verify_interrupted_status(thread_id, turn_id, TurnStatus::Interrupted);
+            }
+            Some(status @ (TurnStatus::Completed | TurnStatus::Failed)) => {
+                return Err(TurnControlError::InterruptNotConfirmed {
+                    turn_id: turn_id.clone(),
+                    observed: Some(status),
+                }
+                .into());
+            }
+            other => other,
+        };
+        let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+            return Err(TurnControlError::InterruptNotConfirmed {
+                turn_id: turn_id.clone(),
+                observed: last_status,
+            }
+            .into());
+        };
+        std::thread::sleep(remaining.min(INTERRUPT_READBACK_POLL));
+    }
+}
+
+fn verify_interrupted_status(
+    thread_id: &str,
+    turn_id: &str,
+    status: TurnStatus,
+) -> std::result::Result<TurnInterruptOutcome, DaemonTurnError> {
+    if status != TurnStatus::Interrupted {
+        return Err(TurnControlError::InterruptNotConfirmed {
+            turn_id: turn_id.to_owned(),
+            observed: Some(status),
+        }
+        .into());
+    }
     Ok(TurnInterruptOutcome {
-        thread_id: request.target.thread_id.clone(),
-        turn_id: request.target.expected_turn_id.clone(),
-        terminal_status,
+        thread_id: thread_id.to_owned(),
+        turn_id: turn_id.to_owned(),
+        terminal_status: Some(status),
     })
+}
+
+fn parse_thread_read_turn_status(
+    raw: &Value,
+    expected_thread_id: &str,
+    expected_turn_id: &str,
+) -> std::result::Result<
+    Option<TurnStatus>,
+    crate::harnesses::codex::interfaces::app_server::Error,
+> {
+    use crate::harnesses::codex::interfaces::app_server::Error as AppError;
+
+    let obj = raw
+        .as_object()
+        .ok_or_else(|| AppError::InvalidMessage("thread/read result must be an object".into()))?;
+    let thread = obj.get("thread").and_then(Value::as_object).ok_or_else(|| {
+        AppError::InvalidMessage("thread/read result missing object `thread`".into())
+    })?;
+    let thread_id = thread
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            AppError::InvalidMessage("thread/read result missing string `thread.id`".into())
+        })?;
+    if thread_id != expected_thread_id {
+        return Err(AppError::InvalidMessage(format!(
+            "thread/read returned unexpected thread id `{thread_id}` (expected `{expected_thread_id}`)"
+        )));
+    }
+    let turns = thread.get("turns").and_then(Value::as_array).ok_or_else(|| {
+        AppError::InvalidMessage("thread/read result missing array `thread.turns`".into())
+    })?;
+    for turn in turns.iter().rev() {
+        let turn_obj = turn.as_object().ok_or_else(|| {
+            AppError::InvalidMessage("thread/read `thread.turns` entries must be objects".into())
+        })?;
+        if turn_obj.get("id").and_then(Value::as_str) == Some(expected_turn_id) {
+            let status_str = turn_obj
+                .get("status")
+                .and_then(Value::as_str)
+                .ok_or_else(|| {
+                    AppError::InvalidMessage(
+                        "thread/read matching turn missing string `status`".into(),
+                    )
+                })?;
+            return Ok(Some(TurnStatus::from_str_value(status_str)?));
+        }
+    }
+    Ok(None)
 }
 
 fn find_terminal_status(
@@ -369,7 +479,7 @@ mod tests {
             "terminal_status": null,
             "daemon": daemon,
         });
-        assert!(INTERRUPT_RESPONSE_SHAPE.accepts(&interrupt_null));
+        assert!(!INTERRUPT_RESPONSE_SHAPE.accepts(&interrupt_null));
 
         let interrupt_status = json!({
             "thread_id": "thr-1",

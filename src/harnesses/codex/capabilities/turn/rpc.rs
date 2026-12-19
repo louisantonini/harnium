@@ -369,7 +369,14 @@ impl TurnInterruptOutcome {
 pub enum TurnControlError {
     InvalidTarget(String),
     InvalidInput(String),
-    TurnIdMismatch { expected: String, actual: String },
+    TurnIdMismatch {
+        expected: String,
+        actual: String,
+    },
+    InterruptNotConfirmed {
+        turn_id: String,
+        observed: Option<TurnStatus>,
+    },
     Transport(app_server::Error),
 }
 
@@ -382,6 +389,17 @@ impl fmt::Display for TurnControlError {
                 f,
                 "server acknowledged unexpected turn id `{actual}` (expected `{expected}`)"
             ),
+            Self::InterruptNotConfirmed { turn_id, observed } => match observed {
+                Some(status) => write!(
+                    f,
+                    "turn `{turn_id}` interrupt not confirmed: observed status `{}`",
+                    status.as_str()
+                ),
+                None => write!(
+                    f,
+                    "turn `{turn_id}` interrupt outcome unconfirmed; inspect thread state before retrying"
+                ),
+            },
             Self::Transport(err) => write!(f, "{err}"),
         }
     }
