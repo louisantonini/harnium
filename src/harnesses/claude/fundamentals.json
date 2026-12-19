@@ -1,6 +1,6 @@
 {
   "interactive": "launch",
-  "initial_prompt": {"operations": ["launch", "prompt.submit"], "limited_to": "Submit after launch through the private inspector."},
+  "initial_prompt": "cli.prompt",
   "model": "cli.model",
   "effort": "cli.effort",
   "resume": "cli.resume",
@@ -22,7 +22,7 @@
   "switch_model": "model.set",
   "agents": "subagents",
   "agent_activity": ["subagents.details", "subagents.observe"],
-  "quota": "interactive.command.usage",
+  "quota": {"operations": ["account.usage"], "limited_to": "Read runtime account rate-limit allowance observed from gateway responses in an opt-in interactive TUI through the private inspector; does not query /usage on demand."},
   "session_events": ["hook.SessionStart", "hook.SessionEnd"],
   "turn_events": "turn.observe",
   "tool_interception": "hook.PreToolUse",

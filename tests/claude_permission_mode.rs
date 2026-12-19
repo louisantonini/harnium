@@ -332,3 +332,166 @@ fn fails_closed_on_socket_identity_and_revision_mismatches() {
     assert!(!out.status.success());
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn discovery_exposes_typed_cli_permissions_without_bypass() {
+    let dir = temp_dir("cl-perm-cli-disc");
+    write_fake_claude(&dir, "2.1.332");
+    let out = run_harnctl(&dir, &["capabilities"]);
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let op = &doc["result"]["reference"]["cli.permissions"];
+    assert_eq!(op["implemented"], true);
+    assert_eq!(
+        op["verified"],
+        cfg!(all(target_os = "macos", target_arch = "aarch64"))
+    );
+    assert_eq!(op["available"], true);
+    assert_eq!(op["command"], "launch");
+    assert_eq!(op["parameter"], "permission-mode");
+
+    let launch_inputs = doc["result"]["reference"]["launch"]["contract"]["inputs"]
+        .as_array()
+        .unwrap();
+    let mode_input = launch_inputs
+        .iter()
+        .find(|i| i["name"] == "permission-mode")
+        .expect("permission-mode input");
+    assert_eq!(mode_input["required"], false);
+    let choices: Vec<&str> = mode_input["choices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        choices,
+        ["default", "manual", "acceptEdits", "plan", "auto", "dontAsk"]
+    );
+    assert!(!choices.contains(&"bypassPermissions"));
+
+    // Bypass operations remain unimplemented.
+    assert_eq!(
+        doc["result"]["reference"]["cli.permissions.bypass"]["implemented"],
+        false
+    );
+    assert_eq!(
+        doc["result"]["reference"]["cli.permissions.enable-bypass"]["implemented"],
+        false
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn typed_permission_mode_launch_forwards_and_fails_closed_before_exec() {
+    let dir = temp_dir("cl-perm-cli-launch");
+    let log = dir.join("argv.log");
+    let script = dir.join("claude");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo '2.1.332 (Claude Code)'; exit 0; fi\nprintf '%s\\n' \"$@\" > \"{}\"\nexit 0\n",
+            log.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+
+    // Positive: typed --permission-mode forwards and records cli.permissions in trace.
+    let out = run_harnctl(
+        &dir,
+        &[
+            "--trace",
+            "launch",
+            "--permission-mode",
+            "plan",
+            "--",
+            "-p",
+            "probe",
+        ],
+    );
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let recorded: Vec<String> = fs::read_to_string(&log)
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(recorded, ["--permission-mode", "plan", "-p", "probe"]);
+    let trace: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(trace["capability"], "launch");
+    assert_eq!(trace["controls"], json!(["cli.permissions"]));
+
+    // Negative: bypass, invalid values, duplicates, and conflicts fail closed before exec.
+    for bad in [
+        &["launch", "--permission-mode", "bypassPermissions"][..],
+        &["launch", "--permission-mode", "bogus"][..],
+        &[
+            "launch",
+            "--permission-mode",
+            "plan",
+            "--permission-mode",
+            "acceptEdits",
+        ][..],
+        &[
+            "launch",
+            "--permission-mode",
+            "plan",
+            "--",
+            "--permission-mode",
+            "acceptEdits",
+        ][..],
+        &[
+            "launch",
+            "--permission-mode",
+            "plan",
+            "--",
+            "--permission-mode=acceptEdits",
+        ][..],
+        &[
+            "launch",
+            "--permission-mode",
+            "plan",
+            "--",
+            "--dangerously-skip-permissions",
+        ][..],
+        &[
+            "launch",
+            "--permission-mode",
+            "plan",
+            "--",
+            "--allow-dangerously-skip-permissions",
+        ][..],
+        &[
+            "launch",
+            "--tools",
+            "Read",
+            "--permission-mode",
+            "acceptEdits",
+        ][..],
+        &[
+            "launch",
+            "--disallowed-tools",
+            "Bash",
+            "--permission-mode",
+            "auto",
+        ][..],
+    ] {
+        let _ = fs::remove_file(&log);
+        let res = run_harnctl(&dir, bad);
+        assert!(!res.status.success(), "{bad:?} should fail closed");
+        assert!(
+            !log.exists(),
+            "{bad:?} should not have executed claude before failing"
+        );
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -1,5 +1,6 @@
 use super::{NAME, TARGET, inspector, native};
 pub mod administration;
+pub mod agents;
 pub mod approval;
 pub mod conversation;
 pub mod discover;
@@ -8,5 +9,6 @@ pub mod interactive;
 pub mod launch;
 pub mod mcp;
 pub mod plugins;
+pub mod print;
 pub mod session;
 pub mod settings;

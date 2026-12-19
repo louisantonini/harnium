@@ -146,7 +146,72 @@ def assert_meta(doc):
     assert meta["outcome"] == "observed", meta
 
 
+def check_capabilities_and_rejections():
+    with tempfile.TemporaryDirectory(prefix="harnctl-perm-cli-") as tmp:
+        os.chmod(tmp, 0o700)
+        root = Path(tmp).resolve()
+        home = root / "home"
+        config = root / "config"
+        home.mkdir(mode=0o700)
+        config.mkdir(mode=0o700)
+        env = dict(
+            PATH=os.environ["PATH"],
+            HOME=str(home),
+            TMPDIR=str(home),
+            CLAUDE_CONFIG_DIR=str(config),
+            ANTHROPIC_AUTH_TOKEN="local-test",
+            ANTHROPIC_BASE_URL="http://127.0.0.1:9",
+            DISABLE_AUTOUPDATER="1",
+            CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
+        )
+
+        def invoke(*args):
+            return subprocess.run(
+                [*harnctl, *args],
+                cwd=home,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=10.0,
+                text=True,
+            )
+
+        caps_proc = invoke("capabilities")
+        assert caps_proc.returncode == 0, caps_proc.stderr
+        caps = json.loads(caps_proc.stdout)["result"]
+        assert caps["version_match"], caps["installed_version"]
+        ref = caps["reference"]["cli.permissions"]
+        assert (
+            ref["implemented"] is True
+            and ref["verified"] is True
+            and ref["available"] is True
+            and ref["command"] == "launch"
+            and ref["parameter"] == "permission-mode"
+        ), ref
+        launch_inputs = caps["reference"]["launch"]["contract"]["inputs"]
+        mode_input = next(i for i in launch_inputs if i["name"] == "permission-mode")
+        assert "bypassPermissions" not in mode_input["choices"], mode_input
+        assert caps["reference"]["cli.permissions.bypass"]["implemented"] is False
+        assert caps["reference"]["cli.permissions.enable-bypass"]["implemented"] is False
+
+        for bad in (
+            ("--permission-mode", "bypassPermissions"),
+            ("--permission-mode", "bogus"),
+            ("--permission-mode", "plan", "--permission-mode", "acceptEdits"),
+            ("--permission-mode", "plan", "--", "--permission-mode", "acceptEdits"),
+            ("--permission-mode", "plan", "--", "--permission-mode=acceptEdits"),
+            ("--permission-mode", "plan", "--", "--dangerously-skip-permissions"),
+            ("--permission-mode", "plan", "--", "--allow-dangerously-skip-permissions"),
+            ("--tools", "Read", "--permission-mode", "acceptEdits"),
+            ("--disallowed-tools", "Bash", "--permission-mode", "auto"),
+        ):
+            res = invoke("launch", *bad)
+            assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stderr)
+
+
 def main():
+    check_capabilities_and_rejections()
+
     default_doc = launch_and_inspect()
     assert_meta(default_doc)
     res = default_doc["result"]
@@ -162,7 +227,7 @@ def main():
     assert isinstance(res["rule_counts"]["deny"], int), res
     assert isinstance(res["rule_counts"]["ask"], int), res
 
-    plan_doc = launch_and_inspect(["--", "--permission-mode", "plan"])
+    plan_doc = launch_and_inspect(["--permission-mode", "plan"])
     assert_meta(plan_doc)
     plan = plan_doc["result"]
     assert plan["mode"] == "plan", plan
@@ -171,13 +236,21 @@ def main():
     assert plan["pre_plan_mode"] == "default", plan
     assert plan["bypass_available"] is False, plan
 
-    edits_doc = launch_and_inspect(["--", "--permission-mode", "acceptEdits"])
+    edits_doc = launch_and_inspect(["--permission-mode", "acceptEdits"])
     assert_meta(edits_doc)
     edits = edits_doc["result"]
     assert edits["mode"] == "acceptEdits", edits
     assert edits["mode_known"] is True, edits
     assert edits["mode_status"] == "known", edits
     assert edits["bypass_available"] is False, edits
+
+    dont_ask_doc = launch_and_inspect(["--permission-mode", "dontAsk"])
+    assert_meta(dont_ask_doc)
+    dont_ask = dont_ask_doc["result"]
+    assert dont_ask["mode"] == "dontAsk", dont_ask
+    assert dont_ask["mode_known"] is True, dont_ask
+    assert dont_ask["mode_status"] == "known", dont_ask
+    assert dont_ask["bypass_available"] is False, dont_ask
 
     print("ok: claude_permission_mode")
 

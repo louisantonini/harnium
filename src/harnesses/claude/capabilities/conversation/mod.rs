@@ -1,3 +1,4 @@
+pub mod account_usage;
 pub mod agent_details;
 pub mod context;
 pub mod control;
@@ -70,6 +71,7 @@ pub const OPERATIONS: &[Operation] = &[
     runtime::MODEL_CHOICES,
     runtime::EFFORT,
     agent_details::INSPECT,
+    account_usage::INSPECT,
     context::INSPECT,
     permission_mode::INSPECT,
     live!(

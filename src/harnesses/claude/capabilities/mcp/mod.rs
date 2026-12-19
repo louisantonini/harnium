@@ -1,3 +1,4 @@
+mod get;
 use crate::core::Operation;
 
 #[rustfmt::skip]
@@ -12,11 +13,7 @@ pub const INVENTORY:&[Operation]=&[
         "Import MCP servers from Claude Desktop",
         "claude mcp add-from-claude-desktop --help",
     ),
-    Operation::discovered(
-        "cli.mcp.get",
-        "Show configuration including possible secrets and health-check enabled approved servers by running their commands or contacting endpoints",
-        "claude mcp get --help",
-    ),
+    get::OPERATION,
     Operation::discovered(
         "cli.mcp.list",
         "List configured MCP servers and check health where approved",

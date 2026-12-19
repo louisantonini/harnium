@@ -25,6 +25,7 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
     ),
     ("launch", &[launch::LAUNCH]),
     ("launch", launch::CONTROLS),
+    ("launch", capabilities::print::OPERATIONS),
     ("conversation", capabilities::conversation::OPERATIONS),
     ("conversation", capabilities::approval::OPERATIONS),
     ("hooks", capabilities::hooks::OPERATIONS),
@@ -221,6 +222,8 @@ pub fn execute(
                     selector,
                     matches.ok_or("missing options")?,
                 )
+            } else if capabilities::conversation::account_usage::handles(op) {
+                capabilities::conversation::account_usage::execute(&mut connection, selector)
             } else if capabilities::conversation::context::handles(op) {
                 capabilities::conversation::context::execute(&mut connection, selector)
             } else if capabilities::conversation::permission_mode::handles(op) {

@@ -5,8 +5,18 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
+const PERMISSION_MODES: [&str; 6] = [
+    "default",
+    "manual",
+    "acceptEdits",
+    "plan",
+    "auto",
+    "dontAsk",
+];
+
 fn arguments() -> Vec<Arg> {
     vec![
+        option("prompt", "TEXT").help("Start the interactive session with an initial prompt"),
         option("model", "MODEL"),
         option("effort", "LEVEL").value_parser(["low", "medium", "high", "xhigh", "max"]),
         option("resume", "SESSION_ID"),
@@ -44,6 +54,9 @@ fn arguments() -> Vec<Arg> {
             .help("Append instructions from a file to the default system prompt"),
         option("tools", "TOOLS"),
         option("disallowed-tools", "RULES"),
+        option("permission-mode", "MODE")
+            .value_parser(PERMISSION_MODES)
+            .help("Set the initial permission mode without bypass"),
         option("setting-sources", "SOURCES")
             .help("Comma-separated setting sources to load (user, project, local; empty for none)"),
         option("settings", "FILE").help("Load additional session settings from a JSON file"),
@@ -117,6 +130,14 @@ macro_rules! control {
 }
 pub const CONTROLS: &[Operation] = &[
     control!(
+        "cli.prompt",
+        "prompt",
+        "Start an interactive session with an initial prompt",
+        "claude --help · [prompt]",
+        "tests/claude_prompt.py",
+        "interactive PTY launch with local Messages endpoint"
+    ),
+    control!(
         "cli.model",
         "model",
         "Select the initial model",
@@ -165,6 +186,14 @@ pub const CONTROLS: &[Operation] = &[
         "disallowed-tools",
         "Supply tool deny rules",
         "tests/tools.py"
+    ),
+    control!(
+        "cli.permissions",
+        "permission-mode",
+        "Set the initial permission mode without bypass",
+        "claude --help · --permission-mode",
+        "tests/claude_permission_mode.py",
+        "initial permission mode without bypass in isolated interactive TUI"
     ),
     control!(
         "cli.settings.sources",
@@ -352,6 +381,73 @@ fn has_tool_restriction_conflict(forwarded: &[&str], flags: &[&str]) -> bool {
     false
 }
 
+fn has_prompt_conflict(forwarded: &[&str], flags: &[&str]) -> bool {
+    if forwarded.contains(&"--") {
+        return true;
+    }
+    if flags.iter().any(|f| {
+        matches!(
+            *f,
+            "-p" | "--print"
+                | "--bg"
+                | "--background"
+                | "--desktop"
+                | "--cloud"
+                | "-h"
+                | "--help"
+                | "-v"
+                | "--version"
+        ) || f
+            .strip_prefix('-')
+            .is_some_and(|s| !s.starts_with('-') && s.contains(['p', 'h', 'v']))
+    }) {
+        return true;
+    }
+    const BOOLEAN_FLAGS: &[&str] = &[
+        "--verbose",
+        "--bare",
+        "--brief",
+        "--chrome",
+        "--no-chrome",
+        "--ide",
+        "--safe-mode",
+        "--restricted",
+        "--disable-slash-commands",
+        "--dangerously-skip-permissions",
+        "--allow-dangerously-skip-permissions",
+        "--exclude-dynamic-system-prompt-sections",
+        "--ax-screen-reader",
+        "--fork-session",
+        "--tmux",
+        "-c",
+        "--continue",
+    ];
+    const VARIADIC_FLAGS: &[&str] = &[
+        "--add-dir",
+        "--allowedTools",
+        "--allowed-tools",
+        "--betas",
+        "--file",
+        "--mcp-config",
+        "--plugin-dir",
+    ];
+    let mut in_variadic = false;
+    let mut expects_value = false;
+    for &arg in forwarded {
+        if arg.starts_with('-') {
+            let name = arg.split('=').next().unwrap();
+            let has_eq = arg.contains('=');
+            in_variadic = !has_eq && VARIADIC_FLAGS.contains(&name);
+            expects_value = !has_eq && !in_variadic && !BOOLEAN_FLAGS.contains(&name);
+        } else if expects_value {
+            expects_value = false;
+        } else if !in_variadic {
+            return true;
+        }
+    }
+    false
+}
+
 fn parse(args: &[String]) -> Result<clap::ArgMatches> {
     Ok(LAUNCH
         .contract
@@ -443,6 +539,15 @@ fn launch(args: &[String]) -> Result<Command> {
         .take_while(|a| *a != "--")
         .map(|a| a.split('=').next().unwrap())
         .collect::<Vec<_>>();
+    let prompt = if let Some(prompt) = matches.get_one::<String>("prompt") {
+        validate_prompt_text("prompt", prompt)?;
+        if has_prompt_conflict(&forwarded, &flags) {
+            return Err("conflicting initial prompt options".into());
+        }
+        Some(prompt.as_str())
+    } else {
+        None
+    };
     for name in ["model", "effort", "resume"] {
         if let Some(value) = matches.get_one::<String>(name) {
             if value.is_empty() || value.chars().any(|c| c.is_control() || c.is_whitespace()) {
@@ -508,12 +613,32 @@ fn launch(args: &[String]) -> Result<Command> {
             cmd.arg(own_flag).arg(arg_value);
         }
     }
+    let permission_mode = if let Some(mode) = matches.get_one::<String>("permission-mode") {
+        if !PERMISSION_MODES.contains(&mode.as_str()) {
+            return Err("invalid --permission-mode".into());
+        }
+        if flags.contains(&"--permission-mode") {
+            return Err("cannot override --permission-mode".into());
+        }
+        if flags.iter().any(|f| {
+            matches!(
+                *f,
+                "--dangerously-skip-permissions" | "--allow-dangerously-skip-permissions"
+            )
+        }) {
+            return Err("conflicting permission mode options".into());
+        }
+        Some(mode.as_str())
+    } else {
+        None
+    };
+    let permissive_mode = permission_mode.is_some_and(|m| matches!(m, "auto" | "acceptEdits"));
     let enabled_tools = if let Some(tools) = matches.get_one::<String>("tools") {
         let parsed = parse_tools(tools)?;
         if flags.contains(&"--tools") {
             return Err("cannot override --tools".into());
         }
-        if has_tool_restriction_conflict(&forwarded, &flags) {
+        if permissive_mode || has_tool_restriction_conflict(&forwarded, &flags) {
             return Err("conflicting tool restriction options".into());
         }
         cmd.arg(format!("--tools={tools}"));
@@ -529,7 +654,7 @@ fn launch(args: &[String]) -> Result<Command> {
         {
             return Err("cannot override --disallowed-tools".into());
         }
-        if has_tool_restriction_conflict(&forwarded, &flags) {
+        if permissive_mode || has_tool_restriction_conflict(&forwarded, &flags) {
             return Err("conflicting tool restriction options".into());
         }
         if let Some(Some(enabled)) = &enabled_tools
@@ -541,6 +666,9 @@ fn launch(args: &[String]) -> Result<Command> {
             return Err("conflicting tool restriction options".into());
         }
         cmd.arg(format!("--disallowedTools={disallowed}"));
+    }
+    if let Some(mode) = permission_mode {
+        cmd.args(["--permission-mode", mode]);
     }
     if let Some(sources) = matches.get_one::<String>("setting-sources") {
         let mut seen = std::collections::BTreeSet::new();
@@ -622,21 +750,14 @@ fn launch(args: &[String]) -> Result<Command> {
             .arg(json!({"hooks":hooks}).to_string());
     }
     cmd.args(forwarded);
+    if let Some(prompt) = prompt {
+        cmd.arg("--").arg(prompt);
+    }
     Ok(cmd)
 }
 
 #[rustfmt::skip]
 pub const INVENTORY:&[Operation]=&[
-    Operation::discovered(
-        "cli.print",
-        "Run a prompt noninteractively and exit with the formatted result",
-        "claude --help · --print --input-format --output-format --json-schema --max-budget-usd --no-session-persistence",
-    ),
-    Operation::discovered(
-        "cli.print.stream",
-        "Stream prompt events and partial responses in print mode",
-        "claude --help · --include-hook-events --include-partial-messages --forward-subagent-text --replay-user-messages",
-    ),
     Operation::discovered(
         "cli.teleport",
         "Resume a teleport session locally",
@@ -1307,6 +1428,213 @@ mod tests {
             ],
         ] {
             assert!(launch(&bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn permission_mode_validates_composes_and_rejects_bypass_or_conflicts() {
+        for mode in PERMISSION_MODES {
+            let cmd = launch(&["--permission-mode".into(), mode.into()]).unwrap();
+            assert_eq!(
+                cmd.get_args()
+                    .map(|arg| arg.to_str().unwrap())
+                    .collect::<Vec<_>>(),
+                ["--permission-mode", mode]
+            );
+            let mut receipt = json!({});
+            annotate(&mut receipt, &["--permission-mode".into(), mode.into()]).unwrap();
+            assert_eq!(receipt["controls"], json!(["cli.permissions"]));
+        }
+
+        let composed = launch(&[
+            "--model".into(),
+            "sonnet".into(),
+            "--tools".into(),
+            "Read,Grep".into(),
+            "--disallowed-tools".into(),
+            "Bash".into(),
+            "--permission-mode".into(),
+            "plan".into(),
+            "--".into(),
+            "-p".into(),
+            "hello".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            composed
+                .get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            [
+                "--model",
+                "sonnet",
+                "--tools=Read,Grep",
+                "--disallowedTools=Bash",
+                "--permission-mode",
+                "plan",
+                "-p",
+                "hello",
+            ]
+        );
+        let mut receipt = json!({});
+        annotate(
+            &mut receipt,
+            &[
+                "--model".into(),
+                "sonnet".into(),
+                "--tools".into(),
+                "Read,Grep".into(),
+                "--disallowed-tools".into(),
+                "Bash".into(),
+                "--permission-mode".into(),
+                "plan".into(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            receipt["controls"],
+            json!([
+                "cli.model",
+                "cli.tools",
+                "cli.tools.deny",
+                "cli.permissions"
+            ])
+        );
+
+        for raw in [
+            "--permission-mode",
+            "--permission-mode bypassPermissions",
+            "--permission-mode bogus",
+            "--permission-mode Plan",
+            "--permission-mode plan --permission-mode acceptEdits",
+            "--permission-mode plan -- --permission-mode acceptEdits",
+            "--permission-mode plan -- --permission-mode=acceptEdits",
+            "--permission-mode plan -- --dangerously-skip-permissions",
+            "--permission-mode plan -- --allow-dangerously-skip-permissions",
+            "--tools Read --permission-mode acceptEdits",
+            "--tools Read --permission-mode auto",
+            "--disallowed-tools Bash --permission-mode acceptEdits",
+            "--disallowed-tools Bash --permission-mode auto",
+        ] {
+            assert!(launch(&args(raw)).is_err(), "{raw}");
+        }
+        assert!(launch(&["--permission-mode".into(), "".into()]).is_err());
+    }
+
+    #[test]
+    fn initial_prompt_validates_composes_and_rejects_conflicts() {
+        let simple = launch(&[
+            "--model".into(),
+            "sonnet".into(),
+            "--prompt".into(),
+            "line one\n\t$two 'three'".into(),
+            "--".into(),
+            "--permission-mode".into(),
+            "plan".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            simple
+                .get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            [
+                "--model",
+                "sonnet",
+                "--permission-mode",
+                "plan",
+                "--",
+                "line one\n\t$two 'three'",
+            ]
+        );
+
+        let typed_composed = launch(&[
+            "--model".into(),
+            "sonnet".into(),
+            "--permission-mode".into(),
+            "plan".into(),
+            "--prompt".into(),
+            "hello".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            typed_composed
+                .get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["--model", "sonnet", "--permission-mode", "plan", "--", "hello"]
+        );
+        let mut combined_receipt = json!({});
+        annotate(
+            &mut combined_receipt,
+            &[
+                "--model".into(),
+                "sonnet".into(),
+                "--permission-mode".into(),
+                "plan".into(),
+                "--prompt".into(),
+                "hello".into(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            combined_receipt["controls"],
+            json!(["cli.prompt", "cli.model", "cli.permissions"])
+        );
+
+        let hyphen = launch(&["--prompt=- leading dash".into()]).unwrap();
+        assert_eq!(
+            hyphen
+                .get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["--", "- leading dash"]
+        );
+
+        let mut receipt = json!({});
+        annotate(
+            &mut receipt,
+            &[
+                "--model".into(),
+                "sonnet".into(),
+                "--prompt".into(),
+                "hello".into(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(receipt["controls"], json!(["cli.prompt", "cli.model"]));
+
+        for blank in ["", "   \n\t ", "bad\x00prompt", "bad\x1bprompt"] {
+            assert!(
+                launch(&["--prompt".into(), blank.into()]).is_err(),
+                "--prompt {blank:?}"
+            );
+        }
+
+        for raw in [
+            "--prompt",
+            "--prompt one --prompt two",
+            "--prompt --model sonnet",
+            "--prompt hi -- extra",
+            "--prompt hi -- agents",
+            "--prompt hi -- -- extra",
+            "--prompt hi -- -p",
+            "--prompt hi -- --print",
+            "--prompt hi -- --print=true",
+            "--prompt hi -- -vp",
+            "--prompt hi -- --bg",
+            "--prompt hi -- --background",
+            "--prompt hi -- --desktop",
+            "--prompt hi -- --cloud",
+            "--prompt hi -- --help",
+            "--prompt hi -- -h",
+            "--prompt hi -- --version",
+            "--prompt hi -- -v",
+            "--prompt hi -- --verbose extra",
+            "--prompt hi -- --permission-mode=plan extra",
+            "--prompt hi -- --permission-mode plan extra",
+        ] {
+            assert!(launch(&args(raw)).is_err(), "{raw}");
         }
     }
 }

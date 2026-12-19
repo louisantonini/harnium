@@ -624,6 +624,80 @@ mod tests {
         let other = report("other", None, None, None);
         assert_eq!(other["reference"]["session.discover"]["verified"], false);
     }
+
+    #[test]
+    fn cli_auth_status_is_scoped_and_version_gated() {
+        let current = report(TARGET, None, None, None);
+        let expected_verified = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        let entry = &current["reference"]["cli.auth.status"];
+        assert_eq!(entry["command"], "auth status");
+        assert_eq!(entry["implemented"], true);
+        assert_eq!(entry["available"], true);
+        assert_eq!(entry["verified"], expected_verified);
+        assert_eq!(entry["implementations"][0]["id"], "cli");
+        assert_eq!(entry["implementations"][0]["test"], "tests/claude_auth.py");
+        assert_eq!(
+            entry["implementations"][0]["scope"],
+            "logged-out isolated fake home"
+        );
+
+        let other = report("other", None, None, None);
+        assert_eq!(other["reference"]["cli.auth.status"]["verified"], false);
+    }
+
+    #[test]
+    fn cli_agents_verification_tracks_installed_revision() {
+        let current = report(TARGET, None, None, None);
+        let entry = &current["reference"]["cli.agents"];
+        assert_eq!(entry["command"], "agents");
+        assert_eq!(entry["implemented"], true);
+        assert_eq!(entry["available"], true);
+        assert_eq!(
+            entry["verified"],
+            cfg!(all(target_os = "macos", target_arch = "aarch64"))
+        );
+        assert_eq!(entry["implementations"][0]["id"], "cli");
+        assert_eq!(
+            entry["implementations"][0]["test"],
+            "tests/claude_agents.py"
+        );
+
+        let other = report("other", None, None, None);
+        assert_eq!(other["reference"]["cli.agents"]["verified"], false);
+    }
+
+    #[test]
+    fn cli_print_and_stream_verification_tracks_installed_revision() {
+        let current = report(TARGET, None, None, None);
+
+        let print_entry = &current["reference"]["cli.print"];
+        assert_eq!(print_entry["command"], "print");
+        assert_eq!(print_entry["implemented"], true);
+        assert_eq!(print_entry["available"], true);
+        assert_eq!(
+            print_entry["verified"],
+            cfg!(all(target_os = "macos", target_arch = "aarch64"))
+        );
+        assert_eq!(print_entry["contract"]["effect"], "submit");
+        assert_eq!(print_entry["contract"]["output"]["mode"], "json");
+        assert_eq!(print_entry["implementations"][0]["id"], "cli");
+
+        let stream_entry = &current["reference"]["cli.print.stream"];
+        assert_eq!(stream_entry["command"], "print stream");
+        assert_eq!(stream_entry["implemented"], true);
+        assert_eq!(stream_entry["available"], true);
+        assert_eq!(
+            stream_entry["verified"],
+            cfg!(all(target_os = "macos", target_arch = "aarch64"))
+        );
+        assert_eq!(stream_entry["contract"]["effect"], "submit");
+        assert_eq!(stream_entry["contract"]["output"]["mode"], "ndjson");
+        assert_eq!(stream_entry["implementations"][0]["id"], "cli");
+
+        let other = report("other", None, None, None);
+        assert_eq!(other["reference"]["cli.print"]["verified"], false);
+        assert_eq!(other["reference"]["cli.print.stream"]["verified"], false);
+    }
 }
 
 #[cfg(test)]

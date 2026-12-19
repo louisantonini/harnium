@@ -17,11 +17,6 @@ pub const INVENTORY:&[Operation]=&[
         "claude auto-mode reset --help",
     ),
     Operation::discovered(
-        "cli.permissions",
-        "Set the initial permission mode",
-        "claude --help · --permission-mode",
-    ),
-    Operation::discovered(
         "cli.permissions.enable-bypass",
         "Make permission bypass available without activating it",
         "claude --help · --allow-dangerously-skip-permissions",

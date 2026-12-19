@@ -191,11 +191,7 @@ fn sdk_inputs() -> Vec<clap::Arg> {
 
 #[rustfmt::skip]
 pub const INVENTORY:&[Operation]=&[
-    Operation::discovered(
-        "cli.agents",
-        "Open agent view with optional directory filter and dispatch defaults",
-        "claude agents --help",
-    ),
+    super::agents::OPERATION,
     Operation::discovered(
         "cli.respawn",
         "Restart selected background sessions on the current binary",
