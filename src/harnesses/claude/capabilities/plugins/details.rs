@@ -27,7 +27,7 @@ fn handle(args: &[String]) -> Result<Output> {
 
 fn build_args(args: &[String]) -> Result<Vec<&str>> {
     let [name] = args else {
-        return Err("expected cli.plugin.details <NAME>".into());
+        return Err("expected plugin details <NAME>".into());
     };
     if name.trim().is_empty() || name.starts_with('-') {
         return Err("expected a plugin name".into());

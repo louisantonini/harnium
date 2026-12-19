@@ -32,9 +32,9 @@ fn build_args(args: &[String]) -> Result<Vec<&str>> {
         [flag, scope] if flag == "--scope" => Some(scope.as_str()),
         [arg] => Some(
             arg.strip_prefix("--scope=")
-                .ok_or("expected cli.plugin.prune.preview [--scope user|project|local]")?,
+                .ok_or("expected plugin prune preview [--scope user|project|local]")?,
         ),
-        _ => return Err("expected cli.plugin.prune.preview [--scope user|project|local]".into()),
+        _ => return Err("expected plugin prune preview [--scope user|project|local]".into()),
     };
     if let Some(scope) = scope {
         if !matches!(scope, "user" | "project" | "local") {

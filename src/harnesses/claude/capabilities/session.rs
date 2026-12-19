@@ -12,7 +12,7 @@ pub const LIST: Operation = Operation::new(
         let all = match args {
             [] => false,
             [flag] if flag == "--all" => true,
-            _ => return Err("expected list [--all]".into()),
+            _ => return Err("expected instances [--all]".into()),
         };
         Ok(Output::Json(Value::Array(records(all)?)))
     }))

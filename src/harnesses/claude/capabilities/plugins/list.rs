@@ -33,12 +33,12 @@ fn build_args(args: &[String]) -> Result<Vec<&str>> {
         }
         [flag] => {
             let Some(plugin) = flag.strip_prefix("--data-size=") else {
-                return Err("expected cli.plugin.list [--data-size [PLUGIN]]".into());
+                return Err("expected plugin list [--data-size [PLUGIN]]".into());
             };
             validate_plugin(plugin)?;
             native.extend(["--data-size", plugin]);
         }
-        _ => return Err("expected cli.plugin.list [--data-size [PLUGIN]]".into()),
+        _ => return Err("expected plugin list [--data-size [PLUGIN]]".into()),
     }
     Ok(native)
 }

@@ -58,7 +58,7 @@ fn build_args(args: &[String]) -> Result<Vec<&str>> {
     }
 
     let Some(path) = path else {
-        return Err("expected cli.plugin.validate PATH [--strict] [--profile NAME]".into());
+        return Err("expected plugin validate PATH [--strict] [--profile NAME]".into());
     };
 
     let mut native = vec!["plugin", "validate", "--json", path];

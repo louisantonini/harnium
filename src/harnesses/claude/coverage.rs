@@ -76,11 +76,18 @@ fn describe(
             && evidence.is_some_and(|e| e.version == installed)
             && cfg!(all(target_os = "macos", target_arch = "aarch64"));
         verified |= checked;
-        routes.push(
-            json!({"id":route.id,"interface":route.interface,"custom":route.custom,
-        "tested_version":evidence.map(|e|e.version),"test":evidence.map(|e|e.test),"scope":evidence.map(|e|e.scope),"reason":reason,"verified":checked,"available":eligible,
-        "requires_instance":!matches!(route.target,Target::Global(_))}),
-        );
+        let target = match route.target {
+            Target::Global(_) => "global",
+            Target::Session { .. } => "listed_instance",
+            Target::Socket(_) => "interactive_socket",
+        };
+        routes.push(json!({
+            "id":route.id, "interface":route.interface, "custom":route.custom,
+            "access":target, "requires_instance":!matches!(route.target,Target::Global(_)),
+            "tested_version":evidence.map(|e|e.version),
+            "test":evidence.map(|e|e.test), "scope":evidence.map(|e|e.scope),
+            "verified":checked, "available":eligible, "reason":reason,
+        }));
     }
     let interface = match routes.as_slice() {
         [one] => one["interface"].clone(),
@@ -89,10 +96,14 @@ fn describe(
     let requires_instance = op
         .implemented()
         .then(|| routes.iter().all(|r| r["requires_instance"] == true));
-    json!({"contract":op.contract.map(|s|s.describe()),"parameter":op.parameter,
-    "command":op.contract.map(|s|s.path).or(op.parameter.map(|_|"launch")),"group":group,"source":op.source,"usage":op.usage,"interface":interface,
-    "implemented":op.implemented(),"verified":verified,"available":available,
-    "requires_instance":requires_instance,"implementations":routes})
+    json!({
+        "group":group, "source":op.source, "usage":op.usage,
+        "contract":op.contract.map(|s|s.describe()), "parameter":op.parameter,
+        "command":op.contract.map(|s|s.path).or(op.parameter.map(|_|"launch")),
+        "interface":interface, "implemented":op.implemented(),
+        "verified":verified, "available":available,
+        "requires_instance":requires_instance, "implementations":routes
+    })
 }
 
 fn report(installed: &str, instance: Option<&Value>, socket: Option<bool>) -> Value {
@@ -119,6 +130,16 @@ fn report(installed: &str, instance: Option<&Value>, socket: Option<bool>) -> Va
             );
         }
     }
+    let mut access = Map::new();
+    for (name, entry) in &reference {
+        for route in entry["implementations"].as_array().unwrap() {
+            let key = route["access"].as_str().unwrap();
+            let status = access.entry(key).or_insert_with(|| json!({}));
+            if route["verified"] == true || status.get(name).is_none() {
+                status[name] = route["verified"].clone();
+            }
+        }
+    }
     let verified = reference
         .values()
         .filter(|entry| entry["verified"] == true)
@@ -129,11 +150,12 @@ fn report(installed: &str, instance: Option<&Value>, socket: Option<bool>) -> Va
         "counts_provisional":true,
         "unresolved_overlaps":OVERLAPS.iter().map(|(a,b,question)|json!({"operations":[a,b],"question":question})).collect::<Vec<_>>(),
         "counts":{"known":reference.len(),"commands":operations.len(),"implemented":reference.values().filter(|v|v["implemented"]==true).count(),"verified":verified},
-        "groups":groups, "commands":operations,"reference":reference,
+        "verification_by_access":access, "groups":groups, "commands":operations,"reference":reference,
         "instance_id":instance.and_then(|row|row["id"].as_str()),
         "checked_hooks":if tested {HOOKS}else{&[] as &[&str]},
         "tested_platform":"macOS arm64","tested_version":TESTED,
         "limits":[
+            "Verification is scoped to the exercised implementation and fixture. Access summaries cover implemented routes only.",
             "Sources describe the reference revision. Discovery is incomplete.",
             "Capability counts include independently exposed launch controls. Native passthrough alone earns no coverage.",
             "Checked hooks cover context delivery only.",
