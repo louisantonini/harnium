@@ -1,4 +1,5 @@
 pub mod daemon;
+pub mod decisions;
 pub mod exec;
 pub mod hooks;
 pub mod interactive;

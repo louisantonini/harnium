@@ -35,16 +35,6 @@ pub const INVENTORY: &[Operation] = &[
     ),
     // Server-initiated requests (approvals, user input, dynamic tools, auth refresh, attestation)
     Operation::discovered(
-        "protocol.approval.command",
-        "Handle a server approval request for a command execution and return the client decision.",
-        "server->client item/commandExecution/requestApproval (deprecated v1 alias: execCommandApproval) · app-server-protocol/src/protocol/common.rs#ServerRequest::CommandExecutionRequestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::ExecCommandApproval",
-    ),
-    Operation::discovered(
-        "protocol.approval.file_change",
-        "Handle a server approval request for a file change or patch and return the client decision.",
-        "server->client item/fileChange/requestApproval (deprecated v1 alias: applyPatchApproval) · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::ApplyPatchApproval",
-    ),
-    Operation::discovered(
         "protocol.approval.permissions",
         "Handle a server request for additional sandbox or tool permissions and return the grant decision.",
         "server->client item/permissions/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::PermissionsRequestApproval",
