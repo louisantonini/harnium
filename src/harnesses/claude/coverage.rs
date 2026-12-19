@@ -58,6 +58,16 @@ const HOOKS: &[(&str, &str, &str)] = &[
         "allow stop and continue a turn with block feedback or additionalContext",
         "tests/lifecycle.py",
     ),
+    (
+        "SubagentStart",
+        "observe Agent subagent start and deliver additionalContext to subagent model input",
+        "tests/claude_subagent_hooks.py",
+    ),
+    (
+        "SubagentStop",
+        "allow Agent subagent stop and continue a subagent turn with block feedback or additionalContext",
+        "tests/claude_subagent_hooks.py",
+    ),
 ];
 
 pub const CAPABILITIES: Operation = Operation::new(
@@ -306,6 +316,34 @@ mod tests {
             checked.iter().map(|v| v.as_str().unwrap()).collect();
         assert_eq!(checked.len(), unique_checked.len());
         assert_eq!(r["hook_checks"].as_array().unwrap().len(), HOOKS.len());
+    }
+
+    #[test]
+    fn subagent_hook_checks_are_scoped_and_version_gated() {
+        let current = report(TARGET, None, None, None);
+        let expected_verified = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        let checks = current["hook_checks"].as_array().unwrap();
+        for event in ["SubagentStart", "SubagentStop"] {
+            let entry = checks
+                .iter()
+                .find(|item| item["event"] == event)
+                .expect("subagent hook check present");
+            assert_eq!(entry["test"], "tests/claude_subagent_hooks.py");
+            assert_eq!(entry["command"], "launch");
+            assert_eq!(entry["implementation"], "cli");
+            assert_eq!(entry["verified"], expected_verified);
+        }
+
+        let other = report("other", None, None, None);
+        for event in ["SubagentStart", "SubagentStop"] {
+            let entry = other["hook_checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|item| item["event"] == event)
+                .expect("subagent hook check present");
+            assert_eq!(entry["verified"], false);
+        }
     }
 }
 
