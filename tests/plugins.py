@@ -208,7 +208,7 @@ def check(home, port):
     tags = invoke("git", "tag", "-l", cwd=repo)
     assert tags.returncode == 0 and tags.stdout == "", tags.stdout
 
-    assert all(path.startswith("/v1/messages/count_tokens") for path, _ in requests), requests
+    assert requests and all(path.startswith("/v1/messages/count_tokens") for path, _ in requests), requests
     print("cli.plugin.details and cli.plugin.tag.preview checks passed.")
 
 
