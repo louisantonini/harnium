@@ -44,6 +44,9 @@ fn arguments() -> Vec<Arg> {
             .help("Append instructions from a file to the default system prompt"),
         option("tools", "TOOLS"),
         option("disallowed-tools", "RULES"),
+        option("setting-sources", "SOURCES")
+            .help("Comma-separated setting sources to load (user, project, local; empty for none)"),
+        option("settings", "FILE").help("Load additional session settings from a JSON file"),
         option("inspect-socket", "PATH")
             .help("Expose the Bun debugger on an unused private socket"),
         option("on", "EVENT")
@@ -85,17 +88,28 @@ macro_rules! control {
             $name,
             $effect,
             concat!("claude --help · --", $name),
-            $test
+            $test,
+            "print mode with local Messages endpoint"
         )
     };
     ($id:literal,$name:literal,$effect:literal,$source:expr,$test:literal) => {
+        control!(
+            $id,
+            $name,
+            $effect,
+            $source,
+            $test,
+            "print mode with local Messages endpoint"
+        )
+    };
+    ($id:literal,$name:literal,$effect:literal,$source:expr,$test:literal,$scope:literal) => {
         Operation::new(
             $id,
             $effect,
             $source,
             &[
                 Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
-                    .tested_on("2.1.332", $test, "print mode with local Messages endpoint"),
+                    .tested_on("2.1.332", $test, $scope),
             ],
         )
         .parameter($name)
@@ -151,6 +165,22 @@ pub const CONTROLS: &[Operation] = &[
         "disallowed-tools",
         "Supply tool deny rules",
         "tests/tools.py"
+    ),
+    control!(
+        "cli.settings.sources",
+        "setting-sources",
+        "Choose settings sources",
+        "claude --help · --setting-sources",
+        "tests/claude_config.py",
+        "explicit setting sources in print mode with local Messages endpoint"
+    ),
+    control!(
+        "cli.settings",
+        "settings",
+        "Supply session settings from a JSON file",
+        "claude --help · --settings",
+        "tests/claude_config.py",
+        "JSON settings file in print mode with local Messages endpoint"
     ),
     Operation::discovered(
         "cli.continue",
@@ -512,6 +542,20 @@ fn launch(args: &[String]) -> Result<Command> {
         }
         cmd.arg(format!("--disallowedTools={disallowed}"));
     }
+    if let Some(sources) = matches.get_one::<String>("setting-sources") {
+        let mut seen = std::collections::BTreeSet::new();
+        if !sources.is_empty() {
+            for source in sources.split(',') {
+                if !matches!(source, "user" | "project" | "local") || !seen.insert(source) {
+                    return Err("invalid --setting-sources".into());
+                }
+            }
+        }
+        if flags.contains(&"--setting-sources") {
+            return Err("cannot override --setting-sources".into());
+        }
+        cmd.args(["--setting-sources", sources]);
+    }
     if let Some(path) = matches.get_one::<String>("inspect-socket") {
         cmd.env("BUN_INSPECT", super::inspector::endpoint(path)?)
             .env("HARNCTL_CLAUDE_REVISION", super::TARGET);
@@ -537,6 +581,31 @@ fn launch(args: &[String]) -> Result<Command> {
             .entry(event.clone())
             .or_default()
             .push(json!({"type":"command","command":command}));
+    }
+    if let Some(raw) = matches.get_one::<String>("settings") {
+        if raw.is_empty() || raw.chars().any(char::is_control) {
+            return Err("invalid --settings".into());
+        }
+        if flags.contains(&"--settings") {
+            return Err("cannot override --settings".into());
+        }
+        if !hooks.is_empty() {
+            return Err("cannot combine --on with --settings".into());
+        }
+        let path = Path::new(raw)
+            .canonicalize()
+            .map_err(|_| "settings file must exist")?;
+        if !path.is_file() {
+            return Err("settings path must be a file".into());
+        }
+        let content = std::fs::read_to_string(&path)?;
+        let parsed: Value =
+            serde_json::from_str(&content).map_err(|_| "settings file must contain valid JSON")?;
+        if !parsed.is_object() {
+            return Err("settings file must contain a JSON object".into());
+        }
+        let path = path.to_str().ok_or("settings path must be UTF-8")?;
+        cmd.args(["--settings", path]);
     }
     if !hooks.is_empty() {
         if forwarded
@@ -1046,6 +1115,198 @@ mod tests {
             let mut receipt = json!({});
             annotate(&mut receipt, &input).unwrap();
             assert_eq!(receipt["controls"], json!(["cli.model", capability]));
+        }
+    }
+
+    struct TempDir(std::path::PathBuf);
+    impl TempDir {
+        fn new(label: &str) -> Self {
+            let unique = format!(
+                "harnctl-launch-{label}-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            );
+            let dir = std::env::temp_dir().join(unique);
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn setting_sources_validates_and_composes() {
+        for valid in [
+            "",
+            "user",
+            "project",
+            "local",
+            "user,project",
+            "project,local",
+            "user,project,local",
+        ] {
+            let cmd = launch(&["--setting-sources".into(), valid.into()]).unwrap();
+            assert_eq!(
+                cmd.get_args()
+                    .map(|arg| arg.to_str().unwrap())
+                    .collect::<Vec<_>>(),
+                ["--setting-sources", valid]
+            );
+        }
+        let eq_empty = launch(&["--setting-sources=".into()]).unwrap();
+        assert_eq!(
+            eq_empty
+                .get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["--setting-sources", ""]
+        );
+        // Composes with --on without overriding hook settings.
+        let with_hook = launch(&[
+            "--setting-sources".into(),
+            "user".into(),
+            "--on".into(),
+            "Stop".into(),
+            "/bin/echo".into(),
+        ])
+        .unwrap();
+        let argv: Vec<_> = with_hook
+            .get_args()
+            .map(|arg| arg.to_str().unwrap())
+            .collect();
+        assert_eq!(&argv[..3], ["--setting-sources", "user", "--settings"]);
+
+        for bad_val in [
+            "bogus",
+            "User",
+            "managed",
+            "user,",
+            ",user",
+            "user,,project",
+            "user, project",
+            " user",
+            "user,user",
+            "local,user,local",
+        ] {
+            assert!(
+                launch(&["--setting-sources".into(), bad_val.into()]).is_err(),
+                "{bad_val:?}"
+            );
+        }
+        for raw in [
+            "--setting-sources",
+            "--setting-sources user --setting-sources project",
+            "--setting-sources user -- --setting-sources project",
+            "--setting-sources user -- --setting-sources=project",
+        ] {
+            assert!(launch(&args(raw)).is_err(), "{raw}");
+        }
+    }
+
+    #[test]
+    fn settings_file_validates_composes_and_protects_hooks() {
+        let dir = TempDir::new("settings");
+        let valid = dir.0.join("valid.json");
+        std::fs::write(&valid, r#"{"model":"claude-sonnet-4-6"}"#).unwrap();
+        let canonical = valid.canonicalize().unwrap();
+        let canonical_str = canonical.to_str().unwrap();
+
+        let cmd = launch(&[
+            "--setting-sources".into(),
+            "user".into(),
+            "--settings".into(),
+            valid.to_str().unwrap().into(),
+            "--".into(),
+            "-p".into(),
+            "probe".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            cmd.get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            [
+                "--setting-sources",
+                "user",
+                "--settings",
+                canonical_str,
+                "-p",
+                "probe",
+            ]
+        );
+
+        let mut receipt = json!({});
+        annotate(
+            &mut receipt,
+            &[
+                "--setting-sources".into(),
+                "user".into(),
+                "--settings".into(),
+                valid.to_str().unwrap().into(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            receipt["controls"],
+            json!(["cli.settings.sources", "cli.settings"])
+        );
+
+        let invalid_json = dir.0.join("invalid.json");
+        std::fs::write(&invalid_json, "{not-json").unwrap();
+        let non_object = dir.0.join("array.json");
+        std::fs::write(&non_object, "[1, 2, 3]").unwrap();
+        let missing = dir.0.join("missing.json");
+
+        for bad in [
+            vec!["--settings".into()],
+            vec!["--settings".into(), "".into()],
+            vec!["--settings".into(), "bad\x00path".into()],
+            vec!["--settings".into(), r#"{"model":"haiku"}"#.into()],
+            vec!["--settings".into(), dir.0.to_str().unwrap().into()],
+            vec!["--settings".into(), missing.to_str().unwrap().into()],
+            vec!["--settings".into(), invalid_json.to_str().unwrap().into()],
+            vec!["--settings".into(), non_object.to_str().unwrap().into()],
+            vec![
+                "--settings".into(),
+                valid.to_str().unwrap().into(),
+                "--settings".into(),
+                valid.to_str().unwrap().into(),
+            ],
+            vec![
+                "--settings".into(),
+                valid.to_str().unwrap().into(),
+                "--".into(),
+                "--settings".into(),
+                valid.to_str().unwrap().into(),
+            ],
+            vec![
+                "--settings".into(),
+                valid.to_str().unwrap().into(),
+                "--".into(),
+                "--settings={}".into(),
+            ],
+            vec![
+                "--settings".into(),
+                valid.to_str().unwrap().into(),
+                "--on".into(),
+                "Stop".into(),
+                "/bin/echo".into(),
+            ],
+            vec![
+                "--on".into(),
+                "Stop".into(),
+                "/bin/echo".into(),
+                "--settings".into(),
+                valid.to_str().unwrap().into(),
+            ],
+        ] {
+            assert!(launch(&bad).is_err(), "{bad:?}");
         }
     }
 }
