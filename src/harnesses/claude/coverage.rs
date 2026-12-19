@@ -39,6 +39,11 @@ const HOOKS: &[(&str, &str, &str)] = &[
         "tests/claude.py",
     ),
     (
+        "UserPromptSubmit",
+        "allow and block a submitted prompt before model request",
+        "tests/interception.py",
+    ),
+    (
         "PreToolUse",
         "allow and deny a Write before execution",
         "tests/interception.py",
@@ -181,6 +186,14 @@ fn report(
         .values()
         .filter(|entry| entry["verified"] == true)
         .count();
+    let mut checked_hooks = Vec::new();
+    if tested {
+        for &(event, _, _) in HOOKS {
+            if !checked_hooks.contains(&event) {
+                checked_hooks.push(event);
+            }
+        }
+    }
     json!({
         "contract_version":CONTRACT_VERSION,"harness":NAME,"installed_version":installed,"reference_version":TARGET,
         "version_match":installed==TARGET,"coverage":"partial","interface":"native CLI, optional Agent SDK and opt-in Bun inspection",
@@ -189,7 +202,7 @@ fn report(
         "counts":{"known":reference.len(),"commands":operations.len(),"implemented":reference.values().filter(|v|v["implemented"]==true).count(),"verified":verified},
         "verification_by_access":access, "groups":groups, "commands":operations,"reference":reference,
         "instance_id":instance.and_then(|row|row["id"].as_str()),
-        "checked_hooks":HOOKS.iter().filter(|_|tested).map(|h|h.0).collect::<Vec<_>>(),
+        "checked_hooks":checked_hooks,
         "hook_checks":HOOKS.iter().map(|(name,scope,test)|json!({
             "event":name,"scope":scope,"test":test,"verified":tested,"command":"launch","implementation":"cli"
         })).collect::<Vec<_>>(),
@@ -278,6 +291,11 @@ mod tests {
             );
             assert!(names.contains(format!("hook.{event}").as_str()))
         }
+        let checked = r["checked_hooks"].as_array().unwrap();
+        let unique_checked: std::collections::BTreeSet<_> =
+            checked.iter().map(|v| v.as_str().unwrap()).collect();
+        assert_eq!(checked.len(), unique_checked.len());
+        assert_eq!(r["hook_checks"].as_array().unwrap().len(), HOOKS.len());
     }
 }
 

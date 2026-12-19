@@ -1,4 +1,4 @@
-"""Verify a native PreToolUse decision against a disposable local file."""
+"""Verify native UserPromptSubmit and PreToolUse interception in a disposable home."""
 import json
 import os
 from pathlib import Path
@@ -20,6 +20,39 @@ class WriteProbe(Messages):
         return None
 
 
+def check_prompt_veto(home, env):
+    hook = home / "prompt-intercept"
+    hook.write_text("""#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+event = json.load(sys.stdin)
+assert event["hook_event_name"] == "UserPromptSubmit"
+assert Path(event["cwd"]).resolve() == Path.cwd()
+prompt = event["prompt"]
+(Path.cwd() / "prompt.seen").write_text(prompt)
+if prompt == "block-probe":
+    print(json.dumps({"decision": "block", "reason": "fixture-prompt-veto"}))
+""")
+    hook.chmod(0o700)
+    seen = home / "prompt.seen"
+    for prompt in ("allow-probe", "block-probe"):
+        requests.clear()
+        if seen.exists():
+            seen.unlink()
+        result = subprocess.run([*harnctl, "launch", "--on", "UserPromptSubmit", hook,
+                                 "--", "-p", "--", prompt], env=env, cwd=home, timeout=30,
+                                stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        assert result.returncode == 0, (prompt, result.stderr, result.stdout)
+        assert seen.read_text() == prompt
+        if prompt == "block-probe":
+            assert not requests, f"Blocked prompt reached the local endpoint: {requests}"
+            assert "fixture-prompt-veto" in result.stdout and "local-ok" not in result.stdout, result.stdout
+        else:
+            assert "local-ok" in result.stdout, (result.stderr, result.stdout)
+            assert any(prompt in json.dumps(r.get("messages", [])) for r in requests), requests
+    print("UserPromptSubmit allowed the control prompt and blocked the second prompt before model request.")
+
+
 def check(home, server):
     config = home / ".claude"
     config.mkdir()
@@ -30,6 +63,7 @@ def check(home, server):
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True, theme="dark",
         projects={str(home): dict(hasTrustDialogAccepted=True)})))
+    check_prompt_veto(home, env)
     hook = home / "intercept"
     hook.write_text("""#!/usr/bin/env python3
 import json, sys
