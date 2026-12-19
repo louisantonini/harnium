@@ -468,11 +468,6 @@ pub const INVENTORY:&[Operation]=&[
         "chat:imagePaste",
     ),
     Operation::discovered(
-        "interactive.key.chat.clear-input",
-        "Clear the current input",
-        "chat:clearInput",
-    ),
-    Operation::discovered(
         "interactive.key.chat.clear-screen",
         "Clear the terminal display",
         "chat:clearScreen",
@@ -818,3 +813,12 @@ pub const INVENTORY:&[Operation]=&[
         "agents:setGroup",
     ),
 ];
+
+/// Native interactive invocations collapsed into canonical operations:
+/// `(canonical_id, invocation_id, usage, source)`.
+pub const INVOCATIONS: &[(&str, &str, &str, &str)] = &[(
+    "interactive.key.chat.clear-screen",
+    "interactive.key.chat.clear-input",
+    "Clear the terminal display (binds to the same redraw handler as chat:clearScreen in 2.1.332; does not clear composer input)",
+    "chat:clearInput",
+)];

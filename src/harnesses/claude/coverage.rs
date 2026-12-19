@@ -7,24 +7,14 @@ use serde_json::{Map, Value, json};
 const TESTED: &str = "2.1.332";
 const OVERLAPS: &[(&str, &str, &str)] = &[
     (
-        "turn.interrupt",
-        "interactive.key.app.interrupt",
-        "Does the key interrupt only the current turn?",
+        "usage",
+        "interactive.command.usage",
+        "Compare /usage session totals and plan limits with SDK Query.usage.",
     ),
     (
-        "task.background",
-        "interactive.key.task.background",
-        "Compare eligible tasks and the number affected.",
-    ),
-    (
-        "session.rename",
-        "interactive.command.rename",
-        "Compare persisted title and live session effects.",
-    ),
-    (
-        "cli.update",
-        "interactive.command.restart",
-        "Check whether /update installs a release or aliases /restart.",
+        "interactive.key.app.redraw",
+        "interactive.key.chat.clear-screen",
+        "Verify whether Global app:redraw shares stdout.forceRedraw() semantics with Chat chat:clearScreen beyond context guards.",
     ),
 ];
 const HOOKS: &[(&str, &str, &str)] = &[
@@ -183,14 +173,23 @@ fn describe(
     let requires_instance = op
         .implemented()
         .then(|| routes.iter().all(|r| r["requires_instance"] == true));
-    json!({
+    let mut entry = json!({
         "group":group, "source":op.source, "usage":op.usage,
         "contract":op.contract.map(|s|s.describe()), "parameter":op.parameter,
         "command":op.contract.map(|s|s.path).or(op.parameter.map(|_|"launch")),
         "interface":interface, "implemented":op.implemented(),
         "verified":verified, "available":available,
         "requires_instance":requires_instance, "implementations":routes
-    })
+    });
+    let invocations: Vec<Value> = super::capabilities::interactive::INVOCATIONS
+        .iter()
+        .filter(|&&(canonical, _, _, _)| canonical == op.name)
+        .map(|&(_, id, usage, source)| json!({"id": id, "usage": usage, "source": source}))
+        .collect();
+    if !invocations.is_empty() {
+        entry["invocations"] = Value::Array(invocations);
+    }
+    entry
 }
 
 fn report(
@@ -697,6 +696,49 @@ mod tests {
         let other = report("other", None, None, None);
         assert_eq!(other["reference"]["cli.print"]["verified"], false);
         assert_eq!(other["reference"]["cli.print.stream"]["verified"], false);
+    }
+
+    #[test]
+    fn interactive_invocations_and_overlaps_maintain_inventory_integrity() {
+        let r = report(TARGET, None, None, None);
+        let reference = r["reference"].as_object().unwrap();
+        let mut ids = std::collections::BTreeSet::new();
+        for &(canonical, id, usage, source) in super::super::capabilities::interactive::INVOCATIONS
+        {
+            assert!(ids.insert(id) && !reference.contains_key(id));
+            assert!(
+                reference[canonical]["invocations"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!({"id": id, "usage": usage, "source": source}))
+            );
+        }
+
+        // Specific deduplicated alias preserves exact ID/source and corrected usage.
+        assert!(!reference.contains_key("interactive.key.chat.clear-input"));
+        let clear_screen = &reference["interactive.key.chat.clear-screen"];
+        let clear_invocations = clear_screen["invocations"].as_array().unwrap();
+        assert_eq!(clear_invocations.len(), 1);
+        assert_eq!(
+            clear_invocations[0]["id"],
+            "interactive.key.chat.clear-input"
+        );
+        assert_eq!(clear_invocations[0]["source"], "chat:clearInput");
+        assert!(
+            clear_invocations[0]["usage"]
+                .as_str()
+                .unwrap()
+                .contains("does not clear composer input")
+        );
+
+        // Prompt submit/queue remain distinct from draft-state keybindings.
+        for distinct in [
+            "interactive.key.chat.submit",
+            "interactive.key.chat.queue-submit",
+        ] {
+            assert!(reference.contains_key(distinct), "missing {distinct}");
+            assert!(reference[distinct].get("invocations").is_none());
+        }
     }
 }
 
