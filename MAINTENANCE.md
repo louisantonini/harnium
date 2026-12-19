@@ -3,6 +3,7 @@
 ## Scope
 
 Prioritise complete coverage of the target harness over adding harnesses.
+Defer attachment to running instances launched without the required control interface. Track it separately from discovery, saved-session resume and live control through an existing interface.
 Maintain one target revision per harness. A new target replaces the previous one.
 Version the public CLI contract independently of harness releases.
 
