@@ -237,11 +237,6 @@ pub const INVENTORY: &[Operation] = &[
         "cli/src/main.rs#Subcommand::Agents, cli/src/main.rs#AgentsCommand, tui/src/app/agents_overview.rs",
     ),
     Operation::discovered(
-        "launch.exec",
-        "Run Codex non-interactively from a prompt argument or stdin (reconciles `exec` and alias `e`)",
-        "cli/src/main.rs#Subcommand::Exec, exec/src/cli.rs#Cli",
-    ),
-    Operation::discovered(
         "launch.review",
         "Run a non-interactive code review against uncommitted changes, a base branch, a commit, or custom instructions (reconciles `review` and `exec review`; overlaps App Server `client->server review/start`)",
         "cli/src/main.rs#Subcommand::Review, exec/src/cli.rs#Command::Review, exec/src/cli.rs#ReviewArgs",

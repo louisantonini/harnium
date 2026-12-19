@@ -1,3 +1,4 @@
+pub mod exec;
 pub mod hooks;
 pub mod interactive;
 pub mod launch;
