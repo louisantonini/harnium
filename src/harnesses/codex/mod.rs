@@ -7,7 +7,7 @@ use interfaces::native::capture as native;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = "0.179.0";
-pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing and reading use a disposable stdio App Server scoped to an explicit `--project` directory.";
+pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nLaunch runs interactive Codex TUI with `--model`, `--resume`, `--fork`, and native passthrough after `--`. Exec runs non-interactive Codex prompts via native JSONL. Persisted session listing and reading use a disposable stdio App Server scoped to an explicit `--project` directory.";
 
 pub const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),

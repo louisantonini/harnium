@@ -67,6 +67,16 @@ const OVERLAPS: &[(&str, &str, &str)] = &[
         "Compare exec --subagents/--no-subagents launch flag with config/feature toggles.",
     ),
     (
+        "launch.control.resume",
+        "session.thread.resume",
+        "Compare interactive launch --resume handoff with App Server thread/resume and CLI resume.",
+    ),
+    (
+        "launch.control.fork",
+        "session.thread.fork",
+        "Compare interactive launch --fork handoff with App Server thread/fork and CLI fork.",
+    ),
+    (
         "session.thread.resume",
         "interactive.command.resume",
         "Compare thread/resume and CLI resume with in-session /resume.",
@@ -219,8 +229,8 @@ pub(crate) fn report(installed: &str) -> Value {
         "hook_checks": [],
         "tested_platform": "macOS arm64", "tested_version": TESTED,
         "limits": [
-            "Implemented operations are capabilities discovery, interactive launch (launch.interactive), the guarded --model control (launch.control.model), typed non-interactive exec (launch.exec), and persisted session listing/reading (session.thread.list, session.thread.read) over a disposable stdio App Server; session resume/fork, live App Server mutations, hooks, interactive TUI controls, and subagent operations remain unimplemented.",
-            "Verification is scoped to the exercised implementation and fixture. Interactive launch and --model handoff are verified in a disposable isolated PTY with a local mock provider and no live model requests; non-interactive exec is verified against a local mock Responses endpoint; persisted session reads are verified against isolated local Codex sessions with cross-project isolation checks. Native passthrough alone earns no coverage.",
+            "Implemented operations are capabilities discovery, interactive launch (launch.interactive), guarded launch controls (--model, --resume, --fork), typed non-interactive exec (launch.exec), and persisted session listing/reading (session.thread.list, session.thread.read) over a disposable stdio App Server; live App Server mutations, hooks, interactive TUI controls, and subagent operations remain unimplemented.",
+            "Verification is scoped to the exercised implementation and fixture. Interactive launch, --model, --resume, and --fork handoffs are verified in a disposable isolated PTY with a local mock provider and no live model requests (handoff does not claim turn delivery); non-interactive exec is verified against a local mock Responses endpoint; persisted session reads are verified against isolated local Codex sessions with cross-project isolation checks. Native passthrough alone earns no coverage.",
             "Sources describe the reference revision (rust-v0.179.0). Cross-interface overlaps remain provisional until contracts are implemented and compared."
         ]
     })
@@ -236,7 +246,7 @@ mod tests {
         let r = report("0.178.0");
         assert_eq!(r["version_match"], false);
         assert_eq!(r["counts"]["verified"], 0);
-        assert_eq!(r["counts"]["implemented"], 6);
+        assert_eq!(r["counts"]["implemented"], 8);
         assert_eq!(r["reference"]["capabilities"]["verified"], false);
         assert_eq!(r["reference"]["launch.interactive"]["implemented"], true);
         assert_eq!(r["reference"]["launch.interactive"]["verified"], false);
@@ -244,6 +254,12 @@ mod tests {
         assert_eq!(r["reference"]["launch.control.model"]["implemented"], true);
         assert_eq!(r["reference"]["launch.control.model"]["verified"], false);
         assert_eq!(r["reference"]["launch.control.model"]["available"], true);
+        assert_eq!(r["reference"]["launch.control.resume"]["implemented"], true);
+        assert_eq!(r["reference"]["launch.control.resume"]["verified"], false);
+        assert_eq!(r["reference"]["launch.control.resume"]["available"], true);
+        assert_eq!(r["reference"]["launch.control.fork"]["implemented"], true);
+        assert_eq!(r["reference"]["launch.control.fork"]["verified"], false);
+        assert_eq!(r["reference"]["launch.control.fork"]["available"], true);
         assert_eq!(r["reference"]["session.thread.list"]["implemented"], true);
         assert_eq!(r["reference"]["session.thread.list"]["verified"], false);
         assert_eq!(r["reference"]["session.thread.list"]["available"], false);
@@ -261,20 +277,29 @@ mod tests {
         assert_eq!(r["version_match"], true);
         assert_eq!(r["harness"], "codex");
         assert_eq!(r["counts"]["commands"], 5);
-        assert_eq!(r["counts"]["implemented"], 6);
+        assert_eq!(r["counts"]["implemented"], 8);
         assert_eq!(r["commands"]["launch"], "launch.interactive");
         assert_eq!(r["commands"]["exec"], "launch.exec");
         assert_eq!(r["commands"]["session list"], "session.thread.list");
         assert_eq!(r["commands"]["session read"], "session.thread.read");
         assert_eq!(r["reference"]["launch.control.model"]["command"], "launch");
         assert_eq!(r["reference"]["launch.control.model"]["parameter"], "model");
+        assert_eq!(r["reference"]["launch.control.resume"]["command"], "launch");
+        assert_eq!(
+            r["reference"]["launch.control.resume"]["parameter"],
+            "resume"
+        );
+        assert_eq!(r["reference"]["launch.control.fork"]["command"], "launch");
+        assert_eq!(r["reference"]["launch.control.fork"]["parameter"], "fork");
         assert_eq!(r["reference"]["session.thread.list"]["available"], true);
         assert_eq!(r["reference"]["session.thread.read"]["available"], true);
         if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            assert_eq!(r["counts"]["verified"], 6);
+            assert_eq!(r["counts"]["verified"], 8);
             assert_eq!(r["reference"]["capabilities"]["verified"], true);
             assert_eq!(r["reference"]["launch.interactive"]["verified"], true);
             assert_eq!(r["reference"]["launch.control.model"]["verified"], true);
+            assert_eq!(r["reference"]["launch.control.resume"]["verified"], true);
+            assert_eq!(r["reference"]["launch.control.fork"]["verified"], true);
             assert_eq!(r["reference"]["launch.exec"]["verified"], true);
             assert_eq!(r["reference"]["session.thread.list"]["verified"], true);
             assert_eq!(r["reference"]["session.thread.read"]["verified"], true);
