@@ -2,9 +2,9 @@
 
 A CLI for controlling coding agent harnesses.
 
-Provide complete, verified access to the capabilities of each supported harness.
+Provide complete, verified coverage of the [operations](ARCHITECTURE.md#operations) of each supported harness.
 
-For each capability, prefer a provider-supported interface and use custom instrumentation only where support is missing.
+Prefer provider-supported interfaces. Use custom instrumentation only where they cannot meet the operation contract for the target instance.
 
 ## Responsibilities
 
@@ -15,4 +15,4 @@ For each capability, prefer a provider-supported interface and use custom instru
 
 ## Design
 
-[Architecture](ARCHITECTURE.md) · [Harness maintenance](MAINTENANCE.md)
+[Architecture](ARCHITECTURE.md) · [Harness maintenance](MAINTENANCE.md) · [Coverage accounting](MAINTENANCE.md#coverage)
