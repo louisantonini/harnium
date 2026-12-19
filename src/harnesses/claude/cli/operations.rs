@@ -31,11 +31,7 @@ pub const OPERATIONS: &[Operation] = &[
         "Request model feedback on custom auto mode rules",
         "claude auto-mode critique --help",
     ),
-    Operation::discovered(
-        "cli.auto-mode.defaults",
-        "Read default auto mode rules",
-        "claude auto-mode defaults --help",
-    ),
+    super::defaults::OPERATION,
     Operation::discovered(
         "cli.auto-mode.reset",
         "Remove user auto mode overrides",
@@ -236,11 +232,7 @@ pub const OPERATIONS: &[Operation] = &[
         "Install a plugin from a marketplace",
         "claude plugin install --help",
     ),
-    Operation::discovered(
-        "cli.plugin.list",
-        "List installed plugins and optional data sizes",
-        "claude plugin list --help",
-    ),
+    super::plugins::OPERATION,
     Operation::discovered(
         "cli.plugin.available",
         "List plugins available through marketplaces",
@@ -306,11 +298,7 @@ pub const OPERATIONS: &[Operation] = &[
         "Register a marketplace source",
         "claude plugin marketplace add --help",
     ),
-    Operation::discovered(
-        "cli.plugin.marketplace.list",
-        "List registered marketplaces",
-        "claude plugin marketplace list --help",
-    ),
+    super::marketplaces::OPERATION,
     Operation::discovered(
         "cli.plugin.marketplace.remove",
         "Remove a registered marketplace",

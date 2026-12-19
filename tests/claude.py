@@ -75,6 +75,34 @@ def check(home, port):
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True, theme="dark", lastOnboardingVersion=caps["installed_version"],
         projects={str(home): dict(hasTrustDialogAccepted=True)})))
+    def compare(operation, native, *options):
+        expected = invoke("claude", *native, *options)
+        assert expected.returncode == 0, expected.stderr
+        actual = json.loads(cli(operation, *options))
+        assert actual == json.loads(expected.stdout), (operation, options)
+        return actual
+
+    rules = "cli.auto-mode.defaults"
+    defaults = compare(rules, ["auto-mode", "defaults"])
+    filtered = compare(rules, ["auto-mode", "defaults"], "--label", "Test")
+    assert filtered != defaults and filtered == json.loads(cli(rules, "--label=test"))
+    compare("cli.plugin.marketplace.list", ["plugin", "marketplace", "list", "--json"])
+    plugins = "cli.plugin.list"
+    native = ["plugin", "list", "--json"]
+    # Built-ins appear in plugin list but cannot be targeted by --data-size.
+    root = config / "plugins"
+    plugin = root / "cache/test/iris/1"
+    (plugin / ".claude-plugin").mkdir(parents=True)
+    (plugin / ".claude-plugin/plugin.json").write_text(json.dumps(dict(name="iris", version="1.0.0")))
+    entry = dict(scope="user", installPath=str(plugin), version="1.0.0")
+    (root / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {"iris@test": [entry]}}))
+    compare(plugins, native)
+    compare(plugins, native, "--data-size")
+    sized = compare(plugins, native, "--data-size", "iris@test")
+    assert sized == json.loads(cli(plugins, "--data-size=iris@test"))
+    missing = invoke(binary, "claude", plugins, "--data-size", "missing-test-plugin")
+    assert missing.returncode != 0 and not missing.stdout
+    print("Default rules, plugin and marketplace outputs matched Claude CLI.")
     hook = home / "user's hook"
     hook.write_text("""#!/usr/bin/env python3
 import sys, json

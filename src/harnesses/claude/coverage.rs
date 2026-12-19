@@ -12,6 +12,9 @@ const CHECKED: &[&str] = &[
     "logs",
     "attach",
     "stop",
+    "cli.auto-mode.defaults",
+    "cli.plugin.list",
+    "cli.plugin.marketplace.list",
 ];
 const HOOKS: &[&str] = &["SessionStart", "UserPromptSubmit"];
 
