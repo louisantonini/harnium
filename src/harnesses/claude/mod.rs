@@ -174,21 +174,8 @@ pub fn execute(
         serde_json::json!({"capability":op.name,"implementation":selected.id,"outcome":status});
     if let Some(mut trace) = trace {
         let mut receipt = meta.clone();
-        if op.name == launch::LAUNCH.name {
-            let flags = args
-                .iter()
-                .take_while(|a| a.as_str() != "--")
-                .map(|a| a.split('=').next().unwrap())
-                .collect::<Vec<_>>();
-            receipt["controls"] = serde_json::json!(
-                launch::CONTROLS
-                    .iter()
-                    .filter(|op| op
-                        .parameter
-                        .is_some_and(|p| flags.contains(&format!("--{p}").as_str())))
-                    .map(|op| op.name)
-                    .collect::<Vec<_>>()
-            );
+        if op.name == launch::LAUNCH.name && outcome.is_ok() {
+            launch::annotate(&mut receipt, args)?;
         }
         writeln!(trace, "{receipt}")?;
     }

@@ -27,7 +27,23 @@ const OVERLAPS: &[(&str, &str, &str)] = &[
         "Check whether /update installs a release or aliases /restart.",
     ),
 ];
-const HOOKS: &[&str] = &["SessionStart", "UserPromptSubmit"];
+const HOOKS: &[(&str, &str, &str)] = &[
+    (
+        "SessionStart",
+        "additional context reached model input",
+        "tests/claude.py",
+    ),
+    (
+        "UserPromptSubmit",
+        "additional context reached model input",
+        "tests/claude.py",
+    ),
+    (
+        "PreToolUse",
+        "allow and deny a Write before execution",
+        "tests/interception.py",
+    ),
+];
 
 pub const CAPABILITIES: Operation = Operation::new(
     "capabilities",
@@ -83,7 +99,8 @@ fn describe(
         };
         routes.push(json!({
             "id":route.id, "interface":route.interface, "custom":route.custom,
-            "access":target, "requires_instance":!matches!(route.target,Target::Global(_)),
+            "access":target, "observation":matches!(route.target,Target::Socket(_)).then_some("snapshot"),
+            "requires_instance":!matches!(route.target,Target::Global(_)),
             "tested_version":evidence.map(|e|e.version),
             "test":evidence.map(|e|e.test), "scope":evidence.map(|e|e.scope),
             "verified":checked, "available":eligible, "reason":reason,
@@ -152,13 +169,16 @@ fn report(installed: &str, instance: Option<&Value>, socket: Option<bool>) -> Va
         "counts":{"known":reference.len(),"commands":operations.len(),"implemented":reference.values().filter(|v|v["implemented"]==true).count(),"verified":verified},
         "verification_by_access":access, "groups":groups, "commands":operations,"reference":reference,
         "instance_id":instance.and_then(|row|row["id"].as_str()),
-        "checked_hooks":if tested {HOOKS}else{&[] as &[&str]},
+        "checked_hooks":HOOKS.iter().filter(|_|tested).map(|h|h.0).collect::<Vec<_>>(),
+        "hook_checks":HOOKS.iter().map(|(name,scope,test)|json!({
+            "event":name,"scope":scope,"test":test,"verified":tested,"command":"launch","implementation":"cli"
+        })).collect::<Vec<_>>(),
         "tested_platform":"macOS arm64","tested_version":TESTED,
         "limits":[
             "Verification is scoped to the exercised implementation and fixture. Access summaries cover implemented routes only.",
             "Sources describe the reference revision. Discovery is incomplete.",
             "Capability counts include independently exposed launch controls. Native passthrough alone earns no coverage.",
-            "Checked hooks cover context delivery only.",
+            "Hook checks verify specific responses through launch. Other event responses remain unverified.",
             "Inspector availability confirms access and launch revision only. UI state can change.",
             "The inspector socket grants full debugger access to anyone who can connect.",
             "SDK query methods require an SDK session."
@@ -230,7 +250,12 @@ mod tests {
         for (a, b, _) in OVERLAPS {
             assert!(names.contains(a) && names.contains(b));
         }
-        for event in HOOKS {
+        for (event, _, test) in HOOKS {
+            assert!(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join(test)
+                    .is_file()
+            );
             assert!(names.contains(format!("hook.{event}").as_str()))
         }
     }

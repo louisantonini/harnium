@@ -25,6 +25,8 @@ def verify(test, expected, binary):
             if record["outcome"] in ("observed", "handoff_requested"):
                 for key in [record["capability"], *record.get("controls", [])]:
                     seen.add((key, record["implementation"]))
+                for event in record.get("hooks", []):
+                    seen.add(("hook." + event, record["implementation"]))
         if missing := expected - seen:
             raise RuntimeError(f"{test} did not exercise {sorted(missing)}")
         print(f"{test} passed ({len(expected)} claims)")
@@ -48,6 +50,9 @@ def main():
         for route in entry["implementations"]:
             if route["verified"]:
                 by_test.setdefault(route["test"], set()).add((key, route["id"]))
+    for hook in caps["hook_checks"]:
+        if hook["verified"]:
+            by_test.setdefault(hook["test"], set()).add(("hook." + hook["event"], hook["implementation"]))
     if not by_test or not caps["version_match"]:
         parser.error("No applicable checks for installed version and platform")
     if unknown := set(args.tests) - by_test.keys():

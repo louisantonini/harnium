@@ -16,6 +16,9 @@ class Messages(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def tool_request(self, body):
+        return None
+
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         requests.append(body)
@@ -29,9 +32,17 @@ class Messages(BaseHTTPRequestHandler):
 
         event("message_start", message=dict(id="msg_test", type="message", role="assistant",
               model=body["model"], content=[], usage=dict(input_tokens=8, output_tokens=0)))
-        event("content_block_start", index=0, content_block=dict(type="text", text=""))
-        event("content_block_delta", index=0, delta=dict(type="text_delta", text="local-ok"))
+        tool = self.tool_request(body)
+        if tool:
+            name, payload = tool
+            event("content_block_start", index=0, content_block=dict(
+                type="tool_use", id="toolu_probe", name=name, input={}))
+            event("content_block_delta", index=0, delta=dict(
+                type="input_json_delta", partial_json=json.dumps(payload)))
+        else:
+            event("content_block_start", index=0, content_block=dict(type="text", text=""))
+            event("content_block_delta", index=0, delta=dict(type="text_delta", text="local-ok"))
         event("content_block_stop", index=0)
-        event("message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None),
+        event("message_delta", delta=dict(stop_reason="tool_use" if tool else "end_turn", stop_sequence=None),
               usage=dict(output_tokens=1))
         event("message_stop")

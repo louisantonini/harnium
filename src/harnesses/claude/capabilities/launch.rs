@@ -11,10 +11,14 @@ fn arguments() -> Vec<Arg> {
         option("effort", "LEVEL").value_parser(["low", "medium", "high", "xhigh", "max"]),
         option("resume", "SESSION_ID"),
         flag("fork-session").requires("resume"),
-        option("session-id", "UUID").requires("fork-session"),
+        option("session-id", "UUID")
+            .requires("fork-session")
+            .help("Set a distinct ID for the fork"),
         option("append-system-prompt", "TEXT"),
-        option("inspect-socket", "PATH"),
+        option("inspect-socket", "PATH")
+            .help("Expose the Bun debugger on an unused private socket"),
         option("on", "EVENT")
+            .help("Register an executable for a native hook")
             .num_args(2)
             .value_names(["EVENT", "EXECUTABLE"])
             .action(ArgAction::Append),
@@ -114,11 +118,38 @@ fn uuid(s: &str) -> bool {
         })
 }
 
+fn parse(args: &[String]) -> Result<clap::ArgMatches> {
+    Ok(LAUNCH
+        .contract
+        .unwrap()
+        .parser()
+        .try_get_matches_from(std::iter::once("launch").chain(args.iter().map(String::as_str)))?)
+}
+
+pub fn annotate(receipt: &mut Value, args: &[String]) -> Result<()> {
+    let matches = parse(args)?;
+    receipt["controls"] = json!(
+        CONTROLS
+            .iter()
+            .filter(|op| op.parameter.is_some_and(
+                |p| matches.value_source(p) == Some(clap::parser::ValueSource::CommandLine)
+            ))
+            .map(|op| op.name)
+            .collect::<Vec<_>>()
+    );
+    receipt["hooks"] = json!(
+        matches
+            .get_occurrences::<String>("on")
+            .into_iter()
+            .flatten()
+            .filter_map(|mut pair| pair.next())
+            .collect::<Vec<_>>()
+    );
+    Ok(())
+}
+
 fn launch(args: &[String]) -> Result<Command> {
-    let matches =
-        LAUNCH.contract.unwrap().parser().try_get_matches_from(
-            std::iter::once("launch").chain(args.iter().map(String::as_str)),
-        )?;
+    let matches = parse(args)?;
     let mut cmd = Command::new(super::NAME);
     let forwarded: Vec<_> = matches
         .get_many::<String>("native")
