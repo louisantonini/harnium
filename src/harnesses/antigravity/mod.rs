@@ -1,6 +1,8 @@
 mod capabilities {
     pub mod acp;
     #[allow(dead_code)]
+    pub mod acp_fork;
+    #[allow(dead_code)]
     pub mod acp_options;
     #[allow(dead_code)]
     pub mod acp_permission;
@@ -13,6 +15,10 @@ mod capabilities {
     pub mod session;
 }
 pub mod interfaces;
+#[allow(dead_code)]
+pub mod acp_options_runtime;
+#[allow(dead_code)]
+pub mod acp_permission_client;
 #[allow(dead_code)]
 pub mod acp_runtime;
 
