@@ -19,9 +19,13 @@ try {
         throw new Error("missing SDK exports");
     const request = raw ? JSON.parse(raw) : {};
     let result;
-    switch (action) {
+    const local = () => listSessions({dir: request.dir, includeWorktrees: false});
+    // Single-session SDK calls also search sibling worktrees.
+    if (request.id && !(await local()).some(row => row.sessionId === request.id)) {
+        result = null;
+    } else switch (action) {
         case "probe": result = true; break;
-        case "list": result = await listSessions({dir: request.dir, includeWorktrees: false}); break;
+        case "list": result = await local(); break;
         case "info": result = await getSessionInfo(request.id, {dir: request.dir}); break;
         case "messages": {
             const info = await getSessionInfo(request.id, {dir: request.dir});
@@ -63,6 +67,11 @@ try {
             break;
         }
         default: throw new Error("unsupported operation");
+    }
+    if (action === "messages" || action === "subagent-messages") {
+        for (const row of result ?? []) {
+            if (row.type === "system" && row.message === undefined) row.message = null;
+        }
     }
     process.stdout.write(JSON.stringify(result ?? null));
 } catch {

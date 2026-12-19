@@ -76,7 +76,18 @@ def check(home, port, package):
     first_two = cli("session", "messages", sid, "--limit", "2", *args)
     next_two = cli("session", "messages", sid, "--offset", "2", "--limit", "2", *args)
     assert first_two + next_two == messages
+    transcript, = (config / "projects").glob(f"*/{sid}.jsonl")
+    boundary = dict(type="system", subtype="compact_boundary", sessionId=sid,
+                    uuid="fc2837aa-4459-40ea-9945-65831edce971",
+                    timestamp="2026-12-19T13:00:00Z")
+    rows = [json.loads(line) for line in transcript.read_text().splitlines()]
+    index = next(i for i, row in enumerate(rows) if row.get("uuid") == messages[-1]["uuid"])
+    boundary["parentUuid"] = rows[index]["parentUuid"]
+    rows[index]["parentUuid"] = boundary["uuid"]
+    rows.insert(index, boundary)
+    transcript.write_text("".join(json.dumps(row) + "\n" for row in rows))
     with_system = cli("session", "messages", sid, "--include-system-messages", *args)
+    assert any(m["uuid"] == boundary["uuid"] and m["message"] is None for m in with_system), [m["type"] for m in with_system]
     assert [m for m in with_system if m["type"] in ("user", "assistant")] == messages
     assert cli("session", "subagents", sid, *args) == []
     sub_run = run("claude", "-p", "--tools", "Agent", "--allowedTools", "Agent",
@@ -95,7 +106,14 @@ def check(home, port, package):
     sub_second = cli("session", "subagent-messages", sub_sid, agent_id, "--offset", "1", "--limit", "1", *args)
     assert sub_first + sub_second == sub_messages
     other = home / "other"
-    other.mkdir()
+    for command in [
+        ("git", "init", "-q"),
+        ("git", "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+         "commit", "--allow-empty", "-qm", "fixture"),
+        ("git", "worktree", "add", "--detach", str(other)),
+    ]:
+        proc = run(*command)
+        assert not proc.returncode, proc.stderr
     assert cli("session", "list", "--sdk", package, "--project", other) == []
     assert run(*harnctl, "session", "info", sid, "--sdk", package, "--project", other).returncode
     assert run(*harnctl, "session", "messages", sid, "--sdk", package, "--project", other).returncode
