@@ -50,7 +50,16 @@ Session and turn commands use a disposable ACP connection and a canonical `--pro
 `hooks create --project DIR` creates a new `.agents/hooks.json` with executable handlers. Existing files are preserved. A `--pre-invocation` handler can inject steps before a follow-up model call.
 `permission prompt` and `question prompt` accept one JSON reply on stdin after the matching request. Replies echo `session_id`, `request_id` and `tool_call_id` with their original types.
 Permission replies include a `decision` such as `reject_once`. Question replies include a `content` object mapping form fields to string values from the emitted schema.
-`usage` and authenticated ACP commands require an existing AGY login. The verifier's `--agy-account` option creates conversations and consumes model quota.
+`usage` and authenticated ACP commands require an existing AGY login.
+The verifier's `--agy-account` option creates conversations and consumes model quota. `--agy-child` adds a single Hydrogen child.
+
+#### Subagents
+
+`subagent list --brain DIR --parent ID` reads the parent’s direct child registry. The standard brain directory is `~/.gemini/antigravity-cli/brain`.
+`subagent activity --brain DIR --parent ID --child ID` returns the latest recorded step metadata for a registered child. `--limit` defaults to 20.
+`subagent events --root ID` accepts one native hook JSON object per line on stdin and emits matching descendant events as NDJSON.
+Handlers for `SessionStart`, `PreInvocation`, `PostInvocation` and `Stop` supply lifecycle records.
+An idle child can retain registry state `SUBAGENT_STATE_ALIVE` while its `Stop` event reports `fully_idle`.
 
 ## Design
 

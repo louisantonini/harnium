@@ -24,6 +24,7 @@ mod capabilities {
     pub mod models;
     pub mod print;
     pub mod session;
+    pub mod subagents;
 }
 #[allow(dead_code)]
 pub mod acp_options_runtime;
@@ -49,6 +50,7 @@ const GROUPS: &[(&str, &[Operation])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
     ("hooks", capabilities::hooks::INVENTORY),
     ("instance", &[capabilities::instances::DISCOVER]),
+    ("subagents", capabilities::subagents::INVENTORY),
     ("launch", launch::INVENTORY),
     ("print", print::INVENTORY),
     ("session", session::INVENTORY),

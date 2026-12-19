@@ -42,7 +42,11 @@ def main():
     parser.add_argument("--sdk", type=Path, help="Local Claude Agent SDK package directory")
     parser.add_argument("--agy-account", action="store_true",
                         help="Include authenticated Antigravity checks that create sessions and consume model quota")
+    parser.add_argument("--agy-child", action="store_true",
+                        help="Also run the authenticated single-child Hydrogen lifecycle fixture with --agy-account")
     args = parser.parse_args()
+    if args.agy_child and (args.harness != "antigravity" or not args.agy_account):
+        parser.error("--agy-child requires --harness antigravity --agy-account")
     binary = args.binary.resolve(strict=True)
     if args.harness == "claude":
         subprocess.run([sys.executable, "-B", ROOT / "tests/contracts.py", binary], check=True)
@@ -76,6 +80,11 @@ def main():
                 if args.tests:
                     parser.error(f"{test} requires --agy-account")
                 print(f"Skipped {test} without --agy-account")
+                continue
+            if test == "tests/antigravity_subagents.py" and not args.agy_child:
+                if args.tests:
+                    parser.error(f"{test} requires --agy-child")
+                print(f"Skipped {test} without --agy-child")
                 continue
             if test in sdk_tests and not args.sdk:
                 if args.tests:

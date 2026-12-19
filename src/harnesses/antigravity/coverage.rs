@@ -182,13 +182,15 @@ fn report(version: &str) -> Value {
                     "acp" => "acp_stdio",
                     "terminal-process" => "process",
                     "hooks-json" => "workspace",
+                    "agy-files" => "conversation_files",
+                    "agy-hook-input" => "hook_input",
                     _ => "global",
                 };
                 access.entry(kind).or_insert_with(|| json!({}))[op.name] = json!(verified);
                 let available = match (op.name, version, route.id) {
                     ("capabilities", _, _) => Some(true),
                     (_, v, _) if v != TARGET => Some(false),
-                    (_, _, "hooks-json") => None,
+                    (_, _, "hooks-json" | "agy-files" | "agy-hook-input") => None,
                     (_, _, "terminal-process") => Some(cfg!(target_os = "macos")),
                     ("account.usage" | "session.conversations.list", _, _) | (_, _, "acp") => None,
                     _ => Some(true),
