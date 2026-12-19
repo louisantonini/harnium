@@ -411,6 +411,66 @@ with codex_fixture.CodexFixture(
     assert len(p2["data"]) == 1
     assert {p1["data"][0]["id"], p2["data"][0]["id"]} == {child_a1, child_a2}
 
+    # Positive: --descendants pagination (--limit 1 + --cursor) resolves omitted intermediate ancestors.
+    desc_paged_ids = []
+    desc_cursor = None
+    for _ in range(4):
+        cmd = [
+            "codex",
+            "subagents",
+            "list",
+            "--project",
+            str(proj_a),
+            parent_a1,
+            "--descendants",
+            "--limit",
+            "1",
+            "--sort-key",
+            "created_at",
+            "--sort-direction",
+            "asc",
+        ]
+        if desc_cursor is not None:
+            cmd.extend(["--cursor", desc_cursor])
+        res = run_cli(cmd, env=fixture.env, cwd=proj_b)
+        assert res.returncode == 0, res.stderr
+        page = json.loads(res.stdout)["result"]
+        desc_paged_ids.extend(r["id"] for r in page["data"])
+        desc_cursor = page["nextCursor"]
+        if desc_cursor is None:
+            break
+    assert set(desc_paged_ids) == {child_a1, child_a2, grandchild_a1}, desc_paged_ids
+
+    # Positive: filtered --descendants returning only grandchild resolves child -> parent via thread/read.
+    desc_filtered = run_cli(
+        [
+            "codex",
+            "subagents",
+            "list",
+            "--project",
+            str(proj_a),
+            parent_a1,
+            "--descendants",
+            "--search",
+            "ALPHA_GRANDCHILD_PROMPT",
+        ],
+        env=fixture.env,
+        cwd=proj_b,
+    )
+    assert desc_filtered.returncode == 0, desc_filtered.stderr
+    assert [r["id"] for r in json.loads(desc_filtered.stdout)["result"]["data"]] == [grandchild_a1]
+
+    # Negative: subdirectory of proj_a is not the exact project directory.
+    proj_a_sub = proj_a / "nested"
+    proj_a_sub.mkdir()
+    sub_err = run_cli(
+        ["codex", "subagents", "list", "--project", str(proj_a_sub), parent_a1],
+        env=fixture.env,
+        cwd=proj_a_sub,
+    )
+    assert sub_err.returncode != 0 and not sub_err.stdout
+    assert "parent thread does not belong to the requested project" in sub_err.stderr
+
     # Positive: --source-kind filtering.
     spawn_kind = run_cli(
         [

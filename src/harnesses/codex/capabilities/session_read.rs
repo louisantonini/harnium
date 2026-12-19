@@ -1,7 +1,7 @@
 use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
-    AppServerClient, Config, codex_stdio_command,
+    AppServerClient, Config, NeutralWorkdir, codex_stdio_command,
 };
 use clap::{Arg, ArgAction, ArgMatches};
 use serde_json::{Map, Value, json};
@@ -105,8 +105,9 @@ pub const INVENTORY: &[Operation] = &[
 pub fn list(args: &ArgMatches) -> Result<Output> {
     let project = parse_project(args)?;
     let params = build_list_params(&project, args)?;
+    let workdir = NeutralWorkdir::new()?;
     let mut cmd = codex_stdio_command(super::super::NAME);
-    cmd.current_dir(&project);
+    cmd.current_dir(workdir.path());
     let response = list_with_command(cmd, Config::default(), &project, params)?;
     Ok(Output::Json(response))
 }
@@ -115,8 +116,9 @@ pub fn read(args: &ArgMatches) -> Result<Output> {
     let project = parse_project(args)?;
     let thread_id = parse_thread_id(args)?;
     let include_turns = args.get_flag("include-turns");
+    let workdir = NeutralWorkdir::new()?;
     let mut cmd = codex_stdio_command(super::super::NAME);
-    cmd.current_dir(&project);
+    cmd.current_dir(workdir.path());
     let response = read_with_command(cmd, Config::default(), &project, thread_id, include_turns)?;
     Ok(Output::Json(response))
 }
@@ -140,12 +142,24 @@ fn read_with_command(
     thread_id: &str,
     include_turns: bool,
 ) -> Result<Value> {
-    let params = json!({
-        "threadId": thread_id,
-        "includeTurns": include_turns,
-    });
     with_app_server(command, config, |client| {
-        let raw = client.request_raw("thread/read", Some(params))?;
+        if include_turns {
+            let meta_raw = client.request_raw(
+                "thread/read",
+                Some(json!({
+                    "threadId": thread_id,
+                    "includeTurns": false,
+                })),
+            )?;
+            validate_read_response(project, thread_id, meta_raw)?;
+        }
+        let raw = client.request_raw(
+            "thread/read",
+            Some(json!({
+                "threadId": thread_id,
+                "includeTurns": include_turns,
+            })),
+        )?;
         validate_read_response(project, thread_id, raw)
     })
 }
@@ -599,6 +613,23 @@ mod tests {
         .to_string();
         assert!(err.contains("mismatched thread ID"), "{err}");
 
+        // Subdirectory and parent directory are NOT the exact requested project.
+        let sub_a = proj_a.path().join("nested");
+        fs::create_dir_all(&sub_a).unwrap();
+        for outside in [sub_a.as_path(), proj_a.path().parent().unwrap()] {
+            let err = validate_read_response(
+                proj_a.path(),
+                tid_a,
+                json!({ "thread": sample_thread(tid_a, outside), "readState": null }),
+            )
+            .unwrap_err()
+            .to_string();
+            assert!(
+                err.contains("does not belong to the requested project"),
+                "{err}"
+            );
+        }
+
         // List response containing a cross-project thread is rejected.
         let err = validate_list_response(
             proj_a.path(),
@@ -720,5 +751,61 @@ for line in sys.stdin:
         .unwrap_err()
         .to_string();
         assert!(missing_err.contains("thread not loaded"));
+    }
+
+    #[test]
+    fn read_include_turns_verifies_project_before_fetching_turns() {
+        let proj_a = TempDir::new("codex-turns-gate-a");
+        let proj_b = TempDir::new("codex-turns-gate-b");
+        let tid_b = "019a1234-5678-7abc-8def-0123456789ac";
+
+        let script = format!(
+            r#"
+import json, sys
+proj_b = {proj_b:?}
+tid_b = {tid_b:?}
+for line in sys.stdin:
+    msg = json.loads(line)
+    m = msg.get("method")
+    if m == "initialize":
+        print(json.dumps({{"id": msg["id"], "result": {{
+            "userAgent": "codex/0.179.0", "codexHome": proj_b,
+            "platformFamily": "unix", "platformOs": "macos"
+        }}}}), flush=True)
+    elif m == "initialized":
+        pass
+    elif m == "thread/read":
+        p = msg.get("params", {{}})
+        if p.get("includeTurns"):
+            print(json.dumps({{"id": msg["id"], "error": {{
+                "code": -32000, "message": "should not request includeTurns before scope check"
+            }}}}), flush=True)
+        else:
+            print(json.dumps({{"id": msg["id"], "result": {{
+                "thread": {{
+                    "id": tid_b, "preview": "beta", "ephemeral": False, "modelProvider": "local",
+                    "createdAt": 1700000001, "updatedAt": 1700000002, "status": {{"type": "notLoaded"}},
+                    "cwd": proj_b, "cliVersion": "0.179.0", "source": "appServer", "turns": []
+                }},
+                "readState": None
+            }}}}), flush=True)
+"#,
+            proj_b = proj_b.path().to_str().unwrap(),
+            tid_b = tid_b,
+        );
+
+        let err = read_with_command(
+            mock_server(&script),
+            fast_config(),
+            proj_a.path(),
+            tid_b,
+            true,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            err.contains("does not belong to the requested project"),
+            "{err}"
+        );
     }
 }

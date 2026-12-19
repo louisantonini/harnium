@@ -361,6 +361,24 @@ with codex_fixture.CodexFixture() as fixture:
     assert cross_rev.returncode != 0 and not cross_rev.stdout
     assert "does not belong to the requested project" in cross_rev.stderr
 
+    # Negative: subdirectory of proj_a is not the exact project directory.
+    proj_a_sub = proj_a / "nested"
+    proj_a_sub.mkdir()
+    listed_sub = run_cli(
+        ["codex", "session", "list", "--project", str(proj_a_sub)],
+        env=fixture.env,
+        cwd=proj_a_sub,
+    )
+    assert listed_sub.returncode == 0, listed_sub.stderr
+    assert json.loads(listed_sub.stdout)["result"]["data"] == []
+    read_sub = run_cli(
+        ["codex", "session", "read", "--project", str(proj_a_sub), tid_a1],
+        env=fixture.env,
+        cwd=proj_a_sub,
+    )
+    assert read_sub.returncode != 0 and not read_sub.stdout
+    assert "does not belong to the requested project" in read_sub.stderr
+
     # Negative: non-existent valid UUID thread ID fails cleanly.
     missing_tid = "019a0000-0000-7000-8000-000000000000"
     missing_read = run_cli(

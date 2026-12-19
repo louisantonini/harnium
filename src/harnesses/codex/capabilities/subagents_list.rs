@@ -1,7 +1,7 @@
 use crate::core::contract::*;
 use crate::core::{Implementation, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
-    AppServerClient, Config, InitializeCapabilities, codex_stdio_command,
+    AppServerClient, Config, InitializeCapabilities, NeutralWorkdir, codex_stdio_command,
 };
 use clap::{Arg, ArgAction, ArgMatches};
 use serde_json::{Map, Value, json};
@@ -70,10 +70,11 @@ pub(super) fn args() -> Vec<Arg> {
     ]
 }
 
+const MAX_ANCESTOR_DEPTH: usize = 64;
+
 struct QueryPlan {
     params: Value,
     descendants: bool,
-    filtered: bool,
 }
 
 fn app_server_config() -> Config {
@@ -90,15 +91,15 @@ pub fn list(args: &ArgMatches) -> Result<Output> {
     let project = parse_project(args)?;
     let parent_thread_id = parse_parent_thread_id(args)?;
     let plan = build_list_plan(&project, parent_thread_id, args)?;
+    let workdir = NeutralWorkdir::new()?;
     let mut cmd = codex_stdio_command(crate::harnesses::codex::NAME);
-    cmd.current_dir(&project);
+    cmd.current_dir(workdir.path());
     let response = list_with_command(
         cmd,
         app_server_config(),
         &project,
         parent_thread_id,
         plan.descendants,
-        plan.filtered,
         plan.params,
     )?;
     Ok(Output::Json(response))
@@ -110,7 +111,6 @@ fn list_with_command(
     project: &Path,
     parent_thread_id: &str,
     descendants: bool,
-    filtered: bool,
     params: Value,
 ) -> Result<Value> {
     with_app_server(command, config, |client| {
@@ -124,7 +124,13 @@ fn list_with_command(
         validate_parent_read(project, parent_thread_id, &parent_raw)?;
 
         let list_raw = client.request_raw("thread/list", Some(params))?;
-        validate_subagents_response(project, parent_thread_id, descendants, filtered, list_raw)
+        validate_subagents_response(
+            project,
+            parent_thread_id,
+            descendants,
+            list_raw,
+            |ancestor_id| read_ancestor_parent(client, ancestor_id),
+        )
     })
 }
 
@@ -190,7 +196,6 @@ fn build_list_plan(project: &Path, parent_thread_id: &str, args: &ArgMatches) ->
         .ok_or("expected UTF-8 --project path")?
         .to_owned();
     let descendants = args.get_flag("descendants");
-    let mut filtered = false;
     let mut map = Map::new();
     map.insert("cwd".into(), Value::String(project_str));
     if descendants {
@@ -213,7 +218,6 @@ fn build_list_plan(project: &Path, parent_thread_id: &str, args: &ArgMatches) ->
             return Err("expected positive integer for --limit".into());
         }
         map.insert("limit".into(), json!(limit));
-        filtered = true;
     }
 
     if let Some(cursor) = args.get_one::<String>("cursor") {
@@ -221,7 +225,6 @@ fn build_list_plan(project: &Path, parent_thread_id: &str, args: &ArgMatches) ->
             return Err("expected non-empty --cursor without control characters".into());
         }
         map.insert("cursor".into(), Value::String(cursor.clone()));
-        filtered = true;
     }
 
     if let Some(sort_key) = args.get_one::<String>("sort-key") {
@@ -239,7 +242,6 @@ fn build_list_plan(project: &Path, parent_thread_id: &str, args: &ArgMatches) ->
         let list: Vec<Value> = kinds.cloned().map(Value::String).collect();
         if !list.is_empty() {
             map.insert("sourceKinds".into(), Value::Array(list));
-            filtered = true;
         }
     }
 
@@ -248,18 +250,15 @@ fn build_list_plan(project: &Path, parent_thread_id: &str, args: &ArgMatches) ->
             return Err("expected non-empty --search without control characters".into());
         }
         map.insert("searchTerm".into(), Value::String(search.clone()));
-        filtered = true;
     }
 
     if args.get_flag("archived") {
         map.insert("archived".into(), Value::Bool(true));
-        filtered = true;
     }
 
     Ok(QueryPlan {
         params: Value::Object(map),
         descendants,
-        filtered,
     })
 }
 
@@ -328,13 +327,56 @@ fn validate_subagent_source(thread: &Map<String, Value>, recorded_parent_id: &st
     Ok(())
 }
 
-fn validate_subagents_response(
+fn read_ancestor_parent(
+    client: &mut AppServerClient,
+    ancestor_id: &str,
+) -> Result<Option<String>> {
+    let raw = client.request_raw(
+        "thread/read",
+        Some(json!({
+            "threadId": ancestor_id,
+            "includeTurns": false,
+        })),
+    )?;
+    let thread = raw
+        .get("thread")
+        .and_then(Value::as_object)
+        .ok_or("app-server thread/read response missing `thread` object")?;
+    let actual_id = thread
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or("app-server thread/read response missing `thread.id`")?;
+    if actual_id != ancestor_id {
+        return Err("app-server returned a mismatched ancestor thread ID".into());
+    }
+    match thread.get("parentThreadId") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(parent_id)) => {
+            if !valid_thread_id(parent_id) {
+                return Err(
+                    "app-server returned an ancestor thread with invalid `parentThreadId`".into(),
+                );
+            }
+            if parent_id == ancestor_id {
+                return Err("app-server returned a self-parented ancestor thread".into());
+            }
+            validate_subagent_source(thread, parent_id)?;
+            Ok(Some(parent_id.clone()))
+        }
+        Some(_) => Err("app-server returned an ancestor thread with invalid `parentThreadId`".into()),
+    }
+}
+
+fn validate_subagents_response<F>(
     expected_project: &Path,
     expected_parent_id: &str,
     descendants: bool,
-    filtered: bool,
     response: Value,
-) -> Result<Value> {
+    mut resolve_parent: F,
+) -> Result<Value>
+where
+    F: FnMut(&str) -> Result<Option<String>>,
+{
     let data = response
         .get("data")
         .and_then(Value::as_array)
@@ -391,17 +433,35 @@ fn validate_subagents_response(
         }
     }
 
-    let complete_tree =
-        descendants && !filtered && response.get("nextCursor").is_none_or(Value::is_null);
-    if complete_tree {
+    if descendants {
+        let mut resolved_ancestors: HashMap<String, Option<String>> = HashMap::new();
         for &id in parent_by_id.keys() {
-            let mut current = id;
-            let mut visited = HashSet::new();
+            let mut current = id.to_owned();
+            let mut visited: HashSet<String> = HashSet::new();
+            let mut depth = 0usize;
             loop {
-                if !visited.insert(current) {
+                if !visited.insert(current.clone()) {
                     return Err("app-server returned a cyclic subagent parent chain".into());
                 }
-                let Some(&next_parent) = parent_by_id.get(current) else {
+                depth += 1;
+                if depth > MAX_ANCESTOR_DEPTH {
+                    return Err(
+                        "app-server returned a subagent ancestor chain exceeding maximum depth"
+                            .into(),
+                    );
+                }
+                let next_parent = if let Some(&p) = parent_by_id.get(current.as_str()) {
+                    Some(p.to_owned())
+                } else if let Some(cached) = resolved_ancestors.get(&current) {
+                    cached.clone()
+                } else {
+                    let resolved = resolve_parent(&current).map_err(|_| {
+                        "app-server returned a subagent thread without a valid ancestor chain to the requested parent"
+                    })?;
+                    resolved_ancestors.insert(current.clone(), resolved.clone());
+                    resolved
+                };
+                let Some(next_parent) = next_parent else {
                     return Err(
                         "app-server returned a subagent thread without a valid ancestor chain to the requested parent"
                             .into(),
@@ -557,7 +617,6 @@ mod tests {
             .unwrap();
         let plan = build_list_plan(dir.path(), parent, &direct).unwrap();
         assert!(!plan.descendants);
-        assert!(!plan.filtered);
         assert_eq!(
             plan.params,
             json!({
@@ -593,7 +652,6 @@ mod tests {
             .unwrap();
         let plan = build_list_plan(dir.path(), parent, &desc).unwrap();
         assert!(plan.descendants);
-        assert!(plan.filtered);
         assert_eq!(
             plan.params,
             json!({
@@ -670,17 +728,19 @@ mod tests {
         assert!(err.contains("parent thread does not belong to the requested project"));
         assert!(!err.contains(proj_b.path().to_str().unwrap()));
 
+        let no_resolve = |_: &str| -> Result<Option<String>> { Ok(None) };
+
         // Valid direct child passes and conforms to RESPONSE_SHAPE.
         let ok = validate_subagents_response(
             proj_a.path(),
             parent,
-            false,
             false,
             json!({
                 "data": [sample_subagent(child, parent, proj_a.path(), 1)],
                 "nextCursor": null,
                 "backwardsCursor": null,
             }),
+            no_resolve,
         )
         .unwrap();
         assert!(RESPONSE_SHAPE.accepts(&ok));
@@ -690,32 +750,36 @@ mod tests {
             proj_a.path(),
             parent,
             false,
-            false,
             json!({
                 "data": [sample_subagent(child, other_parent, proj_a.path(), 1)],
                 "nextCursor": null,
                 "backwardsCursor": null,
             }),
+            no_resolve,
         )
         .unwrap_err()
         .to_string();
         assert!(err.contains("mismatched `parentThreadId`"), "{err}");
 
-        // Rejects child outside requested project.
-        let err = validate_subagents_response(
-            proj_a.path(),
-            parent,
-            false,
-            false,
-            json!({
-                "data": [sample_subagent(child, parent, proj_b.path(), 1)],
-                "nextCursor": null,
-                "backwardsCursor": null,
-            }),
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(err.contains("outside the requested project"), "{err}");
+        // Rejects child outside requested project (including subdirectories and parent dirs).
+        let sub_a = proj_a.path().join("subdir");
+        fs::create_dir_all(&sub_a).unwrap();
+        for outside in [proj_b.path(), sub_a.as_path(), proj_a.path().parent().unwrap()] {
+            let err = validate_subagents_response(
+                proj_a.path(),
+                parent,
+                false,
+                json!({
+                    "data": [sample_subagent(child, parent, outside, 1)],
+                    "nextCursor": null,
+                    "backwardsCursor": null,
+                }),
+                no_resolve,
+            )
+            .unwrap_err()
+            .to_string();
+            assert!(err.contains("outside the requested project"), "{err}");
+        }
 
         // Rejects non-subagent source.
         let mut non_sub = sample_subagent(child, parent, proj_a.path(), 1);
@@ -724,8 +788,8 @@ mod tests {
             proj_a.path(),
             parent,
             false,
-            false,
             json!({ "data": [non_sub], "nextCursor": null, "backwardsCursor": null }),
+            no_resolve,
         )
         .unwrap_err()
         .to_string();
@@ -739,8 +803,8 @@ mod tests {
             proj_a.path(),
             parent,
             false,
-            false,
             json!({ "data": [mismatch_src], "nextCursor": null, "backwardsCursor": null }),
+            no_resolve,
         )
         .unwrap_err()
         .to_string();
@@ -751,7 +815,6 @@ mod tests {
             proj_a.path(),
             parent,
             true,
-            false,
             json!({
                 "data": [
                     sample_subagent(grandchild, child, proj_a.path(), 2),
@@ -760,25 +823,69 @@ mod tests {
                 "nextCursor": null,
                 "backwardsCursor": null,
             }),
+            no_resolve,
         )
         .unwrap();
         assert!(RESPONSE_SHAPE.accepts(&tree));
 
-        // Unfiltered complete descendants response rejects orphan whose parent chain does not reach requested parent.
+        // Paginated/filtered descendants (non-null nextCursor) still reject subagents from another tree.
         let err = validate_subagents_response(
             proj_a.path(),
             parent,
             true,
-            false,
             json!({
                 "data": [sample_subagent(grandchild, other_parent, proj_a.path(), 2)],
-                "nextCursor": null,
+                "nextCursor": "page-2",
                 "backwardsCursor": null,
             }),
+            no_resolve,
         )
         .unwrap_err()
         .to_string();
         assert!(err.contains("valid ancestor chain"), "{err}");
+
+        // Descendants mode resolves omitted intermediate ancestors (e.g. paginated or archived child).
+        let partial = validate_subagents_response(
+            proj_a.path(),
+            parent,
+            true,
+            json!({
+                "data": [sample_subagent(grandchild, child, proj_a.path(), 2)],
+                "nextCursor": "page-2",
+                "backwardsCursor": null,
+            }),
+            |id| {
+                if id == child {
+                    Ok(Some(parent.to_owned()))
+                } else {
+                    Ok(None)
+                }
+            },
+        )
+        .unwrap();
+        assert!(RESPONSE_SHAPE.accepts(&partial));
+
+        // Cyclic ancestor chain across resolved ancestors is rejected.
+        let err = validate_subagents_response(
+            proj_a.path(),
+            parent,
+            true,
+            json!({
+                "data": [sample_subagent(grandchild, child, proj_a.path(), 2)],
+                "nextCursor": "page-2",
+                "backwardsCursor": null,
+            }),
+            |id| {
+                if id == child {
+                    Ok(Some(grandchild.to_owned()))
+                } else {
+                    Ok(None)
+                }
+            },
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("cyclic subagent parent chain"), "{err}");
     }
 
     #[test]
@@ -889,7 +996,6 @@ for line in sys.stdin:
             proj_a.path(),
             parent_a,
             false,
-            false,
             json!({ "cwd": proj_a.path().to_str().unwrap(), "parentThreadId": parent_a }),
         )
         .unwrap();
@@ -904,7 +1010,6 @@ for line in sys.stdin:
             proj_a.path(),
             parent_a,
             true,
-            false,
             json!({ "cwd": proj_a.path().to_str().unwrap(), "ancestorThreadId": parent_a }),
         )
         .unwrap();
@@ -924,7 +1029,6 @@ for line in sys.stdin:
             proj_a.path(),
             parent_b,
             false,
-            false,
             json!({ "cwd": proj_a.path().to_str().unwrap(), "parentThreadId": parent_b }),
         )
         .unwrap_err()
@@ -938,7 +1042,6 @@ for line in sys.stdin:
             proj_a.path(),
             "019a1234-5678-7abc-8def-0123456789ff",
             false,
-            false,
             json!({
                 "cwd": proj_a.path().to_str().unwrap(),
                 "parentThreadId": "019a1234-5678-7abc-8def-0123456789ff"
@@ -947,5 +1050,124 @@ for line in sys.stdin:
         .unwrap_err()
         .to_string();
         assert!(missing_err.contains("thread not found"));
+    }
+
+    #[test]
+    fn mock_app_server_verifies_paginated_and_filtered_descendants_via_thread_read() {
+        let proj_a = TempDir::new("codex-sub-page-a");
+        let parent_a = "019a1234-5678-7abc-8def-012345678900";
+        let child_a = "019a1234-5678-7abc-8def-012345678910";
+        let grand_a = "019a1234-5678-7abc-8def-012345678920";
+        let other_parent = "019a1234-5678-7abc-8def-012345678930";
+        let other_child = "019a1234-5678-7abc-8def-012345678940";
+
+        let script = format!(
+            r#"
+import json, sys
+proj_a = {proj_a:?}
+parent_a = {parent_a:?}
+child_a = {child_a:?}
+grand_a = {grand_a:?}
+other_parent = {other_parent:?}
+other_child = {other_child:?}
+
+def mk_thread(tid, cwd, parent=None, depth=0):
+    source = "appServer" if parent is None else {{
+        "subAgent": {{
+            "thread_spawn": {{
+                "parent_thread_id": parent,
+                "depth": depth,
+                "agent_path": None,
+                "agent_nickname": "Worker",
+                "agent_role": "worker",
+            }}
+        }}
+    }}
+    return {{
+        "id": tid, "parentThreadId": parent, "preview": tid, "ephemeral": False,
+        "modelProvider": "local", "createdAt": 1700000001, "updatedAt": 1700000002,
+        "status": {{"type": "notLoaded"}}, "cwd": cwd, "cliVersion": "0.179.0",
+        "source": source, "agentNickname": "Worker" if parent else None,
+        "agentRole": "worker" if parent else None, "turns": []
+    }}
+
+threads = {{
+    parent_a: mk_thread(parent_a, proj_a),
+    child_a: mk_thread(child_a, proj_a, parent_a, 1),
+    grand_a: mk_thread(grand_a, proj_a, child_a, 2),
+    other_parent: mk_thread(other_parent, proj_a),
+    other_child: mk_thread(other_child, proj_a, other_parent, 1),
+}}
+
+for line in sys.stdin:
+    msg = json.loads(line)
+    m = msg.get("method")
+    if m == "initialize":
+        print(json.dumps({{"id": msg["id"], "result": {{
+            "userAgent": "codex/0.179.0", "codexHome": proj_a,
+            "platformFamily": "unix", "platformOs": "macos"
+        }}}}), flush=True)
+    elif m == "initialized":
+        pass
+    elif m == "thread/read":
+        tid = msg.get("params", {{}}).get("threadId")
+        if tid in threads:
+            print(json.dumps({{"id": msg["id"], "result": {{"thread": threads[tid], "readState": None}}}}), flush=True)
+        else:
+            print(json.dumps({{"id": msg["id"], "error": {{"code": -32600, "message": "thread not found"}}}}), flush=True)
+    elif m == "thread/list":
+        p = msg.get("params", {{}})
+        if p.get("searchTerm") == "leak":
+            rows = [threads[other_child]]
+        else:
+            # Paginated single-row page containing only grandchild (child omitted).
+            rows = [threads[grand_a]]
+        print(json.dumps({{"id": msg["id"], "result": {{
+            "data": rows, "readStates": None, "nextCursor": "cur-next", "backwardsCursor": None
+        }}}}), flush=True)
+"#,
+            proj_a = proj_a.path().to_str().unwrap(),
+            parent_a = parent_a,
+            child_a = child_a,
+            grand_a = grand_a,
+            other_parent = other_parent,
+            other_child = other_child,
+        );
+
+        // Valid paginated grandchild page resolves child_a -> parent_a via thread/read and succeeds.
+        let paged_ok = list_with_command(
+            mock_server(&script),
+            fast_config(),
+            proj_a.path(),
+            parent_a,
+            true,
+            json!({
+                "cwd": proj_a.path().to_str().unwrap(),
+                "ancestorThreadId": parent_a,
+                "limit": 1
+            }),
+        )
+        .unwrap();
+        assert!(RESPONSE_SHAPE.accepts(&paged_ok));
+        assert_eq!(paged_ok["data"].as_array().unwrap().len(), 1);
+        assert_eq!(paged_ok["data"][0]["id"], grand_a);
+
+        // Filtered/paginated response leaking a subagent from another parent in the same project MUST fail.
+        let leak_err = list_with_command(
+            mock_server(&script),
+            fast_config(),
+            proj_a.path(),
+            parent_a,
+            true,
+            json!({
+                "cwd": proj_a.path().to_str().unwrap(),
+                "ancestorThreadId": parent_a,
+                "limit": 1,
+                "searchTerm": "leak"
+            }),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(leak_err.contains("valid ancestor chain"), "{leak_err}");
     }
 }
