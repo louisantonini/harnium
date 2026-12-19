@@ -194,6 +194,12 @@ pub enum PermissionClientError {
         consumed_request_id: PermissionRequestId,
         incoming_request_id: PermissionRequestId,
     },
+    /// Interactive permission decision was not received before the explicit wall-clock deadline.
+    DecisionTimeout { timeout: Duration },
+    /// Interactive stdin already had buffered bytes before `permission_request` was emitted.
+    PrematureDecisionInput,
+    /// Interactive permission decision input was missing, malformed, or violated binding rules.
+    DecisionInput(String),
 }
 
 impl fmt::Display for PermissionClientError {
@@ -217,6 +223,18 @@ impl fmt::Display for PermissionClientError {
                 f,
                 "refused second `{METHOD_SESSION_REQUEST_PERMISSION}` (id {incoming_request_id}); one-shot decision was already consumed by id {consumed_request_id}"
             ),
+            Self::DecisionTimeout { timeout } => write!(
+                f,
+                "timed out after {} ms waiting for explicit permission decision",
+                timeout.as_millis()
+            ),
+            Self::PrematureDecisionInput => write!(
+                f,
+                "refused premature permission decision input buffered before request was emitted"
+            ),
+            Self::DecisionInput(reason) => {
+                write!(f, "invalid explicit permission decision input: {reason}")
+            }
         }
     }
 }
@@ -229,7 +247,10 @@ impl std::error::Error for PermissionClientError {
             Self::Turn(err) => Some(err),
             Self::DroppedNotifications { .. }
             | Self::UnexpectedClientRequest { .. }
-            | Self::OneShotAlreadyConsumed { .. } => None,
+            | Self::OneShotAlreadyConsumed { .. }
+            | Self::DecisionTimeout { .. }
+            | Self::PrematureDecisionInput
+            | Self::DecisionInput(_) => None,
         }
     }
 }
@@ -412,6 +433,219 @@ pub fn prompt_with_permission_policy(
         turn,
         handled_permission: outcome.handled_permission,
     })
+}
+
+/// Execute a typed `session/prompt` request on [`AcpClient`] with a one-time interactive
+/// permission callback invoked only when a valid `session/request_permission` request arrives.
+///
+/// Security invariants:
+/// - No automatic grants: the callback must return an [`ExplicitPermissionDecision`] bound to
+///   the exact `request_id`, exact `session_id`, and exact `tool_call_id` (required).
+/// - One-shot enforcement: at most one `session/request_permission` request is presented to the
+///   callback; any second permission request or any non-permission client request is refused
+///   fail-closed with JSON-RPC `-32601`.
+/// - Any callback error (timeout, premature stdin, malformed JSON, mismatch, persistent option)
+///   refuses the server request with JSON-RPC `-32601` and aborts fail-closed.
+pub fn prompt_with_one_shot_permission_interaction<F>(
+    client: &mut AcpClient,
+    prompt: &PromptRequest,
+    rpc_timeout: Duration,
+    mut on_permission_request: F,
+) -> Result<PermissionPromptOutcome, PermissionClientError>
+where
+    F: FnMut(&PermissionRequest) -> Result<ExplicitPermissionDecision, PermissionClientError>,
+{
+    let pre_dropped = client.take_dropped_notifications();
+    if pre_dropped > 0 {
+        return Err(PermissionClientError::DroppedNotifications {
+            operation: METHOD_SESSION_PROMPT,
+            dropped: pre_dropped,
+        });
+    }
+
+    let prompt_id = TurnRequestId::Integer(1);
+    let mut aggregator = TurnAggregator::for_prompt(prompt.session_id.clone(), prompt_id.clone())?;
+    let mut tracker = PermissionTracker::for_session(&prompt.session_id)?;
+    let mut consumed_request_id: Option<PermissionRequestId> = None;
+    let mut handled_permission: Option<HandledPermission> = None;
+    let mut handler_error: Option<PermissionClientError> = None;
+
+    let rpc_result = client.request_with_client_request_handler(
+        METHOD_SESSION_PROMPT,
+        Some(prompt.to_params_json()),
+        rpc_timeout,
+        |incoming| {
+            handle_interactive_client_request(
+                incoming,
+                &prompt.session_id,
+                &mut tracker,
+                &mut consumed_request_id,
+                &mut handled_permission,
+                &mut handler_error,
+                &mut on_permission_request,
+            )
+        },
+    );
+
+    if let Err(err) = rpc_result {
+        if !matches!(err, RpcError::ClientRequestRefused { .. }) {
+            return Err(PermissionClientError::Transport(err));
+        }
+        if let Some(handler_err) = handler_error {
+            return Err(handler_err);
+        }
+        return Err(PermissionClientError::Transport(err));
+    }
+    if let Some(err) = handler_error {
+        return Err(err);
+    }
+    let result = rpc_result.expect("checked ok above");
+
+    let dropped = client.take_dropped_notifications();
+    if dropped > 0 {
+        return Err(PermissionClientError::DroppedNotifications {
+            operation: METHOD_SESSION_PROMPT,
+            dropped,
+        });
+    }
+
+    let notifications = client.drain_notifications();
+    for notification in &notifications {
+        let frame = notification_to_jsonrpc_frame(notification);
+        aggregator.ingest_frame(&frame)?;
+    }
+
+    let response_frame = json!({
+        "jsonrpc": JSONRPC_VERSION,
+        "id": prompt_id.to_json(),
+        "result": result,
+    });
+    aggregator.ingest_frame(&response_frame)?;
+
+    let turn = aggregator.into_summary();
+    if let Some(TurnOutcome::Failed(failure)) = &turn.outcome {
+        let msg = match failure {
+            TerminalFailure::ProtocolViolation(reason) => reason.clone(),
+            TerminalFailure::RpcError(err) => err.to_string(),
+            TerminalFailure::UnexpectedEof { request_id } => {
+                format!("unexpected EOF waiting for session/prompt response (id {request_id})")
+            }
+        };
+        return Err(PermissionClientError::Turn(TurnError::MalformedFrame(msg)));
+    }
+
+    Ok(PermissionPromptOutcome {
+        result,
+        turn,
+        handled_permission,
+    })
+}
+
+fn handle_interactive_client_request<F>(
+    incoming: ClientRequest,
+    expected_session_id: &str,
+    tracker: &mut PermissionTracker,
+    consumed_request_id: &mut Option<PermissionRequestId>,
+    handled_permission: &mut Option<HandledPermission>,
+    handler_error: &mut Option<PermissionClientError>,
+    on_permission_request: &mut F,
+) -> ClientRequestAction
+where
+    F: FnMut(&PermissionRequest) -> Result<ExplicitPermissionDecision, PermissionClientError>,
+{
+    if incoming.method != METHOD_SESSION_REQUEST_PERMISSION {
+        *handler_error = Some(PermissionClientError::UnexpectedClientRequest {
+            id: incoming.id,
+            method: incoming.method,
+            params: incoming.params,
+        });
+        return ClientRequestAction::Refuse;
+    }
+
+    let raw_frame = client_request_to_jsonrpc_value(&incoming);
+    let parsed = match PermissionRequest::from_jsonrpc_request(&raw_frame) {
+        Ok(req) => req,
+        Err(err) => {
+            *handler_error = Some(PermissionClientError::Permission(err));
+            return ClientRequestAction::Refuse;
+        }
+    };
+
+    if let Err(err) = tracker.register_request(parsed.clone()) {
+        *handler_error = Some(PermissionClientError::Permission(err));
+        return ClientRequestAction::Refuse;
+    }
+
+    if let Some(consumed) = consumed_request_id.as_ref() {
+        *handler_error = Some(PermissionClientError::OneShotAlreadyConsumed {
+            consumed_request_id: consumed.clone(),
+            incoming_request_id: parsed.request_id,
+        });
+        return ClientRequestAction::Refuse;
+    }
+
+    let decision = match on_permission_request(&parsed) {
+        Ok(decision) => decision,
+        Err(err) => {
+            *handler_error = Some(err);
+            return ClientRequestAction::Refuse;
+        }
+    };
+
+    if decision.request_id() != &parsed.request_id {
+        *handler_error = Some(PermissionClientError::Permission(
+            PermissionError::RequestIdMismatch {
+                expected: parsed.request_id,
+                actual: decision.request_id().clone(),
+            },
+        ));
+        return ClientRequestAction::Refuse;
+    }
+
+    if decision.session_id() != expected_session_id {
+        *handler_error = Some(PermissionClientError::Permission(
+            PermissionError::SessionIdMismatch {
+                expected: expected_session_id.to_owned(),
+                actual: decision.session_id().to_owned(),
+            },
+        ));
+        return ClientRequestAction::Refuse;
+    }
+
+    let Some(tool_call_id) = decision.tool_call_id() else {
+        *handler_error = Some(PermissionClientError::DecisionInput(
+            "explicit permission decision must bind exact `tool_call_id`".into(),
+        ));
+        return ClientRequestAction::Refuse;
+    };
+
+    let response = match tracker.decide_for_tool_call(
+        decision.request_id(),
+        decision.session_id(),
+        tool_call_id,
+        decision.decision(),
+    ) {
+        Ok(resp) => resp,
+        Err(err) => {
+            *handler_error = Some(PermissionClientError::Permission(err));
+            return ClientRequestAction::Refuse;
+        }
+    };
+
+    if let Err(err) =
+        validate_jsonrpc_response(&response.to_jsonrpc_response(), &parsed, expected_session_id)
+    {
+        *handler_error = Some(PermissionClientError::Permission(err));
+        return ClientRequestAction::Refuse;
+    }
+
+    *consumed_request_id = Some(parsed.request_id.clone());
+    let result_json = response.to_result_json();
+    *handled_permission = Some(HandledPermission {
+        request: parsed,
+        response,
+    });
+    ClientRequestAction::RespondResult(result_json)
 }
 
 fn handle_client_request(

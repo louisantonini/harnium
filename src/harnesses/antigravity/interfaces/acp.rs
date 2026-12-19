@@ -346,6 +346,36 @@ pub enum ClientRequestAction {
     Refuse,
 }
 
+/// Control flow returned by a live notification callback in [`AcpClient::request_streaming`].
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamControl {
+    /// Keep reading notifications until the matching JSON-RPC response arrives.
+    Continue,
+    /// Stop reading before the response arrives and poison the transport so stale in-flight
+    /// frames cannot desynchronize subsequent requests.
+    Stop,
+}
+
+/// Outcome returned by [`AcpClient::request_streaming`].
+#[allow(dead_code)]
+#[derive(Debug, Clone, PartialEq)]
+pub enum StreamRequestOutcome {
+    /// The matching JSON-RPC 2.0 `result` arrived normally.
+    Completed(Value),
+    /// The notification callback returned [`StreamControl::Stop`] before completion.
+    StoppedEarly,
+}
+
+/// Outcome of [`AcpClient::request_interruptible`], distinguishing whether a cancellation
+/// notification was dispatched on our own connection from the server's terminal response.
+#[allow(dead_code)]
+#[derive(Debug)]
+pub struct InterruptibleResponse {
+    pub result: Result<Value, Error>,
+    pub cancel_sent: bool,
+}
+
 impl Notification {
     /// Parse a `session/update` notification into a structured [`SessionUpdate`].
     pub fn as_session_update(&self) -> Option<SessionUpdate> {
@@ -686,10 +716,58 @@ impl AcpClient {
         method: &str,
         params: Option<Value>,
         timeout: Duration,
-        mut on_client_request: F,
+        on_client_request: F,
     ) -> Result<Value, Error>
     where
         F: FnMut(ClientRequest) -> ClientRequestAction,
+    {
+        match self.request_loop(method, params, timeout, None::<fn(Notification) -> StreamControl>, on_client_request)? {
+            StreamRequestOutcome::Completed(result) => Ok(result),
+            StreamRequestOutcome::StoppedEarly => {
+                unreachable!("buffered request cannot stop early")
+            }
+        }
+    }
+
+    /// Send a JSON-RPC 2.0 request with an explicit wall-clock deadline and deliver each
+    /// interleaved notification to `on_notification` immediately as it arrives, before the
+    /// terminal response completes.
+    ///
+    /// Streamed notifications are delivered directly to `on_notification` rather than retained in
+    /// the internal notification buffer. Server-initiated client requests fail closed (`-32601`).
+    /// Returning [`StreamControl::Stop`] terminates reading early and poisons the transport so
+    /// stale in-flight frames cannot desynchronize subsequent requests.
+    #[allow(dead_code)]
+    pub fn request_streaming<F>(
+        &mut self,
+        method: &str,
+        params: Option<Value>,
+        timeout: Duration,
+        on_notification: F,
+    ) -> Result<StreamRequestOutcome, Error>
+    where
+        F: FnMut(Notification) -> StreamControl,
+    {
+        self.request_loop(
+            method,
+            params,
+            timeout,
+            Some(on_notification),
+            |_| ClientRequestAction::Refuse,
+        )
+    }
+
+    fn request_loop<N, C>(
+        &mut self,
+        method: &str,
+        params: Option<Value>,
+        timeout: Duration,
+        mut on_notification: Option<N>,
+        mut on_client_request: C,
+    ) -> Result<StreamRequestOutcome, Error>
+    where
+        N: FnMut(Notification) -> StreamControl,
+        C: FnMut(ClientRequest) -> ClientRequestAction,
     {
         if self.closed || self.poisoned {
             return Err(Error::Closed);
@@ -726,7 +804,7 @@ impl AcpClient {
             match message {
                 IncomingMessage::Response { id, result } => {
                     if id == expected_id {
-                        return Ok(result);
+                        return Ok(StreamRequestOutcome::Completed(result));
                     }
                     interleaved += 1;
                 }
@@ -737,7 +815,14 @@ impl AcpClient {
                     interleaved += 1;
                 }
                 IncomingMessage::Notification(notification) => {
-                    self.push_notification(notification);
+                    if let Some(handler) = on_notification.as_mut() {
+                        if handler(notification) == StreamControl::Stop {
+                            self.poison_transport();
+                            return Ok(StreamRequestOutcome::StoppedEarly);
+                        }
+                    } else {
+                        self.push_notification(notification);
+                    }
                     interleaved += 1;
                 }
                 IncomingMessage::ClientRequest {
@@ -788,6 +873,192 @@ impl AcpClient {
                 return Err(Error::InterleavedMessageLimit {
                     method: method.to_string(),
                     limit: self.config.max_interleaved_messages,
+                });
+            }
+        }
+    }
+
+    /// Send a JSON-RPC 2.0 request and monitor an optional local wakeup pipe (`wake_fd`) so that
+    /// when `should_cancel()` becomes true while the request is in flight, a single JSON-RPC 2.0
+    /// notification (`cancel_method`, `cancel_params`) is sent on our own stdin pipe and the wait
+    /// deadline is bounded by `cancel_grace`.
+    ///
+    /// Fails closed on any server-initiated client request, on cancel write failure, or on
+    /// post-cancel timeout (poisoning the transport so no corrupted connection is reused).
+    #[allow(dead_code, clippy::too_many_arguments)]
+    pub fn request_interruptible<F>(
+        &mut self,
+        method: &str,
+        params: Option<Value>,
+        timeout: Duration,
+        wake_fd: Option<i32>,
+        cancel_method: &str,
+        cancel_params: Option<Value>,
+        cancel_grace: Duration,
+        mut should_cancel: F,
+    ) -> Result<InterruptibleResponse, Error>
+    where
+        F: FnMut() -> bool,
+    {
+        if self.closed || self.poisoned {
+            return Err(Error::Closed);
+        }
+        let id = self.next_id;
+        self.next_id = self
+            .next_id
+            .checked_add(1)
+            .ok_or_else(|| Error::InvalidMessage("request id counter overflow".into()))?;
+        let expected_id = RequestId::Integer(id);
+
+        let mut payload = Map::new();
+        payload.insert(
+            "jsonrpc".to_string(),
+            Value::String(JSONRPC_VERSION.to_string()),
+        );
+        payload.insert("id".to_string(), Value::from(id));
+        payload.insert("method".to_string(), Value::String(method.to_string()));
+        if let Some(params) = params {
+            payload.insert("params".to_string(), params);
+        }
+        let mut effective_deadline = Instant::now() + timeout;
+        self.write_frame_until(&Value::Object(payload), method, timeout, effective_deadline)?;
+
+        let mut interleaved = 0usize;
+        let mut cancel_sent = false;
+
+        loop {
+            if !cancel_sent && should_cancel() {
+                let cancel_deadline = Instant::now() + cancel_grace;
+                let mut cancel_payload = Map::new();
+                cancel_payload.insert(
+                    "jsonrpc".to_string(),
+                    Value::String(JSONRPC_VERSION.to_string()),
+                );
+                cancel_payload.insert(
+                    "method".to_string(),
+                    Value::String(cancel_method.to_string()),
+                );
+                if let Some(ref cparams) = cancel_params {
+                    cancel_payload.insert("params".to_string(), cparams.clone());
+                }
+                if let Err(err) = self.write_frame_until(
+                    &Value::Object(cancel_payload),
+                    cancel_method,
+                    cancel_grace,
+                    cancel_deadline,
+                ) {
+                    self.poison_transport();
+                    return Err(err);
+                }
+                cancel_sent = true;
+                effective_deadline = effective_deadline.min(cancel_deadline);
+            }
+
+            let active_wake = if cancel_sent { None } else { wake_fd };
+            let read_timeout = if cancel_sent { cancel_grace } else { timeout };
+            let line = match self.read_line_interruptible_until(
+                method,
+                read_timeout,
+                effective_deadline,
+                active_wake,
+            ) {
+                Ok(ReadLineEvent::Line(line)) => line,
+                Ok(ReadLineEvent::Wake) => continue,
+                Err(err) => {
+                    if cancel_sent {
+                        self.poison_transport();
+                    }
+                    return Ok(InterruptibleResponse {
+                        result: Err(err),
+                        cancel_sent,
+                    });
+                }
+            };
+
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let message = match parse_incoming(trimmed) {
+                Ok(msg) => msg,
+                Err(err) => {
+                    if cancel_sent {
+                        self.poison_transport();
+                    }
+                    return Ok(InterruptibleResponse {
+                        result: Err(err),
+                        cancel_sent,
+                    });
+                }
+            };
+            match message {
+                IncomingMessage::Response { id, result } => {
+                    if id == expected_id {
+                        return Ok(InterruptibleResponse {
+                            result: Ok(result),
+                            cancel_sent,
+                        });
+                    }
+                    interleaved += 1;
+                }
+                IncomingMessage::Error { id, error } => {
+                    if id == expected_id {
+                        return Ok(InterruptibleResponse {
+                            result: Err(Error::Rpc(error)),
+                            cancel_sent,
+                        });
+                    }
+                    interleaved += 1;
+                }
+                IncomingMessage::Notification(notification) => {
+                    self.push_notification(notification);
+                    interleaved += 1;
+                }
+                IncomingMessage::ClientRequest {
+                    id,
+                    method: req_method,
+                    params,
+                } => {
+                    let reject = json!({
+                        "jsonrpc": JSONRPC_VERSION,
+                        "id": id.to_json(),
+                        "error": {
+                            "code": CLIENT_REQUEST_REJECT_CODE,
+                            "message": CLIENT_REQUEST_REJECT_MESSAGE,
+                        }
+                    });
+                    if let Err(write_err) = self.write_frame_until(
+                        &reject,
+                        &req_method,
+                        read_timeout,
+                        effective_deadline,
+                    ) {
+                        self.poison_transport();
+                        return Ok(InterruptibleResponse {
+                            result: Err(write_err),
+                            cancel_sent,
+                        });
+                    }
+                    return Ok(InterruptibleResponse {
+                        result: Err(Error::ClientRequestRefused {
+                            id,
+                            method: req_method,
+                            params,
+                        }),
+                        cancel_sent,
+                    });
+                }
+            }
+            if interleaved > self.config.max_interleaved_messages {
+                if cancel_sent {
+                    self.poison_transport();
+                }
+                return Ok(InterruptibleResponse {
+                    result: Err(Error::InterleavedMessageLimit {
+                        method: method.to_string(),
+                        limit: self.config.max_interleaved_messages,
+                    }),
+                    cancel_sent,
                 });
             }
         }
@@ -946,6 +1217,19 @@ impl AcpClient {
         timeout: Duration,
         deadline: Instant,
     ) -> Result<String, Error> {
+        match self.read_line_interruptible_until(method, timeout, deadline, None)? {
+            ReadLineEvent::Line(line) => Ok(line),
+            ReadLineEvent::Wake => unreachable!("wake_fd is None"),
+        }
+    }
+
+    fn read_line_interruptible_until(
+        &mut self,
+        method: &str,
+        timeout: Duration,
+        deadline: Instant,
+        wake_fd: Option<i32>,
+    ) -> Result<ReadLineEvent, Error> {
         loop {
             if let Some(newline_pos) = self.read_buf.iter().position(|&b| b == b'\n') {
                 let line_len = if newline_pos > 0 && self.read_buf[newline_pos - 1] == b'\r' {
@@ -964,8 +1248,9 @@ impl AcpClient {
                 if line_bytes.last() == Some(&b'\r') {
                     line_bytes.pop();
                 }
-                return String::from_utf8(line_bytes)
-                    .map_err(|err| Error::InvalidMessage(format!("non-UTF-8 frame: {err}")));
+                let line = String::from_utf8(line_bytes)
+                    .map_err(|err| Error::InvalidMessage(format!("non-UTF-8 frame: {err}")))?;
+                return Ok(ReadLineEvent::Line(line));
             }
 
             if self.read_buf.len() > self.config.max_line_bytes {
@@ -976,17 +1261,26 @@ impl AcpClient {
             }
 
             let stdout = self.stdout.as_mut().ok_or(Error::Closed)?;
-            if !poll_readable_until(stdout.as_raw_fd(), deadline)? {
-                return Err(Error::Timeout {
-                    method: method.to_string(),
-                    timeout,
-                });
+            match poll_readable_or_wake_until(stdout.as_raw_fd(), wake_fd, deadline)? {
+                PollReadEvent::Timeout => {
+                    return Err(Error::Timeout {
+                        method: method.to_string(),
+                        timeout,
+                    });
+                }
+                PollReadEvent::Wake => return Ok(ReadLineEvent::Wake),
+                PollReadEvent::Readable => {}
             }
 
             let mut chunk = [0u8; READ_CHUNK_BYTES];
             let n = match stdout.read(&mut chunk) {
                 Ok(n) => n,
-                Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {
+                    if wake_fd.is_some() {
+                        return Ok(ReadLineEvent::Wake);
+                    }
+                    continue;
+                }
                 Err(err) => return Err(Error::Io(err)),
             };
             if n == 0 {
@@ -998,9 +1292,10 @@ impl AcpClient {
                         });
                     }
                     let trailing = std::mem::take(&mut self.read_buf);
-                    return String::from_utf8(trailing).map_err(|err| {
+                    let line = String::from_utf8(trailing).map_err(|err| {
                         Error::InvalidMessage(format!("non-UTF-8 trailing frame: {err}"))
-                    });
+                    })?;
+                    return Ok(ReadLineEvent::Line(line));
                 }
                 return Err(Error::UnexpectedEof {
                     method: method.to_string(),
@@ -1172,8 +1467,69 @@ fn set_nonblocking(fd: i32) -> Result<(), Error> {
     Ok(())
 }
 
-fn poll_readable_until(fd: i32, deadline: Instant) -> Result<bool, Error> {
-    poll_fd_until(fd, libc::POLLIN, deadline)
+enum ReadLineEvent {
+    Line(String),
+    Wake,
+}
+
+enum PollReadEvent {
+    Readable,
+    Wake,
+    Timeout,
+}
+
+fn poll_readable_or_wake_until(
+    fd: i32,
+    wake_fd: Option<i32>,
+    deadline: Instant,
+) -> Result<PollReadEvent, Error> {
+    let Some(wfd) = wake_fd else {
+        return Ok(if poll_fd_until(fd, libc::POLLIN, deadline)? {
+            PollReadEvent::Readable
+        } else {
+            PollReadEvent::Timeout
+        });
+    };
+
+    loop {
+        let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+            return Ok(PollReadEvent::Timeout);
+        };
+        if remaining.is_zero() {
+            return Ok(PollReadEvent::Timeout);
+        }
+        let timeout_ms = remaining.as_millis().max(1).min(i32::MAX as u128) as libc::c_int;
+        let mut pfds = [
+            libc::pollfd {
+                fd,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: wfd,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
+        // SAFETY: `pfds` is a valid two-element pollfd array for the duration of `poll`.
+        let rc = unsafe { libc::poll(pfds.as_mut_ptr(), 2, timeout_ms) };
+        if rc < 0 {
+            let err = std::io::Error::last_os_error();
+            if err.kind() == std::io::ErrorKind::Interrupted {
+                return Ok(PollReadEvent::Wake);
+            }
+            return Err(Error::Io(err));
+        }
+        if rc == 0 {
+            return Ok(PollReadEvent::Timeout);
+        }
+        if pfds[1].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 {
+            return Ok(PollReadEvent::Wake);
+        }
+        if pfds[0].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 {
+            return Ok(PollReadEvent::Readable);
+        }
+    }
 }
 
 fn poll_writable_until(fd: i32, deadline: Instant) -> Result<bool, Error> {

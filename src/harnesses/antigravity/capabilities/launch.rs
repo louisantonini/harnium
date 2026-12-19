@@ -39,6 +39,9 @@ pub const INVENTORY: &[Operation] = &[
                 option("model", "MODEL"),
                 option("resume", "ID"),
                 option("mode", "MODE").value_parser(["auto", "plan", "accept-edits"]),
+                option("effort", "LEVEL")
+                    .value_parser(["none", "low", "medium", "high", "xhigh", "max"]),
+                flag("sandbox"),
                 clap::Arg::new("native")
                     .last(true)
                     .num_args(0..)
@@ -72,50 +75,24 @@ pub const INVENTORY: &[Operation] = &[
         )]),
     )),
     Operation::discovered(
-        "launch.print",
-        "Run a single prompt non-interactively and print the response",
-        "agy --help · --print, --prompt, -p",
-    ),
-    Operation::discovered(
         "launch.prompt-interactive",
         "Run an initial prompt interactively and continue the session",
         "agy --help · --prompt-interactive, -i",
     ),
-    Operation::discovered(
-        "launch.print.input-format",
-        "Select the input format for print mode (text or stream-json)",
-        "agy --help · --input-format",
-    ),
-    Operation::discovered(
-        "launch.print.output-format",
-        "Select the output format for print mode (text, json, or stream-json)",
-        "agy --help · --output-format",
-    ),
-    Operation::discovered(
-        "launch.print.json-schema",
-        "Enforce structured output with an inline JSON schema or schema file",
-        "agy --help · --json-schema",
-    ),
-    Operation::discovered(
-        "launch.print.timeout",
-        "Set a time limit for print mode",
-        "agy --help · --print-timeout",
-    ),
-    Operation::discovered(
-        "launch.print.disable-slash-commands",
-        "Disable slash command and skill expansion in print mode",
-        "agy --help · --disable-slash-commands",
-    ),
-    Operation::discovered(
+    Operation::new(
         "launch.model",
         "Select the model for the current CLI session",
         "agy --help · --model",
-    ),
-    Operation::discovered(
+        &[Implementation::native(Target::Library(launch))],
+    )
+    .parameter("model"),
+    Operation::new(
         "launch.effort",
         "Set the reasoning effort for the current CLI session",
         "agy --help · --effort",
-    ),
+        &[Implementation::native(Target::Library(launch))],
+    )
+    .parameter("effort"),
     Operation::discovered(
         "launch.agent",
         "Select the agent for the current CLI session",
@@ -136,11 +113,13 @@ pub const INVENTORY: &[Operation] = &[
         "Auto-approve all tool permission requests without prompting",
         "agy --help · --dangerously-skip-permissions",
     ),
-    Operation::discovered(
+    Operation::new(
         "launch.sandbox",
         "Run in a sandbox with terminal restrictions enabled",
         "agy --help · --sandbox",
-    ),
+        &[Implementation::native(Target::Library(launch))],
+    )
+    .parameter("sandbox"),
     Operation::discovered(
         "launch.settings",
         "Apply ephemeral session-only settings from inline JSON or a file path",
@@ -157,15 +136,21 @@ use crate::core::{Implementation, Output, Result, Target, contract::*};
 use serde_json::json;
 use std::process::Command;
 
-fn launch(m: &clap::ArgMatches) -> Result<Output> {
+pub(super) fn launch(m: &clap::ArgMatches) -> Result<Output> {
     let mut cmd = Command::new("agy");
-    for key in ["model", "resume", "mode"] {
+    for key in ["model", "resume", "mode", "effort"] {
         if let Some(value) = m.get_one::<String>(key) {
-            if value.trim().is_empty() || value.starts_with('-') {
+            if value.trim().is_empty()
+                || value.starts_with('-')
+                || value.chars().any(char::is_control)
+            {
                 return Err(format!("invalid --{key}").into());
             }
             cmd.arg(format!("--{key}={value}"));
         }
+    }
+    if m.get_flag("sandbox") {
+        cmd.arg("--sandbox");
     }
     for value in m.get_many::<String>("native").into_iter().flatten() {
         let key = value
@@ -178,6 +163,9 @@ fn launch(m: &clap::ArgMatches) -> Result<Output> {
                 key,
                 "model"
                     | "mode"
+                    | "effort"
+                    | "sandbox"
+                    | "no-sandbox"
                     | "resume"
                     | "conversation"
                     | "continue"

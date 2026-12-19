@@ -26,11 +26,11 @@ use std::fmt;
 
 use super::acp_runtime::{AcpRuntimeError, AcpSessionRuntime};
 use super::capabilities::acp_options::{
-    JSONRPC_VERSION, METHOD_SESSION_SET_MODE, METHOD_SESSION_UPDATE, ModelOptionView, OptionsError,
-    RequestId as OptionsRequestId, ResolvedModelState, SelectionStatus, SessionConfigOption,
-    SessionModeState, SessionModelState, SessionOptionsSnapshot, SessionOptionsTracker,
-    SetModeOutcome, ThoughtLevelOptionView, UPDATE_CONFIG_OPTION, UPDATE_CURRENT_MODE,
-    UpdateDisposition,
+    JSONRPC_VERSION, METHOD_SESSION_SET_MODE, METHOD_SESSION_UPDATE, ModelOptionView,
+    ModelSelectionMethod, ModelSource, OptionsError, RequestId as OptionsRequestId,
+    ResolvedModelState, SelectionStatus, SessionConfigOption, SessionModeState, SessionModelState,
+    SessionOptionsSnapshot, SessionOptionsTracker, SetModeOutcome, SetModelOutcome,
+    ThoughtLevelOptionView, UPDATE_CONFIG_OPTION, UPDATE_CURRENT_MODE, UpdateDisposition,
 };
 use super::capabilities::acp_session::{
     AcpSessionError, LoadedSession, METHOD_SESSION_LOAD, METHOD_SESSION_RESUME, SessionCapability,
@@ -57,6 +57,12 @@ pub enum OptionsRuntimeError {
         expected: String,
         actual: Option<String>,
     },
+    /// Guarded model selection precondition failed before any wire request was sent.
+    ExpectedModelMismatch {
+        session_id: String,
+        expected: String,
+        actual: ResolvedModelState,
+    },
     /// Bounded notification queue evicted messages, so option/mode update evidence may be incomplete.
     DroppedNotifications {
         operation: &'static str,
@@ -77,6 +83,14 @@ impl fmt::Display for OptionsRuntimeError {
                 f,
                 "guarded set_mode precondition failed for session `{session_id}`: expected current mode `{expected}`, observed {actual:?}"
             ),
+            Self::ExpectedModelMismatch {
+                session_id,
+                expected,
+                actual,
+            } => write!(
+                f,
+                "guarded set_model precondition failed for session `{session_id}`: expected current model `{expected}`, observed {actual:?}"
+            ),
             Self::DroppedNotifications { operation, dropped } => write!(
                 f,
                 "ACP notification buffer dropped {dropped} notification(s) during `{operation}`"
@@ -90,7 +104,9 @@ impl std::error::Error for OptionsRuntimeError {
         match self {
             Self::Runtime(err) => Some(err),
             Self::Options(err) => Some(err),
-            Self::ExpectedModeMismatch { .. } | Self::DroppedNotifications { .. } => None,
+            Self::ExpectedModeMismatch { .. }
+            | Self::ExpectedModelMismatch { .. }
+            | Self::DroppedNotifications { .. } => None,
         }
     }
 }
@@ -143,6 +159,49 @@ impl SetModeGuard {
 
     pub fn with_expected_current(mut self, mode_id: impl Into<String>) -> Self {
         self.expected_current_mode_id = Some(mode_id.into());
+        self
+    }
+
+    pub fn with_meta(mut self, meta: Map<String, Value>) -> Self {
+        self.meta = Some(meta);
+        self
+    }
+}
+
+/// Guard preconditions and optional metadata for [`AcpOptionsRuntime::set_model`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SetModelGuard {
+    /// If set, fail closed before sending any wire request unless the currently tracked
+    /// resolved model equals this exact model ID (without conflict).
+    pub expected_current_model_id: Option<String>,
+    /// Optional explicit wire method override (`session/set_config_option` vs `session/set_model`).
+    /// When `None`, automatically prefers `session/set_config_option` when a `category: "model"`
+    /// select option is present and falls back to `session/set_model` when `models` is present.
+    pub method: Option<ModelSelectionMethod>,
+    /// Optional `_meta` object attached to the model selection JSON-RPC params.
+    pub meta: Option<Map<String, Value>>,
+}
+
+impl SetModelGuard {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn expect_current(model_id: impl Into<String>) -> Self {
+        Self {
+            expected_current_model_id: Some(model_id.into()),
+            method: None,
+            meta: None,
+        }
+    }
+
+    pub fn with_expected_current(mut self, model_id: impl Into<String>) -> Self {
+        self.expected_current_model_id = Some(model_id.into());
+        self
+    }
+
+    pub fn with_method(mut self, method: ModelSelectionMethod) -> Self {
+        self.method = Some(method);
         self
     }
 
@@ -234,6 +293,14 @@ pub struct ReadbackSnapshot {
     /// Mode ID explicitly reported by this readback (from `snapshot.modes` or a replayed
     /// `current_mode_update` during `session/load`), if any.
     pub reported_mode_id: Option<String>,
+    /// Model state explicitly reported by this readback (from `snapshot.models` /
+    /// `snapshot.config_options` or replayed `config_option_update` during `session/load`).
+    pub reported_model: ResolvedModelState,
+    /// `models.currentModelId` and status explicitly reported by this readback, if any.
+    pub reported_models_current: Option<(String, SelectionStatus)>,
+    /// `configOptions` explicitly reported by this readback (response or replayed
+    /// `config_option_update` during `session/load`), if any.
+    pub reported_config_options: Option<Vec<SessionConfigOption>>,
     pub current_mode_id: Option<String>,
     pub mode_status: SelectionStatus,
     pub resolved_model: ResolvedModelState,
@@ -300,6 +367,81 @@ impl SetModeReport {
             ReadbackVerification::Skipped { .. }
             | ReadbackVerification::Mismatch { .. }
             | ReadbackVerification::ModeUnknown { .. } => false,
+        }
+    }
+}
+
+/// Truthful verification result of comparing post-`set_model` readback against the requested model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModelReadbackVerification {
+    /// No readback was requested.
+    NotPerformed,
+    /// Readback was skipped because model selection did not succeed (rejected or unknown).
+    Skipped { reason: String },
+    /// Server advertised neither `session/resume` nor `session/load` readback capability.
+    Unavailable { reason: String },
+    /// Readback explicitly reported `model_id == requested_model_id` without conflict.
+    Confirmed {
+        model_id: String,
+        source: ModelSource,
+        status: SelectionStatus,
+        source_method: &'static str,
+    },
+    /// Readback reported a different model than requested.
+    Mismatch {
+        expected: String,
+        observed: String,
+        source: ModelSource,
+        status: SelectionStatus,
+        source_method: &'static str,
+    },
+    /// Readback reported conflicting model IDs between `models` and `configOptions`.
+    Conflict {
+        expected: String,
+        models_current: String,
+        config_option_current: String,
+        source_method: &'static str,
+    },
+    /// Readback succeeded, but omitted both `models` and `model` config option state.
+    ModelUnknown {
+        expected: String,
+        source_method: &'static str,
+    },
+}
+
+/// Complete report of a guarded ACP session model selection (with optional readback).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SetModelReport {
+    pub session_id: String,
+    pub requested_model_id: String,
+    pub method: ModelSelectionMethod,
+    pub outcome: SetModelOutcome,
+    pub preflight_updates: UpdateBatchReport,
+    pub updates: UpdateBatchReport,
+    pub readback: ModelReadbackVerification,
+    pub resolved_model: ResolvedModelState,
+    pub resolved_thought_level: SelectionStatus,
+}
+
+impl SetModelReport {
+    /// Returns `true` iff available evidence establishes that the requested model took effect
+    /// without contradiction.
+    pub fn is_verified(&self) -> bool {
+        match &self.readback {
+            ModelReadbackVerification::Confirmed { .. } => !matches!(
+                self.outcome,
+                SetModelOutcome::ObservedDifferentModel { .. }
+                    | SetModelOutcome::Rejected { .. }
+                    | SetModelOutcome::Unknown { .. }
+            ),
+            ModelReadbackVerification::NotPerformed
+            | ModelReadbackVerification::Unavailable { .. } => {
+                matches!(self.outcome, SetModelOutcome::Confirmed { .. })
+            }
+            ModelReadbackVerification::Skipped { .. }
+            | ModelReadbackVerification::Mismatch { .. }
+            | ModelReadbackVerification::Conflict { .. }
+            | ModelReadbackVerification::ModelUnknown { .. } => false,
         }
     }
 }
@@ -662,6 +804,12 @@ impl AcpOptionsRuntime {
                     .modes
                     .as_ref()
                     .map(|modes| modes.current_mode_id.clone());
+                let reported_model = snapshot.resolved_model();
+                let reported_models_current = snapshot
+                    .models
+                    .as_ref()
+                    .map(|m| (m.current_model_id.clone(), m.selection_status()));
+                let reported_config_options = snapshot.config_options.clone();
                 self.tracker.apply_snapshot(snapshot.clone())?;
                 Ok(ReadbackSnapshot {
                     session_id: self.tracker.session_id().to_owned(),
@@ -669,6 +817,9 @@ impl AcpOptionsRuntime {
                     snapshot,
                     replayed_updates,
                     reported_mode_id,
+                    reported_model,
+                    reported_models_current,
+                    reported_config_options,
                     current_mode_id: self.tracker.current_mode_id().map(ToOwned::to_owned),
                     mode_status: self.tracker.mode_selection_status(),
                     resolved_model: self.tracker.resolved_model(),
@@ -678,6 +829,12 @@ impl AcpOptionsRuntime {
             ReadbackRequest::Load(load_req) => {
                 let loaded = runtime.session_load(load_req)?;
                 let snapshot = snapshot_from_session_load(&loaded.response)?;
+                let (fresh_from_load, _) = Self::from_loaded_session(&loaded)?;
+                let reported_model = fresh_from_load.resolved_model();
+                let reported_models_current = fresh_from_load
+                    .models()
+                    .map(|m| (m.current_model_id.clone(), m.selection_status()));
+                let reported_config_options = fresh_from_load.config_options().map(ToOwned::to_owned);
                 let replayed_updates = self.apply_loaded_session(&loaded)?;
                 let reported_mode_id = snapshot
                     .modes
@@ -690,6 +847,9 @@ impl AcpOptionsRuntime {
                     snapshot,
                     replayed_updates,
                     reported_mode_id,
+                    reported_model,
+                    reported_models_current,
+                    reported_config_options,
                     current_mode_id: self.tracker.current_mode_id().map(ToOwned::to_owned),
                     mode_status: self.tracker.mode_selection_status(),
                     resolved_model: self.tracker.resolved_model(),
@@ -762,6 +922,285 @@ impl AcpOptionsRuntime {
         report.mode_status = readback_snapshot.mode_status;
         report.resolved_model = readback_snapshot.resolved_model;
         report.resolved_thought_level = readback_snapshot.resolved_thought_level;
+        Ok(report)
+    }
+
+    /// Execute a guarded model selection (`session/set_config_option` or `session/set_model`)
+    /// over `runtime`.
+    ///
+    /// Fails closed BEFORE sending any wire request if:
+    /// - notifications were dropped prior to execution,
+    /// - `guard.expected_current_model_id` does not match the currently resolved model (or is
+    ///   in conflict / unknown),
+    /// - no available model catalog is known (`OptionsError::UnknownModelState`), or
+    /// - `target_model_id` is empty or does not exactly match a declared available model ID
+    ///   (`OptionsError::UnknownModel`).
+    pub fn set_model(
+        &mut self,
+        runtime: &mut AcpSessionRuntime,
+        target_model_id: &str,
+        guard: &SetModelGuard,
+    ) -> Result<SetModelReport, OptionsRuntimeError> {
+        let preflight_updates =
+            self.drain_client_notifications(runtime, METHOD_SESSION_UPDATE)?;
+
+        if let Some(expected) = &guard.expected_current_model_id {
+            if expected.trim().is_empty() {
+                return Err(OptionsError::InvalidInput(
+                    "`expected_current_model_id` must not be empty".into(),
+                )
+                .into());
+            }
+            let selected_namespace = guard
+                .method
+                .clone()
+                .or_else(|| self.tracker.active_model_namespace());
+            let actual_in_namespace = selected_namespace
+                .as_ref()
+                .and_then(|m| self.tracker.current_model_for_method(m));
+            let matches_expected = actual_in_namespace
+                .as_ref()
+                .is_some_and(|(model_id, _)| model_id == expected);
+            if !matches_expected {
+                let actual = match (&selected_namespace, actual_in_namespace) {
+                    (Some(ModelSelectionMethod::SetConfigOption { .. }), Some((id, status))) => {
+                        if status == SelectionStatus::Known {
+                            ResolvedModelState::Known {
+                                model_id: id,
+                                source: ModelSource::ConfigOption,
+                            }
+                        } else {
+                            ResolvedModelState::Unlisted {
+                                model_id: id,
+                                source: ModelSource::ConfigOption,
+                            }
+                        }
+                    }
+                    (Some(ModelSelectionMethod::SetModel), Some((id, status))) => {
+                        if status == SelectionStatus::Known {
+                            ResolvedModelState::Known {
+                                model_id: id,
+                                source: ModelSource::SessionModels,
+                            }
+                        } else {
+                            ResolvedModelState::Unlisted {
+                                model_id: id,
+                                source: ModelSource::SessionModels,
+                            }
+                        }
+                    }
+                    _ => self.tracker.resolved_model(),
+                };
+                return Err(OptionsRuntimeError::ExpectedModelMismatch {
+                    session_id: self.tracker.session_id().to_owned(),
+                    expected: expected.clone(),
+                    actual,
+                });
+            }
+        }
+
+        let local_id = self.allocate_local_request_id();
+        let (method, request_frame) = self.tracker.prepare_set_model_with_meta(
+            local_id.clone(),
+            target_model_id,
+            guard.method.clone(),
+            guard.meta.clone(),
+        )?;
+        let rpc_method = method.rpc_method();
+        let params = request_frame
+            .get("params")
+            .cloned()
+            .expect("prepare_set_model_with_meta always includes params");
+
+        let rpc_outcome = runtime.client_mut().request(rpc_method, Some(params));
+
+        let dropped = runtime.client_mut().take_dropped_notifications();
+        if dropped > 0 {
+            let _ = self.tracker.abort_pending_set_model(format!(
+                "notification buffer dropped {dropped} notification(s) during {rpc_method}"
+            ));
+            return Err(OptionsRuntimeError::DroppedNotifications {
+                operation: rpc_method,
+                dropped,
+            });
+        }
+
+        let notifications = runtime.client_mut().drain_notifications();
+        let mut updates = UpdateBatchReport::default();
+        for notification in &notifications {
+            let frame = notification_to_jsonrpc_frame(notification);
+            match self.tracker.ingest_notification(&frame) {
+                Ok(disposition) => updates.record(disposition),
+                Err(err) => {
+                    let _ = self.tracker.abort_pending_set_model(format!(
+                        "invalid notification during {rpc_method}: {err}"
+                    ));
+                    return Err(OptionsRuntimeError::Options(err));
+                }
+            }
+        }
+
+        let outcome = match rpc_outcome {
+            Ok(result) => {
+                let response_frame = json!({
+                    "jsonrpc": JSONRPC_VERSION,
+                    "id": local_id.to_json(),
+                    "result": result,
+                });
+                match self.tracker.complete_set_model(&response_frame) {
+                    Ok(outcome) => outcome,
+                    Err(err) => {
+                        let _ = self.tracker.abort_pending_set_model(format!(
+                            "invalid {rpc_method} response: {err}"
+                        ));
+                        return Err(OptionsRuntimeError::Options(err));
+                    }
+                }
+            }
+            Err(RpcError::Rpc(rpc_err)) => {
+                let mut err_obj = Map::new();
+                err_obj.insert("code".into(), Value::from(rpc_err.code));
+                err_obj.insert("message".into(), Value::String(rpc_err.message));
+                if let Some(data) = rpc_err.data {
+                    err_obj.insert("data".into(), data);
+                }
+                let error_frame = json!({
+                    "jsonrpc": JSONRPC_VERSION,
+                    "id": local_id.to_json(),
+                    "error": Value::Object(err_obj),
+                });
+                match self.tracker.complete_set_model(&error_frame) {
+                    Ok(outcome) => outcome,
+                    Err(err) => {
+                        let _ = self.tracker.abort_pending_set_model(format!(
+                            "invalid {rpc_method} error response: {err}"
+                        ));
+                        return Err(OptionsRuntimeError::Options(err));
+                    }
+                }
+            }
+            Err(err @ (RpcError::Timeout { .. } | RpcError::UnexpectedEof { .. })) => {
+                self.tracker.abort_pending_set_model(err.to_string())?
+            }
+            Err(other) => {
+                let _ = self.tracker.abort_pending_set_model(other.to_string());
+                return Err(OptionsRuntimeError::Runtime(AcpRuntimeError::Transport(
+                    other,
+                )));
+            }
+        };
+
+        Ok(SetModelReport {
+            session_id: self.tracker.session_id().to_owned(),
+            requested_model_id: target_model_id.to_owned(),
+            method,
+            outcome,
+            preflight_updates,
+            updates,
+            readback: ModelReadbackVerification::NotPerformed,
+            resolved_model: self.tracker.resolved_model(),
+            resolved_thought_level: self.tracker.resolved_thought_level(),
+        })
+    }
+
+    /// Execute guarded model selection followed by explicit readback verification.
+    ///
+    /// Fails closed BEFORE sending the model selection request if `readback` targets a different
+    /// session or if the server does not advertise the required readback capability.
+    pub fn set_model_with_readback(
+        &mut self,
+        runtime: &mut AcpSessionRuntime,
+        target_model_id: &str,
+        guard: &SetModelGuard,
+        readback: &ReadbackRequest,
+    ) -> Result<SetModelReport, OptionsRuntimeError> {
+        if readback.session_id() != self.tracker.session_id() {
+            return Err(OptionsError::SessionIdMismatch {
+                expected: self.tracker.session_id().to_owned(),
+                actual: readback.session_id().to_owned(),
+            }
+            .into());
+        }
+        runtime
+            .capabilities()
+            .require(readback.required_capability())?;
+
+        let mut report = self.set_model(runtime, target_model_id, guard)?;
+        match &report.outcome {
+            SetModelOutcome::Rejected { error, .. } => {
+                report.readback = ModelReadbackVerification::Skipped {
+                    reason: format!("{} rejected: {error}", report.method.rpc_method()),
+                };
+                return Ok(report);
+            }
+            SetModelOutcome::Unknown { reason, .. } => {
+                report.readback = ModelReadbackVerification::Skipped {
+                    reason: format!("{} outcome unknown: {reason}", report.method.rpc_method()),
+                };
+                return Ok(report);
+            }
+            SetModelOutcome::Confirmed { .. }
+            | SetModelOutcome::AcceptedUnconfirmed { .. }
+            | SetModelOutcome::ObservedDifferentModel { .. } => {}
+        }
+
+        let readback_snapshot = self.readback(runtime, readback)?;
+        report.readback = verify_model_readback(
+            target_model_id,
+            &report.method,
+            readback_snapshot.source_method,
+            &readback_snapshot,
+        );
+        report.resolved_model = readback_snapshot.resolved_model;
+        report.resolved_thought_level = readback_snapshot.resolved_thought_level;
+        Ok(report)
+    }
+
+    /// Execute guarded model selection and perform readback when the server advertises
+    /// `session/resume` (preferred) or `session/load`.
+    ///
+    /// When neither readback capability is advertised, marks readback as
+    /// [`ModelReadbackVerification::Unavailable`] rather than failing upfront, and
+    /// [`SetModelReport::is_verified`] remains truthful (only `true` if the direct response or
+    /// scoped `config_option_update` confirmed the requested model).
+    pub fn set_model_with_available_readback(
+        &mut self,
+        runtime: &mut AcpSessionRuntime,
+        target_model_id: &str,
+        guard: &SetModelGuard,
+        cwd: &str,
+    ) -> Result<SetModelReport, OptionsRuntimeError> {
+        let caps = runtime.capabilities();
+        let readback = if caps.supports(SessionCapability::Resume) {
+            Some(ReadbackRequest::resume(self.tracker.session_id(), cwd))
+        } else if caps.supports(SessionCapability::Load) {
+            Some(ReadbackRequest::load(self.tracker.session_id(), cwd))
+        } else {
+            None
+        };
+
+        if let Some(req) = readback {
+            return self.set_model_with_readback(runtime, target_model_id, guard, &req);
+        }
+
+        let mut report = self.set_model(runtime, target_model_id, guard)?;
+        report.readback = match &report.outcome {
+            SetModelOutcome::Rejected { error, .. } => ModelReadbackVerification::Skipped {
+                reason: format!("{} rejected: {error}", report.method.rpc_method()),
+            },
+            SetModelOutcome::Unknown { reason, .. } => ModelReadbackVerification::Skipped {
+                reason: format!("{} outcome unknown: {reason}", report.method.rpc_method()),
+            },
+            SetModelOutcome::Confirmed { .. }
+            | SetModelOutcome::AcceptedUnconfirmed { .. }
+            | SetModelOutcome::ObservedDifferentModel { .. } => {
+                ModelReadbackVerification::Unavailable {
+                    reason:
+                        "server advertised neither session/resume nor session/load readback capability"
+                            .into(),
+                }
+            }
+        };
         Ok(report)
     }
 
@@ -1003,4 +1442,50 @@ fn notification_to_jsonrpc_frame(notification: &Notification) -> Value {
         map.insert("params".to_string(), params.clone());
     }
     Value::Object(map)
+}
+
+fn verify_model_readback(
+    expected: &str,
+    method: &ModelSelectionMethod,
+    source_method: &'static str,
+    readback_snapshot: &ReadbackSnapshot,
+) -> ModelReadbackVerification {
+    let (observed, source) = match method {
+        ModelSelectionMethod::SetConfigOption { config_id } => {
+            let entry = readback_snapshot
+                .reported_config_options
+                .as_deref()
+                .and_then(|opts| opts.iter().find(|o| o.id == *config_id))
+                .and_then(|opt| {
+                    opt.current_value
+                        .as_str()
+                        .map(|val| (val.to_owned(), opt.selection_status()))
+                });
+            (entry, ModelSource::ConfigOption)
+        }
+        ModelSelectionMethod::SetModel => (
+            readback_snapshot.reported_models_current.clone(),
+            ModelSource::SessionModels,
+        ),
+    };
+
+    match observed {
+        Some((model_id, status)) if model_id == expected => ModelReadbackVerification::Confirmed {
+            model_id,
+            source,
+            status,
+            source_method,
+        },
+        Some((model_id, status)) => ModelReadbackVerification::Mismatch {
+            expected: expected.to_owned(),
+            observed: model_id,
+            source,
+            status,
+            source_method,
+        },
+        None => ModelReadbackVerification::ModelUnknown {
+            expected: expected.to_owned(),
+            source_method,
+        },
+    }
 }

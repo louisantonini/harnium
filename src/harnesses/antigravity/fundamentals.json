@@ -1,9 +1,9 @@
 {
   "interactive": "launch.interactive",
   "initial_prompt": "acp.turn.prompt",
-  "model": "launch.interactive#model",
+  "model": "launch.model",
   "effort": "launch.effort",
-  "resume": ["launch.interactive#resume", "acp.turn.prompt"],
+  "resume": "acp.session.resume",
   "fork": "acp.session.fork",
   "instructions": "acp.system-prompt.append",
   "tools": "launch.sandbox",
@@ -12,7 +12,11 @@
   "sessions": "acp.session.list",
   "history": "acp.session.load",
   "submit": "acp.turn.prompt",
+  "interrupt": {"operations": ["acp.turn.cancel"], "limited_to": "Cancels an in-flight prompt on our own ACP connection via local SIGINT."},
   "output": "acp.turn.text",
+  "permissions": {"operations": ["acp.permission.prompt"], "limited_to": "One-time explicit stdin decision for a caller-owned ACP prompt."},
+  "context": {"operations": ["acp.usage"], "limited_to": "Last reported usage for a submitted ACP turn."},
+  "switch_model": {"operations": ["acp.session.model"], "limited_to": "Connection-local ACP session model switch with same-connection readback; no cross-connection persistence and no change to other sessions."},
   "quota": "account.usage",
   "turn_events": {"operations": ["acp.turn.prompt"], "limited_to": "Terminal stop reason for a submitted turn."}
 }

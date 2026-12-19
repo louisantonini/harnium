@@ -1,11 +1,20 @@
-use crate::core::Operation;
+use crate::core::contract::{Contract, Effect, Response, flag, positional};
+use crate::core::{Implementation, Operation, Output, Result, Target};
+use std::process::Command;
 
 pub const INVENTORY: &[Operation] = &[
-    Operation::discovered(
+    Operation::new(
         "extensions.plugin.list",
-        "List installed plugins in human-readable or JSON format",
+        "List installed plugins as JSON",
         "agy 1.5.31 · agy plugin list [--json] · agy plugin --help · agy plugins --help",
-    ),
+        &[Implementation::native(Target::Library(plugin_list))],
+    )
+    .bind(Contract {
+        path: "plugin list",
+        args: Vec::new,
+        effect: Effect::Read,
+        response: Response::Native("JSON"),
+    }),
     Operation::discovered(
         "extensions.plugin.import",
         "Import plugins from Gemini or Claude",
@@ -31,11 +40,18 @@ pub const INVENTORY: &[Operation] = &[
         "Disable an installed plugin",
         "agy 1.5.31 · agy plugin disable <name> · agy plugin --help · agy plugins --help",
     ),
-    Operation::discovered(
+    Operation::new(
         "extensions.plugin.validate",
-        "Validate a plugin manifest and files or marketplace catalog with optional strict and JSON output",
+        "Validate a plugin manifest and files or marketplace catalog as JSON",
         "agy 1.5.31 · agy plugin validate --help · agy plugin --help · agy plugins --help",
-    ),
+        &[Implementation::native(Target::Library(plugin_validate))],
+    )
+    .bind(Contract {
+        path: "plugin validate",
+        args: || vec![positional("TARGET"), flag("strict")],
+        effect: Effect::Read,
+        response: Response::Native("JSON and validation exit status"),
+    }),
     Operation::discovered(
         "extensions.plugin.link",
         "Generate a link to a marketplace target",
@@ -66,9 +82,290 @@ pub const INVENTORY: &[Operation] = &[
         "Disable a configured MCP server by name",
         "agy 1.5.31 · agy mcp disable --help",
     ),
-    Operation::discovered(
+    Operation::new(
         "extensions.agent.list",
         "List available agents",
-        "agy 1.5.31 · agy agent --help · agy agents --help",
-    ),
+        "agy 1.5.31 · agy agents (alias agy agent) · agy agent --help · agy agents --help",
+        &[Implementation::native(Target::Global(list_agents))],
+    )
+    .bind(Contract {
+        path: "agent list",
+        args: Vec::new,
+        effect: Effect::Read,
+        response: Response::Native("Antigravity streams and exit status"),
+    }),
 ];
+
+fn plugin_list(_: &clap::ArgMatches) -> Result<Output> {
+    Ok(Output::Exec(build_plugin_list_command()))
+}
+
+fn plugin_validate(matches: &clap::ArgMatches) -> Result<Output> {
+    let target = matches
+        .get_one::<String>("TARGET")
+        .ok_or("missing TARGET")?;
+    let strict = matches.get_flag("strict");
+    Ok(Output::Exec(build_plugin_validate_command(target, strict)?))
+}
+
+fn build_plugin_list_args() -> [&'static str; 3] {
+    ["plugin", "list", "--json"]
+}
+
+fn build_plugin_list_command() -> Command {
+    let mut cmd = Command::new("agy");
+    cmd.args(build_plugin_list_args());
+    cmd
+}
+
+fn validate_target(target: &str) -> Result<()> {
+    if target.trim().is_empty() || target.starts_with('-') || target.contains('\0') {
+        return Err(
+            "invalid TARGET: expected a non-empty plugin path or target not starting with '-'"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+fn build_plugin_validate_args(target: &str, strict: bool) -> Result<Vec<&str>> {
+    validate_target(target)?;
+    let mut argv = Vec::with_capacity(5);
+    argv.extend(["plugin", "validate", target]);
+    if strict {
+        argv.push("--strict");
+    }
+    argv.push("--json");
+    Ok(argv)
+}
+
+fn build_plugin_validate_command(target: &str, strict: bool) -> Result<Command> {
+    let argv = build_plugin_validate_args(target, strict)?;
+    let mut cmd = Command::new("agy");
+    cmd.args(argv);
+    Ok(cmd)
+}
+
+pub(crate) fn agent_list_command(args: &[String]) -> Result<Command> {
+    if !args.is_empty() {
+        return Err("agent list takes no arguments".into());
+    }
+    let mut cmd = Command::new("agy");
+    cmd.arg("agents");
+    Ok(cmd)
+}
+
+fn list_agents(args: &[String]) -> Result<Output> {
+    Ok(Output::Exec(agent_list_command(args)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::OsStr;
+
+    fn operation(name: &str) -> &'static Operation {
+        INVENTORY
+            .iter()
+            .find(|op| op.name == name)
+            .expect("operation in inventory")
+    }
+
+    #[test]
+    fn builds_readonly_plugin_list_native_command() {
+        assert_eq!(build_plugin_list_args(), ["plugin", "list", "--json"]);
+        let cmd = build_plugin_list_command();
+        assert_eq!(cmd.get_program(), OsStr::new("agy"));
+        let argv: Vec<_> = cmd.get_args().collect();
+        assert_eq!(
+            argv,
+            [
+                OsStr::new("plugin"),
+                OsStr::new("list"),
+                OsStr::new("--json")
+            ]
+        );
+    }
+
+    #[test]
+    fn builds_readonly_plugin_validate_native_command() {
+        assert_eq!(
+            build_plugin_validate_args("./my-plugin", false).unwrap(),
+            ["plugin", "validate", "./my-plugin", "--json"]
+        );
+        assert_eq!(
+            build_plugin_validate_args("./my-plugin", true).unwrap(),
+            ["plugin", "validate", "./my-plugin", "--strict", "--json"]
+        );
+        assert_eq!(
+            build_plugin_validate_args("catalog@market", true).unwrap(),
+            ["plugin", "validate", "catalog@market", "--strict", "--json"]
+        );
+
+        let cmd = build_plugin_validate_command("./demo", true).unwrap();
+        assert_eq!(cmd.get_program(), OsStr::new("agy"));
+        let argv: Vec<_> = cmd.get_args().collect();
+        assert_eq!(
+            argv,
+            [
+                OsStr::new("plugin"),
+                OsStr::new("validate"),
+                OsStr::new("./demo"),
+                OsStr::new("--strict"),
+                OsStr::new("--json"),
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_validate_targets() {
+        for bad in ["", "   ", "\t", "-", "-s", "--strict", "--json", "a\0b"] {
+            assert!(
+                build_plugin_validate_args(bad, false).is_err(),
+                "expected target {bad:?} to be rejected"
+            );
+            assert!(
+                build_plugin_validate_command(bad, true).is_err(),
+                "expected strict target {bad:?} to be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn contracts_enforce_typed_flags_and_readonly_handoff() {
+        let list_spec = operation("extensions.plugin.list")
+            .contract
+            .expect("plugin list contract");
+        list_spec.parser().debug_assert();
+        assert!(matches!(list_spec.effect, Effect::Read));
+        assert!(matches!(list_spec.response, Response::Native(_)));
+        assert!(
+            list_spec
+                .parser()
+                .try_get_matches_from(["plugin list"])
+                .is_ok()
+        );
+        for bad in [
+            &["plugin list", "--json"][..],
+            &["plugin list", "--strict"],
+            &["plugin list", "extra"],
+        ] {
+            assert!(
+                list_spec.parser().try_get_matches_from(bad).is_err(),
+                "expected list args {bad:?} to fail"
+            );
+        }
+
+        let validate_spec = operation("extensions.plugin.validate")
+            .contract
+            .expect("plugin validate contract");
+        validate_spec.parser().debug_assert();
+        assert!(matches!(validate_spec.effect, Effect::Read));
+        assert!(matches!(validate_spec.response, Response::Native(_)));
+
+        let m1 = validate_spec
+            .parser()
+            .try_get_matches_from(["plugin validate", "./plugin"])
+            .unwrap();
+        assert_eq!(
+            m1.get_one::<String>("TARGET").map(String::as_str),
+            Some("./plugin")
+        );
+        assert!(!m1.get_flag("strict"));
+
+        let m2 = validate_spec
+            .parser()
+            .try_get_matches_from(["plugin validate", "--strict", "./plugin"])
+            .unwrap();
+        assert_eq!(
+            m2.get_one::<String>("TARGET").map(String::as_str),
+            Some("./plugin")
+        );
+        assert!(m2.get_flag("strict"));
+
+        let m3 = validate_spec
+            .parser()
+            .try_get_matches_from(["plugin validate", "./plugin", "--strict"])
+            .unwrap();
+        assert_eq!(
+            m3.get_one::<String>("TARGET").map(String::as_str),
+            Some("./plugin")
+        );
+        assert!(m3.get_flag("strict"));
+
+        for bad in [
+            &["plugin validate"][..],
+            &["plugin validate", "--strict"],
+            &["plugin validate", "./a", "./b"],
+            &["plugin validate", "./a", "--json"],
+            &["plugin validate", "./a", "--unknown"],
+            &["plugin validate", "./a", "--strict", "--strict"],
+        ] {
+            assert!(
+                validate_spec.parser().try_get_matches_from(bad).is_err(),
+                "expected validate args {bad:?} to fail"
+            );
+        }
+    }
+
+    #[test]
+    fn readonly_extension_operations_are_implemented_and_truthfully_unverified() {
+        for op in INVENTORY {
+            let expected_impl = matches!(
+                op.name,
+                "extensions.plugin.list" | "extensions.plugin.validate" | "extensions.agent.list"
+            );
+            assert_eq!(op.implemented(), expected_impl, "op {}", op.name);
+            assert_eq!(op.contract.is_some(), expected_impl, "contract {}", op.name);
+            for route in op.implementations {
+                assert!(
+                    route.tested.is_none(),
+                    "fake-argv tests must not claim live agy verification for {}",
+                    op.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn builds_exact_agy_agents_command_with_no_extra_args() {
+        let cmd = agent_list_command(&[]).expect("agent list command");
+        assert_eq!(cmd.get_program(), OsStr::new("agy"));
+        let argv: Vec<&OsStr> = cmd.get_args().collect();
+        assert_eq!(argv, vec![OsStr::new("agents")]);
+    }
+
+    #[test]
+    fn rejects_unexpected_arguments() {
+        for bad in [
+            vec!["--json".to_owned()],
+            vec!["--all".to_owned()],
+            vec!["extra".to_owned()],
+            vec!["--".to_owned()],
+            vec!["".to_owned()],
+        ] {
+            let err = agent_list_command(&bad).expect_err("expected error");
+            assert!(err.to_string().contains("no arguments"), "got: {err}");
+        }
+    }
+
+    #[test]
+    fn operation_contract_is_readonly_native_handoff_and_unverified() {
+        let op = INVENTORY
+            .iter()
+            .find(|op| op.name == "extensions.agent.list")
+            .expect("extensions.agent.list operation");
+        assert!(op.implemented());
+        assert_eq!(op.implementations.len(), 1);
+        assert_eq!(op.implementations[0].id, "cli");
+        assert!(!op.implementations[0].custom);
+        assert!(op.implementations[0].tested.is_none());
+
+        let spec = op.contract.expect("contract");
+        assert_eq!(spec.path, "agent list");
+        assert!(matches!(spec.effect, Effect::Read));
+        assert!(matches!(spec.response, Response::Native(_)));
+        assert!((spec.args)().is_empty());
+        spec.parser().debug_assert();
+    }
+}

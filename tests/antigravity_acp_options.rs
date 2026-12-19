@@ -7,6 +7,7 @@
 //! session-scoped state tracking against synthetic fixtures only. No live `agy` / `antigravity`
 //! process, transport, host config, or TUI synchrony is exercised here.
 
+#[allow(dead_code)]
 #[path = "../src/harnesses/antigravity/capabilities/acp_options.rs"]
 mod acp_options;
 

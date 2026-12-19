@@ -42,8 +42,8 @@ fn report(version: &str) -> Value {
                 let available = match (op.name, version, route.id) {
                     ("capabilities", _, _) => Some(true),
                     (_, v, _) if v != TARGET => Some(false),
-                    (_, _, "terminal-process") => Some(cfg!(target_os="macos")),
-                    ("account.usage", _, _) | (_, _, "acp") => None,
+                    (_, _, "terminal-process") => Some(cfg!(target_os = "macos")),
+                    ("account.usage" | "session.conversations.list", _, _) | (_, _, "acp") => None,
                     _ => Some(true),
                 };
                 let reason = match available {
@@ -66,7 +66,8 @@ fn report(version: &str) -> Value {
             };
             reference.insert(op.name.into(), json!({
                 "group": group, "source": op.source, "usage": op.usage,
-                "contract": op.contract.map(|s|s.describe()), "command": op.contract.map(|s|s.path),
+                "contract": op.contract.map(|s| s.describe()),
+                "command": op.contract.map(|s| s.path).or_else(|| super::parameter_command(group, op)),
                 "parameter": op.parameter, "implemented": op.implemented(),
                 "verified": route["verified"] == true, "available": available, "interface": route["interface"],
                 "requires_instance": op.implemented().then_some(false), "implementations": routes

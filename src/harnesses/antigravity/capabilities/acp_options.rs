@@ -38,6 +38,12 @@ pub const JSONRPC_VERSION: &str = "2.0";
 /// JSON-RPC method name for `session/set_mode`.
 pub const METHOD_SESSION_SET_MODE: &str = "session/set_mode";
 
+/// JSON-RPC method name for `session/set_model`.
+pub const METHOD_SESSION_SET_MODEL: &str = "session/set_model";
+
+/// JSON-RPC method name for `session/set_config_option`.
+pub const METHOD_SESSION_SET_CONFIG_OPTION: &str = "session/set_config_option";
+
 /// JSON-RPC notification method name for `session/update`.
 pub const METHOD_SESSION_UPDATE: &str = "session/update";
 
@@ -77,6 +83,17 @@ pub enum OptionsError {
     PendingRequestActive { in_flight: RequestId },
     /// Attempted to complete or abort a `session/set_mode` request when none is pending.
     NoPendingRequest,
+    /// Attempted to validate a model change when no available model catalog is known.
+    UnknownModelState { session_id: String },
+    /// Requested model ID is not present as an exact match in declared available models.
+    UnknownModel {
+        requested: String,
+        available: Vec<String>,
+    },
+    /// Attempted to issue a model selection request while another is already in flight.
+    PendingModelRequestActive { in_flight: RequestId },
+    /// Attempted to complete or abort a model selection request when none is pending.
+    NoPendingModelRequest,
 }
 
 impl fmt::Display for OptionsError {
@@ -112,6 +129,24 @@ impl fmt::Display for OptionsError {
                 "session/set_mode request {in_flight} is already in flight"
             ),
             Self::NoPendingRequest => write!(f, "no session/set_mode request is in flight"),
+            Self::UnknownModelState { session_id } => write!(
+                f,
+                "available session models are unknown for session `{session_id}`"
+            ),
+            Self::UnknownModel {
+                requested,
+                available,
+            } => write!(
+                f,
+                "model `{requested}` is not in available models ({available:?})"
+            ),
+            Self::PendingModelRequestActive { in_flight } => write!(
+                f,
+                "session model selection request {in_flight} is already in flight"
+            ),
+            Self::NoPendingModelRequest => {
+                write!(f, "no session model selection request is in flight")
+            }
         }
     }
 }
@@ -447,6 +482,34 @@ impl SessionModelState {
             SelectionStatus::Unlisted
         }
     }
+
+    /// Return `true` iff `model_id` is an exact match in `available_models`.
+    pub fn contains_model(&self, model_id: &str) -> bool {
+        self.available_models.iter().any(|m| m.model_id == model_id)
+    }
+
+    /// Return the list of declared model IDs.
+    pub fn available_model_ids(&self) -> Vec<String> {
+        self.available_models
+            .iter()
+            .map(|m| m.model_id.clone())
+            .collect()
+    }
+
+    /// Fail closed unless `target_model_id` is a non-empty exact match in `available_models`.
+    pub fn validate_target_model(
+        &self,
+        target_model_id: &str,
+    ) -> Result<&SessionModelInfo, OptionsError> {
+        validate_non_empty_input(target_model_id, "modelId")?;
+        self.available_models
+            .iter()
+            .find(|m| m.model_id == target_model_id)
+            .ok_or_else(|| OptionsError::UnknownModel {
+                requested: target_model_id.to_owned(),
+                available: self.available_model_ids(),
+            })
+    }
 }
 
 /// Semantic category of an ACP `SessionConfigOption`.
@@ -729,6 +792,34 @@ impl ModelOptionView {
             status: option.selection_status(),
             available_models,
         })
+    }
+
+    /// Return `true` iff `model_id` is an exact match in `available_models`.
+    pub fn contains_model(&self, model_id: &str) -> bool {
+        self.available_models.iter().any(|c| c.value == model_id)
+    }
+
+    /// Return the list of declared model IDs from this config option.
+    pub fn available_model_ids(&self) -> Vec<String> {
+        self.available_models
+            .iter()
+            .map(|c| c.value.clone())
+            .collect()
+    }
+
+    /// Fail closed unless `target_model_id` is a non-empty exact match in `available_models`.
+    pub fn validate_target_model(
+        &self,
+        target_model_id: &str,
+    ) -> Result<&ConfigSelectChoice, OptionsError> {
+        validate_non_empty_input(target_model_id, "modelId")?;
+        self.available_models
+            .iter()
+            .find(|c| c.value == target_model_id)
+            .ok_or_else(|| OptionsError::UnknownModel {
+                requested: target_model_id.to_owned(),
+                available: self.available_model_ids(),
+            })
     }
 }
 
@@ -1013,6 +1104,316 @@ impl SetModeResponse {
     }
 }
 
+/// Wire method used to mutate the active model for an ACP session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModelSelectionMethod {
+    /// Standard ACP `session/set_config_option` targeting a `category: "model"` config option.
+    SetConfigOption { config_id: String },
+    /// Direct ACP `session/set_model` targeting `models`.
+    SetModel,
+}
+
+impl ModelSelectionMethod {
+    pub const fn rpc_method(&self) -> &'static str {
+        match self {
+            Self::SetConfigOption { .. } => METHOD_SESSION_SET_CONFIG_OPTION,
+            Self::SetModel => METHOD_SESSION_SET_MODEL,
+        }
+    }
+}
+
+/// Explicit ACP `session/set_model` JSON-RPC 2.0 request payload.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SetModelRequest {
+    pub session_id: String,
+    pub model_id: String,
+    pub meta: Option<Map<String, Value>>,
+}
+
+impl SetModelRequest {
+    pub fn new(
+        session_id: impl Into<String>,
+        model_id: impl Into<String>,
+    ) -> Result<Self, OptionsError> {
+        let session_id = session_id.into();
+        let model_id = model_id.into();
+        validate_non_empty_input(&session_id, "sessionId")?;
+        validate_non_empty_input(&model_id, "modelId")?;
+        Ok(Self {
+            session_id,
+            model_id,
+            meta: None,
+        })
+    }
+
+    pub fn with_meta(mut self, meta: Map<String, Value>) -> Self {
+        self.meta = Some(meta);
+        self
+    }
+
+    /// Validate that `model_id` is an exact match in `models.availableModels`.
+    pub fn validate_against_models<'a>(
+        &self,
+        models: Option<&'a SessionModelState>,
+    ) -> Result<&'a SessionModelInfo, OptionsError> {
+        let state = models.ok_or_else(|| OptionsError::UnknownModelState {
+            session_id: self.session_id.clone(),
+        })?;
+        state.validate_target_model(&self.model_id)
+    }
+
+    pub fn to_params_json(&self) -> Value {
+        let mut map = Map::new();
+        map.insert("sessionId".into(), Value::String(self.session_id.clone()));
+        map.insert("modelId".into(), Value::String(self.model_id.clone()));
+        if let Some(meta) = &self.meta {
+            map.insert("_meta".into(), Value::Object(meta.clone()));
+        }
+        Value::Object(map)
+    }
+
+    pub fn to_jsonrpc_request(&self, id: &RequestId) -> Value {
+        json!({
+            "jsonrpc": JSONRPC_VERSION,
+            "id": id.to_json(),
+            "method": METHOD_SESSION_SET_MODEL,
+            "params": self.to_params_json(),
+        })
+    }
+
+    pub fn from_jsonrpc_request(value: &Value) -> Result<(RequestId, Self), OptionsError> {
+        let obj = validate_jsonrpc_object(value)?;
+        let id_val = obj.get("id").ok_or_else(|| {
+            OptionsError::InvalidMessage("session/set_model request missing `id`".into())
+        })?;
+        let id = RequestId::from_json(id_val)?;
+        let method = required_non_empty_string(obj, "method", "session/set_model request")?;
+        if method != METHOD_SESSION_SET_MODEL {
+            return Err(OptionsError::InvalidMessage(format!(
+                "expected method `{METHOD_SESSION_SET_MODEL}`, got `{method}`"
+            )));
+        }
+        let params = obj
+            .get("params")
+            .and_then(Value::as_object)
+            .ok_or_else(|| {
+                OptionsError::InvalidMessage(
+                    "session/set_model request missing object `params`".into(),
+                )
+            })?;
+        let session_id =
+            required_non_empty_string(params, "sessionId", "session/set_model params")?;
+        let model_id = required_non_empty_string(params, "modelId", "session/set_model params")?;
+        let meta = optional_meta(params, "session/set_model params")?;
+        let mut req = Self::new(session_id, model_id)?;
+        if let Some(m) = meta {
+            req = req.with_meta(m);
+        }
+        Ok((id, req))
+    }
+}
+
+/// Validated `session/set_model` JSON-RPC 2.0 result payload.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SetModelResponse {
+    pub meta: Option<Map<String, Value>>,
+}
+
+impl SetModelResponse {
+    pub fn from_json(value: &Value) -> Result<Self, OptionsError> {
+        match value {
+            Value::Null => Ok(Self { meta: None }),
+            Value::Object(obj) => Ok(Self {
+                meta: optional_meta(obj, METHOD_SESSION_SET_MODEL)?,
+            }),
+            _ => Err(OptionsError::InvalidMessage(
+                "session/set_model result must be an object or null".into(),
+            )),
+        }
+    }
+
+    pub fn parse_jsonrpc_response(
+        expected_id: &RequestId,
+        envelope: &Value,
+    ) -> Result<Self, OptionsError> {
+        let obj = validate_jsonrpc_object(envelope)?;
+        let actual_id = match obj.get("id") {
+            Some(raw_id) => Some(RequestId::from_json(raw_id)?),
+            None => None,
+        };
+        if actual_id.as_ref() != Some(expected_id) {
+            return Err(OptionsError::ResponseIdMismatch {
+                expected: expected_id.clone(),
+                actual: actual_id,
+            });
+        }
+        let has_result = obj.contains_key("result");
+        let has_error = obj.contains_key("error");
+        match (has_result, has_error) {
+            (true, true) => Err(OptionsError::InvalidMessage(
+                "JSON-RPC response cannot contain both `result` and `error`".into(),
+            )),
+            (false, false) => Err(OptionsError::InvalidMessage(
+                "JSON-RPC response must contain either `result` or `error`".into(),
+            )),
+            (false, true) => Err(OptionsError::Rpc(RpcError::from_json(&obj["error"])?)),
+            (true, false) => Self::from_json(&obj["result"]),
+        }
+    }
+}
+
+/// Explicit ACP `session/set_config_option` JSON-RPC 2.0 request payload.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SetConfigOptionRequest {
+    pub session_id: String,
+    pub config_id: String,
+    pub value: String,
+    pub meta: Option<Map<String, Value>>,
+}
+
+impl SetConfigOptionRequest {
+    pub fn new(
+        session_id: impl Into<String>,
+        config_id: impl Into<String>,
+        value: impl Into<String>,
+    ) -> Result<Self, OptionsError> {
+        let session_id = session_id.into();
+        let config_id = config_id.into();
+        let value = value.into();
+        validate_non_empty_input(&session_id, "sessionId")?;
+        validate_non_empty_input(&config_id, "configId")?;
+        validate_non_empty_input(&value, "value")?;
+        Ok(Self {
+            session_id,
+            config_id,
+            value,
+            meta: None,
+        })
+    }
+
+    pub fn with_meta(mut self, meta: Map<String, Value>) -> Self {
+        self.meta = Some(meta);
+        self
+    }
+
+    pub fn to_params_json(&self) -> Value {
+        let mut map = Map::new();
+        map.insert("sessionId".into(), Value::String(self.session_id.clone()));
+        map.insert("configId".into(), Value::String(self.config_id.clone()));
+        map.insert("value".into(), Value::String(self.value.clone()));
+        if let Some(meta) = &self.meta {
+            map.insert("_meta".into(), Value::Object(meta.clone()));
+        }
+        Value::Object(map)
+    }
+
+    pub fn to_jsonrpc_request(&self, id: &RequestId) -> Value {
+        json!({
+            "jsonrpc": JSONRPC_VERSION,
+            "id": id.to_json(),
+            "method": METHOD_SESSION_SET_CONFIG_OPTION,
+            "params": self.to_params_json(),
+        })
+    }
+
+    pub fn from_jsonrpc_request(value: &Value) -> Result<(RequestId, Self), OptionsError> {
+        let obj = validate_jsonrpc_object(value)?;
+        let id_val = obj.get("id").ok_or_else(|| {
+            OptionsError::InvalidMessage("session/set_config_option request missing `id`".into())
+        })?;
+        let id = RequestId::from_json(id_val)?;
+        let method =
+            required_non_empty_string(obj, "method", "session/set_config_option request")?;
+        if method != METHOD_SESSION_SET_CONFIG_OPTION {
+            return Err(OptionsError::InvalidMessage(format!(
+                "expected method `{METHOD_SESSION_SET_CONFIG_OPTION}`, got `{method}`"
+            )));
+        }
+        let params = obj
+            .get("params")
+            .and_then(Value::as_object)
+            .ok_or_else(|| {
+                OptionsError::InvalidMessage(
+                    "session/set_config_option request missing object `params`".into(),
+                )
+            })?;
+        let session_id =
+            required_non_empty_string(params, "sessionId", "session/set_config_option params")?;
+        let config_id =
+            required_non_empty_string(params, "configId", "session/set_config_option params")?;
+        let val = required_non_empty_string(params, "value", "session/set_config_option params")?;
+        let meta = optional_meta(params, "session/set_config_option params")?;
+        let mut req = Self::new(session_id, config_id, val)?;
+        if let Some(m) = meta {
+            req = req.with_meta(m);
+        }
+        Ok((id, req))
+    }
+}
+
+/// Validated `session/set_config_option` JSON-RPC 2.0 result payload.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SetConfigOptionResponse {
+    pub config_options: Option<Vec<SessionConfigOption>>,
+    pub meta: Option<Map<String, Value>>,
+}
+
+impl SetConfigOptionResponse {
+    pub fn from_json(value: &Value) -> Result<Self, OptionsError> {
+        match value {
+            Value::Null => Ok(Self {
+                config_options: None,
+                meta: None,
+            }),
+            Value::Object(obj) => {
+                let config_options = match obj.get("configOptions") {
+                    None | Some(Value::Null) => None,
+                    Some(raw) => Some(parse_config_options_list(
+                        raw,
+                        METHOD_SESSION_SET_CONFIG_OPTION,
+                    )?),
+                };
+                Ok(Self {
+                    config_options,
+                    meta: optional_meta(obj, METHOD_SESSION_SET_CONFIG_OPTION)?,
+                })
+            }
+            _ => Err(OptionsError::InvalidMessage(
+                "session/set_config_option result must be an object or null".into(),
+            )),
+        }
+    }
+
+    pub fn parse_jsonrpc_response(
+        expected_id: &RequestId,
+        envelope: &Value,
+    ) -> Result<Self, OptionsError> {
+        let obj = validate_jsonrpc_object(envelope)?;
+        let actual_id = match obj.get("id") {
+            Some(raw_id) => Some(RequestId::from_json(raw_id)?),
+            None => None,
+        };
+        if actual_id.as_ref() != Some(expected_id) {
+            return Err(OptionsError::ResponseIdMismatch {
+                expected: expected_id.clone(),
+                actual: actual_id,
+            });
+        }
+        let has_result = obj.contains_key("result");
+        let has_error = obj.contains_key("error");
+        match (has_result, has_error) {
+            (true, true) => Err(OptionsError::InvalidMessage(
+                "JSON-RPC response cannot contain both `result` and `error`".into(),
+            )),
+            (false, false) => Err(OptionsError::InvalidMessage(
+                "JSON-RPC response must contain either `result` or `error`".into(),
+            )),
+            (false, true) => Err(OptionsError::Rpc(RpcError::from_json(&obj["error"])?)),
+            (true, false) => Self::from_json(&obj["result"]),
+        }
+    }
+}
+
 /// Typed `session/update` variants relevant to session mode and configuration options.
 #[derive(Debug, Clone, PartialEq)]
 pub enum OptionSessionUpdate {
@@ -1154,6 +1555,46 @@ pub enum SetModeOutcome {
     },
 }
 
+/// Truthful outcome of an explicit session model selection operation.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SetModelOutcome {
+    /// Server returned a successful result AND direct response `configOptions` or a scoped
+    /// `config_option_update` confirmed the requested model ID.
+    Confirmed {
+        model_id: String,
+        method: ModelSelectionMethod,
+        status: SelectionStatus,
+    },
+    /// Server returned a successful result, but neither the response nor any scoped
+    /// `config_option_update` confirmed the change; callers must rely on readback or treat
+    /// the change as unconfirmed.
+    AcceptedUnconfirmed {
+        requested_model_id: String,
+        method: ModelSelectionMethod,
+        last_observed_model_id: Option<String>,
+    },
+    /// Server returned a successful result, but observed option state reported a different
+    /// model ID than requested.
+    ObservedDifferentModel {
+        requested_model_id: String,
+        observed_model_id: String,
+        method: ModelSelectionMethod,
+        status: SelectionStatus,
+    },
+    /// Server rejected the model selection request with a JSON-RPC error.
+    Rejected {
+        requested_model_id: String,
+        method: ModelSelectionMethod,
+        error: RpcError,
+    },
+    /// Operation could not be completed (e.g. transport EOF or timeout); outcome is unknown.
+    Unknown {
+        requested_model_id: String,
+        method: ModelSelectionMethod,
+        reason: String,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct PendingSetMode {
     request_id: RequestId,
@@ -1161,8 +1602,18 @@ struct PendingSetMode {
     observed_mode_id: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PendingSetModel {
+    request_id: RequestId,
+    requested_model_id: String,
+    method: ModelSelectionMethod,
+    observed_model_id: Option<String>,
+    observed_status: SelectionStatus,
+}
+
 /// Session-scoped state tracker for ACP `modes`, `models`, `configOptions`,
-/// `current_mode_update`, `config_option_update`, and explicit `session/set_mode` transitions.
+/// `current_mode_update`, `config_option_update`, and explicit `session/set_mode` /
+/// model selection transitions.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionOptionsTracker {
     session_id: String,
@@ -1170,6 +1621,7 @@ pub struct SessionOptionsTracker {
     models: Option<SessionModelState>,
     config_options: Option<Vec<SessionConfigOption>>,
     pending_set_mode: Option<PendingSetMode>,
+    pending_set_model: Option<PendingSetModel>,
 }
 
 impl SessionOptionsTracker {
@@ -1183,6 +1635,7 @@ impl SessionOptionsTracker {
             models: None,
             config_options: None,
             pending_set_mode: None,
+            pending_set_model: None,
         })
     }
 
@@ -1282,6 +1735,161 @@ impl SessionOptionsTracker {
 
     pub fn has_pending_set_mode(&self) -> bool {
         self.pending_set_mode.is_some()
+    }
+
+    pub fn has_pending_set_model(&self) -> bool {
+        self.pending_set_model.is_some()
+    }
+
+    /// Return the default advertised model selection namespace for this session.
+    ///
+    /// Prefers standard ACP `session/set_config_option` when a `category: "model"` select
+    /// option with choices is declared, and falls back to `session/set_model` when only
+    /// `models` is declared.
+    pub fn active_model_namespace(&self) -> Option<ModelSelectionMethod> {
+        if let Some(view) = self.model_option()
+            && !view.available_models.is_empty()
+        {
+            return Some(ModelSelectionMethod::SetConfigOption {
+                config_id: view.option_id,
+            });
+        }
+        if self.models.is_some() {
+            return Some(ModelSelectionMethod::SetModel);
+        }
+        None
+    }
+
+    /// Return the currently tracked `(model_id, status)` within the specific namespace
+    /// corresponding to `method`.
+    pub fn current_model_for_method(
+        &self,
+        method: &ModelSelectionMethod,
+    ) -> Option<(String, SelectionStatus)> {
+        match method {
+            ModelSelectionMethod::SetConfigOption { config_id } => {
+                let opt = self.config_option(config_id)?;
+                let val = opt.current_value.as_str()?.to_owned();
+                Some((val, opt.selection_status()))
+            }
+            ModelSelectionMethod::SetModel => {
+                let models = self.models.as_ref()?;
+                Some((models.current_model_id.clone(), models.selection_status()))
+            }
+        }
+    }
+
+    /// Resolve the wire method for selecting `target_model_id` and validate exact membership
+    /// against that single advertised namespace's catalog.
+    ///
+    /// Prefers standard ACP `session/set_config_option` when a `category: "model"` select
+    /// option with choices is declared, and falls back to `session/set_model` when only
+    /// `models` is declared. Does not cross-validate across `configOptions` and `models`,
+    /// because servers may advertise distinct ID namespaces (e.g. base model IDs in
+    /// `configOptions` vs model+effort IDs in `models`).
+    pub fn resolve_model_selection_method(
+        &self,
+        target_model_id: &str,
+    ) -> Result<ModelSelectionMethod, OptionsError> {
+        validate_non_empty_input(target_model_id, "modelId")?;
+        if let Some(view) = self.model_option()
+            && !view.available_models.is_empty()
+        {
+            view.validate_target_model(target_model_id)?;
+            return Ok(ModelSelectionMethod::SetConfigOption {
+                config_id: view.option_id,
+            });
+        }
+        if let Some(models) = &self.models {
+            models.validate_target_model(target_model_id)?;
+            return Ok(ModelSelectionMethod::SetModel);
+        }
+        Err(OptionsError::UnknownModelState {
+            session_id: self.session_id.clone(),
+        })
+    }
+
+    /// Validate `model_id` against declared available models and prepare an explicit JSON-RPC
+    /// 2.0 model selection request (`session/set_config_option` or `session/set_model`).
+    pub fn prepare_set_model(
+        &mut self,
+        request_id: RequestId,
+        model_id: impl Into<String>,
+    ) -> Result<(ModelSelectionMethod, Value), OptionsError> {
+        self.prepare_set_model_with_meta(request_id, model_id, None, None)
+    }
+
+    /// Validate `model_id` against declared available models and prepare an explicit model
+    /// selection request with optional method override and `_meta`.
+    pub fn prepare_set_model_with_meta(
+        &mut self,
+        request_id: RequestId,
+        model_id: impl Into<String>,
+        preferred_method: Option<ModelSelectionMethod>,
+        meta: Option<Map<String, Value>>,
+    ) -> Result<(ModelSelectionMethod, Value), OptionsError> {
+        if let Some(pending) = &self.pending_set_model {
+            return Err(OptionsError::PendingModelRequestActive {
+                in_flight: pending.request_id.clone(),
+            });
+        }
+        let model_id = model_id.into();
+        validate_non_empty_input(&model_id, "modelId")?;
+
+        let method = match preferred_method {
+            None => self.resolve_model_selection_method(&model_id)?,
+            Some(ModelSelectionMethod::SetConfigOption { config_id }) => {
+                let opt = self.config_option(&config_id).ok_or_else(|| {
+                    OptionsError::UnknownModelState {
+                        session_id: self.session_id.clone(),
+                    }
+                })?;
+                let view = ModelOptionView::from_config_option(opt)?;
+                if view.available_models.is_empty() {
+                    return Err(OptionsError::UnknownModelState {
+                        session_id: self.session_id.clone(),
+                    });
+                }
+                view.validate_target_model(&model_id)?;
+                ModelSelectionMethod::SetConfigOption { config_id }
+            }
+            Some(ModelSelectionMethod::SetModel) => {
+                let models = self.models.as_ref().ok_or_else(|| {
+                    OptionsError::UnknownModelState {
+                        session_id: self.session_id.clone(),
+                    }
+                })?;
+                models.validate_target_model(&model_id)?;
+                ModelSelectionMethod::SetModel
+            }
+        };
+
+        let frame = match &method {
+            ModelSelectionMethod::SetConfigOption { config_id } => {
+                let mut req =
+                    SetConfigOptionRequest::new(self.session_id.clone(), config_id, &model_id)?;
+                if let Some(m) = meta {
+                    req = req.with_meta(m);
+                }
+                req.to_jsonrpc_request(&request_id)
+            }
+            ModelSelectionMethod::SetModel => {
+                let mut req = SetModelRequest::new(self.session_id.clone(), &model_id)?;
+                if let Some(m) = meta {
+                    req = req.with_meta(m);
+                }
+                req.to_jsonrpc_request(&request_id)
+            }
+        };
+
+        self.pending_set_model = Some(PendingSetModel {
+            request_id,
+            requested_model_id: model_id,
+            method: method.clone(),
+            observed_model_id: None,
+            observed_status: SelectionStatus::Unknown,
+        });
+        Ok((method, frame))
     }
 
     /// Validate `mode_id` against the known `availableModes` catalog and prepare an explicit
@@ -1393,9 +2001,28 @@ impl SessionOptionsTracker {
             OptionSessionUpdate::ConfigOptionUpdate { config_options } => {
                 let option_count = config_options.len();
                 self.config_options = Some(config_options);
-                let model_status = self
-                    .model_option()
-                    .map_or(SelectionStatus::Unknown, |view| view.status);
+                let model_view = self.model_option();
+                if let Some(pending) = &mut self.pending_set_model {
+                    let observed = match &pending.method {
+                        ModelSelectionMethod::SetConfigOption { config_id } => self
+                            .config_options
+                            .as_deref()
+                            .and_then(|opts| opts.iter().find(|o| o.id == *config_id))
+                            .and_then(|o| {
+                                o.current_value
+                                    .as_str()
+                                    .map(|v| (v.to_owned(), o.selection_status()))
+                            }),
+                        ModelSelectionMethod::SetModel => model_view
+                            .as_ref()
+                            .and_then(|v| v.current_model_id.clone().map(|id| (id, v.status))),
+                    };
+                    if let Some((observed_id, status)) = observed {
+                        pending.observed_model_id = Some(observed_id);
+                        pending.observed_status = status;
+                    }
+                }
+                let model_status = model_view.map_or(SelectionStatus::Unknown, |view| view.status);
                 let thought_level_status = self.resolved_thought_level();
                 Ok(UpdateDisposition::AppliedConfigOptions {
                     option_count,
@@ -1476,6 +2103,150 @@ impl SessionOptionsTracker {
             .ok_or(OptionsError::NoPendingRequest)?;
         Ok(SetModeOutcome::Unknown {
             requested_mode_id: pending.requested_mode_id,
+            reason: reason.into(),
+        })
+    }
+
+    /// Reconcile the JSON-RPC 2.0 response for the in-flight model selection request.
+    ///
+    /// On response ID mismatch or malformed frame, the pending request remains active so callers
+    /// can fail closed. On valid result or RPC error, the pending request is cleared and a
+    /// truthful [`SetModelOutcome`] is returned.
+    pub fn complete_set_model(
+        &mut self,
+        response_frame: &Value,
+    ) -> Result<SetModelOutcome, OptionsError> {
+        let (expected_id, method) = {
+            let pending = self
+                .pending_set_model
+                .as_ref()
+                .ok_or(OptionsError::NoPendingModelRequest)?;
+            (pending.request_id.clone(), pending.method.clone())
+        };
+
+        match method {
+            ModelSelectionMethod::SetConfigOption { ref config_id } => {
+                match SetConfigOptionResponse::parse_jsonrpc_response(&expected_id, response_frame)
+                {
+                    Ok(resp) => {
+                        let pending = self
+                            .pending_set_model
+                            .take()
+                            .expect("checked pending_set_model");
+                        let response_observed = if let Some(opts) = resp.config_options {
+                            let obs = opts.iter().find(|o| o.id == *config_id).and_then(|o| {
+                                o.current_value
+                                    .as_str()
+                                    .map(|v| (v.to_owned(), o.selection_status()))
+                            });
+                            self.config_options = Some(opts);
+                            obs
+                        } else {
+                            None
+                        };
+                        let observed = response_observed.or_else(|| {
+                            pending
+                                .observed_model_id
+                                .map(|id| (id, pending.observed_status))
+                        });
+                        match observed {
+                            Some((obs_id, status)) if obs_id == pending.requested_model_id => {
+                                Ok(SetModelOutcome::Confirmed {
+                                    model_id: obs_id,
+                                    method: pending.method,
+                                    status,
+                                })
+                            }
+                            Some((obs_id, status)) => Ok(SetModelOutcome::ObservedDifferentModel {
+                                requested_model_id: pending.requested_model_id,
+                                observed_model_id: obs_id,
+                                method: pending.method,
+                                status,
+                            }),
+                            None => Ok(SetModelOutcome::AcceptedUnconfirmed {
+                                requested_model_id: pending.requested_model_id,
+                                method: pending.method,
+                                last_observed_model_id: self
+                                    .model_option()
+                                    .and_then(|v| v.current_model_id),
+                            }),
+                        }
+                    }
+                    Err(OptionsError::Rpc(error)) => {
+                        let pending = self
+                            .pending_set_model
+                            .take()
+                            .expect("checked pending_set_model");
+                        Ok(SetModelOutcome::Rejected {
+                            requested_model_id: pending.requested_model_id,
+                            method: pending.method,
+                            error,
+                        })
+                    }
+                    Err(err) => Err(err),
+                }
+            }
+            ModelSelectionMethod::SetModel => {
+                match SetModelResponse::parse_jsonrpc_response(&expected_id, response_frame) {
+                    Ok(_resp) => {
+                        let pending = self
+                            .pending_set_model
+                            .take()
+                            .expect("checked pending_set_model");
+                        match pending.observed_model_id {
+                            Some(obs_id) if obs_id == pending.requested_model_id => {
+                                Ok(SetModelOutcome::Confirmed {
+                                    model_id: obs_id,
+                                    method: pending.method,
+                                    status: pending.observed_status,
+                                })
+                            }
+                            Some(obs_id) => Ok(SetModelOutcome::ObservedDifferentModel {
+                                requested_model_id: pending.requested_model_id,
+                                observed_model_id: obs_id,
+                                method: pending.method,
+                                status: pending.observed_status,
+                            }),
+                            None => Ok(SetModelOutcome::AcceptedUnconfirmed {
+                                requested_model_id: pending.requested_model_id,
+                                method: pending.method,
+                                last_observed_model_id: self
+                                    .models
+                                    .as_ref()
+                                    .map(|m| m.current_model_id.clone()),
+                            }),
+                        }
+                    }
+                    Err(OptionsError::Rpc(error)) => {
+                        let pending = self
+                            .pending_set_model
+                            .take()
+                            .expect("checked pending_set_model");
+                        Ok(SetModelOutcome::Rejected {
+                            requested_model_id: pending.requested_model_id,
+                            method: pending.method,
+                            error,
+                        })
+                    }
+                    Err(err) => Err(err),
+                }
+            }
+        }
+    }
+
+    /// Abort the in-flight model selection request (e.g. on transport timeout or EOF),
+    /// reporting an explicit unknown outcome without guessing whether the model changed.
+    pub fn abort_pending_set_model(
+        &mut self,
+        reason: impl Into<String>,
+    ) -> Result<SetModelOutcome, OptionsError> {
+        let pending = self
+            .pending_set_model
+            .take()
+            .ok_or(OptionsError::NoPendingModelRequest)?;
+        Ok(SetModelOutcome::Unknown {
+            requested_model_id: pending.requested_model_id,
+            method: pending.method,
             reason: reason.into(),
         })
     }
