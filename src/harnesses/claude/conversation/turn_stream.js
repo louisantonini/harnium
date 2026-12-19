@@ -30,7 +30,7 @@ function readTurnStream(props) {
             typeof t.isStreaming !== "boolean") {
             return null;
         }
-        thinking = {text: t.thinking, streaming: t.isStreaming};
+        thinking = {streaming: t.isStreaming};
     }
     return {tool_uses, thinking};
 }

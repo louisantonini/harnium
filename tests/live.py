@@ -297,7 +297,7 @@ def run_test(home: Path, port: int) -> None:
                 break
         assert streaming is not None, read("turn.stream")
         assert streaming["tool_uses"] == [{"index": 1, "id": "toolu_live_agent_1", "name": "Agent"}], streaming
-        assert streaming["thinking"] == {"text": "planning live probe", "streaming": False}, streaming
+        assert streaming["thinking"] == {"streaming": False}, streaming
         stream_tool_release.set()
 
         # 2. Verify active subagents
