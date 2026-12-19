@@ -14,7 +14,7 @@ pub(super) const OPERATION: Operation = Operation::new(
 .bind(Contract::read(
     "plugin list",
     || vec![option("data-size", "PLUGIN").num_args(0..=1)],
-    "native JSON",
+    Shape::Any,
 ));
 
 fn list(args: &[String]) -> Result<Output> {

@@ -11,7 +11,11 @@ pub(super) const OPERATION: Operation = Operation::new(
         "native CLI",
     )],
 )
-.bind(Contract::read("plugin marketplace list", Vec::new, "array"));
+.bind(Contract::read(
+    "plugin marketplace list",
+    Vec::new,
+    Shape::Array(&Shape::Any),
+));
 
 fn handle(args: &[String]) -> Result<Output> {
     if !args.is_empty() {

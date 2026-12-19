@@ -155,6 +155,16 @@ pub fn execute(
             .read(selector)
             .map(Output::Json),
     };
+    let outcome = outcome.and_then(|value| {
+        use crate::core::contract::Response;
+        match (op.contract.map(|c| c.response), &value) {
+            (Some(Response::Json(shape)), Output::Json(result)) if shape.accepts(result) => {
+                Ok(value)
+            }
+            (Some(Response::Native(_)), Output::Exec(_)) | (None, _) => Ok(value),
+            _ => Err(format!("{} returned an unexpected response shape", op.name).into()),
+        }
+    });
     let status = match &outcome {
         Ok(Output::Json(_)) => "observed",
         Ok(Output::Exec(_)) => "handoff_requested",

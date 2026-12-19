@@ -18,7 +18,11 @@ pub const LIST: Operation = Operation::new(
     }))
     .tested_on("2.1.332", "tests/claude.py", "native CLI")],
 )
-.bind(Contract::read("instances", || vec![flag("all")], "array"));
+.bind(Contract::read(
+    "instances",
+    || vec![flag("all")],
+    Shape::Array(&Shape::Any),
+));
 
 pub const INSPECT: Operation = Operation::new(
     "inspect",
@@ -34,7 +38,7 @@ pub const INSPECT: Operation = Operation::new(
 .bind(Contract::read(
     "inspect session",
     || vec![positional("ID")],
-    "object",
+    Shape::Object(&[]),
 ));
 
 pub const LOGS: Operation = Operation::new(

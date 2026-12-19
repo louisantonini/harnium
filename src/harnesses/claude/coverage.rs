@@ -48,7 +48,7 @@ pub const CAPABILITIES: Operation = Operation::new(
 .bind(Contract::read(
     "capabilities",
     || vec![option("instance", "ID"), option("socket", "PATH")],
-    "object",
+    Shape::Object(&[]),
 ));
 
 fn describe(

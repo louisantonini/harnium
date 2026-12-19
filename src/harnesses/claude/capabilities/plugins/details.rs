@@ -15,7 +15,7 @@ pub(super) const OPERATION: Operation = Operation::new(
 .bind(Contract::read(
     "plugin details",
     || vec![positional("PLUGIN")],
-    "{output:string}",
+    Shape::Object(&[("output", Shape::String)]),
 ));
 
 fn handle(args: &[String]) -> Result<Output> {

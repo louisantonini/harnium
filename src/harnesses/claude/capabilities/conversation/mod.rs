@@ -2,7 +2,7 @@ use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Target};
 
 macro_rules! live {
-    ($id:literal,$purpose:literal,$source:literal,$file:literal,$shape:literal,$test:literal $(,)?) => {
+    ($id:literal,$purpose:literal,$source:literal,$file:literal,$shape:expr,$test:literal $(,)?) => {
         Operation::new(
             $id,
             concat!($purpose, " (experimental)"),
@@ -35,7 +35,7 @@ pub const OPERATIONS: &[Operation] = &[
         "Read the focused composer's text and cursor offset",
         "Claude TUI composer · value and cursorOffset",
         "draft.js",
-        "{text:string,cursor_offset:integer}",
+        Shape::Object(&[("text", Shape::String), ("cursor_offset", Shape::Integer)]),
         "tests/draft.py"
     ),
     Operation::discovered(
@@ -48,7 +48,13 @@ pub const OPERATIONS: &[Operation] = &[
         "Inspect pending messages",
         "Claude TUI · messageQueue.getCommandQueueSnapshot",
         "queue.js",
-        "{messages:[{text:string,wait:boolean}]}",
+        Shape::Object(&[(
+            "messages",
+            Shape::Array(&Shape::Object(&[
+                ("text", Shape::String),
+                ("wait", Shape::Boolean)
+            ]))
+        )]),
         "tests/draft.py",
     ),
     live!(
@@ -56,7 +62,7 @@ pub const OPERATIONS: &[Operation] = &[
         "Discover registered chat actions",
         "Claude TUI · keyHandlerRegistry and hasHandler",
         "actions.js",
-        "{actions:[string]}",
+        Shape::Object(&[("actions", Shape::Array(&Shape::String))]),
         "tests/draft.py",
     ),
     live!(
@@ -64,7 +70,18 @@ pub const OPERATIONS: &[Operation] = &[
         "Inspect active subagents",
         "Claude TUI · store.getState().runningSubagents and tasks",
         "subagents.js",
-        "{running:integer,subagents:[object]}",
+        Shape::Object(&[
+            ("running", Shape::Integer),
+            (
+                "subagents",
+                Shape::Array(&Shape::Object(&[
+                    ("id", Shape::String),
+                    ("type", Shape::String),
+                    ("status", Shape::String),
+                    ("background", Shape::Boolean)
+                ]))
+            )
+        ]),
         "tests/live.py",
     ),
     live!(
@@ -72,7 +89,10 @@ pub const OPERATIONS: &[Operation] = &[
         "Inspect query activity and loading state",
         "Claude TUI · turn.getSnapshot",
         "turn.js",
-        "{query_active:boolean,loading:boolean}",
+        Shape::Object(&[
+            ("query_active", Shape::Boolean),
+            ("loading", Shape::Boolean)
+        ]),
         "tests/draft.py",
     ),
     live!(
@@ -80,7 +100,20 @@ pub const OPERATIONS: &[Operation] = &[
         "Inspect streaming tool and thinking indicators",
         "Claude TUI · turn.stream.getSnapshot",
         "turn_stream.js",
-        "{tool_uses:[object],thinking:object|null}",
+        Shape::Object(&[
+            (
+                "tool_uses",
+                Shape::Array(&Shape::Object(&[
+                    ("id", Shape::String),
+                    ("name", Shape::String),
+                    ("index", Shape::Integer)
+                ]))
+            ),
+            (
+                "thinking",
+                Shape::Nullable(&Shape::Object(&[("streaming", Shape::Boolean)]))
+            )
+        ]),
         "tests/live.py",
     ),
 ];

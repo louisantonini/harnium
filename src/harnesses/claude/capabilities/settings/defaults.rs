@@ -13,7 +13,7 @@ pub(super) const OPERATION: Operation = Operation::new(
 .bind(Contract::read(
     "auto-mode defaults",
     || vec![option("label", "PREFIX")],
-    "native JSON",
+    Shape::Any,
 ));
 
 fn command_args(args: &[String]) -> Result<Vec<&str>> {

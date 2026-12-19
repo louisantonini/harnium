@@ -22,7 +22,7 @@ pub(super) const OPERATION: Operation = Operation::new(
             option("remote", "REMOTE"),
         ]
     },
-    "{output:string}",
+    Shape::Object(&[("output", Shape::String)]),
 ));
 
 fn handle(args: &[String]) -> Result<Output> {

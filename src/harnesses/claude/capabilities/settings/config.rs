@@ -11,7 +11,11 @@ pub(super) const OPERATION: Operation = Operation::new(
         "native CLI",
     )],
 )
-.bind(Contract::read("auto-mode config", Vec::new, "object"));
+.bind(Contract::read(
+    "auto-mode config",
+    Vec::new,
+    Shape::Object(&[]),
+));
 
 fn handle(args: &[String]) -> Result<Output> {
     if !args.is_empty() {

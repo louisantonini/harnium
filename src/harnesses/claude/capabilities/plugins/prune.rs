@@ -15,7 +15,7 @@ pub(super) const OPERATION: Operation = Operation::new(
 .bind(Contract::read(
     "plugin prune preview",
     || vec![option("scope", "SCOPE").value_parser(["user", "project", "local"])],
-    "{output:string}",
+    Shape::Object(&[("output", Shape::String)]),
 ));
 
 fn handle(args: &[String]) -> Result<Output> {
