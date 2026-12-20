@@ -1,6 +1,6 @@
 //! Adapter-local integration connecting the bounded ACP stdio client (`interfaces::acp`) with
 //! typed `session/request_permission` validation and once-only selection
-//! (`capabilities::acp_permission`).
+//! (`bindings::acp_permission`).
 //!
 //! # Security and verification boundary
 //!
@@ -20,12 +20,12 @@ use serde_json::{Map, Value, json};
 use std::fmt;
 use std::time::Duration;
 
-use super::capabilities::acp_permission::{
+use super::bindings::acp_permission::{
     JSONRPC_VERSION, METHOD_SESSION_REQUEST_PERMISSION, PermissionDecision, PermissionError,
     PermissionRequest, PermissionResponse, PermissionTracker, RequestId as PermissionRequestId,
     validate_jsonrpc_response,
 };
-use super::capabilities::acp_turn::{
+use super::bindings::acp_turn::{
     METHOD_SESSION_PROMPT, PromptRequest, RequestId as TurnRequestId, TerminalFailure,
     TurnAggregator, TurnError, TurnOutcome, TurnSummary,
 };

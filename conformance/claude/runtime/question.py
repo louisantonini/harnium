@@ -265,13 +265,13 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("capabilities", timeout=20.0)
+    caps_proc = invoke("bindings", timeout=20.0)
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr)
     caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"], caps["installed_version"]
     for op in ("question", "question.answer"):
-        assert caps["reference"][op]["implemented"] is True, op
-        assert caps["reference"][op]["available"] is None, op
+        assert caps["interfaces"]["runtime"][op]["implemented"] is True, op
+        assert caps["interfaces"]["runtime"][op]["available"] is None, op
 
     assert invoke("runtime", "inspect", "question", "--socket", str(sock)).returncode != 0
     assert (
@@ -369,9 +369,9 @@ def run_test(home: Path, port: int) -> None:
         (instance,) = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
-        connected = json.loads(invoke("capabilities", *target).stdout)["result"]
-        assert connected["reference"]["question"]["available"] is True
-        assert connected["reference"]["question.answer"]["available"] is True
+        connected = json.loads(invoke("bindings", *target).stdout)["result"]
+        assert connected["interfaces"]["runtime"]["question"]["available"] is True
+        assert connected["interfaces"]["runtime"]["question.answer"]["available"] is True
 
         def inspect_question():
             res = invoke("runtime", "inspect", "question", *target)
@@ -379,7 +379,7 @@ def run_test(home: Path, port: int) -> None:
             record = json.loads(res.stdout)
             assert record["meta"] == {
                 "harness": "claude",
-                "capability": "question",
+                "namespace": "runtime", "binding": "question",
                 "implementation": "inspector",
                 "outcome": "observed",
             }
@@ -526,7 +526,7 @@ def run_test(home: Path, port: int) -> None:
         ans_record = json.loads(ans.stdout)
         assert ans_record["meta"] == {
             "harness": "claude",
-            "capability": "question.answer",
+            "namespace": "runtime", "binding": "question.answer",
             "implementation": "inspector",
             "outcome": "dispatched",
         }

@@ -1,6 +1,6 @@
 """Opt-in authenticated AGY checks. Creates conversations and uses model quota."""
 
-MEMBERS = ['account.usage', 'acp.session.fork', 'acp.session.list', 'acp.session.load', 'acp.session.mode', 'acp.session.model', 'acp.session.new', 'acp.session.resume', 'acp.session.thought-level', 'acp.system-prompt.append', 'acp.turn.prompt', 'acp.turn.text', 'acp.usage', 'launch.print']
+MEMBERS = ['acp.session.fork', 'acp.session.list', 'acp.session.load', 'acp.session.mode', 'acp.session.model', 'acp.session.new', 'acp.session.resume', 'acp.session.thought-level', 'acp.system-prompt.append', 'acp.turn.prompt', 'acp.turn.model', 'acp.session.mode.config-option', 'acp.turn.text', 'acp.usage']
 REQUIRES = ["account"]
 
 import json
@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as work:
         assert proc.returncode == 0, proc.stderr
         record = json.loads(proc.stdout)
         assert record["meta"]["harness"] == "antigravity"
-        assert record["meta"]["implementation"] == ("cli" if args[:2] == ("cli", "usage") else "acp")
+        assert record["meta"]["implementation"] == "acp"
         return record["result"]
 
     def listing(path):
@@ -36,15 +36,6 @@ with tempfile.TemporaryDirectory() as work:
         assert all(s["cwd"] == str(path) for s in result["sessions"])
         return {s["id"] for s in result["sessions"]}
 
-    limits = run("cli", "usage")["limits"]
-    assert limits and all(0 <= row["remaining_percent"] <= 100 for row in limits)
-    printed = subprocess.run(
-        [*cli, "cli", "print", "--text", "Reply exactly HARNCTL_PRINT, no tools.", "--timeout", "40s", "--output-format", "text"],
-        cwd=root, env=dict(os.environ, BROWSER="/usr/bin/false"),
-        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60,
-    )
-    assert printed.returncode == 0, printed.stderr
-    assert printed.stdout.strip() == "HARNCTL_PRINT", repr(printed.stdout)
     assert not listing(other) and not listing(project)
     new = run("acp", "session", "new", "--project", project)
     assert new["session_id"] and new["project"] == str(project)
@@ -69,6 +60,7 @@ with tempfile.TemporaryDirectory() as work:
     family = "gemini-4-hydrogen"
     run("acp", "session", "model", *target, "--expect", "wrong", "--model", family, expected=False)
     selected = run("acp", "session", "model", *target, "--model", family)
+    assert selected["method"] == "session/set_config_option"
     assert selected["verified"] and selected["model"] == family and selected["session_id"] == sid
     for option in ("--model", "--mode", "--effort"):
         run("acp", "turn", "start", *target, "--text", "never submit", option, "unavailable", expected=False)
@@ -92,7 +84,7 @@ with tempfile.TemporaryDirectory() as work:
     assert len(records) >= 2, records
     assert all(
         r["meta"]["harness"] == "antigravity"
-        and r["meta"]["capability"] == "acp.turn.text"
+        and r["meta"]["binding"] == "acp.turn.text"
         and r["meta"]["implementation"] == "acp"
         for r in records
     )
@@ -102,4 +94,4 @@ with tempfile.TemporaryDirectory() as work:
     assert "".join(c["text"] for c in chunks).strip() == "HARNCTL_STREAM", chunks
     assert complete["event"] == "complete" and complete["stop_reason"] == "end_turn"
     assert complete["chunks"] == len(chunks) and complete["session_id"]
-print("AGY account usage, workspace isolation, turn, replay, fork, guarded mode and live stream passed.")
+print("AGY workspace isolation, turn, replay, fork, guarded mode and live stream passed.")

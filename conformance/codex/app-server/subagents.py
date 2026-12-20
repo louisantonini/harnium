@@ -290,11 +290,11 @@ with codex_fixture.CodexFixture(
     assert not help_res.stderr
 
     # Capabilities discovery advertises subagents.protocol.list accurately.
-    caps = run_cli(["codex", "capabilities"], env=fixture.env, cwd=proj_a)
+    caps = run_cli(["codex", "bindings"], env=fixture.env, cwd=proj_a)
     assert caps.returncode == 0, caps.stderr
     caps_res = json.loads(caps.stdout)["result"]
     assert caps_res["commands"]["app-server subagents list"] == "subagents.protocol.list"
-    entry = caps_res["reference"]["subagents.protocol.list"]
+    entry = caps_res["interfaces"]["app-server"]["subagents.protocol.list"]
     assert entry["implemented"] is True
     assert entry["available"] is True
     assert entry["requires_instance"] is False
@@ -319,7 +319,7 @@ with codex_fixture.CodexFixture(
     direct_json = json.loads(direct_a1.stdout)
     assert direct_json["meta"] == dict(
         harness="codex",
-        capability="subagents.protocol.list",
+        namespace="app-server", binding="subagents.protocol.list",
         implementation="app-server",
         outcome="observed",
     )

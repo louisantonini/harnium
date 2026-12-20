@@ -118,11 +118,11 @@ where
 }
 
 #[test]
-fn capabilities_exposes_account_usage_contract() {
+fn bindings_exposes_account_usage_contract() {
     let dir = temp_dir("harnctl-cl-quota-caps");
     write_fake_claude(&dir, "2.1.332");
 
-    let out = run_harnctl(&dir, &["capabilities"]);
+    let out = run_harnctl(&dir, &["bindings"]);
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -132,7 +132,7 @@ fn capabilities_exposes_account_usage_contract() {
     let result = &body["result"];
     assert_eq!(result["commands"]["runtime inspect account.usage"], "account.usage");
 
-    let entry = &result["reference"]["account.usage"];
+    let entry = &result["interfaces"]["runtime"]["account.usage"];
     assert_eq!(entry["implemented"], true);
     assert!(entry["available"].is_null());
     assert_eq!(entry["contract"]["effect"], "read");
@@ -177,7 +177,7 @@ fn inspect_account_usage_observes_valid_payload_over_mock_inspector() {
     );
     let body: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(body["meta"]["harness"], "claude");
-    assert_eq!(body["meta"]["capability"], "account.usage");
+    assert_eq!(body["meta"]["binding"], "account.usage");
     assert_eq!(body["meta"]["implementation"], "inspector");
     assert_eq!(body["meta"]["outcome"], "observed");
     assert_eq!(body["result"]["allowance_status"], "observed");

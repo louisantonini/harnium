@@ -5,8 +5,7 @@
   },
   "actions": {
     "source": "Claude TUI · keyHandlerRegistry and hasHandler",
-    "description": "Discover registered chat actions (experimental)",
-    "interface_only": "Inspects registered TUI chat:* keybinding handlers in keyHandlerRegistry without session or model effect"
+    "description": "Discover registered chat actions (experimental)"
   },
   "approval": {
     "source": "Claude TUI · tool permission dialog payload and single-shot confirmation options",
@@ -22,23 +21,19 @@
   },
   "draft": {
     "source": "Claude TUI composer · value and cursorOffset",
-    "description": "Read the focused composer's text and cursor offset (experimental)",
-    "interface_only": "Reads TUI composer input text and UTF-16 cursor offset only"
+    "description": "Read the focused composer's text and cursor offset (experimental)"
   },
   "draft.cursor": {
     "source": "Claude TUI composer · onChangeCursorOffset",
-    "description": "Move the cursor within a matching draft without submitting",
-    "interface_only": "Moves the TUI composer cursor without submitting or mutating session state"
+    "description": "Move the cursor within a matching draft without submitting"
   },
   "draft.edit": {
     "source": "Claude TUI composer · onChange and onChangeCursorOffset",
-    "description": "Replace a matching draft without submitting. Expects an empty draft by default.",
-    "interface_only": "Replaces TUI composer draft text without submitting"
+    "description": "Replace a matching draft without submitting. Expects an empty draft by default."
   },
   "draft.insert": {
     "source": "Claude TUI composer · onChange and onChangeCursorOffset",
-    "description": "Insert text at the cursor within a matching draft without submitting",
-    "interface_only": "Inserts text into the TUI composer draft without submitting"
+    "description": "Insert text at the cursor within a matching draft without submitting"
   },
   "effort": {
     "source": "Claude TUI · store.getState().sessionEffort, settingsEffortTable and session.modelSelection.mainLoopEffortState",
@@ -62,13 +57,11 @@
   },
   "prompt.hold": {
     "source": "Claude TUI · textEntry onKeyDown",
-    "description": "Hold one matching Enter on an exact draft for up to 10 seconds",
-    "interface_only": "Intercepts TUI textEntry Enter keydown events on the composer widget"
+    "description": "Hold one matching Enter on an exact draft for up to 10 seconds"
   },
   "prompt.hold.backspace": {
     "source": "Claude TUI · textEntry onKeyDown",
-    "description": "Hold one unmodified Backspace on an exact draft for up to 10 seconds",
-    "interface_only": "Intercepts TUI textEntry Backspace keydown events on the composer widget"
+    "description": "Hold one unmodified Backspace on an exact draft for up to 10 seconds"
   },
   "prompt.queue": {
     "source": "Claude TUI · runAction(chat:queueSubmit)",

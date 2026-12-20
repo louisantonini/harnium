@@ -12,7 +12,7 @@ import threading
 from http.server import ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
-from fixture import Messages, requests, harnctl
+from fixture import hook_observer, Messages, requests, harnctl
 
 
 class WriteProbe(Messages):
@@ -29,6 +29,7 @@ def check_prompt_veto(home, env):
 import json, sys
 from pathlib import Path
 event = json.load(sys.stdin)
+""" + hook_observer() + """
 assert event["hook_event_name"] == "UserPromptSubmit"
 assert Path(event["cwd"]).resolve() == Path.cwd()
 prompt = event["prompt"]
@@ -72,6 +73,7 @@ def check(home, server):
 import json, sys
 from pathlib import Path
 event = json.load(sys.stdin)
+""" + hook_observer() + """
 target = Path(event["tool_input"]["file_path"])
 assert target.parent == Path.cwd() and event["tool_name"] == "Write"
 assert event["hook_event_name"] == "PreToolUse" and not target.exists()

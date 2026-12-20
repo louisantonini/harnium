@@ -339,12 +339,12 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("capabilities", timeout=20.0)
+    caps_proc = invoke("bindings", timeout=20.0)
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr)
     caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"], caps["installed_version"]
-    assert caps["reference"]["question.answer-multi"]["implemented"] is True
-    assert caps["reference"]["question.answer-multi"]["available"] is None
+    assert caps["interfaces"]["runtime"]["question.answer-multi"]["implemented"] is True
+    assert caps["interfaces"]["runtime"]["question.answer-multi"]["available"] is None
 
     # Fails closed before launch
     assert (
@@ -443,8 +443,8 @@ def run_test(home: Path, port: int) -> None:
         (instance,) = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
-        connected = json.loads(invoke("capabilities", *target).stdout)["result"]
-        assert connected["reference"]["question.answer-multi"]["available"] is True
+        connected = json.loads(invoke("bindings", *target).stdout)["result"]
+        assert connected["interfaces"]["runtime"]["question.answer-multi"]["available"] is True
 
         def inspect_question():
             res = invoke("runtime", "inspect", "question", *target)
@@ -599,7 +599,7 @@ def run_test(home: Path, port: int) -> None:
         ans_record = json.loads(ans.stdout)
         assert ans_record["meta"] == {
             "harness": "claude",
-            "capability": "question.answer-multi",
+            "namespace": "runtime", "binding": "question.answer-multi",
             "implementation": "inspector",
             "outcome": "dispatched",
         }

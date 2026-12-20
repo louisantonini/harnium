@@ -1,0 +1,43 @@
+use crate::core::contract::*;
+use crate::core::{Binding, Implementation, Output, Result, Target};
+
+pub(super) const BINDING: Binding = Binding::new(
+    "cli.plugin.available",
+    "List plugins available through marketplaces as JSON",
+    "claude plugin list --help · --available",
+    &Implementation::native(Target::Global(handle)),
+)
+.bind(Contract::read(
+    "cli plugin available",
+    Vec::new,
+    Shape::Object(&[]),
+));
+
+fn handle(args: &[String]) -> Result<Output> {
+    if !args.is_empty() {
+        return Err("expected no arguments".into());
+    }
+    crate::harnesses::claude::interfaces::native::json(&["plugin", "list", "--available", "--json"])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_invalid_args() {
+        for args in [
+            vec!["--available".into()],
+            vec!["--json".into()],
+            vec!["--help".into()],
+            vec!["extra".into()],
+            vec!["".into()],
+            vec!["a".into(), "b".into()],
+        ] {
+            assert!(
+                crate::harnesses::claude::dispatch(&BINDING, &args).is_err(),
+                "expected error for args {args:?}"
+            );
+        }
+    }
+}

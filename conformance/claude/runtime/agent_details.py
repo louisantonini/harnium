@@ -174,11 +174,11 @@ def run_test(home: Path, port: int) -> None:
         )
 
     # Pre-launch discovery and negative cases
-    caps_proc = invoke("capabilities", timeout=20.0)
+    caps_proc = invoke("bindings", timeout=20.0)
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr)
     caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"], caps["installed_version"]
-    ref = caps["reference"]["subagents.details"]
+    ref = caps["interfaces"]["runtime"]["subagents.details"]
     assert ref["implemented"] is True, ref
     assert ref["available"] is None, ref
     assert invoke("runtime", "inspect", "subagents.details").returncode != 0
@@ -253,7 +253,7 @@ def run_test(home: Path, port: int) -> None:
             record = json.loads(res.stdout)
             assert record["meta"] == {
                 "harness": "claude",
-                "capability": "subagents.details",
+                "namespace": "runtime", "binding": "subagents.details",
                 "implementation": "inspector",
                 "outcome": "observed",
             }
@@ -273,8 +273,8 @@ def run_test(home: Path, port: int) -> None:
         drain(0.1)
 
         # Capabilities reports available with live socket
-        caps_live = json.loads(invoke("capabilities", "--socket", str(sock), timeout=20.0).stdout)["result"]
-        assert caps_live["reference"]["subagents.details"]["available"] is True
+        caps_live = json.loads(invoke("bindings", "--socket", str(sock), timeout=20.0).stdout)["result"]
+        assert caps_live["interfaces"]["runtime"]["subagents.details"]["available"] is True
 
         # 1. Empty / idle state
         idle = read_details()

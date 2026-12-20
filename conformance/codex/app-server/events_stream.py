@@ -397,7 +397,7 @@ trust_level = "trusted"
         no_proxy="127.0.0.1,localhost",
     )
 
-    # 1. Help & capabilities discovery.
+    # 1. Help & bindings discovery.
     help_res = run_cli(["codex", "app-server", "turn", "events", "stream", "--help"], env=env, cwd=proj)
     assert help_res.returncode == 0, help_res.stderr
     assert "Usage: app-server turn events stream" in help_res.stdout
@@ -405,10 +405,10 @@ trust_level = "trusted"
         assert opt in help_res.stdout, f"missing {opt} in {help_res.stdout}"
     assert not help_res.stderr
 
-    caps_res = run_cli(["codex", "capabilities"], env=env, cwd=proj)
+    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
     assert caps_res.returncode == 0, caps_res.stderr
     caps = json.loads(caps_res.stdout)["result"]
-    entry = caps["reference"]["protocol.turn.events.stream"]
+    entry = caps["interfaces"]["app-server"]["protocol.turn.events.stream"]
     assert entry["implemented"] is True, entry
     assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
@@ -529,7 +529,7 @@ trust_level = "trusted"
                     streamed_before_end.append(rec)
                     assert rec["meta"] == {
                         "harness": "codex",
-                        "capability": "protocol.turn.events.stream",
+                        "namespace": "app-server", "binding": "protocol.turn.events.stream",
                         "implementation": "daemon",
                         "outcome": "observed",
                     }, rec["meta"]
@@ -727,14 +727,14 @@ trust_level = "trusted"
     trace_records = [json.loads(l) for l in trace_file.read_text(encoding="utf-8").splitlines() if l.strip()]
     assert {
         "harness": "codex",
-        "capability": "protocol.turn.events.stream",
+        "namespace": "app-server", "binding": "protocol.turn.events.stream",
         "implementation": "daemon",
         "outcome": "streamed",
     } in trace_records, trace_records
     disc_records = [json.loads(l) for l in disc_trace_file.read_text(encoding="utf-8").splitlines() if l.strip()]
     assert {
         "harness": "codex",
-        "capability": "protocol.turn.events.stream",
+        "namespace": "app-server", "binding": "protocol.turn.events.stream",
         "implementation": "daemon",
         "outcome": "unknown",
     } in disc_records, disc_records

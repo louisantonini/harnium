@@ -1,4 +1,4 @@
-use super::{Binding, CONTRACT_VERSION, Implementation, Target, contract::Effect};
+use super::{Binding, Implementation, Interface, Target, contract::Effect};
 use serde_json::{Value, json};
 
 pub struct Access {
@@ -11,23 +11,20 @@ pub fn report(
     harness: &str,
     installed: &str,
     target: &str,
-    groups: &[(&str, &[Binding])],
+    interfaces: &[Interface],
     access: impl Fn(&Binding, &Implementation) -> Access,
 ) -> Value {
     let mut report = json!({
-        "contract_version": CONTRACT_VERSION, "harness": harness,
+        "harness": harness,
         "installed_version": installed, "reference_version": target,
         "version_match": installed == target,
-        "interfaces": {}, "groups": {}, "commands": {}, "reference": {}
+        "interfaces": {}, "commands": {}
     });
 
-    for &(group, entries) in groups {
-        if entries.is_empty() {
-            continue;
-        }
-        let total = report["groups"][group].as_u64().unwrap_or_default() + entries.len() as u64;
-        report["groups"][group] = json!(total);
-        for op in entries {
+    let mut count = 0;
+    for interface in interfaces {
+        for op in interface.bindings() {
+            count += 1;
             if let Some(contract) = op.contract {
                 report["commands"][contract.path] = json!(op.name);
             }
@@ -40,28 +37,64 @@ pub fn report(
                 Some(Effect::Observe) => Some("subscription"),
                 _ => None,
             };
+            let requires_instance =
+                matches!(binding.target, Target::Session { .. } | Target::Socket(_));
             let implementation = json!({
                     "id": binding.id, "interface": binding.interface, "custom": binding.custom,
                     "access": access.kind, "observation": observation,
-                    "requires_instance": matches!(binding.target, Target::Session { .. } | Target::Socket(_)),
+                    "requires_instance": requires_instance,
                     "available": access.available, "reason": access.reason,
             });
-            let namespace = op.namespace();
-            report["interfaces"][namespace][op.name] = json!(op.command());
-            report["reference"][op.name] = json!({
+            let namespace = interface.name;
+            report["interfaces"][namespace][op.name] = json!({
                 "namespace": namespace,
-                "group": group, "source": op.source, "usage": op.usage,
+                "source": op.source, "usage": op.usage,
                 "contract": op.contract.map(|s| s.describe()), "parameter": op.parameter,
-                "command": op.command(), "interface": implementation["interface"],
+                "command": op.command(), "interface": binding.interface,
                 "implemented": true,
                 "available": access.available,
-                "requires_instance": implementation["requires_instance"], "implementation": implementation
+                "requires_instance": requires_instance, "implementation": implementation
             });
         }
     }
     report["counts"] = json!({
         "commands": report["commands"].as_object().unwrap().len(),
-        "implemented": report["reference"].as_object().unwrap().len()
+        "implemented": count
     });
     report
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::contract::{Contract, Shape};
+
+    const fn list(path: &'static str) -> Binding {
+        const IMPL: Implementation = Implementation::native(Target::Global(|_| unreachable!()));
+        Binding::new("list", "List items", "fixture", &IMPL).bind(Contract::read(
+            path,
+            Vec::new,
+            Shape::Any,
+        ))
+    }
+
+    #[test]
+    fn identical_ids_are_local_to_each_interface() {
+        const INTERFACES: &[Interface] = &[
+            Interface::new("one", &[&[list("one list")]]),
+            Interface::new("two", &[&[list("two list")]]),
+        ];
+        let result = report("test", "1", "1", INTERFACES, |_, _| Access {
+            kind: "global",
+            available: Some(true),
+            reason: None,
+        });
+        assert_eq!(result["counts"]["implemented"], 2);
+        for interface in INTERFACES {
+            assert_eq!(
+                result["interfaces"][interface.name]["list"]["command"],
+                format!("{} list", interface.name)
+            );
+        }
+    }
 }

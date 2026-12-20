@@ -383,10 +383,10 @@ trust_level = "trusted"
     assert not help_res.stderr
 
     # Capabilities report advertises protocol.turn.start as instance-scoped submit.
-    caps_res = run_cli(["codex", "capabilities"], env=env, cwd=proj)
+    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
     assert caps_res.returncode == 0, caps_res.stderr
     caps = json.loads(caps_res.stdout)["result"]
-    entry = caps["reference"]["protocol.turn.start"]
+    entry = caps["interfaces"]["app-server"]["protocol.turn.start"]
     assert entry["implemented"] is True, entry
     assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
@@ -460,7 +460,7 @@ trust_level = "trusted"
             p1 = json.loads(start1.stdout)
             assert p1["meta"] == dict(
                 harness="codex",
-                capability="protocol.turn.start",
+                namespace="app-server", binding="protocol.turn.start",
                 implementation="daemon",
                 outcome="dispatched",
             )
@@ -587,7 +587,7 @@ trust_level = "trusted"
     assert (
         dict(
             harness="codex",
-            capability="protocol.turn.start",
+            namespace="app-server", binding="protocol.turn.start",
             implementation="daemon",
             outcome="dispatched",
         )
@@ -609,6 +609,6 @@ with tempfile.TemporaryDirectory(prefix="harnctl-cxts-ver-") as tmp:
         cwd=work,
     )
     assert gated.returncode != 0 and not gated.stdout
-    assert "binding unavailable" in gated.stderr or "operation unavailable" in gated.stderr or "unsupported Codex revision" in gated.stderr, gated.stderr
+    assert "unsupported Codex revision" in gated.stderr, gated.stderr
 
 print("Codex isolated daemon live turn start passed.")

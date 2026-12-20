@@ -5,23 +5,19 @@
   },
   "interactive.command.add-dir": {
     "source": "third_party/jetski/cli/commands/add_workspace_dir.go#addWorkspaceDirCommand",
-    "description": "Add a directory to the active TUI workspace via /add-dir",
-    "runtime": "Add a directory to the active TUI workspace"
+    "description": "Add a directory to the active TUI workspace via /add-dir"
   },
   "interactive.command.agents": {
     "source": "third_party/jetski/cli/commands/agents.go#agentsCommand",
-    "description": "List available custom agents in the TUI via /agents",
-    "runtime": "List available custom agents in the TUI"
+    "description": "List available custom agents in the TUI via /agents"
   },
   "interactive.command.artifact": {
     "source": "third_party/jetski/cli/commands/artifact.go#artifactCommand",
-    "description": "View and review session artifacts via /artifact",
-    "runtime": "View and review session artifacts"
+    "description": "View and review session artifacts via /artifact"
   },
   "interactive.command.btw": {
     "source": "third_party/jetski/cli/commands/btw.go#btwCommand",
-    "description": "Ask a side question without interrupting the current task via /btw",
-    "runtime": "Ask a side question without interrupting the current task"
+    "description": "Ask a side question without interrupting the current task via /btw"
   },
   "interactive.command.changelog": {
     "source": "third_party/jetski/cli/commands/changelog.go#changelogCommand",
@@ -29,18 +25,15 @@
   },
   "interactive.command.clear": {
     "source": "third_party/jetski/cli/commands/clear.go#clearCommand",
-    "description": "Clear conversation and start a new one via /clear (alias /new)",
-    "runtime": "Clear conversation and start a new one"
+    "description": "Clear conversation and start a new one via /clear (alias /new)"
   },
   "interactive.command.config": {
     "source": "third_party/jetski/cli/commands/settings.go#configCommand",
-    "description": "Open interactive settings panel via /config (alias /settings)",
-    "runtime": "Open interactive settings panel"
+    "description": "Open interactive settings panel via /config (alias /settings)"
   },
   "interactive.command.context": {
     "source": "third_party/jetski/cli/commands/context.go#contextCommand",
-    "description": "Visualize current context usage via /context",
-    "runtime": "Visualize current context usage"
+    "description": "Visualize current context usage via /context"
   },
   "interactive.command.copy": {
     "source": "third_party/jetski/cli/commands/copy.go#copyCommand",
@@ -48,13 +41,11 @@
   },
   "interactive.command.credentials": {
     "source": "third_party/jetski/cli/commands/credentials.go#credentialsCommand",
-    "description": "Manage cloud credentials and secrets via /credentials [list|delete] (alias /creds)",
-    "runtime": "Manage cloud credentials and secrets"
+    "description": "Manage cloud credentials and secrets via /credentials [list|delete] (alias /creds)"
   },
   "interactive.command.credits": {
     "source": "third_party/jetski/cli/commands/credits.go#creditsCommand",
-    "description": "Show remaining G1 credits and purchase link via /credits",
-    "runtime": "Show remaining G1 credits and purchase link"
+    "description": "Show remaining G1 credits and purchase link via /credits"
   },
   "interactive.command.diff": {
     "source": "third_party/jetski/cli/commands/diff.go#diffCommand",
@@ -62,23 +53,19 @@
   },
   "interactive.command.effort": {
     "source": "third_party/jetski/cli/commands/effort.go#effortCommand",
-    "description": "Set the reasoning effort for the active TUI session via /effort",
-    "runtime": "Set the reasoning effort for the active TUI session"
+    "description": "Set the reasoning effort for the active TUI session via /effort"
   },
   "interactive.command.exit": {
     "source": "third_party/jetski/cli/commands/exit.go#exitCommand",
-    "description": "Exit the CLI TUI via /exit (alias /quit)",
-    "runtime": "Exit the CLI TUI"
+    "description": "Exit the CLI TUI via /exit (alias /quit)"
   },
   "interactive.command.feedback": {
     "source": "third_party/jetski/cli/commands/feedback.go#feedbackCommand",
-    "description": "Submit qualitative feedback to improve the agent via /feedback",
-    "runtime": "Submit qualitative feedback to improve the agent"
+    "description": "Submit qualitative feedback to improve the agent via /feedback"
   },
   "interactive.command.fork": {
     "source": "third_party/jetski/cli/commands/fork.go#forkCommand",
-    "description": "Create a branch of the current conversation via /fork (alias /branch)",
-    "runtime": "Create a branch of the current conversation"
+    "description": "Create a branch of the current conversation via /fork (alias /branch)"
   },
   "interactive.command.help": {
     "source": "third_party/jetski/cli/commands/help.go#helpCommand",
@@ -86,8 +73,7 @@
   },
   "interactive.command.hooks": {
     "source": "third_party/jetski/cli/commands/hooks.go#hooksCommand",
-    "description": "Manage hook configurations for tool events interactively via /hooks",
-    "runtime": "Manage hook configurations for tool events interactively"
+    "description": "Manage hook configurations for tool events interactively via /hooks"
   },
   "interactive.command.keybindings": {
     "source": "third_party/jetski/cli/commands/keybindings.go#keybindingsCommand",
@@ -95,18 +81,15 @@
   },
   "interactive.command.logout": {
     "source": "third_party/jetski/cli/commands/logout.go#logoutCommand",
-    "description": "Log out from the active account in the TUI via /logout",
-    "runtime": "Log out from the active account in the TUI"
+    "description": "Log out from the active account in the TUI via /logout"
   },
   "interactive.command.mcp": {
     "source": "third_party/jetski/cli/commands/mcp.go#mcpCommand",
-    "description": "Manage MCP servers interactively via /mcp",
-    "runtime": "Manage MCP servers interactively"
+    "description": "Manage MCP servers interactively via /mcp"
   },
   "interactive.command.model": {
     "source": "third_party/jetski/cli/commands/model.go#modelCommand",
-    "description": "Set a model or run a single prompt on another model via /model [model]",
-    "runtime": "Set a model or run a single prompt on another model"
+    "description": "Set a model or run a single prompt on another model via /model [model]"
   },
   "interactive.command.open": {
     "source": "third_party/jetski/cli/commands/open.go#openCommand",
@@ -114,43 +97,35 @@
   },
   "interactive.command.permissions": {
     "source": "third_party/jetski/cli/commands/permissions.go#permissionsCommand",
-    "description": "Manage tool permissions interactively via /permissions",
-    "runtime": "Manage tool permissions interactively"
+    "description": "Manage tool permissions interactively via /permissions"
   },
   "interactive.command.plugin": {
     "source": "third_party/jetski/cli/commands/plugin.go#pluginCommand; third_party/jetski/cli/commands/plugin_cloud.go",
-    "description": "Manage, discover, install, uninstall, enable, disable, or disconnect plugins via /plugin",
-    "runtime": "Manage, discover, install, uninstall, enable, disable, or disconnect plugins"
+    "description": "Manage, discover, install, uninstall, enable, disable, or disconnect plugins via /plugin"
   },
   "interactive.command.projects": {
     "source": "third_party/jetski/cli/commands/projects.go#projectsCommand",
-    "description": "Create and edit projects via /projects",
-    "runtime": "Create and edit projects"
+    "description": "Create and edit projects via /projects"
   },
   "interactive.command.remote-control": {
     "source": "third_party/jetski/cli/commands/remote_control.go#remoteControlCommand",
-    "description": "Turn on or disable remote control for the active session via /remote-control [off]",
-    "runtime": "Turn on or disable remote control for the active session"
+    "description": "Turn on or disable remote control for the active session via /remote-control [off]"
   },
   "interactive.command.rename": {
     "source": "third_party/jetski/cli/commands/rename.go#renameCommand",
-    "description": "Rename the current conversation via /rename",
-    "runtime": "Rename the current conversation"
+    "description": "Rename the current conversation via /rename"
   },
   "interactive.command.resume": {
     "source": "third_party/jetski/cli/commands/load.go#resumeCommand",
-    "description": "Browse and resume past conversations via /resume (aliases /switch, /conversation)",
-    "runtime": "Browse and resume past conversations"
+    "description": "Browse and resume past conversations via /resume (aliases /switch, /conversation)"
   },
   "interactive.command.rewind": {
     "source": "third_party/jetski/cli/commands/rewind.go#rewindCommand",
-    "description": "Rewind conversation to a previous message via /rewind (alias /undo)",
-    "runtime": "Rewind conversation to a previous message"
+    "description": "Rewind conversation to a previous message via /rewind (alias /undo)"
   },
   "interactive.command.skills": {
     "source": "third_party/jetski/cli/commands/skills.go#skillsCommand",
-    "description": "List available skills or reload skills from disk via /skills [reload]",
-    "runtime": "List available skills or reload skills from disk"
+    "description": "List available skills or reload skills from disk via /skills [reload]"
   },
   "interactive.command.statusline": {
     "source": "third_party/jetski/cli/commands/statusline.go#statuslineCommand",
@@ -162,8 +137,7 @@
   },
   "interactive.command.tasks": {
     "source": "third_party/jetski/cli/commands/tasks.go#tasksCommand",
-    "description": "View background tasks via /tasks",
-    "runtime": "View background tasks"
+    "description": "View background tasks via /tasks"
   },
   "interactive.command.theme": {
     "source": "third_party/jetski/cli/commands/theme.go#themeCommand",
@@ -179,8 +153,7 @@
   },
   "interactive.command.usage": {
     "source": "third_party/jetski/cli/commands/usage.go#usageCommand",
-    "description": "View model quota usage panel via /usage (alias /quota)",
-    "runtime": "View model quota usage panel"
+    "description": "View model quota usage panel via /usage (alias /quota)"
   },
   "interactive.command.voice": {
     "source": "third_party/jetski/cli/commands/voice.go#dictateCommand",
@@ -188,8 +161,7 @@
   },
   "interactive.keybinding.approval": {
     "source": "third_party/jetski/cli/keybindings/keybindings.go#confirm.yes/KeyApprove/KeyReject/KeyApproveAll/KeyRejectAll",
-    "description": "Approve, reject, approve-all, reject-all, or select numbered option (1-9) on interactive tool/prompt confirmation",
-    "runtime": "Approve, reject, approve-all, reject-all, or select numbered option (1-9) on interactive tool/prompt confirmation"
+    "description": "Approve, reject, approve-all, reject-all, or select numbered option (1-9) on interactive tool/prompt confirmation"
   },
   "interactive.keybinding.clear-screen": {
     "source": "third_party/jetski/cli/keybindings/keybindings.go#cli.clear_screen/KeyClearScreen",
@@ -201,8 +173,7 @@
   },
   "interactive.keybinding.cycle-mode": {
     "source": "third_party/jetski/cli/keybindings/keybindings.go#cli.cycle_mode/KeyCycleMode",
-    "description": "Cycle the agent execution mode in the TUI via keybinding",
-    "runtime": "Cycle the agent execution mode in the TUI"
+    "description": "Cycle the agent execution mode in the TUI via keybinding"
   },
   "interactive.keybinding.diff-navigation": {
     "source": "third_party/jetski/cli/keybindings/keybindings.go#KeyDiffViewNextFile..KeyDiffExpandFold",
@@ -210,18 +181,15 @@
   },
   "interactive.keybinding.escape": {
     "source": "third_party/jetski/cli/keybindings/keybindings.go#cli.escape/KeyEscape",
-    "description": "Cancel in-flight generation or dismiss active TUI modal/overlay via Escape",
-    "runtime": "Cancel in-flight generation or dismiss active TUI modal/overlay"
+    "description": "Cancel in-flight generation or dismiss active TUI modal/overlay via Escape"
   },
   "interactive.keybinding.exit": {
     "source": "third_party/jetski/cli/keybindings/keybindings.go#cli.exit/KeyExit",
-    "description": "Exit the interactive TUI via exit keybinding (default ctrl+d)",
-    "runtime": "Exit the interactive TUI"
+    "description": "Exit the interactive TUI via exit keybinding (default ctrl+d)"
   },
   "interactive.keybinding.live-audio": {
     "source": "third_party/jetski/cli/keybindings/keybindings.go#live.toggle/live.mute/live.stop",
-    "description": "Toggle, mute, or stop live audio session via keybindings",
-    "runtime": "Toggle, mute, or stop live audio session"
+    "description": "Toggle, mute, or stop live audio session via keybindings"
   },
   "interactive.keybinding.navigation": {
     "source": "third_party/jetski/cli/keybindings/keybindings.go#navigation.*/item.rename/item.delete",
@@ -245,18 +213,15 @@
   },
   "interactive.keybinding.shell-background": {
     "source": "third_party/jetski/cli/keybindings/keybindings.go#KeyToggleShell/KeyBackgroundCommand",
-    "description": "Toggle inline shell or background a running command via keybindings",
-    "runtime": "Toggle inline shell or background a running command"
+    "description": "Toggle inline shell or background a running command via keybindings"
   },
   "interactive.keybinding.subagent": {
     "source": "third_party/jetski/cli/keybindings/keybindings.go#subagent.approve_fast/KeySubagentManage/KeyKillSubagent",
-    "description": "Fast-approve, jump to waiting, manage, kill, or respond to subagents via keybindings",
-    "runtime": "Fast-approve, jump to waiting, manage, kill, or respond to subagents"
+    "description": "Fast-approve, jump to waiting, manage, kill, or respond to subagents via keybindings"
   },
   "interactive.keybinding.suspend": {
     "source": "third_party/jetski/cli/keybindings/keybindings.go#cli.suspend/KeySuspend",
-    "description": "Suspend the TUI process via suspend keybinding",
-    "runtime": "Suspend the TUI process"
+    "description": "Suspend the TUI process via suspend keybinding"
   },
   "interactive.keybinding.swarm-board": {
     "source": "third_party/jetski/cli/keybindings/keybindings.go#swarm.board/swarm.dismiss/KeySwarmBoard",
@@ -264,13 +229,11 @@
   },
   "interactive.keybinding.task-kill": {
     "source": "third_party/jetski/cli/keybindings/keybindings.go#tasks/KeyTaskKill",
-    "description": "Stop a running task in the task list",
-    "runtime": "Stop a running task in the task list"
+    "description": "Stop a running task in the task list"
   },
   "interactive.keybinding.task-remove": {
     "source": "third_party/jetski/cli/keybindings/keybindings.go#tasks/KeyTaskRemove",
-    "description": "Remove an entry from the task list",
-    "runtime": "Remove an entry from the task list"
+    "description": "Remove an entry from the task list"
   },
   "interactive.keybinding.toggle-trajectory": {
     "source": "third_party/jetski/cli/keybindings/keybindings.go#view.toggle_trajectory/KeyToggleTrajectory",
@@ -290,8 +253,7 @@
   },
   "interactive.panel.ask-question": {
     "source": "third_party/jetski/cli/model/ask_question.go#AskQuestionModel",
-    "description": "Interactive multi-option question prompt modal",
-    "runtime": "Interactive multi-option question prompt modal"
+    "description": "Interactive multi-option question prompt modal"
   },
   "interactive.panel.completion": {
     "source": "third_party/jetski/cli/model/autocomplete.go#SuggestionModel",
@@ -307,22 +269,18 @@
   },
   "interactive.panel.subagent-detail": {
     "source": "third_party/jetski/cli/model/subagent_detail.go#SubagentDetailModel",
-    "description": "Inspect subagent trajectory and pending interactions",
-    "runtime": "Inspect subagent trajectory and pending interactions"
+    "description": "Inspect subagent trajectory and pending interactions"
   },
   "interactive.panel.task-detail": {
     "source": "third_party/jetski/cli/model/task_detail.go#TaskDetailModel",
-    "description": "Inspect a background task and its output",
-    "runtime": "Inspect a background task and its output"
+    "description": "Inspect a background task and its output"
   },
   "interactive.panel.tool-confirmation": {
     "source": "third_party/jetski/cli/model/tool_confirmation.go#ToolConfirmationModel",
-    "description": "Interactive tool confirmation modal",
-    "runtime": "Interactive tool confirmation modal"
+    "description": "Interactive tool confirmation modal"
   },
   "interactive.panel.workspace-trust": {
     "source": "third_party/jetski/cli/model/workspace_trust.go#WorkspaceTrustModel",
-    "description": "Interactive workspace trust confirmation modal",
-    "runtime": "Interactive workspace trust confirmation modal"
+    "description": "Interactive workspace trust confirmation modal"
   }
 }

@@ -100,11 +100,11 @@ args = ["-c", {json.dumps(f"open({str(untrusted_sentinel)!r}, 'w').write('ran')"
     assert not help_res.stderr
 
     # Capabilities discovery advertises protocol.mcp_server.status.list accurately.
-    caps = run_cli(["codex", "capabilities"], env=fixture.env, cwd=proj)
+    caps = run_cli(["codex", "bindings"], env=fixture.env, cwd=proj)
     assert caps.returncode == 0, caps.stderr
     caps_res = json.loads(caps.stdout)["result"]
     assert caps_res["commands"]["app-server mcp status"] == "protocol.mcp_server.status.list"
-    entry = caps_res["reference"]["protocol.mcp_server.status.list"]
+    entry = caps_res["interfaces"]["app-server"]["protocol.mcp_server.status.list"]
     assert entry["implemented"] is True
     assert entry["available"] is True
     assert entry["requires_instance"] is False
@@ -121,7 +121,7 @@ args = ["-c", {json.dumps(f"open({str(untrusted_sentinel)!r}, 'w').write('ran')"
     empty_json = json.loads(empty_run.stdout)
     assert empty_json["meta"] == dict(
         harness="codex",
-        capability="protocol.mcp_server.status.list",
+        namespace="app-server", binding="protocol.mcp_server.status.list",
         implementation="app-server",
         outcome="observed",
     )

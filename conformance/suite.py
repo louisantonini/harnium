@@ -19,6 +19,10 @@ class Case:
     requires: tuple
 
     @property
+    def namespace(self):
+        return self.path.parent.name
+
+    @property
     def name(self):
         return f"{self.path.parent.name}/{self.path.stem}"
 
@@ -44,48 +48,60 @@ def declarations(path):
     return Case(path, meta["MEMBERS"], requires)
 
 
-def discover(harness, members, root=ROOT):
+def discover(harness, interfaces, root=ROOT):
     cases = []
     for path in sorted((root / harness).glob("*/*.py")):
         case = declarations(path)
-        unknown = set(case.members) - members.keys()
+        unknown = set(case.members) - interfaces.get(case.namespace, {}).keys()
         if unknown:
             raise ValueError(f"{path}: unknown inventory members {sorted(unknown)}")
-        if not any(members[key]["namespace"] == path.parent.name for key in case.members):
-            raise ValueError(f"{path}: no member of this interface")
         cases.append(case)
     return cases
 
 
-def check_trace(lines, harness, reference, expected):
+def check_trace(lines, harness, namespace, reference, expected):
     seen = set()
     for line in lines:
         record = json.loads(line)
         if record["harness"] != harness:
             raise ValueError("wrong harness in trace")
+        if record["namespace"] != namespace:
+            continue
+        if "event" in record:
+            if record["event"] in reference or "binding" in record:
+                raise ValueError("native event cannot stand in for a binding")
+            seen.add(record["event"])
+            continue
         if record["outcome"] not in OUTCOMES:
             continue
-        for key in [record["capability"], *record.get("controls", [])]:
-            if reference[key]["implementation"]["id"] != record["implementation"]:
-                raise ValueError(f"unexpected implementation for {key}")
-            seen.add(key)
-        if harness == "claude" and record["capability"] == "launch":
-            seen.update("hook." + name for name in record.get("hooks", []))
+        key = record["binding"]
+        owner = reference[key]
+        if owner["parameter"] is not None or owner["implementation"]["id"] != record["implementation"]:
+            raise ValueError(f"invalid command receipt for {key}")
+        seen.add(key)
+        for control in record.get("controls", []):
+            parameter = reference[control]
+            if (not parameter["parameter"] or parameter["command"] != owner["command"]
+                    or parameter["implementation"]["id"] != record["implementation"]):
+                raise ValueError(f"{control} is not a parameter of {key}")
+            seen.add(control)
     if missing := set(expected) - seen:
         raise ValueError(f"check did not exercise {sorted(missing)}")
 
 
-def execute(case, harness, binary, reference, sdk):
+def execute(case, harness, binary, reference, sdk, child):
     with tempfile.TemporaryDirectory() as tmp:
         trace = Path(tmp) / "trace"
         trace.touch(mode=0o600)
         cmd = [sys.executable, "-B", case.path, binary, trace]
         if "sdk" in case.requires:
             cmd.append(sdk)
-        env = dict(os.environ, PYTHONPATH=str(case.path.parent.parent))
+        if "child" in case.requires:
+            cmd.extend(child)
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join((str(case.path.parent.parent), str(ROOT))))
         env.pop("PYTHONOPTIMIZE", None)
         subprocess.run(cmd, check=True, env=env, cwd=ROOT.parent, timeout=180, stdout=sys.stderr)
-        check_trace(trace.read_text().splitlines(), harness, reference, case.members)
+        check_trace(trace.read_text().splitlines(), harness, case.namespace, reference, case.members)
 
 
 def exit_status(results, gaps, *, run, strict, explicit):

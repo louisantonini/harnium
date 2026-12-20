@@ -40,7 +40,7 @@ def run_cli(args, *, env, cwd):
 
 
 def run_pty_launch(args, *, env, cwd, expect_bytes, timeout=12.0, wait_for_exit=False):
-    """Run harnctl codex launch in a disposable PTY and return (clean_output, alive, returncode)."""
+    """Run harnctl codex cli launch in a disposable PTY and return (clean_output, alive, returncode)."""
     master, slave = pty.openpty()
     try:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
@@ -112,7 +112,7 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
     assert "--model <MODEL>" in launch_help.stdout, launch_help.stdout
 
     # Capabilities report exposes launch.control.resume and launch.control.fork as verified launch parameters.
-    caps_proc = run_cli(["codex", "capabilities"], env=pty_env, cwd=fx.project)
+    caps_proc = run_cli(["codex", "bindings"], env=pty_env, cwd=fx.project)
     assert caps_proc.returncode == 0, caps_proc.stderr
     caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"] is True
@@ -120,7 +120,7 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
         ("launch.control.resume", "resume"),
         ("launch.control.fork", "fork"),
     ):
-        entry = caps["reference"][op_name]
+        entry = caps["interfaces"]["cli"][op_name]
         assert entry["implemented"] is True, (op_name, entry)
         assert entry["available"] is True, (op_name, entry)
         assert entry["command"] == "cli launch", (op_name, entry)
@@ -216,7 +216,7 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
     assert (
         dict(
             harness="codex",
-            capability="launch.interactive",
+            namespace="cli", binding="launch.interactive",
             implementation="cli",
             outcome="handoff_requested",
             controls=["launch.control.resume"],
@@ -226,7 +226,7 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
     assert (
         dict(
             harness="codex",
-            capability="launch.interactive",
+            namespace="cli", binding="launch.interactive",
             implementation="cli",
             outcome="handoff_requested",
             controls=["launch.control.model", "launch.control.fork"],
@@ -323,7 +323,7 @@ sys.exit(42)
     ]
     assert json.loads(resume_handoff.stderr.strip()) == dict(
         harness="codex",
-        capability="launch.interactive",
+        namespace="cli", binding="launch.interactive",
         implementation="cli",
         outcome="handoff_requested",
         controls=["launch.control.resume"],
@@ -360,7 +360,7 @@ sys.exit(42)
     ]
     assert json.loads(fork_handoff.stderr.strip()) == dict(
         harness="codex",
-        capability="launch.interactive",
+        namespace="cli", binding="launch.interactive",
         implementation="cli",
         outcome="handoff_requested",
         controls=["launch.control.model", "launch.control.fork"],

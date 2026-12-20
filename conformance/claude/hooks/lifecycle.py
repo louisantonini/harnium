@@ -12,7 +12,7 @@ import threading
 from http.server import ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
-from fixture import Messages, requests, harnctl
+from fixture import hook_observer, Messages, requests, harnctl
 
 
 class LifecycleProbe(Messages):
@@ -67,6 +67,7 @@ def check_post_tool_use(home, env, server):
 import json, sys
 from pathlib import Path
 event = json.load(sys.stdin)
+""" + hook_observer() + """
 target = Path(event["tool_input"]["file_path"])
 assert event["hook_event_name"] == "PostToolUse"
 assert event["tool_name"] == "Write"
@@ -116,6 +117,7 @@ def check_stop(home, env):
 import json, sys
 from pathlib import Path
 event = json.load(sys.stdin)
+""" + hook_observer() + """
 assert event["hook_event_name"] == "Stop"
 assert Path(event["cwd"]).resolve() == Path.cwd()
 log = Path.cwd() / "stop.log"

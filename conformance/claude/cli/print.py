@@ -152,20 +152,20 @@ def verify_real_claude():
         )
 
         # 1. Capabilities and help discovery checks.
-        caps_proc = run_cli(["claude", "capabilities"], env=env, cwd=home)
+        caps_proc = run_cli(["claude", "bindings"], env=env, cwd=home)
         assert caps_proc.returncode == 0, caps_proc.stderr
         caps = json.loads(caps_proc.stdout)["result"]
         assert caps["version_match"], caps["installed_version"]
         assert caps["commands"]["cli print"] == "cli.print"
         assert caps["commands"]["cli print stream"] == "cli.print.stream"
 
-        print_ref = caps["reference"]["cli.print"]
+        print_ref = caps["interfaces"]["cli"]["cli.print"]
         assert print_ref["implemented"] is True
         assert print_ref["available"] is True
         assert print_ref["contract"]["effect"] == "submit"
         assert print_ref["contract"]["output"]["mode"] == "json"
 
-        stream_ref = caps["reference"]["cli.print.stream"]
+        stream_ref = caps["interfaces"]["cli"]["cli.print.stream"]
         assert stream_ref["implemented"] is True
         assert stream_ref["available"] is True
         assert stream_ref["contract"]["effect"] == "submit"
@@ -217,7 +217,7 @@ def verify_real_claude():
         parsed = json.loads(res_json.stdout)
         assert parsed["meta"] == dict(
             harness="claude",
-            capability="cli.print",
+            namespace="cli", binding="cli.print",
             implementation="cli",
             outcome="dispatched",
         ), parsed["meta"]
@@ -330,7 +330,7 @@ def verify_real_claude():
         for rec in lines:
             assert rec["meta"] == dict(
                 harness="claude",
-                capability="cli.print.stream",
+                namespace="cli", binding="cli.print.stream",
                 implementation="cli",
                 outcome="observed",
             ), rec["meta"]
@@ -360,13 +360,13 @@ def verify_real_claude():
         trace_entries = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
         assert dict(
             harness="claude",
-            capability="cli.print",
+            namespace="cli", binding="cli.print",
             implementation="cli",
             outcome="dispatched",
         ) in trace_entries, trace_entries
         assert dict(
             harness="claude",
-            capability="cli.print.stream",
+            namespace="cli", binding="cli.print.stream",
             implementation="cli",
             outcome="streamed",
         ) in trace_entries, trace_entries
@@ -416,11 +416,11 @@ sys.exit(0)
         env = dict(PATH=str(work), HOME=str(work), CLAUDE_CONFIG_DIR=str(work))
 
         # Version gating: mismatched revision must report version_match=False.
-        caps_res = run_cli(["claude", "capabilities"], env=env, cwd=work)
+        caps_res = run_cli(["claude", "bindings"], env=env, cwd=work)
         assert caps_res.returncode == 0, caps_res.stderr
         caps_doc = json.loads(caps_res.stdout)["result"]
         assert caps_doc["version_match"] is False
-        refs = caps_doc["reference"]
+        refs = caps_doc["interfaces"]["cli"]
         assert refs["cli.print"]["implemented"] is True and "verified" not in refs["cli.print"]
         assert refs["cli.print.stream"]["implemented"] is True and "verified" not in refs["cli.print.stream"]
 
@@ -458,7 +458,7 @@ sys.exit(0)
             assert expected_err in failed.stderr, (mode, failed.stderr)
             traces = [json.loads(l) for l in failed.stderr.splitlines() if l.startswith("{")]
             assert traces == [
-                dict(harness="claude", capability="cli.print", implementation="cli", outcome="unknown")
+                dict(harness="claude", namespace="cli", binding="cli.print", implementation="cli", outcome="unknown")
             ], (mode, traces)
 
         # Fail-closed runtime error modes for cli.print.stream.
@@ -474,7 +474,7 @@ sys.exit(0)
             assert expected_err in failed.stderr, (mode, failed.stderr)
             traces = [json.loads(l) for l in failed.stderr.splitlines() if l.startswith("{")]
             assert traces == [
-                dict(harness="claude", capability="cli.print.stream", implementation="cli", outcome="unknown")
+                dict(harness="claude", namespace="cli", binding="cli.print.stream", implementation="cli", outcome="unknown")
             ], (mode, traces)
 
 

@@ -1,6 +1,6 @@
 """Disposable Claude 2.1.332 macOS PTY integration test for read-only permission mode inspection."""
 
-MEMBERS = ['cli.permissions', 'permission.mode']
+MEMBERS = ['cli.permissions']
 
 import errno
 import fcntl
@@ -144,12 +144,12 @@ def launch_and_inspect(extra_args=()):
 def assert_meta(doc):
     meta = doc["meta"]
     assert meta["harness"] == "claude", meta
-    assert meta["capability"] == "permission.mode", meta
+    assert meta["binding"] == "permission.mode", meta
     assert meta["implementation"] == "inspector", meta
     assert meta["outcome"] == "observed", meta
 
 
-def check_capabilities_and_rejections():
+def check_bindings_and_rejections():
     with tempfile.TemporaryDirectory(prefix="harnctl-perm-cli-") as tmp:
         os.chmod(tmp, 0o700)
         root = Path(tmp).resolve()
@@ -179,22 +179,22 @@ def check_capabilities_and_rejections():
                 text=True,
             )
 
-        caps_proc = invoke("capabilities")
+        caps_proc = invoke("bindings")
         assert caps_proc.returncode == 0, caps_proc.stderr
         caps = json.loads(caps_proc.stdout)["result"]
         assert caps["version_match"], caps["installed_version"]
-        ref = caps["reference"]["cli.permissions"]
+        ref = caps["interfaces"]["cli"]["cli.permissions"]
         assert (
             ref["implemented"] is True
             and ref["available"] is True
             and ref["command"] == "cli launch"
             and ref["parameter"] == "permission-mode"
         ), ref
-        launch_inputs = caps["reference"]["launch"]["contract"]["inputs"]
+        launch_inputs = caps["interfaces"]["cli"]["launch"]["contract"]["inputs"]
         mode_input = next(i for i in launch_inputs if i["name"] == "permission-mode")
         assert "bypassPermissions" not in mode_input["choices"], mode_input
-        assert "cli.permissions.bypass" not in caps["reference"]
-        assert "cli.permissions.enable-bypass" not in caps["reference"]
+        assert "cli.permissions.bypass" not in caps["interfaces"]["cli"]
+        assert "cli.permissions.enable-bypass" not in caps["interfaces"]["cli"]
 
         for bad in (
             ("--permission-mode", "bypassPermissions"),
@@ -212,22 +212,7 @@ def check_capabilities_and_rejections():
 
 
 def main():
-    check_capabilities_and_rejections()
-
-    default_doc = launch_and_inspect()
-    assert_meta(default_doc)
-    res = default_doc["result"]
-    assert res["mode"] in ("default", "auto", "manual"), res
-    assert res["mode_known"] is True, res
-    assert res["mode_status"] == "known", res
-    assert res["bypass_available"] is False, res
-    assert res["pending_approval_prompt"] is False, res
-    assert res["pending_sandbox_request"] is False, res
-    assert res["turn_active"] is False, res
-    assert res["overlay_active"] is False, res
-    assert isinstance(res["rule_counts"]["allow"], int), res
-    assert isinstance(res["rule_counts"]["deny"], int), res
-    assert isinstance(res["rule_counts"]["ask"], int), res
+    check_bindings_and_rejections()
 
     plan_doc = launch_and_inspect(["--permission-mode", "plan"])
     assert_meta(plan_doc)

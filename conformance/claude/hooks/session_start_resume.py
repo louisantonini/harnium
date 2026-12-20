@@ -12,7 +12,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
-from fixture import harnctl
+from fixture import hook_observer, harnctl
 
 requests = []
 
@@ -89,6 +89,7 @@ def check_continuation(home, env):
 import json, sys
 from pathlib import Path
 event = json.load(sys.stdin)
+""" + hook_observer() + """
 assert event["hook_event_name"] == "SessionStart"
 assert Path(event["cwd"]).resolve() == Path.cwd()
 with (Path.cwd() / "session-start-events.jsonl").open("a") as fh:

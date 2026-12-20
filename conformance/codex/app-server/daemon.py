@@ -175,10 +175,10 @@ trust_level = "trusted"
     assert not help_res.stderr
 
     # Capabilities report advertises session.thread.loaded.list as instance-scoped (available=null without socket).
-    caps_res = run_cli(["codex", "capabilities"], env=env, cwd=proj)
+    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
     assert caps_res.returncode == 0, caps_res.stderr
     caps = json.loads(caps_res.stdout)["result"]
-    loaded_cap = caps["reference"]["session.thread.loaded.list"]
+    loaded_cap = caps["interfaces"]["app-server"]["session.thread.loaded.list"]
     assert loaded_cap["implemented"] is True
     assert loaded_cap["available"] is None
     assert loaded_cap["requires_instance"] is True
@@ -233,7 +233,7 @@ trust_level = "trusted"
         empty_payload = json.loads(empty_res.stdout)
         assert empty_payload["meta"] == dict(
             harness="codex",
-            capability="session.thread.loaded.list",
+            namespace="app-server", binding="session.thread.loaded.list",
             implementation="daemon",
             outcome="observed",
         )
@@ -311,12 +311,12 @@ trust_level = "trusted"
             bad_res = run_cli(["codex", *bad], env=env, cwd=proj)
             assert bad_res.returncode != 0 and not bad_res.stdout, (bad, bad_res.returncode, bad_res.stderr)
 
-        # Verify trace receipt recorded the observed daemon capability.
+        # Verify trace receipt recorded the observed daemon binding.
         trace_lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
         assert (
             dict(
                 harness="codex",
-                capability="session.thread.loaded.list",
+                namespace="app-server", binding="session.thread.loaded.list",
                 implementation="daemon",
                 outcome="observed",
             )
@@ -352,6 +352,6 @@ with tempfile.TemporaryDirectory(prefix="harnctl-cxd-ver-") as tmp:
         cwd=work,
     )
     assert gated.returncode != 0 and not gated.stdout
-    assert "binding unavailable" in gated.stderr or "operation unavailable" in gated.stderr or "unsupported Codex revision" in gated.stderr, gated.stderr
+    assert "unsupported Codex revision" in gated.stderr, gated.stderr
 
 print("Codex isolated daemon running thread discovery passed.")

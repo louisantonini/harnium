@@ -1,4 +1,4 @@
-use super::{GROUPS, NAME, TARGET, installed};
+use super::{NAME, TARGET, installed};
 use crate::core::discovery;
 use crate::core::{
     Binding, Implementation, Output, Target,
@@ -6,16 +6,16 @@ use crate::core::{
 };
 use serde_json::{Value, json};
 
-pub const CAPABILITIES: Binding = Binding::new(
-    "capabilities",
+pub const DISCOVERY: Binding = Binding::new(
+    "bindings",
     "Report installed revision, commands and availability",
     "agy --version and adapter registry",
     &Implementation::native(Target::Global(|_| Ok(Output::Json(report(&installed()?))))),
 )
-.bind(Contract::read("capabilities", Vec::new, Shape::Object(&[])));
+.bind(Contract::read("bindings", Vec::new, Shape::Object(&[])));
 
 fn report(version: &str) -> Value {
-    let mut result = discovery::report(NAME, version, TARGET, GROUPS, |op, route| {
+    let mut result = discovery::report(NAME, version, TARGET, super::INTERFACES, |op, route| {
         let kind = match route.id {
             "acp" => "acp_stdio",
             "terminal-process" => "process",
@@ -24,12 +24,12 @@ fn report(version: &str) -> Value {
             "agy-hook-input" => "hook_input",
             _ => "global",
         };
-        let available = match (op.name, version, route.id) {
-            ("capabilities", _, _) => Some(true),
+        let available = match (op.command(), version, route.id) {
+            (Some("bindings"), _, _) => Some(true),
             (_, v, _) if v != TARGET => Some(false),
             (_, _, "hooks-json" | "agy-files" | "agy-hook-input") => None,
             (_, _, "terminal-process") => Some(cfg!(target_os = "macos")),
-            ("account.usage" | "session.conversations.list", _, _) | (_, _, "acp") => None,
+            (Some("cli usage" | "cli conversations list"), _, _) | (_, _, "acp") => None,
             _ => Some(true),
         };
         let reason = match available {
@@ -52,7 +52,6 @@ fn report(version: &str) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::super::bindings;
     use super::*;
 
     #[test]
@@ -63,25 +62,44 @@ mod tests {
         assert_eq!(r["installed_version"], TARGET);
         assert_eq!(r["reference_version"], TARGET);
 
-        let reference = r["reference"].as_object().expect("reference map");
+        let reference = r["interfaces"]
+            .as_object()
+            .unwrap()
+            .values()
+            .flat_map(|i| i.as_object().unwrap());
         let commands = r["commands"].as_object().expect("commands map");
-        assert_eq!(r["counts"], json!({"commands": commands.len(), "implemented": reference.len()}));
+        assert_eq!(
+            r["counts"],
+            json!({"commands": commands.len(), "implemented": reference.clone().count()})
+        );
         assert!(r.get("counts_provisional").is_none());
         assert!(r.get("hook_checks").is_none());
         assert!(r.get("checked_hooks").is_none());
         assert!(r.get("verification_by_access").is_none());
         assert!(r.get("tested_version").is_none());
 
-        for group in ["interactive", "config", "cli"] {
-            assert!(r["groups"].get(group).is_none(), "unexpected empty/discovery group {group}");
-        }
-        assert_eq!(bindings().count(), reference.len());
+        assert!(r.get("groups").is_none());
+        assert_eq!(
+            super::super::INTERFACES
+                .iter()
+                .map(|i| i.bindings().count())
+                .sum::<usize>(),
+            reference.clone().count()
+        );
 
         for (name, entry) in reference {
             assert_eq!(entry["implemented"], true, "unimplemented entry {name}");
-            assert!(entry.get("verified").is_none(), "stale verified field on {name}");
-            let route = entry["implementation"].as_object().expect("implementation object");
-            assert!(route.get("tested_version").is_none(), "stale tested_version on {name}");
+            assert!(
+                entry.get("verified").is_none(),
+                "stale verified field on {name}"
+            );
+            let route = entry["implementation"]
+                .as_object()
+                .expect("implementation object");
+            assert!(
+                route.get("tested_version").is_none(),
+                "stale tested_version on {name}"
+            );
             assert!(route.get("test").is_none(), "stale test on {name}");
             assert!(route.get("scope").is_none(), "stale scope on {name}");
             assert!(route.get("verified").is_none(), "stale verified on {name}");
@@ -92,18 +110,21 @@ mod tests {
             );
         }
 
-        assert_eq!(r["reference"]["capabilities"]["available"], true);
-        assert_eq!(r["reference"]["launch.interactive"]["available"], true);
+        assert_eq!(r["interfaces"]["adapter"]["bindings"]["available"], true);
         assert_eq!(
-            r["reference"]["instance.terminal.list"]["available"],
+            r["interfaces"]["cli"]["launch.interactive"]["available"],
+            true
+        );
+        assert_eq!(
+            r["interfaces"]["process"]["instance.terminal.list"]["available"],
             cfg!(target_os = "macos")
         );
-        assert!(r["reference"]["acp.session.list"]["available"].is_null());
-        assert!(r["reference"]["hooks.register.config"]["available"].is_null());
-        assert!(r["reference"]["subagents.list"]["available"].is_null());
-        assert!(r["reference"]["subagents.events"]["available"].is_null());
-        assert!(r["reference"]["account.usage"]["available"].is_null());
-        assert!(r["reference"]["session.conversations.list"]["available"].is_null());
+        assert!(r["interfaces"]["acp"]["acp.session.list"]["available"].is_null());
+        assert!(r["interfaces"]["hooks"]["hooks.register.config"]["available"].is_null());
+        assert!(r["interfaces"]["files"]["subagents.list"]["available"].is_null());
+        assert!(r["interfaces"]["hooks"]["subagents.events"]["available"].is_null());
+        assert!(r["interfaces"]["cli"]["account.usage"]["available"].is_null());
+        assert!(r["interfaces"]["cli"]["session.conversations.list"]["available"].is_null());
     }
 
     #[test]
@@ -112,10 +133,21 @@ mod tests {
         let mismatch = report("0.0.0");
         assert_eq!(mismatch["version_match"], false);
         assert_eq!(mismatch["counts"], matching["counts"]);
-        assert_eq!(mismatch["reference"]["capabilities"]["available"], true);
-        for (name, entry) in mismatch["reference"].as_object().unwrap() {
-            if name != "capabilities" {
-                assert_eq!(entry["available"], false, "{name} must be unavailable on mismatch");
+        assert_eq!(
+            mismatch["interfaces"]["adapter"]["bindings"]["available"],
+            true
+        );
+        for (name, entry) in mismatch["interfaces"]
+            .as_object()
+            .unwrap()
+            .values()
+            .flat_map(|i| i.as_object().unwrap())
+        {
+            if entry["namespace"] != "adapter" {
+                assert_eq!(
+                    entry["available"], false,
+                    "{name} must be unavailable on mismatch"
+                );
             }
         }
     }

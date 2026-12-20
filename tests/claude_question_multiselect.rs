@@ -124,13 +124,13 @@ where
 }
 
 #[test]
-fn capabilities_exposes_multi_select_contract_and_gates_version() {
+fn bindings_exposes_multi_select_contract_and_gates_version() {
     let dir = temp_dir("harnctl-qmulti-caps");
     write_fake_claude(&dir, "2.1.332");
-    let out = run_harnctl(&dir, &["capabilities"]);
+    let out = run_harnctl(&dir, &["bindings"]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let payload: Value = serde_json::from_slice(&out.stdout).unwrap();
-    let entry = &payload["result"]["reference"]["question.answer-multi"];
+    let entry = &payload["result"]["interfaces"]["runtime"]["question.answer-multi"];
     assert_eq!(entry["implemented"], true);
     assert_eq!(entry["command"], "runtime question answer-multi");
     assert_eq!(entry["contract"]["effect"], "submit");
@@ -142,12 +142,12 @@ fn capabilities_exposes_multi_select_contract_and_gates_version() {
     assert_eq!(req_id["required"], true);
 
     write_fake_claude(&dir, "2.1.999");
-    let mismatched = run_harnctl(&dir, &["capabilities"]);
+    let mismatched = run_harnctl(&dir, &["bindings"]);
     assert!(mismatched.status.success());
     let mismatched_payload: Value = serde_json::from_slice(&mismatched.stdout).unwrap();
     assert_eq!(mismatched_payload["result"]["version_match"], false);
     assert_eq!(
-        mismatched_payload["result"]["reference"]["question.answer-multi"]["available"],
+        mismatched_payload["result"]["interfaces"]["runtime"]["question.answer-multi"]["available"],
         false
     );
     let _ = fs::remove_dir_all(&dir);
@@ -217,7 +217,7 @@ fn two_stage_multi_select_protocol_waits_for_submit_tab_and_confirms_clear() {
         record["meta"],
         json!({
             "harness": "claude",
-            "capability": "question.answer-multi",
+            "namespace": "runtime", "binding": "question.answer-multi",
             "implementation": "inspector",
             "outcome": "dispatched"
         })
@@ -378,7 +378,7 @@ fn fails_closed_when_prepare_rejects_or_submit_fails_or_revision_mismatches() {
         trace,
         json!({
             "harness": "claude",
-            "capability": "question.answer-multi",
+            "namespace": "runtime", "binding": "question.answer-multi",
             "implementation": "inspector",
             "outcome": "unknown"
         })
@@ -460,7 +460,7 @@ fn fails_closed_when_prepare_rejects_or_submit_fails_or_revision_mismatches() {
 #[test]
 fn question_js_stage_two_enforces_exact_identity_and_recorded_answer() {
     let dir = temp_dir("harnctl-qmulti-js");
-    let script = include_str!("../src/harnesses/claude/capabilities/conversation/question.js");
+    let script = include_str!("../src/harnesses/claude/bindings/conversation/question.js");
     let harness = r#"
 const assert = require("assert");
 const fs = require("fs");

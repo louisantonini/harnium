@@ -172,7 +172,7 @@ fn sample_effort(level: Option<&str>, known: Option<bool>, source: &str) -> Valu
 fn discovery_exposes_read_only_model_choices_and_effort_operations() {
     let dir = temp_dir("cl-rt-disc");
     write_fake_claude(&dir, "2.1.332");
-    let out = run_harnctl(&dir, &["capabilities"]);
+    let out = run_harnctl(&dir, &["bindings"]);
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -183,7 +183,7 @@ fn discovery_exposes_read_only_model_choices_and_effort_operations() {
         ("model.choices", "runtime inspect model.choices"),
         ("effort", "runtime inspect effort"),
     ] {
-        let op = &doc["result"]["reference"][name];
+        let op = &doc["result"]["interfaces"]["runtime"][name];
         assert_eq!(op["implemented"], true, "{name}");
         assert_eq!(op["available"], Value::Null, "{name}");
         assert_eq!(op["command"], cmd, "{name}");
@@ -266,7 +266,7 @@ fn inspects_model_choices_and_is_strictly_read_only() {
 
     let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(doc["meta"]["harness"], "claude");
-    assert_eq!(doc["meta"]["capability"], "model.choices");
+    assert_eq!(doc["meta"]["binding"], "model.choices");
     assert_eq!(doc["meta"]["implementation"], "inspector");
     assert_eq!(doc["meta"]["outcome"], "observed");
     assert_eq!(doc["result"]["restricted"], true);
@@ -307,7 +307,7 @@ fn inspects_known_and_unknown_effort_levels() {
         assert_eq!(calls[0].1, json!({"kind": "effort"}));
 
         let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
-        assert_eq!(doc["meta"]["capability"], "effort");
+        assert_eq!(doc["meta"]["binding"], "effort");
         assert_eq!(doc["meta"]["outcome"], "observed");
         assert_eq!(doc["result"]["effective"], json!(level));
         assert_eq!(doc["result"]["effective_known"], json!(known));

@@ -53,13 +53,13 @@ def check(home: Path) -> None:
             text=True,
         )
 
-    def cli_json(*args, expected_capability: str):
+    def cli_json(*args, expected_binding: str):
         p = invoke(*harnctl, *args)
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
         record = json.loads(p.stdout)
         meta = record["meta"]
         assert meta["harness"] == "claude", meta
-        assert meta["capability"] == expected_capability, meta
+        assert meta["binding"] == expected_binding, meta
         assert meta["implementation"] == "cli", meta
         assert meta["outcome"] == "observed", meta
         return record["result"]
@@ -80,13 +80,13 @@ def check(home: Path) -> None:
                 i += 1
         expected = invoke(*native_args)
         assert expected.returncode == 0, (native_args, expected.stderr)
-        actual = cli_json("cli", "agents", *options, expected_capability="cli.agents")
+        actual = cli_json("cli", "agents", *options, expected_binding="cli.agents")
         assert actual == json.loads(expected.stdout), (options, actual, expected.stdout)
         return actual
 
-    caps = cli_json("capabilities", expected_capability="capabilities")
+    caps = cli_json("bindings", expected_binding="bindings")
     assert caps["version_match"], caps["installed_version"]
-    ref = caps["reference"]["cli.agents"]
+    ref = caps["interfaces"]["cli"]["cli.agents"]
     assert ref["command"] == "cli agents", ref
     assert ref["implemented"] is True, ref
     assert ref["available"] is True, ref

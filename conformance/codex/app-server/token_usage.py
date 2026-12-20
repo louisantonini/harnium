@@ -354,10 +354,10 @@ trust_level = "trusted"
     assert not help_res.stderr
 
     # Capabilities report advertises session.event.thread.token_usage.updated as instance-scoped observe op.
-    caps_res = run_cli(["codex", "capabilities"], env=env, cwd=proj)
+    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
     assert caps_res.returncode == 0, caps_res.stderr
     caps = json.loads(caps_res.stdout)["result"]
-    entry = caps["reference"]["session.event.thread.token_usage.updated"]
+    entry = caps["interfaces"]["app-server"]["session.event.thread.token_usage.updated"]
     assert entry["implemented"] is True, entry
     assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
@@ -453,7 +453,7 @@ trust_level = "trusted"
             envelope = json.loads(stdout)
             assert envelope["meta"] == {
                 "harness": "codex",
-                "capability": "session.event.thread.token_usage.updated",
+                "namespace": "app-server", "binding": "session.event.thread.token_usage.updated",
                 "implementation": "daemon",
                 "outcome": "observed",
             }, envelope["meta"]
@@ -561,7 +561,7 @@ trust_level = "trusted"
     records = [json.loads(line) for line in trace_file.read_text(encoding="utf-8").splitlines() if line.strip()]
     assert any(
         r.get("harness") == "codex"
-        and r.get("capability") == "session.event.thread.token_usage.updated"
+        and r.get("binding") == "session.event.thread.token_usage.updated"
         and r.get("implementation") == "daemon"
         and r.get("outcome") == "observed"
         for r in records

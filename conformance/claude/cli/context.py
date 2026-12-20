@@ -1,6 +1,6 @@
 """Integration checks for cli.system-prompt and cli.system-prompt.append with a disposable Claude home and local Messages API."""
 
-MEMBERS = ['cli.system-prompt', 'cli.system-prompt.append']
+MEMBERS = ['cli.system-prompt', 'cli.system-prompt.append', 'cli.system-prompt.file', 'cli.system-prompt.append.file']
 
 import json
 import os
@@ -56,26 +56,15 @@ def check(home, port):
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
         return p.stdout
 
-    caps = json.loads(cli("capabilities"))["result"]
+    caps = json.loads(cli("bindings"))["result"]
     assert caps["version_match"], caps["installed_version"]
 
-    replace_ref = caps["reference"]["cli.system-prompt"]
-    assert (
-        replace_ref["implemented"] is True
-        and replace_ref["available"] is True
-        and replace_ref["parameter"] == "system-prompt"
-        and "--system-prompt-file" in replace_ref["source"]
-    ), replace_ref
+    for key in MEMBERS:
+        entry = caps["interfaces"]["cli"][key]
+        assert entry["available"] and entry["command"] == "cli launch"
+        assert entry["source"] == "claude --help · --" + entry["parameter"]
 
-    append_ref = caps["reference"]["cli.system-prompt.append"]
-    assert (
-        append_ref["implemented"] is True
-        and append_ref["available"] is True
-        and append_ref["parameter"] == "append-system-prompt"
-        and "--append-system-prompt-file" in append_ref["source"]
-    ), append_ref
-
-    launch_inputs = {inp["name"] for inp in caps["reference"]["launch"]["contract"]["inputs"]}
+    launch_inputs = {inp["name"] for inp in caps["interfaces"]["cli"]["launch"]["contract"]["inputs"]}
     for expected_input in (
         "system-prompt",
         "system-prompt-file",

@@ -50,7 +50,7 @@ def run_cli(args, *, env, cwd):
 
 
 def run_pty_until_request(args, *, env, cwd, server, prev_count, expect_bytes=(), timeout=15.0):
-    """Run harnctl codex launch in a disposable PTY until the fake endpoint captures a request."""
+    """Run harnctl codex cli launch in a disposable PTY until the fake endpoint captures a request."""
     master, slave = pty.openpty()
     try:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
@@ -118,18 +118,18 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
         assert level in launch_help.stdout, (level, launch_help.stdout)
 
     # Capabilities report exposes launch.control.effort as verified launch parameter with typed choices.
-    caps_proc = run_cli(["codex", "capabilities"], env=pty_env, cwd=fx.project)
+    caps_proc = run_cli(["codex", "bindings"], env=pty_env, cwd=fx.project)
     assert caps_proc.returncode == 0, caps_proc.stderr
     caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"] is True
-    effort_ref = caps["reference"]["launch.control.effort"]
+    effort_ref = caps["interfaces"]["cli"]["launch.control.effort"]
     assert effort_ref["implemented"] is True, effort_ref
     assert effort_ref["available"] is True, effort_ref
     assert effort_ref["command"] == "cli launch", effort_ref
     assert effort_ref["parameter"] == "effort", effort_ref
     launch_inputs = {
         item["name"]: item
-        for item in caps["reference"]["launch.interactive"]["contract"]["inputs"]
+        for item in caps["interfaces"]["cli"]["launch.interactive"]["contract"]["inputs"]
     }
     assert launch_inputs["effort"]["choices"] == EXPECTED_EFFORT_CHOICES, launch_inputs["effort"]
 
@@ -240,7 +240,7 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
     assert (
         dict(
             harness="codex",
-            capability="launch.interactive",
+            namespace="cli", binding="launch.interactive",
             implementation="cli",
             outcome="handoff_requested",
             controls=["launch.control.effort"],
@@ -250,7 +250,7 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
     assert (
         dict(
             harness="codex",
-            capability="launch.interactive",
+            namespace="cli", binding="launch.interactive",
             implementation="cli",
             outcome="handoff_requested",
             controls=["launch.control.model", "launch.control.effort"],

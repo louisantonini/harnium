@@ -374,7 +374,7 @@ timeout = 5
         ptu_payload = json.loads(ptu_cli.stdout)
         assert ptu_payload["meta"] == {
             "harness": "codex",
-            "capability": "hooks.pre_tool_use.veto",
+            "namespace": "app-server", "binding": "hooks.pre_tool_use.veto",
             "implementation": "app-server",
             "outcome": "confirmed",
         }, ptu_payload
@@ -465,7 +465,7 @@ timeout = 5
         se_payload = json.loads(se_cli.stdout)
         assert se_payload["meta"] == {
             "harness": "codex",
-            "capability": "hooks.session_end.observe",
+            "namespace": "app-server", "binding": "hooks.session_end.observe",
             "implementation": "app-server",
             "outcome": "confirmed",
         }, se_payload

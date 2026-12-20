@@ -1,11 +1,11 @@
-use super::{Access, GROUPS, NAME, TARGET};
+use super::{Access, NAME, TARGET};
 use crate::core::contract::*;
 use crate::core::discovery;
 use crate::core::{Binding, Implementation, Output, Target};
 use serde_json::{Value, json};
 
-pub const CAPABILITIES: Binding = Binding::new(
-    "capabilities",
+pub const DISCOVERY: Binding = Binding::new(
+    "bindings",
     "Report version, implemented bindings and session availability as JSON",
     "codex --version and adapter registry",
     &Implementation::native(Target::Global(|_args| {
@@ -13,10 +13,10 @@ pub const CAPABILITIES: Binding = Binding::new(
         Ok(Output::Json(report(&installed)))
     })),
 )
-.bind(Contract::read("capabilities", Vec::new, Shape::Object(&[])));
+.bind(Contract::read("bindings", Vec::new, Shape::Object(&[])));
 
 pub(crate) fn report(installed: &str) -> Value {
-    let mut result = discovery::report(NAME, installed, TARGET, GROUPS, |_, route| {
+    let mut result = discovery::report(NAME, installed, TARGET, super::INTERFACES, |_, route| {
         let (eligible, reason) = Access {
             installed: Some(installed),
             socket: None,
@@ -69,7 +69,12 @@ mod tests {
         let counts = r["counts"].as_object().unwrap();
         assert_eq!(counts.len(), 2, "unexpected counts keys: {counts:?}");
         assert!(counts.contains_key("commands") && counts.contains_key("implemented"));
-        for (op_name, entry) in r["reference"].as_object().unwrap() {
+        for (op_name, entry) in r["interfaces"]
+            .as_object()
+            .unwrap()
+            .values()
+            .flat_map(|i| i.as_object().unwrap())
+        {
             assert_eq!(entry["implemented"], true, "{op_name}");
             let entry_obj = entry.as_object().unwrap();
             assert!(!entry_obj.contains_key("verified"), "{op_name}");
@@ -87,9 +92,9 @@ mod tests {
             assert_eq!(r["version_match"], version == TARGET);
             assert_eq!(r["harness"], "codex");
             assert_no_evidence_fields(&r);
-            for binding in super::super::bindings() {
+            for binding in super::super::INTERFACES.iter().flat_map(|i| i.bindings()) {
                 let name = binding.name;
-                let entry = &r["reference"][name];
+                let entry = &r["interfaces"][binding.namespace()][name];
                 let path = binding.command().unwrap();
                 assert_eq!(entry["command"], path, "{name}");
                 assert_eq!(entry["parameter"], json!(binding.parameter), "{name}");
@@ -123,62 +128,6 @@ mod tests {
         assert!(parse_version("unexpected output string").is_err());
         assert!(require_target_version(TARGET).is_ok());
         assert!(require_target_version("0.178.0").is_err());
-    }
-
-    #[test]
-    fn registry_has_unique_implemented_bindings_and_valid_contracts() {
-        let mut names = std::collections::BTreeSet::new();
-        let mut commands = std::collections::BTreeSet::new();
-        let mut contracts_by_path = std::collections::BTreeMap::new();
-        for &(group, ops) in GROUPS {
-            assert!(!ops.is_empty(), "empty group `{group}`");
-        }
-        for op in GROUPS.iter().flat_map(|(_, ops)| ops.iter()) {
-            if let Some(contract) = op.contract {
-                assert!(
-                    contract.path == "capabilities"
-                        || contract.path.starts_with("cli ")
-                        || contract.path.starts_with("app-server ")
-                        || contract.path.starts_with("process "),
-                    "unprefixed codex command path: {}",
-                    contract.path
-                );
-                assert!(commands.insert(contract.path));
-                contracts_by_path.insert(contract.path, contract);
-                contract.parser().debug_assert();
-            }
-            assert!(
-                op.parameter.is_some() ^ op.contract.is_some(),
-                "{}",
-                op.name
-            );
-            assert!(!op.implementation.id.is_empty());
-            assert!(names.insert(op.name), "duplicate operation {}", op.name);
-            assert!(!op.name.is_empty() && !op.name.contains(char::is_whitespace));
-            assert!(
-                !op.source.trim().is_empty() && !op.usage.trim().is_empty(),
-                "{}",
-                op.name
-            );
-        }
-        for op in super::super::bindings() {
-            if let Some(param) = op.parameter {
-                let parent = op.parent.expect("parameter missing parent");
-                let contract = contracts_by_path
-                    .get(parent)
-                    .unwrap_or_else(|| panic!("unknown parent `{parent}` for {}", op.name));
-                contract
-                    .parser()
-                    .mut_arg(param, |arg| arg.help(op.usage))
-                    .debug_assert();
-            }
-        }
-        let r = report(TARGET);
-        assert_eq!(r["reference"].as_object().unwrap().len(), names.len());
-        assert_eq!(
-            r["counts"],
-            json!({"commands": commands.len(), "implemented": names.len()})
-        );
     }
 
     #[test]

@@ -103,12 +103,12 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("capabilities", timeout=20.0)
+    caps_proc = invoke("bindings", timeout=20.0)
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr, caps_proc.stdout[:300])
     caps = json.loads(caps_proc.stdout)["result"]
 
     assert caps["version_match"], caps["installed_version"]
-    cap = caps["reference"]["prompt.queue"]
+    cap = caps["interfaces"]["runtime"]["prompt.queue"]
     assert cap["implemented"] is True, cap
     assert cap["available"] is None, cap
     assert cap["command"] == "runtime queue submit", cap
@@ -181,7 +181,7 @@ def run_test(home: Path, port: int) -> None:
             assert result.returncode == 0, (operation, result.stderr)
             record = json.loads(result.stdout)
             assert record["meta"] == {
-                "harness": "claude", "capability": operation,
+                "harness": "claude", "namespace": "runtime", "binding": operation,
                 "implementation": "inspector",
                 "outcome": "observed",
             }
@@ -206,8 +206,8 @@ def run_test(home: Path, port: int) -> None:
         (instance,) = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
-        connected = json.loads(invoke("capabilities", *target).stdout)["result"]
-        assert connected["reference"]["prompt.queue"]["available"] is True
+        connected = json.loads(invoke("bindings", *target).stdout)["result"]
+        assert connected["interfaces"]["runtime"]["prompt.queue"]["available"] is True
 
         idle = {"query_active": False, "loading": False}
         assert read("turn.status") == idle
@@ -226,7 +226,7 @@ def run_test(home: Path, port: int) -> None:
         sent = invoke("runtime", "send", *target, "--text", "busy-turn-1")
         assert sent.returncode == 0, (sent.stderr, sent.stdout)
         assert json.loads(sent.stdout) == {
-            "meta": {"harness": "claude", "capability": "prompt.submit", "implementation": "inspector", "outcome": "dispatched"},
+            "meta": {"harness": "claude", "namespace": "runtime", "binding": "prompt.submit", "implementation": "inspector", "outcome": "dispatched"},
             "result": {"accepted": True},
         }
         deadline = time.monotonic() + 6
@@ -271,7 +271,7 @@ def run_test(home: Path, port: int) -> None:
         q2 = invoke("runtime", "queue", "submit", *target, "--text", second_text, "--expect-queue-length", "1")
         assert q2.returncode == 0, (q2.stderr, q2.stdout)
         assert json.loads(q2.stdout) == {
-            "meta": {"harness": "claude", "capability": "prompt.queue", "implementation": "inspector", "outcome": "queued"},
+            "meta": {"harness": "claude", "namespace": "runtime", "binding": "prompt.queue", "implementation": "inspector", "outcome": "queued"},
             "result": {"accepted": True, "delivery": "queued", "wait": True, "queue_length": 2},
         }
         expect_draft("", 0)
@@ -286,7 +286,7 @@ def run_test(home: Path, port: int) -> None:
         q3 = invoke("runtime", "queue", "submit", *target, "--text", "  queued-third  ", "--expect-queue-length", "2")
         assert q3.returncode == 0, (q3.stderr, q3.stdout)
         assert json.loads(q3.stdout) == {
-            "meta": {"harness": "claude", "capability": "prompt.queue", "implementation": "inspector", "outcome": "queued"},
+            "meta": {"harness": "claude", "namespace": "runtime", "binding": "prompt.queue", "implementation": "inspector", "outcome": "queued"},
             "result": {"accepted": True, "delivery": "queued", "wait": True, "queue_length": 3},
         }
         expect_draft("", 0)
@@ -328,7 +328,7 @@ def run_test(home: Path, port: int) -> None:
         q_default = invoke("runtime", "queue", "submit", *target, "--text", "default-zero-queued")
         assert q_default.returncode == 0, (q_default.stderr, q_default.stdout)
         assert json.loads(q_default.stdout) == {
-            "meta": {"harness": "claude", "capability": "prompt.queue", "implementation": "inspector", "outcome": "queued"},
+            "meta": {"harness": "claude", "namespace": "runtime", "binding": "prompt.queue", "implementation": "inspector", "outcome": "queued"},
             "result": {"accepted": True, "delivery": "queued", "wait": True, "queue_length": 1},
         }
         assert read("queue") == {"messages": [{"text": "default-zero-queued", "wait": True}]}

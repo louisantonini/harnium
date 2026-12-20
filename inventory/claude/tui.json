@@ -5,13 +5,11 @@
   },
   "interactive.command.add-dir": {
     "source": "/add-dir",
-    "description": "Extend the working directory set of this session",
-    "runtime": "Adds a working directory to the active session permission context"
+    "description": "Extend the working directory set of this session"
   },
   "interactive.command.advisor": {
     "source": "/advisor",
-    "description": "Configure consultation with an advisor model",
-    "runtime": "Configures advisor model consultation for the active session"
+    "description": "Configure consultation with an advisor model"
   },
   "interactive.command.agents": {
     "source": "/agents",
@@ -27,8 +25,7 @@
   },
   "interactive.command.autocompact": {
     "source": "/autocompact",
-    "description": "Set the automatic compaction threshold",
-    "runtime": "Sets the automatic context compaction threshold for the session"
+    "description": "Set the automatic compaction threshold"
   },
   "interactive.command.autofix-pr": {
     "source": "/autofix-pr",
@@ -36,38 +33,31 @@
   },
   "interactive.command.background": {
     "source": "/background /bg",
-    "description": "Move the current foreground session into the background",
-    "runtime": "Moves the foreground session into a background process"
+    "description": "Move the current foreground session into the background"
   },
   "interactive.command.branch": {
     "source": "/branch",
-    "description": "Branch from the current conversation point",
-    "runtime": "Creates a conversation branch from the current turn point"
+    "description": "Branch from the current conversation point"
   },
   "interactive.command.brief": {
     "source": "/brief app:toggleBrief",
-    "description": "Toggle brief mode",
-    "runtime": "Toggles brief-only response/tool behavior in session state"
+    "description": "Toggle brief mode"
   },
   "interactive.command.btw": {
     "source": "/btw",
-    "description": "Ask a side question while the current turn continues",
-    "runtime": "Dispatches an out-of-band side question request during an active turn"
+    "description": "Ask a side question while the current turn continues"
   },
   "interactive.command.cd": {
     "source": "/cd",
-    "description": "Change the working directory of the current session",
-    "runtime": "Changes the active session working directory"
+    "description": "Change the working directory of the current session"
   },
   "interactive.command.clear": {
     "source": "/clear /new /reset",
-    "description": "Start a fresh conversation while retaining loops",
-    "runtime": "Resets the active conversation context while preserving loops"
+    "description": "Start a fresh conversation while retaining loops"
   },
   "interactive.command.cloud-plugins": {
     "source": "/cloud-plugins",
-    "description": "Set whether cloud sessions use local plugin selections",
-    "runtime": "Sets whether cloud sessions use local plugin selections"
+    "description": "Set whether cloud sessions use local plugin selections"
   },
   "interactive.command.color": {
     "source": "/color",
@@ -75,8 +65,7 @@
   },
   "interactive.command.compact": {
     "source": "/compact",
-    "description": "Summarize the conversation with optional instructions",
-    "runtime": "Triggers context summarization/compaction for the active conversation"
+    "description": "Summarize the conversation with optional instructions"
   },
   "interactive.command.config": {
     "source": "/config /settings",
@@ -92,18 +81,15 @@
   },
   "interactive.command.design-consent": {
     "source": "/design-consent",
-    "description": "Grant access to Design projects",
-    "runtime": "Grants access to Design projects for the session/account"
+    "description": "Grant access to Design projects"
   },
   "interactive.command.design-login": {
     "source": "/design-login",
-    "description": "Authorize Design synchronization",
-    "runtime": "Authorizes Design synchronization"
+    "description": "Authorize Design synchronization"
   },
   "interactive.command.design-revoke": {
     "source": "/design-revoke",
-    "description": "Revoke access to Design projects",
-    "runtime": "Revokes access to Design projects"
+    "description": "Revoke access to Design projects"
   },
   "interactive.command.diff": {
     "source": "/diff",
@@ -111,23 +97,19 @@
   },
   "interactive.command.effort": {
     "source": "/effort",
-    "description": "Set the current model’s effort level",
-    "runtime": "Sets the active model reasoning effort level for the session"
+    "description": "Set the current model’s effort level"
   },
   "interactive.command.exit": {
     "source": "/exit app:exit",
-    "description": "End the interactive client",
-    "runtime": "Terminates the running Claude process"
+    "description": "End the interactive client"
   },
   "interactive.command.export": {
     "source": "/export",
-    "description": "Export this session to a file or clipboard",
-    "runtime": "Exports the session transcript to a file or clipboard"
+    "description": "Export this session to a file or clipboard"
   },
   "interactive.command.fast": {
     "source": "/fast chat:fastMode",
-    "description": "Toggle fast mode",
-    "runtime": "Toggles fast inference mode for the active session"
+    "description": "Toggle fast mode"
   },
   "interactive.command.feedback": {
     "source": "/feedback /bug",
@@ -139,18 +121,15 @@
   },
   "interactive.command.fork": {
     "source": "/fork",
-    "description": "Start a background copy while retaining this session",
-    "runtime": "Creates a forked background session copy while retaining the active session"
+    "description": "Start a background copy while retaining this session"
   },
   "interactive.command.goal": {
     "source": "/goal",
-    "description": "Set a completion condition for continued work",
-    "runtime": "Sets or clears a completion goal condition for continued turns"
+    "description": "Set a completion condition for continued work"
   },
   "interactive.command.heapdump": {
     "source": "/heapdump",
-    "description": "Save a JavaScript heap snapshot",
-    "runtime": "Writes a JavaScript heap snapshot file to disk"
+    "description": "Save a JavaScript heap snapshot"
   },
   "interactive.command.help": {
     "source": "/help",
@@ -166,13 +145,11 @@
   },
   "interactive.command.init": {
     "source": "/init",
-    "description": "Initialize the project’s Claude instructions",
-    "runtime": "Runs the initialization workflow to create CLAUDE.md files on disk"
+    "description": "Initialize the project’s Claude instructions"
   },
   "interactive.command.insights": {
     "source": "/insights",
-    "description": "Analyze past sessions and generate a usage report",
-    "runtime": "Generates a session analysis report from local transcripts"
+    "description": "Analyze past sessions and generate a usage report"
   },
   "interactive.command.install-github-app": {
     "source": "/install-github-app",
@@ -208,8 +185,7 @@
   },
   "interactive.command.output-style": {
     "source": "/output-style",
-    "description": "List or change output styles",
-    "runtime": "Switches the active session output style"
+    "description": "List or change output styles"
   },
   "interactive.command.passes": {
     "source": "/passes",
@@ -217,8 +193,7 @@
   },
   "interactive.command.pause-memory": {
     "source": "/pause-memory",
-    "description": "Suspend memory for this session",
-    "runtime": "Pauses or resumes session and account memory"
+    "description": "Suspend memory for this session"
   },
   "interactive.command.permissions": {
     "source": "/permissions /allowed-tools",
@@ -226,8 +201,7 @@
   },
   "interactive.command.plan": {
     "source": "/plan",
-    "description": "Enter planning mode or inspect the current plan",
-    "runtime": "Enters planning mode for the active session"
+    "description": "Enter planning mode or inspect the current plan"
   },
   "interactive.command.plugin": {
     "source": "/plugin /plugins /marketplace",
@@ -243,8 +217,7 @@
   },
   "interactive.command.project": {
     "source": "/project",
-    "description": "Assign the current session to a project for usage reporting",
-    "runtime": "Assigns or clears the claude.ai project for usage reporting"
+    "description": "Assign the current session to a project for usage reporting"
   },
   "interactive.command.radio": {
     "source": "/radio",
@@ -256,8 +229,7 @@
   },
   "interactive.command.recap": {
     "source": "/recap",
-    "description": "Generate a short recap of the active session",
-    "runtime": "Generates a recap for the active session"
+    "description": "Generate a short recap of the active session"
   },
   "interactive.command.release-notes": {
     "source": "/release-notes",
@@ -265,8 +237,7 @@
   },
   "interactive.command.remote-control": {
     "source": "/remote-control /rc",
-    "description": "Connect or disconnect remote access to the current session",
-    "runtime": "Connects or disconnects remote control for the active session"
+    "description": "Connect or disconnect remote access to the current session"
   },
   "interactive.command.remote-env": {
     "source": "/remote-env",
@@ -274,13 +245,11 @@
   },
   "interactive.command.rename": {
     "source": "/rename /name",
-    "description": "Rename the current conversation",
-    "runtime": "Renames the active conversation session"
+    "description": "Rename the current conversation"
   },
   "interactive.command.restart": {
     "source": "/restart /update",
-    "description": "Restart the client and retain the current session",
-    "runtime": "Restarts the Claude client process while retaining the current session"
+    "description": "Restart the client and retain the current session"
   },
   "interactive.command.resume": {
     "source": "/resume /continue",
@@ -288,8 +257,7 @@
   },
   "interactive.command.rewind": {
     "source": "/rewind /checkpoint /undo",
-    "description": "Restore code, conversation or both from a checkpoint",
-    "runtime": "Restores code, conversation, or both from a session checkpoint"
+    "description": "Restore code, conversation or both from a checkpoint"
   },
   "interactive.command.scroll-speed": {
     "source": "/scroll-speed",
@@ -325,8 +293,7 @@
   },
   "interactive.command.subtask": {
     "source": "/subtask",
-    "description": "Delegate work with current context and return the result here",
-    "runtime": "Runs a delegated subagent with current context and returns its result"
+    "description": "Delegate work with current context and return the result here"
   },
   "interactive.command.tasks": {
     "source": "/tasks /bashes",
@@ -350,8 +317,7 @@
   },
   "interactive.command.ultraplan": {
     "source": "/ultraplan",
-    "description": "Draft an editable plan in a cloud session",
-    "runtime": "Starts drafting an editable plan in a cloud session"
+    "description": "Draft an editable plan in a cloud session"
   },
   "interactive.command.upgrade": {
     "source": "/upgrade",
@@ -367,8 +333,7 @@
   },
   "interactive.command.use-case": {
     "source": "/use-case",
-    "description": "Set the applicable Life Sciences use case",
-    "runtime": "Sets the active Life Sciences use case for requests"
+    "description": "Set the applicable Life Sciences use case"
   },
   "interactive.command.version": {
     "source": "/version",
@@ -448,8 +413,7 @@
   },
   "interactive.key.app.interrupt": {
     "source": "app:interrupt",
-    "description": "Interrupt the active operation",
-    "runtime": "Interrupts the active turn or operation"
+    "description": "Interrupt the active operation"
   },
   "interactive.key.app.open-artifact": {
     "source": "app:openArtifact",
@@ -505,8 +469,7 @@
   },
   "interactive.key.chat.cycle-mode": {
     "source": "chat:cycleMode",
-    "description": "Cycle the current permission mode",
-    "runtime": "Cycles the active session permission mode"
+    "description": "Cycle the current permission mode"
   },
   "interactive.key.chat.external-editor": {
     "source": "chat:externalEditor",
@@ -518,13 +481,11 @@
   },
   "interactive.key.chat.increase-effort": {
     "source": "chat:increaseEffort, chat:decreaseEffort",
-    "description": "Adjust model effort from the composer",
-    "runtime": "Adjusts the active session model effort level"
+    "description": "Adjust model effort from the composer"
   },
   "interactive.key.chat.kill-agents": {
     "source": "chat:killAgents",
-    "description": "Stop background subagents and disable artifact auto-replies",
-    "runtime": "Stops background subagents and disables artifact auto-replies"
+    "description": "Stop background subagents and disable artifact auto-replies"
   },
   "interactive.key.chat.newline": {
     "source": "chat:newline",
@@ -532,13 +493,11 @@
   },
   "interactive.key.chat.queue-submit": {
     "source": "chat:queueSubmit",
-    "description": "Queue the draft to wait for its turn",
-    "runtime": "Queues a prompt into the session message queue"
+    "description": "Queue the draft to wait for its turn"
   },
   "interactive.key.chat.send-now": {
     "source": "chat:sendNow",
-    "description": "Send pending messages and the draft immediately",
-    "runtime": "Immediately dispatches pending queued messages and draft to the session"
+    "description": "Send pending messages and the draft immediately"
   },
   "interactive.key.chat.stash": {
     "source": "chat:stash",
@@ -546,13 +505,11 @@
   },
   "interactive.key.chat.submit": {
     "source": "chat:submit",
-    "description": "Submit the current draft with ordinary completion handling",
-    "runtime": "Submits the prompt to start a model turn"
+    "description": "Submit the current draft with ordinary completion handling"
   },
   "interactive.key.chat.thinking-toggle": {
     "source": "chat:thinkingToggle",
-    "description": "Toggle thinking mode",
-    "runtime": "Toggles thinking mode for the active session"
+    "description": "Toggle thinking mode"
   },
   "interactive.key.chat.undo": {
     "source": "chat:undo",
@@ -748,8 +705,7 @@
   },
   "interactive.key.task.background": {
     "source": "task:background",
-    "description": "Move the current task into the background",
-    "runtime": "Moves the active running task into the background"
+    "description": "Move the current task into the background"
   },
   "interactive.key.theme.edit-custom": {
     "source": "theme:editCustom",

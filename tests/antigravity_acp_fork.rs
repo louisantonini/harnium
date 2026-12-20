@@ -1,5 +1,5 @@
 //! Synthetic JSON-RPC 2.0 ACP v1 protocol fixture and local Python stdio mock roundtrip tests
-//! for Antigravity CLI (`1.5.31`) `session/fork` handling (`capabilities::acp_fork`).
+//! for Antigravity CLI (`1.5.31`) `session/fork` handling (`bindings::acp_fork`).
 //!
 //! Verification scope: synthetic ACP protocol fixtures and disposable local Python stdio mock
 //! processes only. Never invokes `agy` or `antigravity`, never accesses host user config,
@@ -12,8 +12,8 @@ mod interfaces {
     pub mod acp;
 }
 
-#[path = "../src/harnesses/antigravity/capabilities"]
-mod capabilities {
+#[path = "../src/harnesses/antigravity/bindings"]
+mod bindings {
     #[allow(dead_code)]
     pub mod acp_fork;
     #[allow(dead_code)]
@@ -27,16 +27,16 @@ mod capabilities {
 mod acp_runtime;
 
 use acp_runtime::AcpSessionRuntime;
-use capabilities::acp_fork::{
+use bindings::acp_fork::{
     ACP_PROTOCOL_VERSION, AcpForkWrapper, ForkError, ForkIdentityExpectation, ForkLineageTracker,
     METHOD_SESSION_FORK, SessionForkRequest, SessionForkResponse, TARGET_ANTIGRAVITY_AGENT_NAME,
     TARGET_ANTIGRAVITY_REVISION, VERIFICATION_SCOPE, fork_session_with_client,
 };
-use capabilities::acp_session::{
+use bindings::acp_session::{
     AcpRequest, JsonRpcId, ServerSessionCapabilities, SessionCapability, SessionCloseRequest,
     SessionLoadRequest, SessionNewRequest, WorkspaceFilter,
 };
-use capabilities::acp_turn::{PromptRequest, StopReason, TurnOutcome};
+use bindings::acp_turn::{PromptRequest, StopReason, TurnOutcome};
 use interfaces::acp::{Config, Error as TransportError};
 use serde_json::{Map, Value, json};
 use std::process::Command;
@@ -169,31 +169,31 @@ fn fork_request_builds_valid_jsonrpc_and_rejects_invalid_inputs() {
     // Invalid inputs fail closed.
     assert!(matches!(
         SessionForkRequest::new("   ", "/workspace/project").to_params(),
-        Err(capabilities::acp_session::AcpSessionError::InvalidInput(_))
+        Err(bindings::acp_session::AcpSessionError::InvalidInput(_))
     ));
     assert!(matches!(
         SessionForkRequest::new("parent-1", "relative/path").to_params(),
-        Err(capabilities::acp_session::AcpSessionError::InvalidInput(_))
+        Err(bindings::acp_session::AcpSessionError::InvalidInput(_))
     ));
     assert!(matches!(
         SessionForkRequest::new("parent-1", "/workspace/../etc").to_params(),
-        Err(capabilities::acp_session::AcpSessionError::InvalidInput(_))
+        Err(bindings::acp_session::AcpSessionError::InvalidInput(_))
     ));
     assert!(matches!(
         SessionForkRequest::new("parent-1", "/workspace/bad\0path").to_params(),
-        Err(capabilities::acp_session::AcpSessionError::InvalidInput(_))
+        Err(bindings::acp_session::AcpSessionError::InvalidInput(_))
     ));
     assert!(matches!(
         SessionForkRequest::new("parent-1", "/workspace/project")
             .with_mcp_servers(vec![json!("not-an-object")])
             .to_params(),
-        Err(capabilities::acp_session::AcpSessionError::InvalidInput(_))
+        Err(bindings::acp_session::AcpSessionError::InvalidInput(_))
     ));
     assert!(matches!(
         SessionForkRequest::new("parent-1", "/workspace/project")
             .with_additional_directories(vec!["relative/extra".into()])
             .to_params(),
-        Err(capabilities::acp_session::AcpSessionError::InvalidInput(_))
+        Err(bindings::acp_session::AcpSessionError::InvalidInput(_))
     ));
     assert!(matches!(
         SessionForkRequest::new("parent-1", "/workspace/project")

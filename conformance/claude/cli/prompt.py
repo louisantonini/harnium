@@ -135,12 +135,12 @@ def check(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("capabilities")
+    caps_proc = invoke("bindings")
     assert caps_proc.returncode == 0, (caps_proc.stderr, caps_proc.stdout[:300])
     caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"], caps["installed_version"]
 
-    prompt_ref = caps["reference"]["cli.prompt"]
+    prompt_ref = caps["interfaces"]["cli"]["cli.prompt"]
     assert (
         prompt_ref["implemented"] is True
         and prompt_ref["available"] is True
@@ -148,7 +148,7 @@ def check(home: Path, port: int) -> None:
         and prompt_ref["command"] == "cli launch"
     ), prompt_ref
     launch_inputs = {
-        item["name"]: item for item in caps["reference"]["launch"]["contract"]["inputs"]
+        item["name"]: item for item in caps["interfaces"]["cli"]["launch"]["contract"]["inputs"]
     }
     assert launch_inputs["prompt"]["long"] == "prompt", launch_inputs["prompt"]
     assert launch_inputs["prompt"]["type"] == "string", launch_inputs["prompt"]

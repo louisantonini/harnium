@@ -200,7 +200,7 @@ def verify_real_cli(root: Path) -> None:
         plan_body = json.loads(plan_res.stdout)
         assert plan_body["meta"] == {
             "harness": "claude",
-            "capability": "usage",
+            "namespace": "cli", "binding": "usage",
             "implementation": "cli",
             "outcome": "observed",
         }, plan_body
@@ -244,7 +244,7 @@ def verify_real_cli(root: Path) -> None:
         no_plan_body = json.loads(no_plan_res.stdout)
         assert no_plan_body["meta"] == {
             "harness": "claude",
-            "capability": "usage",
+            "namespace": "cli", "binding": "usage",
             "implementation": "cli",
             "outcome": "observed",
         }, no_plan_body
@@ -261,12 +261,12 @@ def verify_real_cli(root: Path) -> None:
         assert not (config / "projects").exists() or list((config / "projects").rglob("*.jsonl")) == []
 
         # 3. Capabilities discovery reports usage implemented and available.
-        caps_res = run_sandboxed(["capabilities"], cwd=project, env=no_plan_env)
+        caps_res = run_sandboxed(["bindings"], cwd=project, env=no_plan_env)
         assert caps_res.returncode == 0, (caps_res.returncode, caps_res.stderr)
         caps = json.loads(caps_res.stdout)["result"]
         assert caps["version_match"], caps["installed_version"]
         assert caps["commands"]["cli account usage"] == "usage", caps["commands"]
-        usage_cap = caps["reference"]["usage"]
+        usage_cap = caps["interfaces"]["cli"]["usage"]
         assert usage_cap["implemented"] is True, usage_cap
         assert usage_cap["available"] is True, usage_cap
         assert usage_cap["command"] == "cli account usage", usage_cap

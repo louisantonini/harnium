@@ -224,13 +224,13 @@ timeout = 5
             assert not help_res.stderr
 
         # 2. Capabilities discovery advertises observation-only subagent hook operations.
-        caps_res = run_cli(binary, ["codex", "capabilities"], env=fx.env, cwd=fx.project)
+        caps_res = run_cli(binary, ["codex", "bindings"], env=fx.env, cwd=fx.project)
         assert caps_res.returncode == 0, caps_res.stderr
         caps = json.loads(caps_res.stdout)["result"]
         assert caps["commands"]["app-server hooks subagent-start"] == "hooks.subagent_start.observe"
         assert caps["commands"]["app-server hooks subagent-stop"] == "hooks.subagent_stop.observe"
         for op_name in ("hooks.subagent_start.observe", "hooks.subagent_stop.observe"):
-            entry = caps["reference"][op_name]
+            entry = caps["interfaces"]["app-server"][op_name]
             assert entry["implemented"] is True, (op_name, entry)
             assert entry["available"] is True, (op_name, entry)
             assert entry["interface"] == "App Server (stdio)", (op_name, entry)
@@ -302,7 +302,7 @@ timeout = 5
         start_payload = json.loads(start_cli.stdout)
         assert start_payload["meta"] == {
             "harness": "codex",
-            "capability": "hooks.subagent_start.observe",
+            "namespace": "app-server", "binding": "hooks.subagent_start.observe",
             "implementation": "app-server",
             "outcome": "confirmed",
         }, start_payload
@@ -351,7 +351,7 @@ timeout = 5
         stop_payload = json.loads(stop_cli.stdout)
         assert stop_payload["meta"] == {
             "harness": "codex",
-            "capability": "hooks.subagent_stop.observe",
+            "namespace": "app-server", "binding": "hooks.subagent_stop.observe",
             "implementation": "app-server",
             "outcome": "confirmed",
         }, stop_payload
@@ -562,7 +562,7 @@ timeout = 5
         assert read_jsonl(untrusted_start_log) == [], "Untrusted SubagentStart hook executed!"
         assert read_jsonl(untrusted_stop_log) == [], "Untrusted SubagentStop hook executed!"
 
-        # Cross-check with harnctl codex subagents list that worker_id & explorer_id are real subagents.
+        # Cross-check with harnctl codex app-server subagents list that worker_id & explorer_id are real subagents.
         sub_list = run_cli(
             binary,
             ["codex", "app-server", "subagents", "list", "--project", str(fx.project), parent_thread_id],

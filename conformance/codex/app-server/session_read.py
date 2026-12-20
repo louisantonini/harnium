@@ -183,13 +183,13 @@ with codex_fixture.CodexFixture() as fixture:
     assert not read_help.stderr
 
     # Capabilities discovery advertises both operations accurately.
-    caps = run_cli(["codex", "capabilities"], env=fixture.env, cwd=proj_a)
+    caps = run_cli(["codex", "bindings"], env=fixture.env, cwd=proj_a)
     assert caps.returncode == 0, caps.stderr
     caps_res = json.loads(caps.stdout)["result"]
     assert caps_res["commands"]["app-server session list"] == "session.thread.list"
     assert caps_res["commands"]["app-server session read"] == "session.thread.read"
     for op_name in ("session.thread.list", "session.thread.read"):
-        entry = caps_res["reference"][op_name]
+        entry = caps_res["interfaces"]["app-server"][op_name]
         assert entry["implemented"] is True, op_name
         assert entry["available"] is True, op_name
         assert entry["requires_instance"] is False, op_name
@@ -205,7 +205,7 @@ with codex_fixture.CodexFixture() as fixture:
     listed_a_json = json.loads(listed_a.stdout)
     assert listed_a_json["meta"] == dict(
         harness="codex",
-        capability="session.thread.list",
+        namespace="app-server", binding="session.thread.list",
         implementation="app-server",
         outcome="observed",
     )
@@ -307,7 +307,7 @@ with codex_fixture.CodexFixture() as fixture:
     read_meta_json = json.loads(read_meta.stdout)
     assert read_meta_json["meta"] == dict(
         harness="codex",
-        capability="session.thread.read",
+        namespace="app-server", binding="session.thread.read",
         implementation="app-server",
         outcome="observed",
     )

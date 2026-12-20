@@ -13,7 +13,7 @@ import time
 from http.server import ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
-from fixture import Messages, requests, harnctl
+from fixture import observe_hook, Messages, requests, harnctl
 
 READ_TARGET = None
 EVENTS_DIR = None
@@ -126,6 +126,7 @@ def load_events(events_dir, proj):
     events = []
     for p in sorted(events_dir.glob("*.json")):
         ev = json.loads(p.read_text())
+        observe_hook(ev)
         assert ev["hook_event_name"] == "InstructionsLoaded", ev
         assert Path(ev["cwd"]).resolve() == proj, ev
         assert ev.get("session_id"), ev

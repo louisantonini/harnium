@@ -1,6 +1,6 @@
 //! Synthetic local-mock integration tests exercising the connected Antigravity ACP stack:
-//! `interfaces::acp` (bounded stdio JSON-RPC 2.0) + `capabilities::acp_session` (typed session
-//! protocol, local workspace filtering, replay) + `capabilities::acp_turn` (turn prompt/cancel
+//! `interfaces::acp` (bounded stdio JSON-RPC 2.0) + `bindings::acp_session` (typed session
+//! protocol, local workspace filtering, replay) + `bindings::acp_turn` (turn prompt/cancel
 //! and replay-vs-live update aggregation) via `acp_runtime`.
 //!
 //! Verification scope: synthetic local Python stdio mock process only. Never invokes `agy` or
@@ -13,8 +13,8 @@ mod interfaces {
     pub mod acp;
 }
 
-#[path = "../src/harnesses/antigravity/capabilities"]
-mod capabilities {
+#[path = "../src/harnesses/antigravity/bindings"]
+mod bindings {
     #[allow(dead_code)]
     pub mod acp_session;
     #[allow(dead_code)]
@@ -26,11 +26,11 @@ mod capabilities {
 mod acp_runtime;
 
 use acp_runtime::{AcpRuntimeError, AcpSessionRuntime, VERIFICATION_SCOPE};
-use capabilities::acp_session::{
+use bindings::acp_session::{
     AcpSessionError, SessionCapability, SessionCloseRequest, SessionLoadRequest, SessionNewRequest,
     SessionResumeRequest, WorkspaceFilter,
 };
-use capabilities::acp_turn::{
+use bindings::acp_turn::{
     CancelNotification, PromptRequest, StopReason, TerminalFailure, TurnOutcome, UpdateOrigin,
 };
 use interfaces::acp::Config;

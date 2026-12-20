@@ -6,16 +6,16 @@ mod interfaces {
 }
 
 #[path = "."]
-mod capabilities {
+mod bindings {
     #[path = "."]
     pub mod decisions {
         #[allow(dead_code)]
-        #[path = "../src/harnesses/codex/capabilities/decisions/rpc.rs"]
+        #[path = "../src/harnesses/codex/bindings/decisions/rpc.rs"]
         pub mod rpc;
     }
 }
 
-use capabilities::decisions::rpc::{
+use bindings::decisions::rpc::{
     ApprovalRequest, ApprovalSession, AvailableCommandDecision, COMMAND_EXECUTION_APPROVAL_METHOD,
     CommandExecutionApprovalKind, DecisionError, FILE_CHANGE_APPROVAL_METHOD, OneTimeDecision,
     PendingApprovals, SERVER_REQUEST_RESOLVED_METHOD, SessionEvent, build_reply,

@@ -12,7 +12,7 @@ import threading
 from http.server import ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
-from fixture import Messages, requests, harnctl
+from fixture import hook_observer, Messages, requests, harnctl
 
 
 class WriteProbe(Messages):
@@ -83,6 +83,7 @@ def check_interception(home, env, server):
 import json, sys
 from pathlib import Path
 event = json.load(sys.stdin)
+""" + hook_observer() + """
 assert event["hook_event_name"] == "PermissionRequest"
 assert Path(event["cwd"]).resolve() == Path.cwd()
 assert event["tool_name"] == "Write"

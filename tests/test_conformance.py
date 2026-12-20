@@ -23,8 +23,8 @@ class Correspondence(unittest.TestCase):
             case = root / "example" / "sdk" / "list.py"
             case.parent.mkdir(parents=True)
             case.write_text("MEMBERS = ['list']\nraise RuntimeError('executed')")
-            self.assertEqual(discover("example", {"list": {"namespace": "sdk"}}, root)[0].name, "sdk/list")
-            for members in [{}, {"list": {"namespace": "cli"}}]:
+            self.assertEqual(discover("example", {"sdk": {"list": {}}}, root)[0].name, "sdk/list")
+            for members in [{}, {"cli": {"list": {}}}]:
                 with self.assertRaises(ValueError):
                     discover("example", members, root)
 
@@ -37,12 +37,12 @@ class Correspondence(unittest.TestCase):
                 load(".", root)
 
     def test_missing_bindings_are_allowed_but_unknown_bindings_are_not(self):
-        caps = dict(reference_version="1", reference={})
+        caps = dict(reference_version="1", interfaces={"cli": {}}, commands={})
         target = dict(revision="1")
         validate(target, {"new": {}}, caps)
         with self.assertRaises(ValueError):
             validate(dict(revision="2"), {}, caps)
-        caps["reference"]["stale"] = {"namespace": "cli"}
+        caps["interfaces"]["cli"]["stale"] = {"namespace": "cli"}
         with self.assertRaisesRegex(ValueError, "undeclared"):
             validate(target, {}, caps)
 
@@ -54,12 +54,53 @@ class Correspondence(unittest.TestCase):
             self.assertEqual(exit_status({"a": state, "b": "passed"}, [], run=True, strict=True, explicit=False), 1)
 
     def test_receipts_must_match_harness_member_and_implementation(self):
-        ref = {k: {"implementation": {"id": "cli"}} for k in ["launch", "model"]}
-        row = dict(harness="sample", capability="launch", implementation="cli", controls=["model"], outcome="handoff_requested")
-        check_trace([json.dumps(row)], "sample", ref, ["launch", "model"])
-        for change in [dict(harness="other"), dict(controls=[]), dict(implementation="sdk"), dict(outcome="unknown")]:
+        ref = {k: dict(implementation={"id": "cli"}, command="cli launch", parameter=param)
+               for k, param in [("launch", None), ("model", "model")]}
+        ref["other"] = dict(ref["model"], command="cli exec")
+        row = dict(harness="sample", namespace="cli", binding="launch", implementation="cli", controls=["model"], outcome="handoff_requested")
+        check_trace([json.dumps(row)], "sample", "cli", ref, ["launch", "model"])
+        for change in [dict(harness="other"), dict(namespace="sdk"), dict(controls=[]), dict(controls=["model", "other"]), dict(binding="model"), dict(implementation="sdk"), dict(outcome="unknown")]:
             with self.assertRaises(ValueError):
-                check_trace([json.dumps(row | change)], "sample", ref, ["model"])
+                check_trace([json.dumps(row | change)], "sample", "cli", ref, ["model"])
+
+    def test_equal_ids_across_interfaces_stay_independent(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            (root / "target.json").write_text('{"revision":"1","platform":"test","complete":false}')
+            for ns in ("sdk", "cli"):
+                (root / f"{ns}.json").write_text('{"list":{"source":"native","description":"List sessions"}}')
+            target, interfaces = load(".", root)
+            self.assertEqual(set(interfaces), {"sdk", "cli"})
+            entry = dict(namespace="cli", command="cli list", contract={"command": "cli list"},
+                         parameter=None, implementation={"id": "shared"})
+            caps = dict(reference_version="1", interfaces={"cli": {"list": entry}}, commands={"cli list": "list"})
+            validate(target, interfaces, caps)
+            with self.assertRaises(ValueError):
+                validate(target, {"sdk": interfaces["sdk"]}, caps)
+            cli = dict(harness="example", namespace="cli", binding="list", implementation="shared", outcome="observed")
+            sdk = dict(cli, namespace="sdk")
+            ref = {"list": dict(entry, namespace="sdk", command="sdk list")}
+            with self.assertRaises(ValueError):
+                check_trace([json.dumps(cli)], "example", "sdk", ref, ["list"])
+            check_trace(list(map(json.dumps, [cli, sdk])), "example", "sdk", ref, ["list"])
+
+    def test_mixed_case_rejected_even_with_a_local_member(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            case = root / "example" / "sdk" / "list.py"
+            case.parent.mkdir(parents=True)
+            case.write_text("MEMBERS = ['list', 'launch']")
+            with self.assertRaisesRegex(ValueError, "launch"):
+                discover("example", {"sdk": {"list": {}}, "cli": {"launch": {}}}, root)
+
+    def test_launch_cannot_establish_hook_delivery(self):
+        launch = dict(harness="claude", namespace="cli", binding="launch", hooks=["Stop"], outcome="handoff_requested")
+        event = dict(harness="claude", namespace="hooks", event="hook.Stop")
+        with self.assertRaises(ValueError):
+            check_trace([json.dumps(launch)], "claude", "hooks", {}, ["hook.Stop"])
+        check_trace(list(map(json.dumps, [launch, event])), "claude", "hooks", {}, ["hook.Stop"])
+        with self.assertRaises(ValueError):
+            check_trace([json.dumps(event)], "claude", "hooks", {"hook.Stop": {}}, ["hook.Stop"])
 
 
 if __name__ == "__main__":

@@ -35,7 +35,7 @@ def run_cli(args, *, env, cwd):
 
 
 def run_pty_status(args, *, env, cwd, expect_patterns, timeout=14.0):
-    """Run harnctl codex launch in a disposable PTY, open /status Configuration tab, and return (clean, alive)."""
+    """Run harnctl codex cli launch in a disposable PTY, open /status Configuration tab, and return (clean, alive)."""
     compiled = [re.compile(pat) for pat in expect_patterns]
     master, slave = pty.openpty()
     try:
@@ -171,7 +171,7 @@ trust_level = "trusted"
         )
 
     # Capabilities report exposes both controls as verified typed launch parameters.
-    caps_proc = run_cli(["codex", "capabilities"], env=pty_env, cwd=proj)
+    caps_proc = run_cli(["codex", "bindings"], env=pty_env, cwd=proj)
     assert caps_proc.returncode == 0, caps_proc.stderr
     caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"] is True
@@ -179,14 +179,14 @@ trust_level = "trusted"
         ("launch.control.sandbox", "sandbox"),
         ("launch.control.approval_policy", "approval-policy"),
     ):
-        entry = caps["reference"][op_name]
+        entry = caps["interfaces"]["cli"][op_name]
         assert entry["implemented"] is True, (op_name, entry)
         assert entry["available"] is True, (op_name, entry)
         assert entry["command"] == "cli launch", (op_name, entry)
         assert entry["parameter"] == param, (op_name, entry)
 
     launch_inputs = {
-        inp["name"]: inp for inp in caps["reference"]["launch.interactive"]["contract"]["inputs"]
+        inp["name"]: inp for inp in caps["interfaces"]["cli"]["launch.interactive"]["contract"]["inputs"]
     }
     assert launch_inputs["sandbox"]["choices"] == [
         "read-only",
@@ -276,7 +276,7 @@ trust_level = "trusted"
         assert (
             dict(
                 harness="codex",
-                capability="launch.interactive",
+                namespace="cli", binding="launch.interactive",
                 implementation="cli",
                 outcome="handoff_requested",
                 controls=expected_controls,
@@ -404,7 +404,7 @@ sys.exit(42)
     ]
     assert json.loads(handoff.stderr.strip()) == dict(
         harness="codex",
-        capability="launch.interactive",
+        namespace="cli", binding="launch.interactive",
         implementation="cli",
         outcome="handoff_requested",
         controls=[

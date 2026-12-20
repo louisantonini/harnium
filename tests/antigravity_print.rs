@@ -155,7 +155,7 @@ fn print_handoff_forwards_typed_argv_and_records_trace() {
     assert_eq!(trace_lines.len(), 5);
     for rec in &trace_lines {
         assert_eq!(rec["harness"], "antigravity");
-        assert_eq!(rec["capability"], "launch.print");
+        assert_eq!(rec["binding"], "launch.print");
         assert_eq!(rec["implementation"], "cli");
         assert_eq!(rec["outcome"], "handoff_requested");
     }
@@ -239,37 +239,29 @@ fn print_rejects_invalid_inputs_raw_flags_and_version_mismatch() {
 }
 
 #[test]
-fn capabilities_reports_print_contract() {
+fn bindings_reports_print_contract() {
     let tmp = TempDir::new("ag-print-caps");
     let _log = install_fake_agy(tmp.path(), "1.5.31", 0);
     let trace = tmp.path().join("trace.jsonl");
     fs::write(&trace, "").expect("touch trace");
 
-    let out = run_harnctl(tmp.path(), &trace, &["capabilities"]);
+    let out = run_harnctl(tmp.path(), &trace, &["bindings"]);
     assert!(
         out.status.success(),
         "stderr: {}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let payload: Value = serde_json::from_slice(&out.stdout).expect("parse capabilities json");
+    let payload: Value = serde_json::from_slice(&out.stdout).expect("parse bindings json");
     let result = &payload["result"];
     assert_eq!(result["commands"]["cli print"], "launch.print");
-    let print_entries = result["reference"]
-        .as_object()
-        .unwrap()
-        .values()
-        .filter(|entry| entry["group"] == "print")
-        .count();
-    assert_eq!(print_entries, 1);
-    assert_eq!(result["groups"]["print"], print_entries);
     assert!(
-        result["reference"]
+        result["interfaces"]["cli"]
             .get("launch.print.slash-commands")
             .is_none()
     );
 
-    let entry = &result["reference"]["launch.print"];
-    assert_eq!(entry["group"], "print");
+    let entry = &result["interfaces"]["cli"]["launch.print"];
+    assert_eq!(entry["namespace"], "cli");
     assert_eq!(entry["implemented"], true);
     assert_eq!(entry["available"], true);
     assert_eq!(entry["command"], "cli print");

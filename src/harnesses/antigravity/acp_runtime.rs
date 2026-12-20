@@ -1,6 +1,6 @@
 //! Adapter-local integration connecting the Antigravity ACP stdio JSON-RPC 2.0 client
-//! (`interfaces::acp`), typed session protocol (`capabilities::acp_session`), and turn/update
-//! aggregator (`capabilities::acp_turn`).
+//! (`interfaces::acp`), typed session protocol (`bindings::acp_session`), and turn/update
+//! aggregator (`bindings::acp_turn`).
 //!
 //! CLI verification is scoped per operation in the adapter registry.
 
@@ -8,14 +8,14 @@ use serde_json::{Map, Value, json};
 use std::fmt;
 use std::process::{Command, ExitStatus};
 
-use super::capabilities::acp_session::{
+use super::bindings::acp_session::{
     AcpRequest, AcpResponse, AcpSessionError, FilteredSessionList, LoadedSession,
     METHOD_SESSION_UPDATE, ServerSessionCapabilities, SessionCapability, SessionCloseRequest,
     SessionCloseResponse, SessionListRequest, SessionListResponse, SessionLoadRequest,
     SessionLoadResponse, SessionNewRequest, SessionNewResponse, SessionReplayAccumulator,
     SessionResumeRequest, SessionResumeResponse, WorkspaceFilter,
 };
-use super::capabilities::acp_turn::{
+use super::bindings::acp_turn::{
     AggregatorLimits, CancelNotification, JSONRPC_VERSION, METHOD_SESSION_CANCEL,
     METHOD_SESSION_PROMPT, PromptRequest, RequestId as TurnRequestId, TurnAggregator, TurnError,
     TurnSummary,

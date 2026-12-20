@@ -6,7 +6,7 @@
 //! accumulation against synthetic fixtures only. No live `agy` / `antigravity` process,
 //! transport, host config, or TUI synchrony is exercised here.
 
-#[path = "../src/harnesses/antigravity/capabilities/acp_session.rs"]
+#[path = "../src/harnesses/antigravity/bindings/acp_session.rs"]
 mod acp_session;
 
 use acp_session::{

@@ -1,6 +1,6 @@
 {
-  "capabilities": {
-    "source": "claude --version and adapter registry",
-    "description": "Report version, coverage and session availability as JSON"
+  "bindings": {
+    "source": "harnctl adapter registry",
+    "description": "Report installed revision, commands and binding availability"
   }
 }

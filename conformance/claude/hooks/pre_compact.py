@@ -18,7 +18,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
-from fixture import harnctl
+from fixture import hook_observer, harnctl
 
 requests = []
 
@@ -95,6 +95,7 @@ def check_manual_compact_interception(home, env):
 import json, sys
 from pathlib import Path
 event = json.load(sys.stdin)
+""" + hook_observer() + """
 assert Path(event["cwd"]).resolve() == Path.cwd()
 with (Path.cwd() / "compact-events.jsonl").open("a") as fh:
     fh.write(json.dumps(event) + "\\n")

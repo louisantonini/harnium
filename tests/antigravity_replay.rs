@@ -9,11 +9,11 @@
 //! `Antigravity ACP Server` `1.5.31`). No transport, no live `agy` / `antigravity` subprocess,
 //! no user data or host configuration, and no live TUI synchrony guarantee.
 
-#[path = "../src/harnesses/antigravity/capabilities/acp_session.rs"]
+#[path = "../src/harnesses/antigravity/bindings/acp_session.rs"]
 #[allow(dead_code)]
 mod acp_session;
 
-#[path = "../src/harnesses/antigravity/capabilities/acp_turn.rs"]
+#[path = "../src/harnesses/antigravity/bindings/acp_turn.rs"]
 #[allow(dead_code)]
 mod acp_turn;
 
@@ -672,7 +672,7 @@ fn replay_versus_live_turn_boundaries_isolate_transcripts_metadata_and_phase_bud
             }
         }
     }))
-    .expect("parse Antigravity 1.5.31 capabilities");
+    .expect("parse Antigravity 1.5.31 bindings");
     assert!(init_caps.is_target_antigravity());
     assert!(init_caps.supports(SessionCapability::Load));
     assert!(init_caps.supports(SessionCapability::List));

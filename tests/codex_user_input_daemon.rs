@@ -382,7 +382,7 @@ fn pending_and_reply_enforce_exact_payload_and_never_implicitly_reject_unselecte
         reply_body["meta"],
         json!({
             "harness": "codex",
-            "capability": "protocol.tool.request_user_input",
+            "namespace": "app-server", "binding": "protocol.tool.request_user_input",
             "implementation": "daemon",
             "outcome": "dispatched",
         })

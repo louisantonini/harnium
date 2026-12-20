@@ -1,7 +1,7 @@
 //! Fake-argv integration tests for Antigravity read-only plugin operations.
 //!
 //! Verification scope: exercises the public `harnctl antigravity` CLI (`cli plugin list`,
-//! `cli plugin validate`, `capabilities`, and `--help`) against a disposable local fake `agy`
+//! `cli plugin validate`, `bindings`, and `--help`) against a disposable local fake `agy`
 //! executable in an isolated temporary directory with a sanitized environment. Never invokes
 //! the real `agy` or `antigravity` binary, never accesses user data, accounts, or networks,
 //! and does not claim live Antigravity CLI verification.
@@ -154,16 +154,16 @@ fn path_str(p: &Path) -> &str {
 }
 
 #[test]
-fn capabilities_expose_readonly_plugin_contracts() {
+fn bindings_expose_readonly_plugin_contracts() {
     let fx = Fixture::new("caps");
-    let out = fx.run(&["capabilities"], &[]);
+    let out = fx.run(&["bindings"], &[]);
     assert!(
         out.status.success(),
         "stderr: {}",
         String::from_utf8_lossy(&out.stderr)
     );
 
-    let payload: Value = serde_json::from_slice(&out.stdout).expect("capabilities json");
+    let payload: Value = serde_json::from_slice(&out.stdout).expect("bindings json");
     let result = &payload["result"];
     assert_eq!(result["version_match"], json!(true));
     assert_eq!(
@@ -175,7 +175,7 @@ fn capabilities_expose_readonly_plugin_contracts() {
         json!("extensions.plugin.validate")
     );
 
-    let list_ref = &result["reference"]["extensions.plugin.list"];
+    let list_ref = &result["interfaces"]["cli"]["extensions.plugin.list"];
     assert_eq!(list_ref["implemented"], json!(true));
     assert!(list_ref.get("verified").is_none());
     assert_eq!(list_ref["available"], json!(true));
@@ -184,7 +184,7 @@ fn capabilities_expose_readonly_plugin_contracts() {
     assert_eq!(list_ref["contract"]["output"]["mode"], json!("handoff"));
     assert_eq!(list_ref["contract"]["inputs"], json!([]));
 
-    let validate_ref = &result["reference"]["extensions.plugin.validate"];
+    let validate_ref = &result["interfaces"]["cli"]["extensions.plugin.validate"];
     assert_eq!(validate_ref["implemented"], json!(true));
     assert!(validate_ref.get("verified").is_none());
     assert_eq!(validate_ref["available"], json!(true));
@@ -213,7 +213,7 @@ fn capabilities_expose_readonly_plugin_contracts() {
         "extensions.plugin.link",
     ] {
         assert!(
-            result["reference"].get(mutating).is_none(),
+            result["interfaces"]["cli"].get(mutating).is_none(),
             "{mutating} must not be registered in runtime reference"
         );
     }
@@ -246,7 +246,7 @@ fn plugin_list_hands_off_exact_readonly_json_argv_and_preserves_streams() {
         fx.trace_records(),
         vec![json!({
             "harness": "antigravity",
-            "capability": "extensions.plugin.list",
+            "namespace": "cli", "binding": "extensions.plugin.list",
             "implementation": "cli",
             "outcome": "handoff_requested"
         })]
@@ -286,7 +286,7 @@ fn plugin_validate_hands_off_typed_target_and_optional_strict_flag() {
         fx.trace_records(),
         vec![json!({
             "harness": "antigravity",
-            "capability": "extensions.plugin.validate",
+            "namespace": "cli", "binding": "extensions.plugin.validate",
             "implementation": "cli",
             "outcome": "handoff_requested"
         })]
@@ -358,7 +358,7 @@ fn plugin_validate_preserves_native_nonzero_exit_status_and_streams() {
         fx.trace_records(),
         vec![json!({
             "harness": "antigravity",
-            "capability": "extensions.plugin.validate",
+            "namespace": "cli", "binding": "extensions.plugin.validate",
             "implementation": "cli",
             "outcome": "handoff_requested"
         })]
@@ -428,7 +428,7 @@ fn rejects_invalid_arguments_and_mutation_commands_without_plugin_handoff() {
             fx.trace_records(),
             vec![json!({
                 "harness": "antigravity",
-                "capability": "extensions.plugin.validate",
+                "namespace": "cli", "binding": "extensions.plugin.validate",
                 "implementation": "cli",
                 "outcome": "unknown"
             })]
@@ -441,16 +441,16 @@ fn revision_mismatch_blocks_plugin_handoff_and_marks_unavailable() {
     let fx = Fixture::new("version");
     let env = [("FAKE_AGY_VERSION", "0.0.0")];
 
-    let caps = fx.run(&["capabilities"], &env);
+    let caps = fx.run(&["bindings"], &env);
     assert!(caps.status.success());
     let result = &serde_json::from_slice::<Value>(&caps.stdout).expect("caps json")["result"];
     assert_eq!(result["version_match"], json!(false));
     assert_eq!(
-        result["reference"]["extensions.plugin.list"]["available"],
+        result["interfaces"]["cli"]["extensions.plugin.list"]["available"],
         json!(false)
     );
     assert_eq!(
-        result["reference"]["extensions.plugin.validate"]["available"],
+        result["interfaces"]["cli"]["extensions.plugin.validate"]["available"],
         json!(false)
     );
 

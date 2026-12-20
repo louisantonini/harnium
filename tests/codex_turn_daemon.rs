@@ -166,7 +166,7 @@ fn turn_steer_sends_exact_wire_payload_and_returns_dispatched_outcome() {
         payload["meta"],
         json!({
             "harness": "codex",
-            "capability": "protocol.turn.steer",
+            "namespace": "app-server", "binding": "protocol.turn.steer",
             "implementation": "daemon",
             "outcome": "dispatched",
         })
@@ -313,7 +313,7 @@ fn turn_interrupt_validates_empty_object_and_extracts_buffered_terminal_status()
         payload1["meta"],
         json!({
             "harness": "codex",
-            "capability": "protocol.turn.interrupt",
+            "namespace": "app-server", "binding": "protocol.turn.interrupt",
             "implementation": "daemon",
             "outcome": "confirmed",
         })

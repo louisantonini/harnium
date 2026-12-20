@@ -21,7 +21,7 @@ sys.dont_write_bytecode = True
 from fixture import harnctl
 
 
-def launch_and_inspect(extra_args=(), extra_env=None, settings=None, check_capabilities=False):
+def launch_and_inspect(extra_args=(), extra_env=None, settings=None, check_bindings=False):
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-rt-") as tmp:
         os.chmod(tmp, 0o700)
         root = Path(tmp).resolve()
@@ -114,12 +114,12 @@ def launch_and_inspect(extra_args=(), extra_env=None, settings=None, check_capab
                     ("timed out waiting for claude TUI", last.stderr if last else None)
                 )
 
-            if check_capabilities:
+            if check_bindings:
                 caps = json.loads(
-                    invoke("capabilities", "--socket", str(sock), timeout=20.0).stdout
+                    invoke("bindings", "--socket", str(sock), timeout=20.0).stdout
                 )["result"]
-                assert caps["reference"]["model.choices"]["available"] is True
-                assert caps["reference"]["effort"]["available"] is True
+                assert caps["interfaces"]["runtime"]["model.choices"]["available"] is True
+                assert caps["interfaces"]["runtime"]["effort"]["available"] is True
 
                 # Mismatched --instance must fail closed for both operations
                 sessions_dir = config / "sessions"
@@ -181,11 +181,11 @@ def launch_and_inspect(extra_args=(), extra_env=None, settings=None, check_capab
             os.close(master)
 
 
-def assert_meta(doc, capability):
+def assert_meta(doc, binding):
     meta = doc["meta"]
     assert meta == {
         "harness": "claude",
-        "capability": capability,
+        "namespace": "runtime", "binding": binding,
         "implementation": "inspector",
         "outcome": "observed",
     }, meta
@@ -193,7 +193,7 @@ def assert_meta(doc, capability):
 
 def main():
     # 1. Default launch: unrestricted model choices and inherited default effort
-    choices_doc, effort_doc = launch_and_inspect(check_capabilities=True)
+    choices_doc, effort_doc = launch_and_inspect(check_bindings=True)
     assert_meta(choices_doc, "model.choices")
     assert_meta(effort_doc, "effort")
 

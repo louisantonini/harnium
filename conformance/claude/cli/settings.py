@@ -32,11 +32,11 @@ def check(home, port):
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
         return p.stdout
 
-    caps = json.loads(cli("capabilities"))["result"]
+    caps = json.loads(cli("bindings"))["result"]
     assert caps["version_match"], caps["installed_version"]
-    model_ref = caps["reference"]["cli.model"]
+    model_ref = caps["interfaces"]["cli"]["cli.model"]
     assert model_ref["implemented"] is True and model_ref["available"] is True, model_ref
-    effort_ref = caps["reference"]["cli.effort"]
+    effort_ref = caps["interfaces"]["cli"]["cli.effort"]
     assert effort_ref["implemented"] is True and effort_ref["available"] is True, effort_ref
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True, theme="dark", lastOnboardingVersion=caps["installed_version"],

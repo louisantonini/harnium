@@ -1,4 +1,4 @@
-mod capabilities {
+mod bindings {
     pub mod acp;
     #[allow(dead_code)]
     pub mod acp_cancel;
@@ -37,42 +37,42 @@ use crate::core::{
     contract::{Effect, Response},
 };
 use crate::transports::process::capture;
-use capabilities::{acp, extensions, launch, models, print, session};
+use bindings::{acp, extensions, launch, models, print, session};
 use serde_json::json;
 
 pub const NAME: &str = "antigravity";
 pub const TARGET: &str = interfaces::acp::TARGET_ANTIGRAVITY_REVISION;
 pub const HELP: &str = "Antigravity CLI 1.5.31 (agy). ACP commands start a disposable stdio server. Session targets are scoped to a canonical project directory. A saved session ID does not identify a running TUI.";
-const GROUPS: &[(&str, &[Binding])] = &[
-    ("adapter", &[discovery::CAPABILITIES]),
-    ("hooks", capabilities::hooks::BINDINGS),
-    ("instance", &[capabilities::instances::DISCOVER]),
-    ("subagents", capabilities::subagents::BINDINGS),
-    ("launch", launch::BINDINGS),
-    ("print", print::BINDINGS),
-    ("session", session::BINDINGS),
-    ("extensions", extensions::BINDINGS),
-    ("models", models::BINDINGS),
-    ("acp", acp::BINDINGS),
-    ("permission", capabilities::acp_permission_prompt::BINDINGS),
+use crate::core::Interface;
+pub const INTERFACES: &[Interface] = &[
+    Interface::new("adapter", &[&[discovery::DISCOVERY]]),
+    Interface::new(
+        "cli",
+        &[
+            launch::BINDINGS,
+            print::BINDINGS,
+            session::BINDINGS,
+            extensions::BINDINGS,
+            models::BINDINGS,
+        ],
+    ),
+    Interface::new(
+        "hooks",
+        &[bindings::hooks::BINDINGS, bindings::subagents::HOOKS],
+    ),
+    Interface::new("files", &[bindings::subagents::BINDINGS]),
+    Interface::new("process", &[&[bindings::instances::DISCOVER]]),
+    Interface::new(
+        "acp",
+        &[acp::BINDINGS, bindings::acp_permission_prompt::BINDINGS],
+    ),
 ];
-pub fn bindings() -> impl Iterator<Item = &'static Binding> {
-    GROUPS.iter().flat_map(|(_, ops)| ops.iter())
-}
-fn command_controls(command_path: &str, matches: &clap::ArgMatches) -> Vec<&'static str> {
-    bindings()
-        .filter_map(|op| {
-            let input = op.parameter?;
-            (op.parent == Some(command_path)
-                && matches.value_source(input) == Some(clap::parser::ValueSource::CommandLine))
-            .then_some(op.name)
-        })
-        .collect()
-}
+
 fn installed() -> Result<String> {
     Ok(capture("agy", &["--version"])?.trim().to_owned())
 }
 pub fn execute(
+    interface: &Interface,
     op: &Binding,
     args: &[String],
     trace: Option<Box<dyn std::io::Write>>,
@@ -81,7 +81,7 @@ pub fn execute(
     let route = op.implementation;
     let spec = op.contract.ok_or("missing contract")?;
     let result: Result<Output> = (|| {
-        if op.name != "capabilities" && installed()? != TARGET {
+        if interface.name != "adapter" && installed()? != TARGET {
             return Err(format!("expected Antigravity CLI {TARGET}").into());
         }
         let output = match route.target {
@@ -103,113 +103,24 @@ pub fn execute(
         Ok(_) if matches!(spec.effect, Effect::Read | Effect::Observe) => "observed",
         Ok(_) => "confirmed",
     };
-    let mut meta =
-        json!({"harness":NAME,"capability":op.name,"implementation":route.id,"outcome":outcome});
-    if matches!(op.name, "hooks.register.config" | "acp.turn.events")
+    let mut meta = json!({"harness":NAME,"namespace":interface.name,"binding":op.name,"implementation":route.id,"outcome":outcome});
+    if result.is_ok()
         && let Some(m) = matches
     {
-        meta["controls"] = json!(command_controls(spec.path, m));
-    }
-    if op.name == "acp.turn.prompt"
-        && let Some(m) = matches
-    {
-        let mut controls = command_controls(spec.path, m);
-        for (input, operation) in [("model", "acp.session.model"), ("mode", "acp.session.mode")] {
-            if m.contains_id(input) {
-                controls.push(operation);
-            }
+        let controls = op.controls(interface.bindings(), m);
+        if !controls.is_empty()
+            || interface
+                .bindings()
+                .any(|entry| entry.parent == Some(spec.path))
+        {
+            meta["controls"] = json!(controls);
         }
-        meta["controls"] = json!(controls);
     }
     if let Some(mut out) = trace {
-        let mut receipt = meta.clone();
-        if op.name == "launch.interactive"
-            && result.is_ok()
-            && let Some(m) = matches
-        {
-            receipt["controls"] = json!(command_controls(spec.path, m));
-        }
-        out.write_all(format!("{receipt}\n").as_bytes())?;
+        out.write_all(format!("{meta}\n").as_bytes())?;
     }
     Ok(match result? {
         Output::Json(v) => Output::Json(json!({"meta":meta,"result":v})),
         other => other,
     })
-}
-
-#[test]
-fn unique_inventory_and_command_paths() {
-    let mut ids = std::collections::HashSet::new();
-    let mut paths = std::collections::HashSet::new();
-    let mut inputs_by_command: std::collections::HashMap<
-        &'static str,
-        std::collections::HashSet<String>,
-    > = std::collections::HashMap::new();
-    for (_, ops) in GROUPS {
-        for op in *ops {
-            if let Some(spec) = op.contract {
-                assert!(paths.insert(spec.path), "duplicate path {}", spec.path);
-                spec.parser().debug_assert();
-                inputs_by_command.insert(
-                    spec.path,
-                    spec.parser()
-                        .get_arguments()
-                        .map(|arg| arg.get_id().as_str().to_owned())
-                        .collect(),
-                );
-            }
-        }
-    }
-    for (group, ops) in GROUPS {
-        for op in *ops {
-            assert!(ids.insert(op.name), "duplicate {}", op.name);
-            assert!(!op.source.is_empty() && !op.usage.is_empty());
-            assert!(
-                op.contract.is_some() ^ op.parameter.is_some(),
-                "invalid contract/parameter binding for {}",
-                op.name
-            );
-            if let Some(parameter) = op.parameter {
-                let command = op
-                    .parent
-                    .unwrap_or_else(|| panic!("unbound parameter {} in group {group}", op.name));
-                let inputs = inputs_by_command
-                    .get(command)
-                    .unwrap_or_else(|| panic!("unknown command {command} for {}", op.name));
-                assert!(
-                    inputs.contains(parameter),
-                    "missing command `{command}` parameter `{parameter}` for {}",
-                    op.name
-                );
-            }
-        }
-    }
-    // Mirror src/cli/mod.rs parser augmentation to guarantee `--help` never panics for any command.
-    for (_, ops) in GROUPS {
-        for op in *ops {
-            let Some(spec) = op.contract else { continue };
-            let expected_prefix = match (spec.path, Some(op.implementation.id)) {
-                ("capabilities", Some("cli")) => None,
-                (_, Some("cli")) => Some("cli "),
-                (_, Some("acp")) => Some("acp "),
-                (_, Some("hooks-json" | "agy-hook-input")) => Some("hooks "),
-                (_, Some("agy-files")) => Some("files "),
-                (_, Some("terminal-process")) => Some("process "),
-                (path, route) => panic!("unexpected route {route:?} for contract `{path}`"),
-            };
-            if let Some(prefix) = expected_prefix {
-                assert!(
-                    spec.path.starts_with(prefix),
-                    "contract `{}` for {} must start with `{prefix}`",
-                    spec.path,
-                    op.name
-                );
-            }
-            let mut parser = spec.parser();
-            for control in bindings().filter(|item| item.parent == Some(spec.path)) {
-                parser = parser.mut_arg(control.parameter.unwrap(), |arg| arg.help(control.usage));
-            }
-            parser.debug_assert();
-        }
-    }
 }

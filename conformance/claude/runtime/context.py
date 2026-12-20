@@ -198,16 +198,16 @@ def run_context_lifecycle(port: int) -> None:
 
             wait_ready()
 
-            caps_no_sock = json.loads(invoke("capabilities", timeout=20.0).stdout)["result"]
+            caps_no_sock = json.loads(invoke("bindings", timeout=20.0).stdout)["result"]
             assert caps_no_sock["version_match"]
-            assert caps_no_sock["reference"]["context.usage"]["implemented"] is True
-            assert caps_no_sock["reference"]["context.usage"]["available"] is None
-            assert "context" not in caps_no_sock["reference"]
+            assert caps_no_sock["interfaces"]["runtime"]["context.usage"]["implemented"] is True
+            assert caps_no_sock["interfaces"]["runtime"]["context.usage"]["available"] is None
+            assert "context" not in caps_no_sock["interfaces"]["runtime"]
 
             caps_with_sock = json.loads(
-                invoke("capabilities", "--socket", str(sock), timeout=20.0).stdout
+                invoke("bindings", "--socket", str(sock), timeout=20.0).stdout
             )["result"]
-            assert caps_with_sock["reference"]["context.usage"]["available"] is True
+            assert caps_with_sock["interfaces"]["runtime"]["context.usage"]["available"] is True
 
             # 1. Initial state before any turn: unavailable, no fabricated window or tokens.
             before_reqs = len(requests)
@@ -216,7 +216,7 @@ def run_context_lifecycle(port: int) -> None:
             payload0 = json.loads(r0.stdout)
             assert payload0["meta"] == dict(
                 harness="claude",
-                capability="context.usage",
+                namespace="runtime", binding="context.usage",
                 implementation="inspector",
                 outcome="observed",
             )

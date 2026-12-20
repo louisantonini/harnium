@@ -182,16 +182,16 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
             text=True,
         )
 
-    caps_proc = invoke("capabilities", timeout=20.0)
+    caps_proc = invoke("bindings", timeout=20.0)
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr)
     caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"], caps["installed_version"]
     for op in ("approval", "approval.resolve"):
-        assert caps["reference"][op]["implemented"] is True, op
-        assert caps["reference"][op]["available"] is None, op
+        assert caps["interfaces"]["runtime"][op]["implemented"] is True, op
+        assert caps["interfaces"]["runtime"][op]["available"] is None, op
 
     resolve_inputs = {
-        item["name"]: item for item in caps["reference"]["approval.resolve"]["contract"]["inputs"]
+        item["name"]: item for item in caps["interfaces"]["runtime"]["approval.resolve"]["contract"]["inputs"]
     }
     assert resolve_inputs["decision"]["choices"] == ["allow", "deny"], resolve_inputs
 
@@ -278,9 +278,9 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         instance, = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
-        connected = json.loads(invoke("capabilities", *target).stdout)["result"]
-        assert connected["reference"]["approval"]["available"] is True
-        assert connected["reference"]["approval.resolve"]["available"] is True
+        connected = json.loads(invoke("bindings", *target).stdout)["result"]
+        assert connected["interfaces"]["runtime"]["approval"]["available"] is True
+        assert connected["interfaces"]["runtime"]["approval.resolve"]["available"] is True
 
         # Wrong instance identity fails closed
         assert invoke("runtime", "inspect", "approval", "--socket", str(sock), "--instance", "unknown").returncode != 0
@@ -298,7 +298,7 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
             rec = json.loads(r.stdout)
             assert rec["meta"] == {
                 "harness": "claude",
-                "capability": "approval",
+                "namespace": "runtime", "binding": "approval",
                 "implementation": "inspector",
                 "outcome": "observed",
             }
@@ -378,7 +378,7 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         deny_rec = json.loads(deny_proc.stdout)
         assert deny_rec["meta"] == {
             "harness": "claude",
-            "capability": "approval.resolve",
+            "namespace": "runtime", "binding": "approval.resolve",
             "implementation": "inspector",
             "outcome": "dispatched",
         }

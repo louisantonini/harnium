@@ -429,7 +429,7 @@ trust_level = "trusted"
             p1 = json.loads(pend1.stdout)
             assert p1["meta"] == dict(
                 harness="codex",
-                capability="protocol.tool.request_user_input.pending",
+                namespace="app-server", binding="protocol.tool.request_user_input.pending",
                 implementation="daemon",
                 outcome="observed",
             )
@@ -492,7 +492,7 @@ trust_level = "trusted"
             r1 = json.loads(rep1.stdout)
             assert r1["meta"] == dict(
                 harness="codex",
-                capability="protocol.tool.request_user_input",
+                namespace="app-server", binding="protocol.tool.request_user_input",
                 implementation="daemon",
                 outcome="dispatched",
             )
@@ -586,7 +586,7 @@ trust_level = "trusted"
         assert (
             dict(
                 harness="codex",
-                capability="protocol.tool.request_user_input.pending",
+                namespace="app-server", binding="protocol.tool.request_user_input.pending",
                 implementation="daemon",
                 outcome="observed",
             )
@@ -595,7 +595,7 @@ trust_level = "trusted"
         assert (
             dict(
                 harness="codex",
-                capability="protocol.tool.request_user_input",
+                namespace="app-server", binding="protocol.tool.request_user_input",
                 implementation="daemon",
                 outcome="dispatched",
             )

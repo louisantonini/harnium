@@ -514,7 +514,7 @@ trust_level = "trusted"
                 d1 = json.loads(dec1.stdout)
                 assert d1["meta"] == dict(
                     harness="codex",
-                    capability="protocol.approval.permissions",
+                    namespace="app-server", binding="protocol.approval.permissions",
                     implementation="daemon",
                     outcome="dispatched",
                 )
@@ -588,7 +588,7 @@ trust_level = "trusted"
                 d2 = json.loads(dec2.stdout)
                 assert d2["meta"] == dict(
                     harness="codex",
-                    capability="protocol.approval.permissions",
+                    namespace="app-server", binding="protocol.approval.permissions",
                     implementation="daemon",
                     outcome="dispatched",
                 )
@@ -612,7 +612,7 @@ trust_level = "trusted"
             assert (
                 dict(
                     harness="codex",
-                    capability="protocol.approval.permissions",
+                    namespace="app-server", binding="protocol.approval.permissions",
                     implementation="daemon",
                     outcome="dispatched",
                 )

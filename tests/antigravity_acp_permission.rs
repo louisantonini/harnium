@@ -1,4 +1,4 @@
-#[path = "../src/harnesses/antigravity/capabilities/acp_permission.rs"]
+#[path = "../src/harnesses/antigravity/bindings/acp_permission.rs"]
 mod acp_permission;
 
 use acp_permission::{

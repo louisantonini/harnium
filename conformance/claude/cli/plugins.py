@@ -89,12 +89,12 @@ def check(home, port):
         assert record["meta"]["implementation"]=="cli" and record["meta"]["outcome"]=="observed"
         return json.dumps(record["result"])
 
-    caps = json.loads(cli("capabilities"))
+    caps = json.loads(cli("bindings"))
     assert caps["version_match"], caps["installed_version"]
-    assert caps["reference"]["cli.plugin.details"]["implemented"] is True
-    assert caps["reference"]["cli.plugin.details"]["available"] is True
-    assert caps["reference"]["cli.plugin.tag.preview"]["implemented"] is True
-    assert caps["reference"]["cli.plugin.tag.preview"]["available"] is True
+    assert caps["interfaces"]["cli"]["cli.plugin.details"]["implemented"] is True
+    assert caps["interfaces"]["cli"]["cli.plugin.details"]["available"] is True
+    assert caps["interfaces"]["cli"]["cli.plugin.tag.preview"]["implemented"] is True
+    assert caps["interfaces"]["cli"]["cli.plugin.tag.preview"]["available"] is True
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,

@@ -1,4 +1,4 @@
-#[path = "../src/harnesses/antigravity/capabilities/acp_turn.rs"]
+#[path = "../src/harnesses/antigravity/bindings/acp_turn.rs"]
 mod acp_turn;
 
 use acp_turn::{

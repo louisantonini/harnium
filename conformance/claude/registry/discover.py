@@ -103,11 +103,11 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("capabilities", timeout=20.0)
+    caps_proc = invoke("bindings", timeout=20.0)
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr)
     caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"], caps["installed_version"]
-    disc_cap = caps["reference"]["session.discover"]
+    disc_cap = caps["interfaces"]["registry"]["session.discover"]
     assert disc_cap["implemented"] is True, disc_cap
     assert disc_cap["available"] is True, disc_cap
     assert disc_cap["command"] == "registry session discover", disc_cap
@@ -132,7 +132,7 @@ def run_test(home: Path, port: int) -> None:
     empty_body = json.loads(empty.stdout)
     assert empty_body["meta"] == {
         "harness": "claude",
-        "capability": "session.discover",
+        "namespace": "registry", "binding": "session.discover",
         "implementation": "sessions-registry",
         "outcome": "observed",
     }

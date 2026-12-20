@@ -1,43 +1,49 @@
-mod interfaces;
-mod capabilities;
+mod bindings;
 mod discovery;
+mod interfaces;
 use crate::core::{Binding, Implementation, Output, Result, Target};
-use capabilities::{launch, session};
+use bindings::{launch, session};
 use interfaces::{inspector, native::capture as native};
 
 pub const NAME: &str = "claude";
 const TARGET: &str = "2.1.332";
 pub const HELP: &str = launch::HELP;
 
-pub const GROUPS: &[(&str, &[Binding])] = &[
-    ("adapter", &[discovery::CAPABILITIES]),
-    (
-        "session",
+use crate::core::Interface;
+pub const INTERFACES: &[Interface] = &[
+    Interface::new("adapter", &[&[discovery::DISCOVERY]]),
+    Interface::new(
+        "cli",
         &[
-            session::LIST,
-            session::INSPECT,
-            session::LOGS,
-            session::ATTACH,
-            session::STOP,
-            capabilities::discover::DISCOVER,
+            &[
+                session::LIST,
+                bindings::agents::BINDING,
+                session::INSPECT,
+                session::LOGS,
+                session::ATTACH,
+                session::STOP,
+                launch::LAUNCH,
+                bindings::conversation::quota::BINDING,
+            ],
+            launch::CONTROLS,
+            bindings::print::BINDINGS,
+            bindings::plugins::BINDINGS,
+            bindings::settings::BINDINGS,
+            bindings::administration::BINDINGS,
         ],
     ),
-    ("launch", &[launch::LAUNCH]),
-    ("launch", launch::CONTROLS),
-    ("launch", capabilities::print::BINDINGS),
-    ("conversation", capabilities::conversation::BINDINGS),
-    ("conversation", capabilities::approval::BINDINGS),
-    ("conversation", capabilities::steer::BINDINGS),
-    ("plugins", capabilities::plugins::BINDINGS),
-    ("settings", capabilities::settings::BINDINGS),
-    ("mcp", capabilities::mcp::BINDINGS),
-    ("session", capabilities::session::BINDINGS),
-    ("administration", capabilities::administration::BINDINGS),
+    Interface::new(
+        "runtime",
+        &[
+            bindings::conversation::BINDINGS,
+            bindings::approval::BINDINGS,
+            bindings::steer::BINDINGS,
+        ],
+    ),
+    Interface::new("registry", &[&[bindings::discover::DISCOVER]]),
+    Interface::new("config", &[bindings::mcp::BINDINGS]),
+    Interface::new("sdk", &[session::BINDINGS]),
 ];
-
-pub fn bindings() -> impl Iterator<Item = &'static Binding> {
-    GROUPS.iter().flat_map(|(_, ops)| ops.iter())
-}
 
 pub fn installed() -> Result<String> {
     Ok(native(&["--version"])?
@@ -105,10 +111,20 @@ impl Access<'_> {
 
 #[cfg(test)]
 pub fn dispatch(op: &Binding, args: &[String]) -> Result<Output> {
-    execute(op, args, None, None)
+    execute(
+        INTERFACES
+            .iter()
+            .find(|i| i.name == op.namespace())
+            .unwrap(),
+        op,
+        args,
+        None,
+        None,
+    )
 }
 
 pub fn execute(
+    interface: &Interface,
     op: &Binding,
     args: &[String],
     trace: Option<Box<dyn std::io::Write>>,
@@ -127,114 +143,91 @@ pub fn execute(
     } else {
         args
     };
-    let mut rows = [None, None];
-    let mut version = None;
-    let mut connection = None;
-    let selected = op.require(|route| {
-        let mut access = Access::default();
-        match route.target {
-            Target::Session {
-                include_stopped, ..
-            } => {
-                let row = &mut rows[usize::from(include_stopped)];
-                if row.is_none() {
-                    *row = Some(session::one(args, include_stopped)?);
-                }
-                access.row = row.as_ref();
-            }
-            Target::Socket(_) => {
-                let (target, path) = resolve(target_args)?;
-                let path = path.ok_or("expected --socket PATH")?;
-                let pid = target.as_ref().and_then(|r| r["pid"].as_u64());
-                if version.is_none() {
-                    version = Some(installed()?);
-                }
-                access.installed = version.as_deref();
-                if access.installed == Some(TARGET) {
-                    connection = Some(inspector::connect(path, pid)?);
-                }
-                access.socket = Some(true);
-            }
-            Target::Library(_) => {
-                let dir = matches
-                    .and_then(|m| m.get_one::<String>("sdk"))
-                    .ok_or("missing SDK directory")?;
-                access.sdk = Some(interfaces::sdk::available(dir));
-            }
-            Target::Global(_) => {}
-        }
-        let (ok, reason) = access.eligible(route);
-        ok.ok_or_else(|| reason.unwrap_or("eligibility unknown").into())
-    })?;
-    let outcome = match selected.target {
+    let outcome = match op.implementation.target {
         Target::Session {
             handle,
             include_stopped,
-            ..
-        } => handle(
-            args,
-            rows[usize::from(include_stopped)]
-                .take()
-                .ok_or("missing session")?,
-        ),
-        Target::Library(handle) => handle(matches.ok_or("missing SDK options")?),
-        Target::Global(handle) if op.name == discovery::CAPABILITIES.name => handle(target_args),
+            accepts,
+        } => {
+            let row = session::one(args, include_stopped)?;
+            if !accepts(&row) {
+                return Err("unsupported instance state".into());
+            }
+            handle(args, row)
+        }
+        Target::Library(handle) => {
+            let options = matches.ok_or("missing SDK options")?;
+            let dir = options
+                .get_one::<String>("sdk")
+                .ok_or("missing SDK directory")?;
+            if !interfaces::sdk::available(dir) {
+                return Err("Node or pinned SDK unavailable".into());
+            }
+            handle(options)
+        }
+        Target::Global(handle) if interface.name == "adapter" => handle(target_args),
         Target::Global(handle) => handle(args),
         Target::Socket(selector) => {
-            let mut connection = connection.ok_or("missing inspector")?;
-            if op.name == capabilities::conversation::interrupt::CANCEL.name {
-                capabilities::conversation::interrupt::execute(
+            let (target, path) = resolve(target_args)?;
+            let path = path.ok_or("expected --socket PATH")?;
+            let pid = target.as_ref().and_then(|r| r["pid"].as_u64());
+            if installed()? != TARGET {
+                return Err("unsupported Claude revision".into());
+            }
+            let mut connection = inspector::connect(path, pid)?;
+            if op.name == bindings::conversation::interrupt::CANCEL.name {
+                bindings::conversation::interrupt::execute(
                     &mut connection,
                     selector,
                     matches.ok_or("missing options")?,
                 )
-            } else if capabilities::steer::handles(op) {
-                capabilities::steer::execute(
-                    &mut connection,
-                    op,
-                    selector,
-                    matches.ok_or("missing options")?,
-                )
-            } else if capabilities::approval::handles(op) {
-                capabilities::approval::execute(
-                    &mut connection,
-                    op,
-                    selector,
-                    matches.ok_or("missing options")?,
-                )
-            } else if capabilities::conversation::question::handles(op) {
-                capabilities::conversation::question::execute(
+            } else if bindings::steer::handles(op) {
+                bindings::steer::execute(
                     &mut connection,
                     op,
                     selector,
                     matches.ok_or("missing options")?,
                 )
-            } else if capabilities::conversation::model::handles(op) {
-                capabilities::conversation::model::execute(
+            } else if bindings::approval::handles(op) {
+                bindings::approval::execute(
                     &mut connection,
                     op,
                     selector,
                     matches.ok_or("missing options")?,
                 )
-            } else if capabilities::conversation::runtime::handles(op) {
-                capabilities::conversation::runtime::execute(&mut connection, op, selector)
-            } else if capabilities::conversation::agent_details::handles(op) {
-                capabilities::conversation::agent_details::execute(
+            } else if bindings::conversation::question::handles(op) {
+                bindings::conversation::question::execute(
                     &mut connection,
                     op,
                     selector,
                     matches.ok_or("missing options")?,
                 )
-            } else if capabilities::conversation::account_usage::handles(op) {
-                capabilities::conversation::account_usage::execute(&mut connection, selector)
-            } else if capabilities::conversation::context::handles(op) {
-                capabilities::conversation::context::execute(&mut connection, selector)
-            } else if capabilities::conversation::permission_mode::handles(op) {
-                capabilities::conversation::permission_mode::execute(&mut connection, selector)
+            } else if bindings::conversation::model::handles(op) {
+                bindings::conversation::model::execute(
+                    &mut connection,
+                    op,
+                    selector,
+                    matches.ok_or("missing options")?,
+                )
+            } else if bindings::conversation::runtime::handles(op) {
+                bindings::conversation::runtime::execute(&mut connection, op, selector)
+            } else if bindings::conversation::agent_details::handles(op) {
+                bindings::conversation::agent_details::execute(
+                    &mut connection,
+                    op,
+                    selector,
+                    matches.ok_or("missing options")?,
+                )
+            } else if bindings::conversation::account_usage::handles(op) {
+                bindings::conversation::account_usage::execute(&mut connection, selector)
+            } else if bindings::conversation::context::handles(op) {
+                bindings::conversation::context::execute(&mut connection, selector)
+            } else if bindings::conversation::permission_mode::handles(op) {
+                bindings::conversation::permission_mode::execute(&mut connection, selector)
             } else if let Some(contract) = op.contract
                 && !matches!(contract.effect, crate::core::contract::Effect::Read)
             {
-                capabilities::conversation::control::execute(
+                bindings::conversation::control::execute(
                     &mut connection,
                     op,
                     selector,
@@ -270,11 +263,11 @@ pub fn execute(
         Ok(Output::Exec(_)) => "handoff_requested",
         Err(_) => "unknown",
     };
-    let meta = serde_json::json!({"harness":NAME,"capability":op.name,"implementation":selected.id,"outcome":status});
+    let meta = serde_json::json!({"harness":NAME,"namespace":interface.name,"binding":op.name,"implementation":op.implementation.id,"outcome":status});
     if let Some(mut trace) = trace {
         let mut receipt = meta.clone();
-        if op.name == launch::LAUNCH.name && outcome.is_ok() {
-            launch::annotate(&mut receipt, args)?;
+        if op.command() == launch::LAUNCH.command() && outcome.is_ok() {
+            launch::annotate(&mut receipt, matches.ok_or("missing arguments")?);
         }
         // Concurrent clients can append to the same trace. Keep the newline with the JSON.
         trace.write_all(format!("{receipt}\n").as_bytes())?;

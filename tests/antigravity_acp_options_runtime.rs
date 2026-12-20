@@ -1,4 +1,4 @@
-//! Synthetic local-mock integration tests connecting `capabilities::acp_options` to
+//! Synthetic local-mock integration tests connecting `bindings::acp_options` to
 //! `acp_runtime::AcpSessionRuntime` via `acp_options_runtime::AcpOptionsRuntime`.
 //!
 //! Verification scope: synthetic local Python stdio mock process only. Never invokes `agy` or
@@ -11,8 +11,8 @@ mod interfaces {
     pub mod acp;
 }
 
-#[path = "../src/harnesses/antigravity/capabilities"]
-mod capabilities {
+#[path = "../src/harnesses/antigravity/bindings"]
+mod bindings {
     #[allow(dead_code)]
     pub mod acp_options;
     #[allow(dead_code)]
@@ -34,15 +34,15 @@ use acp_options_runtime::{
     VERIFICATION_SCOPE,
 };
 use acp_runtime::{AcpRuntimeError, AcpSessionRuntime};
-use capabilities::acp_options::{
+use bindings::acp_options::{
     ModelSource, OptionsError, ResolvedModelState, SelectionStatus, SetModeOutcome,
     UpdateDisposition,
 };
-use capabilities::acp_session::{
+use bindings::acp_session::{
     AcpSessionError, METHOD_SESSION_LOAD, METHOD_SESSION_RESUME, SessionCapability,
     SessionLoadRequest, SessionNewRequest,
 };
-use capabilities::acp_turn::PromptRequest;
+use bindings::acp_turn::PromptRequest;
 use interfaces::acp::Config;
 use serde_json::{Map, Value};
 use std::process::Command;

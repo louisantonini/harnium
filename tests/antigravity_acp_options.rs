@@ -8,7 +8,7 @@
 //! process, transport, host config, or TUI synchrony is exercised here.
 
 #[allow(dead_code)]
-#[path = "../src/harnesses/antigravity/capabilities/acp_options.rs"]
+#[path = "../src/harnesses/antigravity/bindings/acp_options.rs"]
 mod acp_options;
 
 use acp_options::{

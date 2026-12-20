@@ -237,16 +237,16 @@ def run_gateway_quota_lifecycle(port: int) -> None:
 
             wait_ready()
 
-            caps_no_sock = json.loads(invoke("capabilities", timeout=20.0).stdout)["result"]
+            caps_no_sock = json.loads(invoke("bindings", timeout=20.0).stdout)["result"]
             assert caps_no_sock["version_match"]
-            assert caps_no_sock["reference"]["account.usage"]["implemented"] is True
-            assert caps_no_sock["reference"]["account.usage"]["available"] is None
-            assert "interactive.command.usage" not in caps_no_sock["reference"]
+            assert caps_no_sock["interfaces"]["runtime"]["account.usage"]["implemented"] is True
+            assert caps_no_sock["interfaces"]["runtime"]["account.usage"]["available"] is None
+            assert "interactive.command.usage" not in caps_no_sock["interfaces"]["runtime"]
 
             caps_with_sock = json.loads(
-                invoke("capabilities", "--socket", str(sock), timeout=20.0).stdout
+                invoke("bindings", "--socket", str(sock), timeout=20.0).stdout
             )["result"]
-            assert caps_with_sock["reference"]["account.usage"]["available"] is True
+            assert caps_with_sock["interfaces"]["runtime"]["account.usage"]["available"] is True
 
             # Wrong --instance fails closed.
             assert (
@@ -269,7 +269,7 @@ def run_gateway_quota_lifecycle(port: int) -> None:
             payload0 = json.loads(r0.stdout)
             assert payload0["meta"] == dict(
                 harness="claude",
-                capability="account.usage",
+                namespace="runtime", binding="account.usage",
                 implementation="inspector",
                 outcome="observed",
             )

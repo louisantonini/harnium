@@ -303,7 +303,7 @@ fn codex_session_token_usage_filters_and_stops_on_turn_end() {
         payload["meta"],
         json!({
             "harness": "codex",
-            "capability": "session.event.thread.token_usage.updated",
+            "namespace": "app-server", "binding": "session.event.thread.token_usage.updated",
             "implementation": "daemon",
             "outcome": "observed"
         })

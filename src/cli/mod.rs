@@ -1,10 +1,11 @@
 use crate::{
-    core::{Binding, Output, Result},
+    core::{Binding, Interface, Output, Result},
     harnesses::{antigravity, claude, codex},
     transports::process,
 };
 
 type Execute = fn(
+    &Interface,
     &Binding,
     &[String],
     Option<Box<dyn std::io::Write>>,
@@ -15,7 +16,7 @@ struct Adapter {
     name: &'static str,
     summary: &'static str,
     help: &'static str,
-    bindings: fn() -> Box<dyn Iterator<Item = &'static Binding>>,
+    interfaces: &'static [Interface],
     execute: Execute,
 }
 
@@ -24,21 +25,21 @@ const ADAPTERS: &[Adapter] = &[
         name: claude::NAME,
         summary: "Claude Code adapter",
         help: claude::HELP,
-        bindings: || Box::new(claude::bindings()),
+        interfaces: claude::INTERFACES,
         execute: claude::execute,
     },
     Adapter {
         name: codex::NAME,
         summary: "Codex CLI adapter",
         help: codex::HELP,
-        bindings: || Box::new(codex::bindings()),
+        interfaces: codex::INTERFACES,
         execute: codex::execute,
     },
     Adapter {
         name: antigravity::NAME,
         summary: "Antigravity CLI adapter",
         help: antigravity::HELP,
-        bindings: || Box::new(antigravity::bindings()),
+        interfaces: antigravity::INTERFACES,
         execute: antigravity::execute,
     },
 ];
@@ -55,7 +56,7 @@ fn root_help() -> Result<()> {
 
 fn harness_help(adapter: &Adapter, prefix: &[String]) -> Result<()> {
     let mut found = false;
-    for op in (adapter.bindings)() {
+    for op in adapter.interfaces.iter().flat_map(Interface::bindings) {
         let Some(spec) = op.contract else { continue };
         if !spec
             .path
@@ -113,15 +114,20 @@ pub fn run() -> Result<()> {
     if rest.is_empty() || rest[0] == "--help" {
         return harness_help(adapter, &[]);
     }
-    let Some((op, spec)) = (adapter.bindings)()
-        .filter_map(|op| Some((op, op.contract?)))
-        .filter(|(_, spec)| {
+    let Some((interface, op, spec)) = adapter
+        .interfaces
+        .iter()
+        .find(|i| i.accepts(&rest[0]))
+        .into_iter()
+        .flat_map(|interface| interface.bindings().map(move |op| (interface, op)))
+        .filter_map(|(i, op)| Some((i, op, op.contract?)))
+        .filter(|(_, _, spec)| {
             rest.iter()
                 .map(String::as_str)
                 .take(spec.path.split_whitespace().count())
                 .eq(spec.path.split_whitespace())
         })
-        .max_by_key(|(_, spec)| spec.path.len())
+        .max_by_key(|(_, _, spec)| spec.path.len())
     else {
         if let [prefix @ .., flag] = rest
             && flag == "--help"
@@ -136,7 +142,10 @@ pub fn run() -> Result<()> {
             .split_once("  ")
             .map_or(op.usage, |(_, description)| description),
     );
-    for control in (adapter.bindings)().filter(|item| item.parent == Some(spec.path)) {
+    for control in interface
+        .bindings()
+        .filter(|item| item.parent == Some(spec.path))
+    {
         parser = parser.mut_arg(control.parameter.unwrap(), |arg| arg.help(control.usage));
     }
     let matches = match parser
@@ -149,7 +158,7 @@ pub fn run() -> Result<()> {
         }
         Err(e) => return Err(e.into()),
     };
-    match (adapter.execute)(op, params, trace, Some(&matches))? {
+    match (adapter.execute)(interface, op, params, trace, Some(&matches))? {
         Output::Json(value) => {
             println!("{}", serde_json::to_string_pretty(&value)?);
             Ok(())
@@ -167,25 +176,45 @@ mod tests {
     #[test]
     fn every_callable_binding_has_a_unique_path_or_a_declared_input() {
         for adapter in ADAPTERS {
-            let mut commands = BTreeMap::new();
-            for binding in (adapter.bindings)() {
-                assert!(!binding.namespace().is_empty());
-                if let Some(contract) = binding.contract {
-                    assert!(commands.insert(contract.path, contract).is_none());
-                    assert!(binding.parent.is_none());
-                }
-            }
-            for binding in (adapter.bindings)() {
-                assert!(binding.command().is_some());
-                assert_eq!(binding.parent.is_some(), binding.parameter.is_some());
-                if let Some(parent) = binding.parent {
-                    let parser = commands[parent].parser();
-                    let name = binding.parameter.unwrap();
-                    assert!(
-                        parser.get_arguments().any(|arg| arg.get_id() == name),
-                        "missing {name} on {} {parent}",
-                        adapter.name
+            let mut namespaces = std::collections::BTreeSet::new();
+            for interface in adapter.interfaces {
+                assert!(namespaces.insert(interface.name));
+                let mut names = std::collections::BTreeSet::new();
+                let mut inputs = std::collections::BTreeSet::new();
+                let mut commands = BTreeMap::new();
+                for binding in interface.bindings() {
+                    assert_eq!(
+                        binding.namespace(),
+                        interface.name,
+                        "{} {}",
+                        adapter.name,
+                        binding.name
                     );
+                    assert!(names.insert(binding.name));
+                    assert!(
+                        !binding.name.is_empty() && !binding.name.contains(char::is_whitespace)
+                    );
+                    assert!(!binding.source.trim().is_empty() && !binding.usage.trim().is_empty());
+                    assert!(!binding.implementation.id.is_empty());
+                    if let Some(contract) = binding.contract {
+                        assert!(commands.insert(contract.path, contract).is_none());
+                        assert!(binding.parent.is_none());
+                        contract.parser().debug_assert();
+                    }
+                }
+                for binding in interface.bindings() {
+                    assert!(binding.command().is_some());
+                    assert_eq!(binding.parent.is_some(), binding.parameter.is_some());
+                    if let Some(parent) = binding.parent {
+                        let parser = commands[parent].parser();
+                        let name = binding.parameter.unwrap();
+                        assert!(inputs.insert((parent, name)));
+                        assert!(
+                            parser.get_arguments().any(|arg| arg.get_id() == name),
+                            "missing {name} on {} {parent}",
+                            adapter.name
+                        );
+                    }
                 }
             }
         }

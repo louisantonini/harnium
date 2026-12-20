@@ -1,6 +1,6 @@
 """Scoped Codex base/system instructions verification via non-interactive exec and local Responses fixture."""
 
-MEMBERS = ['launch.exec.instructions']
+MEMBERS = ['launch.exec.instructions', 'launch.exec.instructions-file']
 
 import json
 from pathlib import Path
@@ -52,10 +52,10 @@ with fx_mod.CodexFixture(default_text="local-instructions-ok") as fx:
         assert flag in exec_help.stdout, (flag, exec_help.stdout)
     assert not exec_help.stderr
 
-    caps = run_cli(["codex", "capabilities"], env=fx.env, cwd=fx.project)
+    caps = run_cli(["codex", "bindings"], env=fx.env, cwd=fx.project)
     assert caps.returncode == 0, caps.stderr
     caps_res = json.loads(caps.stdout)["result"]
-    instr_ref = caps_res["reference"]["launch.exec.instructions"]
+    instr_ref = caps_res["interfaces"]["cli"]["launch.exec.instructions"]
     assert instr_ref["implemented"] is True, instr_ref
     assert instr_ref["available"] is True, instr_ref
     assert instr_ref["command"] == "cli exec", instr_ref
@@ -107,14 +107,14 @@ with fx_mod.CodexFixture(default_text="local-instructions-ok") as fx:
     inline_payload = json.loads(res_inline.stdout)
     expected_trace = dict(
         harness="codex",
-        capability="launch.exec",
+        namespace="cli", binding="launch.exec",
         implementation="cli",
         outcome="dispatched",
         controls=["launch.exec.instructions"],
     )
     assert inline_payload["meta"] == dict(
         harness="codex",
-        capability="launch.exec",
+        namespace="cli", binding="launch.exec",
         implementation="cli",
         outcome="dispatched",
     ), inline_payload["meta"]
@@ -211,11 +211,11 @@ sys.exit(0)
     fake.chmod(0o700)
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
 
-    gated = run_cli(["codex", "capabilities"], env=env, cwd=work)
+    gated = run_cli(["codex", "bindings"], env=env, cwd=work)
     assert gated.returncode == 0, gated.stderr
     gated_res = json.loads(gated.stdout)["result"]
     assert gated_res["version_match"] is False
-    gated_instr = gated_res["reference"]["launch.exec.instructions"]
+    gated_instr = gated_res["interfaces"]["cli"]["launch.exec.instructions"]
     assert gated_instr["implemented"] is True
     assert gated_instr["available"] is True
     assert "verified" not in gated_instr

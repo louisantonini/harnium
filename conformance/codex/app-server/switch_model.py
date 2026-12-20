@@ -389,7 +389,7 @@ trust_level = "trusted"
         CODEX_HOME=str(codex_home),
     )
 
-    # 1. Command help and capabilities report.
+    # 1. Command help and bindings report.
     help_res = run_cli(
         ["codex", "--trace", "app-server", "session", "model", "--help"],
         env=env,
@@ -403,10 +403,10 @@ trust_level = "trusted"
     assert "--expect <CURRENT_MODEL>" in help_res.stdout
     assert not help_res.stderr
 
-    caps_res = run_cli(["codex", "capabilities"], env=env, cwd=proj)
+    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
     assert caps_res.returncode == 0, caps_res.stderr
     caps = json.loads(caps_res.stdout)["result"]
-    cap = caps["reference"]["session.thread.model.set"]
+    cap = caps["interfaces"]["app-server"]["session.thread.model.set"]
     assert cap["implemented"] is True
     assert cap["available"] is None
     assert cap["requires_instance"] is True
@@ -525,7 +525,7 @@ trust_level = "trusted"
         payload = json.loads(switch_res.stdout)
         assert payload["meta"] == {
             "harness": "codex",
-            "capability": "session.thread.model.set",
+            "namespace": "app-server", "binding": "session.thread.model.set",
             "implementation": "daemon",
             "outcome": "confirmed",
         }
@@ -698,7 +698,7 @@ trust_level = "trusted"
         records = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
         assert any(
             r.get("harness") == "codex"
-            and r.get("capability") == "session.thread.model.set"
+            and r.get("binding") == "session.thread.model.set"
             and r.get("implementation") == "daemon"
             and r.get("outcome") == "confirmed"
             for r in records

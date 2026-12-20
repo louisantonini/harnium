@@ -1,6 +1,6 @@
 """Integration checks with a disposable Claude home and local Messages API."""
 
-MEMBERS = ['attach', 'capabilities', 'cli.auto-mode.config', 'cli.auto-mode.defaults', 'cli.plugin.available', 'cli.plugin.configure', 'cli.plugin.list', 'cli.plugin.marketplace.list', 'cli.plugin.prune.preview', 'cli.plugin.validate', 'hook.SessionStart', 'hook.UserPromptSubmit', 'inspect', 'launch', 'list', 'logs', 'stop']
+MEMBERS = ['attach', 'cli.auto-mode.config', 'cli.auto-mode.defaults', 'cli.plugin.available', 'cli.plugin.configure', 'cli.plugin.list', 'cli.plugin.marketplace.list', 'cli.plugin.prune.preview', 'cli.plugin.validate', 'inspect', 'launch', 'list', 'logs', 'stop']
 
 import fcntl
 import pty
@@ -42,15 +42,15 @@ def check(home, port):
         assert record["meta"]["implementation"]=="cli" and record["meta"]["outcome"]=="observed"
         return json.dumps(record["result"])
 
-    caps = json.loads(cli("capabilities"))
+    caps = json.loads(cli("bindings"))
     assert caps["version_match"], caps["installed_version"]
-    assert sum(caps["groups"].values()) == caps["counts"]["implemented"]
-    assert all(item["source"] for item in caps["reference"].values())
+    assert sum(map(len, caps["interfaces"].values())) == caps["counts"]["implemented"]
+    assert all(item["source"] for item in (v for entries in caps["interfaces"].values() for v in entries.values()))
     assert all(item["implemented"] and item["command"] in caps["commands"]
-               for key, item in caps["reference"].items())
-    assert caps["reference"]["stop"]["available"] is None
-    assert "send" not in caps["reference"]
-    assert caps["counts"]["implemented"] == len(caps["reference"])
+               for entries in caps["interfaces"].values() for item in entries.values())
+    assert caps["interfaces"]["cli"]["stop"]["available"] is None
+    assert "send" not in caps["interfaces"]["cli"]
+    assert caps["counts"]["implemented"] == sum(map(len, caps["interfaces"].values()))
     assert caps["counts"]["commands"] == len(caps["commands"])
     assert set(caps["counts"]) == {"commands", "implemented"}
     assert invoke(*harnctl, "send").returncode != 0
@@ -139,7 +139,7 @@ print(json.dumps({"hookSpecificOutput":{"hookEventName":event,"additionalContext
         assert len(rows) == 1 and rows[0]["name"] == "orchid", rows
         sid = rows[0]["id"]
         assert json.loads(cli("cli inspect session", sid))["sessionId"] == rows[0]["sessionId"]
-        live = json.loads(cli("capabilities", "--instance", sid))["reference"]
+        live = json.loads(cli("bindings", "--instance", sid))["interfaces"]["cli"]
         assert live["stop"]["available"] and live["attach"]["available"]
         assert invoke(*harnctl, "cli", "stop", sid[:4]).returncode != 0
         cli("cli logs", sid)
@@ -174,7 +174,7 @@ print(json.dumps({"hookSpecificOutput":{"hookEventName":event,"additionalContext
             os.close(master)
         cli("cli stop", sid)
         assert json.loads(cli("cli inspect session", sid))["state"] == "stopped"
-        stopped = json.loads(cli("capabilities", "--instance", sid))["reference"]
+        stopped = json.loads(cli("bindings", "--instance", sid))["interfaces"]["cli"]
         assert not stopped["stop"]["available"] and stopped["inspect"]["available"], (stopped["stop"],cli("cli inspect session",sid))
         print("Background discovery, inspection, logs, attach and exact-id stop passed.")
     finally:

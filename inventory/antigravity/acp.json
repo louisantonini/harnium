@@ -64,8 +64,8 @@
     "description": "Set ACP session mode via session/set_config_option (configId=mode)"
   },
   "acp.session.model": {
-    "source": "agy acp · session/set_config_option · session/set_model",
-    "description": "Select the model for the active ACP session on this connection with exact model validation and same-connection readback (connection-local; does not persist across new connections or change other sessions)"
+    "source": "agy acp · session/set_config_option (configId=model)",
+    "description": "Set the ACP model configuration option with same-connection readback"
   },
   "acp.session.new": {
     "source": "agy acp · session/new",
@@ -74,6 +74,10 @@
   "acp.session.resume": {
     "source": "agy acp · initialize.agentCapabilities.sessionCapabilities.resume",
     "description": "Resume a session by ID without replaying history"
+  },
+  "acp.session.set-model": {
+    "source": "agy acp · session/set_model",
+    "description": "Select an advertised models entry with same-connection readback"
   },
   "acp.session.thought-level": {
     "source": "agy acp · session/set_config_option · thought_level",
@@ -94,6 +98,10 @@
   "acp.turn.events": {
     "source": "agy acp · session/new · session/resume · session/prompt · session/update",
     "description": "Submit a prompt and emit session, turn and usage events without message content"
+  },
+  "acp.turn.model": {
+    "source": "agy acp · session/set_config_option (configId=model) before session/prompt",
+    "description": "Select the model family before submitting the prompt"
   },
   "acp.turn.prompt": {
     "source": "agy acp · session/prompt · session/cancel",

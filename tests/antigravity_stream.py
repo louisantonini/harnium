@@ -145,7 +145,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # 1. Discovery reports acp.turn.text as implemented and bound to `acp turn stream`.
     caps_proc = subprocess.run(
-        [binary, "antigravity", "capabilities"],
+        [binary, "antigravity", "bindings"],
         env=base_env,
         cwd=root,
         capture_output=True,
@@ -156,7 +156,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert caps["version_match"] is True
     assert set(caps["counts"]) == {"commands", "implemented"}
     assert caps["commands"]["acp turn stream"] == "acp.turn.text"
-    turn_text = caps["reference"]["acp.turn.text"]
+    turn_text = caps["interfaces"]["acp"]["acp.turn.text"]
     assert turn_text["implemented"] is True
     assert turn_text["available"] is None
     assert turn_text["implementation"]["id"] == "acp"
@@ -197,7 +197,7 @@ with tempfile.TemporaryDirectory() as tmp:
         rec1 = json.loads(line1)
         assert rec1["meta"] == {
             "harness": "antigravity",
-            "capability": "acp.turn.text",
+            "namespace": "acp", "binding": "acp.turn.text",
             "implementation": "acp",
             "outcome": "observed",
         }
@@ -236,7 +236,7 @@ with tempfile.TemporaryDirectory() as tmp:
     trace_records = [json.loads(line) for line in trace.read_text().splitlines() if line.strip()]
     assert trace_records[-1] == {
         "harness": "antigravity",
-        "capability": "acp.turn.text",
+        "namespace": "acp", "binding": "acp.turn.text",
         "implementation": "acp",
         "outcome": "streamed",
     }

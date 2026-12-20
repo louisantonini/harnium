@@ -1,5 +1,5 @@
 //! Synthetic local-mock integration tests for guarded Antigravity ACP prompt cancellation
-//! (`capabilities::acp_cancel` + `interfaces::acp::AcpClient::request_interruptible`).
+//! (`bindings::acp_cancel` + `interfaces::acp::AcpClient::request_interruptible`).
 //!
 //! Verification scope: synthetic local Python stdio mock process only. Never invokes `agy` or
 //! `antigravity`, never accesses host user sessions or external networks, performs no external
@@ -11,8 +11,8 @@ mod interfaces {
     pub mod acp;
 }
 
-#[path = "../src/harnesses/antigravity/capabilities"]
-mod capabilities {
+#[path = "../src/harnesses/antigravity/bindings"]
+mod bindings {
     #[allow(dead_code)]
     pub mod acp_cancel;
     #[allow(dead_code)]
@@ -26,12 +26,12 @@ mod capabilities {
 mod acp_runtime;
 
 use acp_runtime::AcpSessionRuntime;
-use capabilities::acp_cancel::{
+use bindings::acp_cancel::{
     AcpCancelError, CancelConfig, CancelConfirmation, CancelDisposition, ManualInterruptGuard,
     SigintGuard, VERIFICATION_SCOPE, prompt_with_manual_cancel, prompt_with_sigint_cancel,
 };
-use capabilities::acp_session::SessionNewRequest;
-use capabilities::acp_turn::{PromptRequest, StopReason, TurnOutcome};
+use bindings::acp_session::SessionNewRequest;
+use bindings::acp_turn::{PromptRequest, StopReason, TurnOutcome};
 use interfaces::acp::{Config, Error as RpcError};
 use std::fs;
 use std::path::PathBuf;

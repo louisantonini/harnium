@@ -46,3 +46,25 @@ class Messages(BaseHTTPRequestHandler):
         event("message_delta", delta=dict(stop_reason="tool_use" if tool else "end_turn", stop_sequence=None),
               usage=dict(output_tokens=1))
         event("message_stop")
+
+
+def hook_receipt(event):
+    return dict(harness="claude", namespace="hooks", event="hook." + event["hook_event_name"])
+
+
+def observe_hook(event):
+    if len(sys.argv) > 2:
+        with Path(sys.argv[2]).open("a") as out:
+            print(json.dumps(hook_receipt(event)), file=out)
+
+
+def hook_observer():
+    """Record the native event at the handler, before any response is returned."""
+    if len(sys.argv) <= 2:
+        return ""
+    import inspect
+    path = str(Path(sys.argv[2]).resolve(strict=True))
+    return inspect.getsource(hook_receipt) + f"""
+with open({path!r}, "a") as out:
+    print(json.dumps(hook_receipt(event)), file=out)
+"""

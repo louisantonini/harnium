@@ -378,13 +378,13 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("capabilities", timeout=20.0)
+    caps_proc = invoke("bindings", timeout=20.0)
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr, caps_proc.stdout[:300])
     caps = json.loads(caps_proc.stdout)["result"]
 
     assert caps["version_match"], caps["installed_version"]
     for op_name, subcmd in (("queue.observe", "queue"), ("subagents.observe", "subagents")):
-        cap = caps["reference"][op_name]
+        cap = caps["interfaces"]["runtime"][op_name]
         assert cap["implemented"] is True, cap
         assert cap["available"] is None, cap
         assert cap["implementation"]["observation"] == "subscription", cap
@@ -475,10 +475,10 @@ def run_test(home: Path, port: int) -> None:
         instance, = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
-        connected = json.loads(invoke("capabilities", *target).stdout)["result"]
+        connected = json.loads(invoke("bindings", *target).stdout)["result"]
         assert connected["instance_id"] == instance
-        assert connected["reference"]["queue.observe"]["available"] is True
-        assert connected["reference"]["subagents.observe"]["available"] is True
+        assert connected["interfaces"]["runtime"]["queue.observe"]["available"] is True
+        assert connected["interfaces"]["runtime"]["subagents.observe"]["available"] is True
 
         # Live negative cases
         for subcmd in ("queue", "subagents"):
@@ -527,7 +527,7 @@ def run_test(home: Path, port: int) -> None:
         watch_b = stream("runtime", "observe", "queue", "--limit", "3", trace=False)
 
         queue_meta = {
-            "harness": "claude", "capability": "queue.observe",
+            "harness": "claude", "namespace": "runtime", "binding": "queue.observe",
             "implementation": "inspector",
             "outcome": "observed",
         }
@@ -616,7 +616,7 @@ def run_test(home: Path, port: int) -> None:
         sub_b = stream("runtime", "observe", "subagents", "--limit", "3", trace=False)
 
         sub_meta = {
-            "harness": "claude", "capability": "subagents.observe",
+            "harness": "claude", "namespace": "runtime", "binding": "subagents.observe",
             "implementation": "inspector",
             "outcome": "observed",
         }

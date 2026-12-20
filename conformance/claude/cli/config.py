@@ -47,15 +47,15 @@ def check(home, port):
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
         return p.stdout
 
-    caps = json.loads(cli("capabilities"))["result"]
+    caps = json.loads(cli("bindings"))["result"]
     assert caps["version_match"], caps["installed_version"]
-    sources_ref = caps["reference"]["cli.settings.sources"]
+    sources_ref = caps["interfaces"]["cli"]["cli.settings.sources"]
     assert (
         sources_ref["implemented"] is True
         and sources_ref["available"] is True
         and sources_ref["parameter"] == "setting-sources"
     ), sources_ref
-    settings_ref = caps["reference"]["cli.settings"]
+    settings_ref = caps["interfaces"]["cli"]["cli.settings"]
     assert (
         settings_ref["implemented"] is True
         and settings_ref["available"] is True

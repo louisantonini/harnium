@@ -103,7 +103,7 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
     if not trace_file.exists():
         trace_file.touch(mode=0o600)
 
-    # 1. Help & capabilities metadata.
+    # 1. Help & bindings metadata.
     help_res = run_cli(["codex", "--trace", "process", "instance", "list", "--help"], env=env_1, cwd=proj)
     assert help_res.returncode == 0, help_res.stderr
     assert "Usage: process instance list" in help_res.stdout
@@ -112,10 +112,10 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
     assert "--socket <PATH>" in help_res.stdout
     assert not help_res.stderr
 
-    caps_res = run_cli(["codex", "capabilities"], env=env_1, cwd=proj)
+    caps_res = run_cli(["codex", "bindings"], env=env_1, cwd=proj)
     assert caps_res.returncode == 0, caps_res.stderr
     caps = json.loads(caps_res.stdout)["result"]
-    inst_cap = caps["reference"]["instance.process.list"]
+    inst_cap = caps["interfaces"]["process"]["instance.process.list"]
     assert inst_cap["implemented"] is True, inst_cap
     assert inst_cap["available"] is True, inst_cap
     assert inst_cap["requires_instance"] is False, inst_cap
@@ -132,7 +132,7 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
     empty_payload = json.loads(empty_proj.stdout)
     assert empty_payload["meta"] == dict(
         harness="codex",
-        capability="instance.process.list",
+        namespace="process", binding="instance.process.list",
         implementation="local-process",
         outcome="observed",
     )
@@ -423,7 +423,7 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
     assert (
         dict(
             harness="codex",
-            capability="instance.process.list",
+            namespace="process", binding="instance.process.list",
             implementation="local-process",
             outcome="observed",
         )
@@ -443,6 +443,6 @@ with tempfile.TemporaryDirectory(prefix="harnctl-cxi-ver-") as tmp:
         cwd=work,
     )
     assert gated.returncode != 0 and not gated.stdout
-    assert "binding unavailable" in gated.stderr or "operation unavailable" in gated.stderr or "unsupported Codex revision" in gated.stderr, gated.stderr
+    assert "unsupported Codex revision" in gated.stderr, gated.stderr
 
 print("Codex isolated instance discovery passed.")

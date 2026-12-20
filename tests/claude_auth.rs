@@ -106,7 +106,7 @@ exit 1
         body["meta"],
         json!({
             "harness": "claude",
-            "capability": "cli.auth.status",
+            "namespace": "cli", "binding": "cli.auth.status",
             "implementation": "cli",
             "outcome": "observed"
         })

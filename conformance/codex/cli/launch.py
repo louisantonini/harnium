@@ -1,6 +1,6 @@
 """Scoped Codex adapter verification: discovery, version gating, help, trace, and PTY launch handoff."""
 
-MEMBERS = ['capabilities', 'launch.control.model', 'launch.interactive']
+MEMBERS = ['launch.control.model', 'launch.interactive']
 
 import fcntl
 import json
@@ -34,7 +34,7 @@ def run_cli(args, *, env, cwd):
 
 
 def run_pty_launch(args, *, env, cwd, expect_bytes, type_after=None, timeout=10.0):
-    """Run harnctl codex launch in a disposable PTY and return cleaned terminal output."""
+    """Run harnctl codex cli launch in a disposable PTY and return cleaned terminal output."""
     master, slave = pty.openpty()
     try:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
@@ -136,11 +136,11 @@ trust_level = "trusted"
     assert "claude" in root_help.stdout and "codex" in root_help.stdout
     assert not root_help.stderr
 
-    # Harness help lists capabilities and interface-prefixed commands, and emits no trace.
+    # Harness help lists bindings and interface-prefixed commands, and emits no trace.
     codex_help = run_cli(["codex", "--trace", "--help"], env=env, cwd=proj)
     assert codex_help.returncode == 0, codex_help.stderr
     assert "harnctl codex" in codex_help.stdout
-    assert "capabilities" in codex_help.stdout
+    assert "bindings" in codex_help.stdout
     assert "cli launch" in codex_help.stdout
     assert "cli exec" in codex_help.stdout
     assert "process instance list" in codex_help.stdout
@@ -162,9 +162,9 @@ trust_level = "trusted"
         assert not iface_help.stderr
 
     # Command help prints clap usage and emits no trace.
-    cap_help = run_cli(["codex", "--trace", "capabilities", "--help"], env=env, cwd=proj)
+    cap_help = run_cli(["codex", "--trace", "bindings", "--help"], env=env, cwd=proj)
     assert cap_help.returncode == 0, cap_help.stderr
-    assert "Usage: capabilities" in cap_help.stdout
+    assert "Usage: bindings" in cap_help.stdout
     assert not cap_help.stderr
 
     launch_help = run_cli(["codex", "--trace", "cli", "launch", "--help"], env=env, cwd=proj)
@@ -190,12 +190,12 @@ trust_level = "trusted"
     unknown_help = run_cli(["codex", "hooks", "session-start", "--help"], env=env, cwd=proj)
     assert unknown_help.returncode != 0 and "unknown interface or command" in unknown_help.stderr, unknown_help.stderr
 
-    # Real codex capabilities with --trace to stderr.
-    traced = run_cli(["codex", "--trace", "capabilities"], env=env, cwd=proj)
+    # Real codex bindings with --trace to stderr.
+    traced = run_cli(["codex", "--trace", "bindings"], env=env, cwd=proj)
     assert traced.returncode == 0, traced.stderr
     payload = json.loads(traced.stdout)
     assert payload["meta"] == dict(
-        harness="codex", capability="capabilities", implementation="cli", outcome="observed"
+        harness="codex", namespace="adapter", binding="bindings", implementation="cli", outcome="observed"
     )
     assert json.loads(traced.stderr.strip()) == payload["meta"]
 
@@ -204,35 +204,34 @@ trust_level = "trusted"
     assert res["installed_version"] == "0.179.0"
     assert res["reference_version"] == "0.179.0"
     assert res["version_match"] is True
-    assert res["counts"] == {"commands": len(res["commands"]), "implemented": len(res["reference"])}
+    assert res["counts"] == {"commands": len(res["commands"]), "implemented": sum(map(len, res["interfaces"].values()))}
     for path, key in res["commands"].items():
-        assert res["reference"][key]["contract"]["command"] == path
-    assert res["reference"]["capabilities"]["implemented"] is True
-    assert res["reference"]["capabilities"]["available"] is True
-    assert res["reference"]["launch.interactive"]["implemented"] is True
-    assert res["reference"]["launch.interactive"]["available"] is True
-    assert res["reference"]["launch.interactive"]["command"] == "cli launch"
-    assert res["reference"]["launch.interactive"]["contract"]["output"]["mode"] == "handoff"
-    assert res["reference"]["launch.control.model"]["implemented"] is True
-    assert res["reference"]["launch.control.model"]["available"] is True
-    assert res["reference"]["launch.control.model"]["command"] == "cli launch"
-    assert res["reference"]["launch.control.model"]["parameter"] == "model"
-    assert res["reference"]["launch.control.resume"]["implemented"] is True
-    assert res["reference"]["launch.control.resume"]["available"] is True
-    assert res["reference"]["launch.control.fork"]["implemented"] is True
-    assert res["reference"]["launch.control.fork"]["available"] is True
-    assert res["reference"]["launch.exec"]["implemented"] is True
-    assert res["reference"]["launch.exec"]["available"] is True
-    for name, binding in res["reference"].items():
+        assert res["interfaces"]["adapter" if path == "bindings" else path.split()[0]][key]["contract"]["command"] == path
+    assert res["interfaces"]["adapter"]["bindings"]["implemented"] is True
+    assert res["interfaces"]["adapter"]["bindings"]["available"] is True
+    assert res["interfaces"]["cli"]["launch.interactive"]["implemented"] is True
+    assert res["interfaces"]["cli"]["launch.interactive"]["available"] is True
+    assert res["interfaces"]["cli"]["launch.interactive"]["command"] == "cli launch"
+    assert res["interfaces"]["cli"]["launch.interactive"]["contract"]["output"]["mode"] == "handoff"
+    assert res["interfaces"]["cli"]["launch.control.model"]["implemented"] is True
+    assert res["interfaces"]["cli"]["launch.control.model"]["available"] is True
+    assert res["interfaces"]["cli"]["launch.control.model"]["command"] == "cli launch"
+    assert res["interfaces"]["cli"]["launch.control.model"]["parameter"] == "model"
+    assert res["interfaces"]["cli"]["launch.control.resume"]["implemented"] is True
+    assert res["interfaces"]["cli"]["launch.control.resume"]["available"] is True
+    assert res["interfaces"]["cli"]["launch.control.fork"]["implemented"] is True
+    assert res["interfaces"]["cli"]["launch.control.fork"]["available"] is True
+    assert res["interfaces"]["cli"]["launch.exec"]["implemented"] is True
+    assert res["interfaces"]["cli"]["launch.exec"]["available"] is True
+    for name, binding in ((k,v) for entries in res["interfaces"].values() for k,v in entries.items()):
         assert binding["implemented"] is True, name
         assert binding["available"] is (None if binding["requires_instance"] else True), name
-    assert sum(res["groups"].values()) == len(res["reference"])
 
     # --trace=PATH appends JSON receipts to a file.
     trace_file = trace_arg if trace_arg is not None else root / "trace.jsonl"
     if not trace_file.exists():
         trace_file.touch(mode=0o600)
-    to_file = run_cli(["codex", f"--trace={trace_file}", "capabilities"], env=env, cwd=proj)
+    to_file = run_cli(["codex", f"--trace={trace_file}", "bindings"], env=env, cwd=proj)
     assert to_file.returncode == 0, to_file.stderr
     assert not to_file.stderr
 
@@ -274,7 +273,7 @@ trust_level = "trusted"
     assert payload["meta"] in lines
     assert (
         dict(
-            harness="codex", capability="launch.interactive",
+            harness="codex", namespace="cli", binding="launch.interactive",
             implementation="cli",
             outcome="handoff_requested",
             controls=[],
@@ -283,7 +282,7 @@ trust_level = "trusted"
     )
     assert (
         dict(
-            harness="codex", capability="launch.interactive",
+            harness="codex", namespace="cli", binding="launch.interactive",
             implementation="cli",
             outcome="handoff_requested",
             controls=["launch.control.model"],
@@ -311,7 +310,7 @@ sys.exit(42)
     fake.chmod(0o700)
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
 
-    gated = run_cli(["codex", "--trace", "capabilities"], env=env, cwd=work)
+    gated = run_cli(["codex", "--trace", "bindings"], env=env, cwd=work)
     assert gated.returncode == 0, gated.stderr
     gated_payload = json.loads(gated.stdout)
     assert json.loads(gated.stderr.strip()) == gated_payload["meta"]
@@ -319,10 +318,10 @@ sys.exit(42)
     assert gated_res["installed_version"] == "0.178.0"
     assert gated_res["version_match"] is False
     assert gated_res["counts"] == res["counts"]
-    assert "verified" not in gated_res["reference"]["capabilities"]
-    assert gated_res["reference"]["launch.interactive"]["available"] is True
-    assert gated_res["reference"]["launch.control.model"]["available"] is True
-    assert gated_res["reference"]["session.thread.list"]["available"] is False
+    assert "verified" not in gated_res["interfaces"]["adapter"]["bindings"]
+    assert gated_res["interfaces"]["cli"]["launch.interactive"]["available"] is True
+    assert gated_res["interfaces"]["cli"]["launch.control.model"]["available"] is True
+    assert gated_res["interfaces"]["app-server"]["session.thread.list"]["available"] is False
 
     # Guarded failures must reject before launching codex.
     for bad in (
@@ -387,7 +386,7 @@ sys.exit(42)
         "resume $not_expanded",
     ]
     assert json.loads(handoff.stderr.strip()) == dict(
-        harness="codex", capability="launch.interactive",
+        harness="codex", namespace="cli", binding="launch.interactive",
         implementation="cli",
         outcome="handoff_requested",
         controls=["launch.control.model"],
@@ -395,12 +394,12 @@ sys.exit(42)
 
     # Unrecognized version fails and records unknown trace outcome.
     fake.write_text("#!/bin/sh\necho 'garbage output string'\n")
-    bad = run_cli(["codex", "--trace", "capabilities"], env=env, cwd=work)
+    bad = run_cli(["codex", "--trace", "bindings"], env=env, cwd=work)
     assert bad.returncode != 0 and not bad.stdout
     trace_lines = [l for l in bad.stderr.splitlines() if l.startswith("{")]
     assert len(trace_lines) == 1
     assert json.loads(trace_lines[0]) == dict(
-        harness="codex", capability="capabilities", implementation="cli", outcome="unknown"
+        harness="codex", namespace="adapter", binding="bindings", implementation="cli", outcome="unknown"
     )
 
 print("Codex discovery, version gating, guarded --model, passthrough, and PTY launch handoff passed.")

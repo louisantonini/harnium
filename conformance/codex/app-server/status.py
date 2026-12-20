@@ -348,10 +348,10 @@ trust_level = "trusted"
     assert not help_res.stderr
 
     # Capabilities report advertises protocol.turn.status as instance-scoped read operation.
-    caps_res = run_cli(["codex", "capabilities"], env=env, cwd=proj)
+    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
     assert caps_res.returncode == 0, caps_res.stderr
     caps = json.loads(caps_res.stdout)["result"]
-    entry = caps["reference"]["protocol.turn.status"]
+    entry = caps["interfaces"]["app-server"]["protocol.turn.status"]
     assert entry["implemented"] is True, entry
     assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
@@ -407,7 +407,7 @@ trust_level = "trusted"
             idle_body = json.loads(idle_res.stdout)
             assert idle_body["meta"] == dict(
                 harness="codex",
-                capability="protocol.turn.status",
+                namespace="app-server", binding="protocol.turn.status",
                 implementation="daemon",
                 outcome="observed",
             )
@@ -451,7 +451,7 @@ trust_level = "trusted"
             active_body = json.loads(active_res.stdout)
             assert active_body["meta"] == dict(
                 harness="codex",
-                capability="protocol.turn.status",
+                namespace="app-server", binding="protocol.turn.status",
                 implementation="daemon",
                 outcome="observed",
             )
@@ -522,7 +522,7 @@ trust_level = "trusted"
         assert (
             dict(
                 harness="codex",
-                capability="protocol.turn.status",
+                namespace="app-server", binding="protocol.turn.status",
                 implementation="daemon",
                 outcome="observed",
             )
@@ -607,6 +607,6 @@ with tempfile.TemporaryDirectory(prefix="harnctl-cxst-ver-") as tmp:
         cwd=work,
     )
     assert gated.returncode != 0 and not gated.stdout
-    assert "binding unavailable" in gated.stderr or "operation unavailable" in gated.stderr or "unsupported Codex revision" in gated.stderr, gated.stderr
+    assert "unsupported Codex revision" in gated.stderr, gated.stderr
 
 print("Codex isolated daemon read-only active turn status inspection passed.")

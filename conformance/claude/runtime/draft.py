@@ -65,12 +65,12 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("capabilities", timeout=20.0)
+    caps_proc = invoke("bindings", timeout=20.0)
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr, caps_proc.stdout[:300])
     caps = json.loads(caps_proc.stdout)["result"]
 
     assert caps["version_match"]
-    assert caps["reference"]["draft"]["available"] is None
+    assert caps["interfaces"]["runtime"]["draft"]["available"] is None
     assert invoke("runtime", "inspect", "draft", "--socket", str(sock)).returncode != 0
     existing = home / "occupied"
     existing.write_text("unchanged")
@@ -163,7 +163,7 @@ def run_test(home: Path, port: int) -> None:
             result = invoke("runtime", "inspect", operation, "--socket", str(sock))
             assert result.returncode == 0, (operation, result.stderr)
             record=json.loads(result.stdout)
-            assert record["meta"] == {"harness":"claude","capability":operation,"implementation":"inspector","outcome":"observed"}
+            assert record["meta"] == {"harness":"claude","namespace": "runtime", "binding":operation,"implementation":"inspector","outcome":"observed"}
             return record["result"]
 
         actions = read("actions")["actions"]
@@ -176,9 +176,9 @@ def run_test(home: Path, port: int) -> None:
         assert json.loads(invoke("cli", "inspect", "session", instance).stdout)["result"]["pid"] == proc.pid
         assert json.loads(invoke("runtime", "inspect", "turn.status", *target).stdout)["result"] == idle
         assert invoke("runtime", "inspect", "draft", "--socket", str(sock), "--instance", "unknown").returncode != 0
-        connected = json.loads(invoke("capabilities", *target).stdout)["result"]
+        connected = json.loads(invoke("bindings", *target).stdout)["result"]
         assert connected["instance_id"] == instance
-        assert connected["reference"]["draft"]["available"] is True
+        assert connected["interfaces"]["runtime"]["draft"]["available"] is True
         assert read("turn.status") == idle
         assert read("queue") == {"messages": []}
         def stream(*command):
@@ -202,7 +202,7 @@ def run_test(home: Path, port: int) -> None:
         edit = invoke("runtime", "draft","edit",*target,"--text",value,"--expect","café")
         assert edit.returncode == 0, (edit.stderr, edit.stdout)
         assert json.loads(edit.stdout) == {
-            "meta": {"harness":"claude","capability": "draft.edit", "implementation": "inspector", "outcome": "confirmed"},
+            "meta": {"harness":"claude","namespace": "runtime", "binding": "draft.edit", "implementation": "inspector", "outcome": "confirmed"},
             "result": {"text": value, "cursor_offset": value_u16},
         }
         expect(value, value_u16)
@@ -225,7 +225,7 @@ def run_test(home: Path, port: int) -> None:
             moved = invoke("runtime", "draft", "cursor", *target, "--expect", emoji_draft, "--expect-cursor", str(cur), "--offset", str(nxt))
             assert moved.returncode == 0, (nxt, moved.stderr, moved.stdout)
             assert json.loads(moved.stdout) == {
-                "meta": {"harness":"claude","capability": "draft.cursor", "implementation": "inspector", "outcome": "confirmed"},
+                "meta": {"harness":"claude","namespace": "runtime", "binding": "draft.cursor", "implementation": "inspector", "outcome": "confirmed"},
                 "result": {"text": emoji_draft, "cursor_offset": nxt},
             }
             expect(emoji_draft, nxt)
@@ -242,7 +242,7 @@ def run_test(home: Path, port: int) -> None:
         assert ins1.returncode == 0, (ins1.stderr, ins1.stdout)
         draft_after_1 = "a🎨🚀é"
         assert json.loads(ins1.stdout) == {
-            "meta": {"harness":"claude","capability": "draft.insert", "implementation": "inspector", "outcome": "confirmed"},
+            "meta": {"harness":"claude","namespace": "runtime", "binding": "draft.insert", "implementation": "inspector", "outcome": "confirmed"},
             "result": {"text": draft_after_1, "cursor_offset": 5},
         }
         expect(draft_after_1, 5)

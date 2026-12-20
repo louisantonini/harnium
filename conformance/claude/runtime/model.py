@@ -197,16 +197,16 @@ def run_default_and_switching(port: int) -> None:
             wait_ready()
 
             # Discovery reports model and model.set
-            caps_no_sock = json.loads(invoke("capabilities", timeout=20.0).stdout)["result"]
+            caps_no_sock = json.loads(invoke("bindings", timeout=20.0).stdout)["result"]
             assert caps_no_sock["version_match"]
-            assert caps_no_sock["reference"]["model"]["available"] is None
-            assert caps_no_sock["reference"]["model.set"]["available"] is None
+            assert caps_no_sock["interfaces"]["runtime"]["model"]["available"] is None
+            assert caps_no_sock["interfaces"]["runtime"]["model.set"]["available"] is None
 
             caps_live = json.loads(
-                invoke("capabilities", "--socket", str(sock), timeout=20.0).stdout
+                invoke("bindings", "--socket", str(sock), timeout=20.0).stdout
             )["result"]
-            assert caps_live["reference"]["model"]["available"] is True
-            assert caps_live["reference"]["model.set"]["available"] is True
+            assert caps_live["interfaces"]["runtime"]["model"]["available"] is True
+            assert caps_live["interfaces"]["runtime"]["model.set"]["available"] is True
 
             # Respect --instance identity: fake session with mismatched PID must fail closed
             sessions_dir = config / "sessions"
@@ -234,7 +234,7 @@ def run_default_and_switching(port: int) -> None:
             rec = json.loads(insp.stdout)
             assert rec["meta"] == {
                 "harness": "claude",
-                "capability": "model",
+                "namespace": "runtime", "binding": "model",
                 "implementation": "inspector",
                 "outcome": "observed",
             }
@@ -277,7 +277,7 @@ def run_default_and_switching(port: int) -> None:
             sw1_rec = json.loads(sw1.stdout)
             assert sw1_rec["meta"] == {
                 "harness": "claude",
-                "capability": "model.set",
+                "namespace": "runtime", "binding": "model.set",
                 "implementation": "inspector",
                 "outcome": "confirmed",
             }

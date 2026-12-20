@@ -200,17 +200,17 @@ fn sample_populated() -> Value {
 }
 
 #[test]
-fn capabilities_exposes_subagents_details_and_gates_version() {
+fn bindings_exposes_subagents_details_and_gates_version() {
     let dir = temp_dir("harnctl-agents-caps");
     write_fake_claude(&dir, "2.1.332");
-    let out = run_harnctl(&dir, &["capabilities"]);
+    let out = run_harnctl(&dir, &["bindings"]);
     assert!(
         out.status.success(),
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
     let payload: Value = serde_json::from_slice(&out.stdout).unwrap();
-    let entry = &payload["result"]["reference"]["subagents.details"];
+    let entry = &payload["result"]["interfaces"]["runtime"]["subagents.details"];
     assert_eq!(entry["implemented"], true);
     assert_eq!(entry["available"], Value::Null);
     assert_eq!(entry["command"], "runtime inspect subagents.details");
@@ -230,12 +230,12 @@ fn capabilities_exposes_subagents_details_and_gates_version() {
     );
 
     write_fake_claude(&dir, "2.1.999");
-    let mismatched = run_harnctl(&dir, &["capabilities"]);
+    let mismatched = run_harnctl(&dir, &["bindings"]);
     assert!(mismatched.status.success());
     let mismatched_payload: Value = serde_json::from_slice(&mismatched.stdout).unwrap();
     assert_eq!(mismatched_payload["result"]["version_match"], false);
     assert_eq!(
-        mismatched_payload["result"]["reference"]["subagents.details"]["available"],
+        mismatched_payload["result"]["interfaces"]["runtime"]["subagents.details"]["available"],
         false
     );
     let _ = fs::remove_dir_all(&dir);
@@ -271,7 +271,7 @@ fn inspect_empty_and_filtered_via_mock_socket() {
         body["meta"],
         json!({
             "harness": "claude",
-            "capability": "subagents.details",
+            "namespace": "runtime", "binding": "subagents.details",
             "implementation": "inspector",
             "outcome": "observed"
         })
@@ -437,7 +437,7 @@ fn fails_closed_on_ambiguous_state_bad_shape_socket_identity_and_bad_inputs() {
 #[test]
 fn js_extractor_enforces_privacy_stable_ids_and_ambiguous_runtime_guards() {
     let script_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("src/harnesses/claude/capabilities/conversation/agent_details.js");
+        .join("src/harnesses/claude/bindings/conversation/agent_details.js");
     let js_source = fs::read_to_string(&script_path).unwrap();
 
     let harness = format!(

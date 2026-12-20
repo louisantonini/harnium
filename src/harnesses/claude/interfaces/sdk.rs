@@ -191,7 +191,7 @@ pub fn subagent_messages(args: &clap::ArgMatches) -> Result<Output> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::harnesses::claude::capabilities::session::BINDINGS;
+    use crate::harnesses::claude::bindings::session::BINDINGS;
 
     fn list_parser() -> clap::Command {
         BINDINGS

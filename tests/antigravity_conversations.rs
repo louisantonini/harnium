@@ -117,7 +117,7 @@ fn default_limit_is_20_and_reports_native_account_wide_output() {
 
     let payload: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(payload["meta"]["harness"], "antigravity");
-    assert_eq!(payload["meta"]["capability"], "session.conversations.list");
+    assert_eq!(payload["meta"]["binding"], "session.conversations.list");
     assert_eq!(payload["meta"]["implementation"], "cli");
     assert_eq!(payload["meta"]["outcome"], "observed");
 
@@ -137,7 +137,7 @@ fn default_limit_is_20_and_reports_native_account_wide_output() {
 
     let traces = env.trace_records();
     assert_eq!(traces.len(), 1);
-    assert_eq!(traces[0]["capability"], "session.conversations.list");
+    assert_eq!(traces[0]["binding"], "session.conversations.list");
     assert_eq!(traces[0]["implementation"], "cli");
     assert_eq!(traces[0]["outcome"], "observed");
 }
@@ -256,9 +256,9 @@ fn invalid_limits_and_project_flag_are_rejected_without_invoking_conversations_l
 }
 
 #[test]
-fn capabilities_distinguishes_native_account_wide_list_from_acp_project_list() {
+fn bindings_distinguishes_native_account_wide_list_from_acp_project_list() {
     let env = FakeAgyEnv::new("caps", STANDARD_FAKE_AGY);
-    let output = env.run(&["capabilities"]);
+    let output = env.run(&["bindings"]);
     assert!(
         output.status.success(),
         "stderr: {}",
@@ -274,7 +274,7 @@ fn capabilities_distinguishes_native_account_wide_list_from_acp_project_list() {
     );
     assert_eq!(result["commands"]["acp session list"], "acp.session.list");
 
-    let conv = &result["reference"]["session.conversations.list"];
+    let conv = &result["interfaces"]["cli"]["session.conversations.list"];
     assert_eq!(conv["implemented"], true);
     assert!(conv.get("verified").is_none());
     assert!(conv["available"].is_null());
@@ -296,7 +296,7 @@ fn capabilities_distinguishes_native_account_wide_list_from_acp_project_list() {
     );
     assert!(!conv_inputs.iter().any(|i| i["name"] == "project"));
 
-    let acp_list = &result["reference"]["acp.session.list"];
+    let acp_list = &result["interfaces"]["acp"]["acp.session.list"];
     let acp_inputs = acp_list["contract"]["inputs"].as_array().unwrap();
     assert!(
         acp_inputs

@@ -161,7 +161,7 @@ with tempfile.TemporaryDirectory() as tmp:
     stdout1, stderr1 = proc1.communicate(timeout=10)
     assert proc1.returncode == 0, f"expected 0, got {proc1.returncode}: stderr={stderr1!r}"
     payload1 = json.loads(stdout1)
-    assert payload1["meta"]["capability"] == "acp.turn.prompt"
+    assert payload1["meta"]["binding"] == "acp.turn.prompt"
     assert payload1["meta"]["outcome"] == "confirmed"
     res1 = payload1["result"]
     assert res1["session_id"] == "cli-sess-1"

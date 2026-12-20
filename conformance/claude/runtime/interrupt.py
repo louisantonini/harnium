@@ -144,15 +144,15 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("capabilities", timeout=20.0)
+    caps_proc = invoke("bindings", timeout=20.0)
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr, caps_proc.stdout[:300])
     caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"], caps["installed_version"]
 
     for op in ("turn.active", "turn.cancel"):
-        assert caps["reference"][op]["implemented"] is True, op
-        assert caps["reference"][op]["available"] is None, op
-    assert "turn.interrupt" not in caps["reference"]
+        assert caps["interfaces"]["runtime"][op]["implemented"] is True, op
+        assert caps["interfaces"]["runtime"][op]["available"] is None, op
+    assert "turn.interrupt" not in caps["interfaces"]["runtime"]
 
     # Pre-launch negative cases
     assert invoke("runtime", "inspect", "turn.active").returncode != 0
@@ -224,10 +224,10 @@ def run_test(home: Path, port: int) -> None:
         instance, = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
-        connected = json.loads(invoke("capabilities", *target).stdout)["result"]
+        connected = json.loads(invoke("bindings", *target).stdout)["result"]
         assert connected["instance_id"] == instance
-        assert connected["reference"]["turn.active"]["available"] is True
-        assert connected["reference"]["turn.cancel"]["available"] is True
+        assert connected["interfaces"]["runtime"]["turn.active"]["available"] is True
+        assert connected["interfaces"]["runtime"]["turn.cancel"]["available"] is True
 
         def read_active():
             res = invoke("runtime", "inspect", "turn.active", *target)
@@ -235,7 +235,7 @@ def run_test(home: Path, port: int) -> None:
             rec = json.loads(res.stdout)
             assert rec["meta"] == {
                 "harness": "claude",
-                "capability": "turn.active",
+                "namespace": "runtime", "binding": "turn.active",
                 "implementation": "inspector",
                 "outcome": "observed",
             }
@@ -315,7 +315,7 @@ def run_test(home: Path, port: int) -> None:
         rec2 = json.loads(cancelled2.stdout)
         assert rec2["meta"] == {
             "harness": "claude",
-            "capability": "turn.cancel",
+            "namespace": "runtime", "binding": "turn.cancel",
             "implementation": "inspector",
             "outcome": "confirmed",
         }, rec2

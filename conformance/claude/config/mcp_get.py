@@ -63,11 +63,11 @@ def run_test(home: Path) -> None:
                     text=True,
                 )
 
-            caps_proc = invoke(*harnctl, "capabilities")
+            caps_proc = invoke(*harnctl, "bindings")
             assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr)
             caps = json.loads(caps_proc.stdout)["result"]
             assert caps["version_match"], caps["installed_version"]
-            ref = caps["reference"]["cli.mcp.get"]
+            ref = caps["interfaces"]["config"]["cli.mcp.get"]
             assert ref["implemented"] is True, ref
             assert ref["available"] is True, ref
             assert ref["command"] == "config mcp get", ref
@@ -144,7 +144,7 @@ def run_test(home: Path) -> None:
             local_doc = json.loads(got_local.stdout)
             assert local_doc["meta"] == {
                 "harness": "claude",
-                "capability": "cli.mcp.get",
+                "namespace": "config", "binding": "cli.mcp.get",
                 "implementation": "local-config",
                 "outcome": "observed",
             }

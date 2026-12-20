@@ -1,4 +1,4 @@
-//! Dedicated adapter-local runtime connecting `capabilities::acp_options` to
+//! Dedicated adapter-local runtime connecting `bindings::acp_options` to
 //! `acp_runtime::AcpSessionRuntime` for Antigravity CLI (`1.5.31`).
 //!
 //! # Responsibilities
@@ -25,14 +25,14 @@ use serde_json::{Map, Value, json};
 use std::fmt;
 
 use super::acp_runtime::{AcpRuntimeError, AcpSessionRuntime};
-use super::capabilities::acp_options::{
+use super::bindings::acp_options::{
     JSONRPC_VERSION, METHOD_SESSION_SET_MODE, METHOD_SESSION_UPDATE, ModelOptionView,
     ModelSelectionMethod, ModelSource, OptionsError, RequestId as OptionsRequestId,
     ResolvedModelState, SelectionStatus, SessionConfigOption, SessionModeState, SessionModelState,
     SessionOptionsSnapshot, SessionOptionsTracker, SetModeOutcome, SetModelOutcome,
     ThoughtLevelOptionView, UPDATE_CONFIG_OPTION, UPDATE_CURRENT_MODE, UpdateDisposition,
 };
-use super::capabilities::acp_session::{
+use super::bindings::acp_session::{
     AcpSessionError, LoadedSession, METHOD_SESSION_LOAD, METHOD_SESSION_RESUME, SessionCapability,
     SessionConfigOption as WireConfigOption, SessionLoadRequest, SessionLoadResponse,
     SessionMode as WireSessionMode, SessionModeState as WireModeState,
@@ -40,7 +40,7 @@ use super::capabilities::acp_session::{
     SessionNewResponse, SessionResumeRequest, SessionResumeResponse,
     SessionUpdate as WireSessionUpdate, SessionUpdateKind,
 };
-use super::capabilities::acp_turn::{SessionUpdate as TurnSessionUpdate, TurnSummary};
+use super::bindings::acp_turn::{SessionUpdate as TurnSessionUpdate, TurnSummary};
 use super::interfaces::acp::{Error as RpcError, Notification};
 
 /// Explicit verification boundary for this adapter options runtime.
@@ -169,39 +169,24 @@ impl SetModeGuard {
 }
 
 /// Guard preconditions and optional metadata for [`AcpOptionsRuntime::set_model`].
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SetModelGuard {
-    /// If set, fail closed before sending any wire request unless the currently tracked
-    /// resolved model equals this exact model ID (without conflict).
     pub expected_current_model_id: Option<String>,
-    /// Optional explicit wire method override (`session/set_config_option` vs `session/set_model`).
-    /// When `None`, automatically prefers `session/set_config_option` when a `category: "model"`
-    /// select option is present and falls back to `session/set_model` when `models` is present.
-    pub method: Option<ModelSelectionMethod>,
-    /// Optional `_meta` object attached to the model selection JSON-RPC params.
+    pub method: ModelSelectionMethod,
     pub meta: Option<Map<String, Value>>,
 }
 
 impl SetModelGuard {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn expect_current(model_id: impl Into<String>) -> Self {
+    pub fn new(method: ModelSelectionMethod) -> Self {
         Self {
-            expected_current_model_id: Some(model_id.into()),
-            method: None,
+            expected_current_model_id: None,
+            method,
             meta: None,
         }
     }
 
     pub fn with_expected_current(mut self, model_id: impl Into<String>) -> Self {
         self.expected_current_model_id = Some(model_id.into());
-        self
-    }
-
-    pub fn with_method(mut self, method: ModelSelectionMethod) -> Self {
-        self.method = Some(method);
         self
     }
 
@@ -834,7 +819,8 @@ impl AcpOptionsRuntime {
                 let reported_models_current = fresh_from_load
                     .models()
                     .map(|m| (m.current_model_id.clone(), m.selection_status()));
-                let reported_config_options = fresh_from_load.config_options().map(ToOwned::to_owned);
+                let reported_config_options =
+                    fresh_from_load.config_options().map(ToOwned::to_owned);
                 let replayed_updates = self.apply_loaded_session(&loaded)?;
                 let reported_mode_id = snapshot
                     .modes
@@ -941,8 +927,7 @@ impl AcpOptionsRuntime {
         target_model_id: &str,
         guard: &SetModelGuard,
     ) -> Result<SetModelReport, OptionsRuntimeError> {
-        let preflight_updates =
-            self.drain_client_notifications(runtime, METHOD_SESSION_UPDATE)?;
+        let preflight_updates = self.drain_client_notifications(runtime, METHOD_SESSION_UPDATE)?;
 
         if let Some(expected) = &guard.expected_current_model_id {
             if expected.trim().is_empty() {
@@ -951,19 +936,13 @@ impl AcpOptionsRuntime {
                 )
                 .into());
             }
-            let selected_namespace = guard
-                .method
-                .clone()
-                .or_else(|| self.tracker.active_model_namespace());
-            let actual_in_namespace = selected_namespace
-                .as_ref()
-                .and_then(|m| self.tracker.current_model_for_method(m));
+            let actual_in_namespace = self.tracker.current_model_for_method(&guard.method);
             let matches_expected = actual_in_namespace
                 .as_ref()
                 .is_some_and(|(model_id, _)| model_id == expected);
             if !matches_expected {
-                let actual = match (&selected_namespace, actual_in_namespace) {
-                    (Some(ModelSelectionMethod::SetConfigOption { .. }), Some((id, status))) => {
+                let actual = match (&guard.method, actual_in_namespace) {
+                    (ModelSelectionMethod::SetConfigOption { .. }, Some((id, status))) => {
                         if status == SelectionStatus::Known {
                             ResolvedModelState::Known {
                                 model_id: id,
@@ -976,7 +955,7 @@ impl AcpOptionsRuntime {
                             }
                         }
                     }
-                    (Some(ModelSelectionMethod::SetModel), Some((id, status))) => {
+                    (ModelSelectionMethod::SetModel, Some((id, status))) => {
                         if status == SelectionStatus::Known {
                             ResolvedModelState::Known {
                                 model_id: id,
@@ -1000,7 +979,7 @@ impl AcpOptionsRuntime {
         }
 
         let local_id = self.allocate_local_request_id();
-        let (method, request_frame) = self.tracker.prepare_set_model_with_meta(
+        let (method, request_frame) = self.tracker.prepare_set_model(
             local_id.clone(),
             target_model_id,
             guard.method.clone(),
@@ -1010,7 +989,7 @@ impl AcpOptionsRuntime {
         let params = request_frame
             .get("params")
             .cloned()
-            .expect("prepare_set_model_with_meta always includes params");
+            .expect("prepare_set_model always includes params");
 
         let rpc_outcome = runtime.client_mut().request(rpc_method, Some(params));
 

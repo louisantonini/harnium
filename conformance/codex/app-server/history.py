@@ -158,7 +158,7 @@ with codex_fixture.CodexFixture() as fixture:
             assert token in res.stdout, (cmd_path, token, res.stdout)
 
     # Capabilities discovery advertises all three operations accurately.
-    caps = run_cli(["codex", "capabilities"], env=fixture.env, cwd=proj_a)
+    caps = run_cli(["codex", "bindings"], env=fixture.env, cwd=proj_a)
     assert caps.returncode == 0, caps.stderr
     caps_res = json.loads(caps.stdout)["result"]
     assert caps_res["commands"]["app-server session turns"] == "session.thread.turns.list"
@@ -169,7 +169,7 @@ with codex_fixture.CodexFixture() as fixture:
         "session.thread.items.list",
         "session.thread.items.read",
     ):
-        entry = caps_res["reference"][op_name]
+        entry = caps_res["interfaces"]["app-server"][op_name]
         assert entry["implemented"] is True, op_name
         assert entry["available"] is True, op_name
         assert entry["requires_instance"] is False, op_name
@@ -196,7 +196,7 @@ with codex_fixture.CodexFixture() as fixture:
     turns_p1_json = json.loads(turns_p1.stdout)
     assert turns_p1_json["meta"] == dict(
         harness="codex",
-        capability="session.thread.turns.list",
+        namespace="app-server", binding="session.thread.turns.list",
         implementation="app-server",
         outcome="observed",
     )
@@ -285,7 +285,7 @@ with codex_fixture.CodexFixture() as fixture:
     items_p1_json = json.loads(items_p1.stdout)
     assert items_p1_json["meta"] == dict(
         harness="codex",
-        capability="session.thread.items.list",
+        namespace="app-server", binding="session.thread.items.list",
         implementation="app-server",
         outcome="observed",
     )
@@ -422,7 +422,7 @@ with codex_fixture.CodexFixture() as fixture:
     read_json = json.loads(read_res.stdout)
     assert read_json["meta"] == dict(
         harness="codex",
-        capability="session.thread.items.read",
+        namespace="app-server", binding="session.thread.items.read",
         implementation="app-server",
         outcome="observed",
     )
@@ -489,7 +489,7 @@ with codex_fixture.CodexFixture() as fixture:
         res = run_cli(["codex", *bad], env=fixture.env, cwd=proj_a)
         assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stdout, res.stderr)
 
-    # Confirm trace file contains observed receipts for all three capabilities.
+    # Confirm trace file contains observed receipts for all three bindings.
     lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
     assert turns_p1_json["meta"] in lines
     assert items_p1_json["meta"] in lines

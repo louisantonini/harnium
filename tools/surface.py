@@ -6,19 +6,19 @@ from pathlib import Path
 from inventory import INVENTORY, ROOT, load, report, validate
 
 
-def select(members, reference):
-    included, omitted = {}, {}
-    for key, entry in members.items():
-        interactive = key.startswith("interactive.")
-        if "runtime" in entry and not interactive or "interface_only" in entry and interactive:
-            raise ValueError(f"invalid surface exception for {key}")
-        if "interface_only" in entry or (interactive and "runtime" not in entry):
-            omitted[key] = entry.get("interface_only", "Interactive interface")
+def select(interfaces, implemented):
+    included = {}
+    for namespace, members in interfaces.items():
+        if namespace == "tui":
             continue
-        included[key] = dict(entry, implemented=key in reference, command=reference.get(key, {}).get("command"))
-    counts = dict(known=len(included), excluded=len(omitted),
-                  implemented=sum(v["implemented"] for v in included.values()))
-    return dict(counts=counts, members=included, excluded=omitted)
+        bindings = implemented.get(namespace, {})
+        included[namespace] = {
+            key: dict(entry, implemented=key in bindings, command=bindings.get(key, {}).get("command"))
+            for key, entry in members.items()
+        }
+    counts = dict(known=sum(map(len, included.values())), excluded=len(interfaces.get("tui", {})),
+                  implemented=sum(v["implemented"] for entries in included.values() for v in entries.values()))
+    return dict(counts=counts, interfaces=included, excluded=list(interfaces.get("tui", {})))
 
 
 def main():
@@ -30,11 +30,11 @@ def main():
     args = parser.parse_args()
     results = {}
     for name in args.harness or harnesses:
-        target, members = load(name)
+        target, interfaces = load(name)
         caps = report(args.binary.resolve(), name)
-        validate(target, members, caps)
+        validate(target, interfaces, caps)
         results[name] = dict(target=target, installed=caps["installed_version"],
-                             **select(members, caps["reference"]))
+                             **select(interfaces, caps["interfaces"]))
     if args.json:
         print(json.dumps(results, indent=2))
         return

@@ -116,7 +116,7 @@ def check(binary, trace_path, root, server):
     ).stdout.strip()
     assert version == EXPECTED_VERSION, f"Expected {EXPECTED_VERSION}, got {version!r}"
 
-    # Verify help and capabilities discovery before config setup.
+    # Verify help and bindings discovery before config setup.
     help_res = run_cli(binary, ["codex", "--trace", "app-server", "hooks", "pre-compact", "--help"], env=env, cwd=project)
     assert help_res.returncode == 0, help_res.stderr
     assert "Usage: app-server hooks pre-compact" in help_res.stdout, help_res.stdout
@@ -124,10 +124,10 @@ def check(binary, trace_path, root, server):
         assert flag in help_res.stdout, (flag, help_res.stdout)
     assert not help_res.stderr
 
-    caps_res = run_cli(binary, ["codex", "capabilities"], env=env, cwd=project)
+    caps_res = run_cli(binary, ["codex", "bindings"], env=env, cwd=project)
     assert caps_res.returncode == 0, caps_res.stderr
     caps = json.loads(caps_res.stdout)["result"]
-    entry = caps["reference"]["hooks.pre_compact.veto"]
+    entry = caps["interfaces"]["app-server"]["hooks.pre_compact.veto"]
     assert entry["implemented"] is True, entry
     assert entry["command"] == "app-server hooks pre-compact", entry
     assert entry["contract"]["effect"] == "edit", entry
@@ -245,7 +245,7 @@ timeout = 5
     pc_payload = json.loads(pc_cli.stdout)
     assert pc_payload["meta"] == {
         "harness": "codex",
-        "capability": "hooks.pre_compact.veto",
+        "namespace": "app-server", "binding": "hooks.pre_compact.veto",
         "implementation": "app-server",
         "outcome": "confirmed",
     }, pc_payload
@@ -476,7 +476,7 @@ timeout = 5
     trace_records = [json.loads(line) for line in trace_file.read_text(encoding="utf-8").splitlines() if line.strip()]
     assert {
         "harness": "codex",
-        "capability": "hooks.pre_compact.veto",
+        "namespace": "app-server", "binding": "hooks.pre_compact.veto",
         "implementation": "app-server",
         "outcome": "confirmed",
     } in trace_records, trace_records

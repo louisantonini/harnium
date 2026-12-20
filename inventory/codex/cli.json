@@ -3,6 +3,14 @@
     "source": "cli/src/main.rs#Subcommand::Agents, cli/src/main.rs#AgentsCommand, tui/src/app/agents_overview.rs",
     "description": "Open the interactive agent command center to browse, switch, and manage top-level agent sessions"
   },
+  "launch.agents.no_alt_screen": {
+    "source": "cli/src/main.rs#AgentsCommand::no_alt_screen",
+    "description": "Run without an alternate screen via `codex agents --no-alt-screen`"
+  },
+  "launch.agents.no_daemon": {
+    "source": "cli/src/main.rs#AgentsCommand::no_daemon",
+    "description": "Run without a shared background daemon via `codex agents --no-daemon`"
+  },
   "launch.app": {
     "source": "cli/src/main.rs#Subcommand::App, cli/src/app_cmd.rs#AppCommand",
     "description": "Launch the Codex Desktop app for a workspace path or open its installer if missing (macOS and Windows only; supports `--download-url`)"
@@ -17,11 +25,11 @@
   },
   "launch.app_server.daemon.remote_control.disable": {
     "source": "cli/src/main.rs#AppServerDaemonSubcommand::DisableRemoteControl",
-    "description": "Disable remote control on the managed app-server daemon (`codex app-server daemon disable-remote-control`; experimental; overlaps App Server `client->server remoteControl/disable`)"
+    "description": "Disable remote control on the managed app-server daemon (`codex app-server daemon disable-remote-control`; experimental)"
   },
   "launch.app_server.daemon.remote_control.enable": {
-    "source": "cli/src/main.rs#AppServerDaemonSubcommand::EnableRemoteControl, cli/src/remote_control_cmd.rs#RemoteControlSubcommand::Start",
-    "description": "Enable remote control on the managed app-server daemon (reconciles `app-server daemon enable-remote-control`, `remote-control start`, and bare `remote-control` daemon mode; experimental; overlaps App Server `client->server remoteControl/enable`)"
+    "source": "cli/src/main.rs#AppServerDaemonSubcommand::EnableRemoteControl",
+    "description": "Enable remote control on the local daemon (`codex app-server daemon enable-remote-control`, experimental)"
   },
   "launch.app_server.daemon.restart": {
     "source": "cli/src/main.rs#AppServerDaemonSubcommand::Restart",
@@ -32,8 +40,8 @@
     "description": "Start the local app-server daemon if not already running (`codex app-server daemon start`; experimental)"
   },
   "launch.app_server.daemon.stop": {
-    "source": "cli/src/main.rs#AppServerDaemonSubcommand::Stop, cli/src/remote_control_cmd.rs#RemoteControlSubcommand::Stop",
-    "description": "Stop the local app-server daemon (reconciles `codex app-server daemon stop` and `codex remote-control stop`; experimental)"
+    "source": "cli/src/main.rs#AppServerDaemonSubcommand::Stop",
+    "description": "Stop the local daemon (`codex app-server daemon stop`, experimental)"
   },
   "launch.app_server.daemon.update": {
     "source": "cli/src/main.rs#AppServerDaemonSubcommand::Update",
@@ -61,15 +69,23 @@
   },
   "launch.app_server.run": {
     "source": "cli/src/main.rs#AppServerCommand, utils/cli/src/server_startup.rs#ServerStartupOptions, app-server/src/code_mode_host.rs#AppServerCodeModeHostArgs, websocket-auth/src/lib.rs#WebsocketAuthArgs",
-    "description": "Run the experimental app server over `stdio://` (reconciles `--stdio`), `unix://`, `ws://`, or `off` with startup, code-mode, and WebSocket auth options"
+    "description": "Run the experimental app server over `stdio://`, `unix://`, `ws://`, or `off` with startup, code-mode, and WebSocket auth options"
   },
   "launch.app_server.startup_config": {
     "source": "app-server/src/startup_config.rs#StartupConfigArgs::print_startup_config",
-    "description": "Validate config and print startup requirements as JSON without starting the app server (`codex app-server --print-startup-config`, optional `--startup-sign-out`, `--startup-client-info`; experimental; overlaps App Server `client->server configRequirements/read`)"
+    "description": "Validate config and print startup requirements as JSON without starting the app server (`codex app-server --print-startup-config`, optional `--startup-sign-out`, `--startup-client-info`; experimental)"
   },
   "launch.app_server.startup_oauth": {
     "source": "app-server/src/startup_config.rs#StartupConfigArgs::startup_oauth",
     "description": "Serve startup requirements and configuration-server OAuth over stdio without starting the app server (`codex app-server --startup-oauth`, optional `--startup-client-info`; experimental)"
+  },
+  "launch.app_server.stdio": {
+    "source": "cli/src/main.rs#AppServerCommand · --stdio",
+    "description": "Select stdio transport for the app server"
+  },
+  "launch.app_server.strict_config": {
+    "source": "cli/src/main.rs#AppServerCommand::strict_config",
+    "description": "Reject unknown configuration fields via `codex app-server --strict-config`"
   },
   "launch.auth.git_credential": {
     "source": "cli/src/main.rs#Subcommand::GitCredential, cli/src/git_credential.rs#GitCredentialArgs",
@@ -77,7 +93,7 @@
   },
   "launch.auth.login": {
     "source": "cli/src/main.rs#Subcommand::Login, cli/src/main.rs#LoginCommand",
-    "description": "Authenticate Codex via browser OAuth, device code (`--device-auth`), stdin API key (`--with-api-key`), or stdin access token (`--with-access-token`; hidden experimental `--experimental_issuer`/`--experimental_client-id`; overlaps App Server `client->server account/login/start`)"
+    "description": "Authenticate Codex via browser OAuth, device code (`--device-auth`), stdin API key (`--with-api-key`), or stdin access token (`--with-access-token`; hidden experimental `--experimental_issuer`/`--experimental_client-id`)"
   },
   "launch.auth.logout": {
     "source": "cli/src/login.rs#run_logout",
@@ -101,7 +117,7 @@
   },
   "launch.control.approve_for_me": {
     "source": "utils/cli/src/shared_options.rs#SharedCliOptions::auto_review",
-    "description": "Route approval requests through automatic review under `workspace-write` sandbox via `--approve-for-me` (reconciles hidden alias `--not-so-yolo`; incompatible with `--cloud`, `--sandbox`, `--ask-for-approval`, and bypass)"
+    "description": "Route approval requests through automatic review under `workspace-write` sandbox via `--approve-for-me` (hidden alias `--not-so-yolo`; incompatible with `--cloud`, `--sandbox`, `--ask-for-approval`, and bypass)"
   },
   "launch.control.cloud": {
     "source": "utils/cli/src/cloud_options.rs#CloudOptions",
@@ -117,7 +133,7 @@
   },
   "launch.control.dangerously_bypass_approvals_and_sandbox": {
     "source": "utils/cli/src/shared_options.rs#SharedCliOptions::dangerously_bypass_approvals_and_sandbox",
-    "description": "Skip all confirmation prompts and disable sandboxing via `--dangerously-bypass-approvals-and-sandbox` (reconciles hidden alias `--yolo`; incompatible with `--cloud`)"
+    "description": "Skip all confirmation prompts and disable sandboxing via `--dangerously-bypass-approvals-and-sandbox` (hidden alias `--yolo`; incompatible with `--cloud`)"
   },
   "launch.control.dangerously_bypass_hook_trust": {
     "source": "utils/cli/src/shared_options.rs#SharedCliOptions::bypass_hook_trust, cli/src/main.rs#bypass_hook_trust, hooks/src/engine/discovery.rs#append_matcher_groups",
@@ -143,22 +159,25 @@
     "source": "utils/cli/src/shared_options.rs#SharedCliOptions::images",
     "description": "Attach one or more image files to the initial prompt via `-i`/`--image`"
   },
+  "launch.control.local_provider": {
+    "source": "utils/cli/src/shared_options.rs#SharedCliOptions::oss_provider",
+    "description": "Choose the local provider via `--local-provider <lmstudio|ollama>`"
+  },
   "launch.control.model": {
     "source": "utils/cli/src/shared_options.rs#SharedCliOptions::model",
     "description": "Select the model for the session or turn via `-m`/`--model`"
   },
   "launch.control.no_alt_screen": {
-    "source": "tui/src/cli.rs#Cli::no_alt_screen, cli/src/main.rs#AgentsCommand::no_alt_screen",
-    "description": "Run the interactive TUI in inline mode without alternate screen via `--no-alt-screen` (interactive and `agents`)",
-    "interface_only": "TUI alternate-screen vs inline terminal viewport mode only"
+    "source": "tui/src/cli.rs#Cli::no_alt_screen",
+    "description": "Run the interactive TUI in inline mode without alternate screen via `--no-alt-screen`"
   },
   "launch.control.no_daemon": {
-    "source": "tui/src/cli.rs#Cli::no_daemon, cli/src/main.rs#AgentsCommand::no_daemon, cli/src/remote_control_cmd.rs#RemoteControlCommand::no_daemon",
-    "description": "Run without the shared background app-server daemon via `--no-daemon` (interactive, `agents`, and `remote-control`)"
+    "source": "tui/src/cli.rs#Cli::no_daemon",
+    "description": "Run without the shared background app-server daemon via `--no-daemon`"
   },
   "launch.control.oss": {
-    "source": "utils/cli/src/shared_options.rs#SharedCliOptions::oss, utils/cli/src/shared_options.rs#SharedCliOptions::oss_provider",
-    "description": "Select an open-source local model provider via `--oss` and optional `--local-provider <lmstudio|ollama>` (incompatible with `--cloud`)"
+    "source": "utils/cli/src/shared_options.rs#SharedCliOptions::oss",
+    "description": "Use an open-source model provider via `--oss` (incompatible with `--cloud`)"
   },
   "launch.control.profile": {
     "source": "utils/cli/src/shared_options.rs#SharedCliOptions::config_profile_v2",
@@ -177,8 +196,8 @@
     "description": "Select the shell command sandbox policy (`read-only`, `workspace-write`, `danger-full-access`) via `-s`/`--sandbox` (incompatible with `--cloud`, `--approve-for-me`, and bypass)"
   },
   "launch.control.strict_config": {
-    "source": "tui/src/cli.rs#Cli::strict_config, exec/src/cli.rs#Cli::strict_config, cli/src/main.rs#AppServerCommand::strict_config",
-    "description": "Fail startup when `config.toml` contains unrecognized fields (`--strict-config`; supported on interactive, `exec`, `review`, `app-server`, `exec-server`, `doctor`, and session commands)"
+    "source": "tui/src/cli.rs#Cli::strict_config",
+    "description": "Fail startup when `config.toml` contains unrecognized fields (`--strict-config`)"
   },
   "launch.control.web_search": {
     "source": "tui/src/cli.rs#Cli::web_search",
@@ -206,7 +225,7 @@
   },
   "launch.doctor": {
     "source": "cli/src/main.rs#Subcommand::Doctor, cli/src/doctor.rs#DoctorCommand",
-    "description": "Diagnose local Codex installation, config, auth, and runtime health (`codex doctor` with `--json`, `--network-only`, `--summary`, `--all`, `--no-color`, `--ascii`, hidden `--feedback`/`--probe-filesystem-path`; overlaps App Server `client->server server/diagnostics`)"
+    "description": "Diagnose local Codex installation, config, auth, and runtime health (`codex doctor` with `--json`, `--network-only`, `--summary`, `--all`, `--no-color`, `--ascii`, hidden `--feedback`/`--probe-filesystem-path`)"
   },
   "launch.exec": {
     "source": "cli/src/main.rs#Subcommand::Exec, exec/src/cli.rs#Cli, exec/src/exec_events.rs#ThreadEvent",
@@ -233,12 +252,16 @@
     "description": "Skip loading `$CODEX_HOME/config.toml` in `codex exec` while retaining `CODEX_HOME` auth via `--ignore-user-config`"
   },
   "launch.exec.instructions": {
-    "source": "core/src/config/mod.rs#Config::base_instructions, utils/cli/src/legacy_fields.rs#instructions, utils/cli/src/legacy_fields.rs#model_instructions_file",
+    "source": "core/src/config/mod.rs#Config::base_instructions, utils/cli/src/legacy_fields.rs#instructions",
     "description": "Set base system instructions for non-interactive exec. A configured model_instructions_file takes precedence over --instructions. Use --instructions-file to override it."
+  },
+  "launch.exec.instructions-file": {
+    "source": "utils/cli/src/legacy_fields.rs#model_instructions_file",
+    "description": "Set model_instructions_file for non-interactive exec"
   },
   "launch.exec.json": {
     "source": "exec/src/cli.rs#Cli::json",
-    "description": "Emit `codex exec` events to stdout as JSONL via `--json` (reconciles alias `--experimental-json`)"
+    "description": "Emit `codex exec` events to stdout as JSONL via `--json` (alias `--experimental-json`)"
   },
   "launch.exec.output_last_message": {
     "source": "exec/src/cli.rs#Cli::last_message_file",
@@ -248,9 +271,17 @@
     "source": "exec/src/cli.rs#Cli::output_schema",
     "description": "Constrain the final `codex exec` response to a JSON Schema file via `--output-schema` (unsupported with `review`)"
   },
+  "launch.exec.review": {
+    "source": "exec/src/cli.rs#Command::Review, exec/src/cli.rs#ReviewArgs",
+    "description": "Run a non-interactive code review via `codex exec review` against uncommitted changes, a base branch, a commit, or custom instructions"
+  },
   "launch.exec.skip_git_repo_check": {
     "source": "exec/src/cli.rs#Cli::skip_git_repo_check",
     "description": "Allow running `codex exec` outside a Git repository via `--skip-git-repo-check`"
+  },
+  "launch.exec.strict_config": {
+    "source": "exec/src/cli.rs#Cli::strict_config",
+    "description": "Reject unknown configuration fields via `codex exec --strict-config`"
   },
   "launch.exec.subagents": {
     "source": "exec/src/launch_flags.rs#ExecLaunchFlags",
@@ -261,8 +292,8 @@
     "description": "Set the thread source classification for newly created or forked `exec` threads via `--thread-source`"
   },
   "launch.exec.trust": {
-    "source": "exec/src/cli.rs#Cli::trust, cli/src/main.rs#ReviewCommand::trust",
-    "description": "Persist project trust for future sessions during `exec` or `review` via `--trust` (does not override explicitly untrusted projects)"
+    "source": "exec/src/cli.rs#Cli::trust",
+    "description": "Persist project trust via `codex exec --trust` unless explicitly untrusted"
   },
   "launch.exec_server.forward": {
     "source": "exec-server-cli/src/command.rs#ExecServerSubcommand::Forward",
@@ -278,23 +309,27 @@
   },
   "launch.features.disable": {
     "source": "cli/src/main.rs#FeaturesSubcommand::Disable",
-    "description": "Persist disabling a feature flag in `config.toml` (`codex features disable`; overlaps App Server `client->server experimentalFeature/enablement/set`, `client->server config/value/write`)"
+    "description": "Persist disabling a feature flag in `config.toml` (`codex features disable`)"
   },
   "launch.features.enable": {
     "source": "cli/src/main.rs#FeaturesSubcommand::Enable",
-    "description": "Persist enabling a feature flag in `config.toml` (`codex features enable`; overlaps App Server `client->server experimentalFeature/enablement/set`, `client->server config/value/write`)"
+    "description": "Persist enabling a feature flag in `config.toml` (`codex features enable`)"
   },
   "launch.features.list": {
     "source": "cli/src/main.rs#FeaturesSubcommand::List",
-    "description": "List known feature flags with their stage and effective state (`codex features list`; overlaps App Server `client->server experimentalFeature/list`)"
+    "description": "List known feature flags with their stage and effective state (`codex features list`)"
   },
   "launch.interactive": {
     "source": "cli/src/main.rs#MultitoolCli::interactive, tui/src/cli.rs#Cli",
     "description": "Launch the interactive Codex TUI session with an optional initial prompt"
   },
   "launch.internal.apply_patch": {
-    "source": "arg0/src/lib.rs#arg0_dispatch",
-    "description": "Apply a patch via internal multicall dispatch (reconciles argv0 `apply_patch`/`applypatch` and arg1 `--codex-run-as-apply-patch`)"
+    "source": "arg0/src/lib.rs#arg0_dispatch · argv0",
+    "description": "Apply a patch via argv0 `apply_patch` or its alias `applypatch`"
+  },
+  "launch.internal.apply_patch.arg1": {
+    "source": "arg0/src/lib.rs#arg0_dispatch · argv1",
+    "description": "Apply a patch via `--codex-run-as-apply-patch`"
   },
   "launch.internal.exec_helper": {
     "source": "arg0/src/lib.rs#arg0_dispatch",
@@ -318,11 +353,11 @@
   },
   "launch.mcp.add": {
     "source": "cli/src/mcp_cmd.rs#McpSubcommand::Add, cli/src/mcp_cmd.rs#AddArgs",
-    "description": "Add a stdio or streamable HTTP MCP server entry to `config.toml` (`codex mcp add`; overlaps App Server `client->server config/value/write`, `client->server config/batchWrite`)"
+    "description": "Add a stdio or streamable HTTP MCP server entry to `config.toml` (`codex mcp add`)"
   },
   "launch.mcp.get": {
     "source": "cli/src/mcp_cmd.rs#McpSubcommand::Get",
-    "description": "Show configuration for a single MCP server with optional `--json` (`codex mcp get`; overlaps App Server `client->server config/read`)"
+    "description": "Show configuration for a single MCP server with optional `--json` (`codex mcp get`)"
   },
   "launch.mcp.list": {
     "source": "cli/src/mcp_cmd.rs#McpSubcommand::List",
@@ -330,7 +365,7 @@
   },
   "launch.mcp.login": {
     "source": "cli/src/mcp_cmd.rs#McpSubcommand::Login",
-    "description": "Authenticate with an external MCP server via OAuth (`codex mcp login` with `--no-browser`, `--scopes`, `--oauth-client-registration`; overlaps App Server `client->server mcpServer/oauth/login`)"
+    "description": "Authenticate with an external MCP server via OAuth (`codex mcp login` with `--no-browser`, `--scopes`, `--oauth-client-registration`)"
   },
   "launch.mcp.logout": {
     "source": "cli/src/mcp_cmd.rs#McpSubcommand::Logout",
@@ -338,7 +373,7 @@
   },
   "launch.mcp.remove": {
     "source": "cli/src/mcp_cmd.rs#McpSubcommand::Remove",
-    "description": "Remove a configured MCP server entry (`codex mcp remove`; overlaps App Server `client->server config/value/write`, `client->server config/batchWrite`)"
+    "description": "Remove a configured MCP server entry (`codex mcp remove`)"
   },
   "launch.migrate_nfs_db": {
     "source": "cli/src/main.rs#Subcommand::MigrateNfsDb, cli/src/migrate_nfs_db.rs#MigrateNfsDbCommand",
@@ -346,15 +381,15 @@
   },
   "launch.plugin.add": {
     "source": "cli/src/plugin_cmd.rs#PluginSubcommand::Add",
-    "description": "Install a plugin from a configured or remote marketplace (`codex plugin add`; overlaps App Server `client->server plugin/install`)"
+    "description": "Install a plugin from a configured or remote marketplace (`codex plugin add`)"
   },
   "launch.plugin.list": {
     "source": "cli/src/plugin_cmd.rs#PluginSubcommand::List",
-    "description": "List installed or available marketplace plugins (`codex plugin list` with `--marketplace`, `--json`, `--available`; overlaps App Server `client->server plugin/list`, `client->server plugin/installed`)"
+    "description": "List installed or available marketplace plugins (`codex plugin list` with `--marketplace`, `--json`, `--available`)"
   },
   "launch.plugin.marketplace.add": {
     "source": "cli/src/marketplace_cmd.rs#MarketplaceSubcommand::Add",
-    "description": "Add a local or Git plugin marketplace source (`codex plugin marketplace add` with `--ref`, `--sparse`, `--json`; overlaps App Server `client->server marketplace/add`)"
+    "description": "Add a local or Git plugin marketplace source (`codex plugin marketplace add` with `--ref`, `--sparse`, `--json`)"
   },
   "launch.plugin.marketplace.list": {
     "source": "cli/src/marketplace_cmd.rs#MarketplaceSubcommand::List",
@@ -362,15 +397,19 @@
   },
   "launch.plugin.marketplace.remove": {
     "source": "cli/src/marketplace_cmd.rs#MarketplaceSubcommand::Remove",
-    "description": "Remove a configured plugin marketplace source (`codex plugin marketplace remove`; overlaps App Server `client->server marketplace/remove`)"
+    "description": "Remove a configured plugin marketplace source (`codex plugin marketplace remove`)"
   },
   "launch.plugin.marketplace.upgrade": {
     "source": "cli/src/marketplace_cmd.rs#MarketplaceSubcommand::Upgrade",
-    "description": "Refresh one or all configured Git marketplace snapshots (`codex plugin marketplace upgrade`; overlaps App Server `client->server marketplace/upgrade`)"
+    "description": "Refresh one or all configured Git marketplace snapshots (`codex plugin marketplace upgrade`)"
   },
   "launch.plugin.remove": {
     "source": "cli/src/plugin_cmd.rs#PluginSubcommand::Remove",
-    "description": "Uninstall a plugin and remove its local cache (`codex plugin remove`; overlaps App Server `client->server plugin/uninstall`)"
+    "description": "Uninstall a plugin and remove its local cache (`codex plugin remove`)"
+  },
+  "launch.remote_control.default": {
+    "source": "cli/src/remote_control_cmd.rs#RemoteControlCommand",
+    "description": "Start remote control via bare `codex remote-control` in daemon mode (experimental)"
   },
   "launch.remote_control.foreground": {
     "source": "cli/src/remote_control_cmd.rs#RemoteControlCommand::no_daemon",
@@ -378,15 +417,27 @@
   },
   "launch.remote_control.pair": {
     "source": "cli/src/remote_control_cmd.rs#RemoteControlSubcommand::Pair",
-    "description": "Create and print a short-lived manual remote-control pairing code (`codex remote-control pair`; experimental; overlaps App Server `client->server remoteControl/pairing/start`)"
+    "description": "Create and print a short-lived manual remote-control pairing code (`codex remote-control pair`; experimental)"
+  },
+  "launch.remote_control.start": {
+    "source": "cli/src/remote_control_cmd.rs#RemoteControlSubcommand::Start",
+    "description": "Start remote control via `codex remote-control start` (experimental)"
+  },
+  "launch.remote_control.stop": {
+    "source": "cli/src/remote_control_cmd.rs#RemoteControlSubcommand::Stop",
+    "description": "Stop the daemon via `codex remote-control stop` (experimental)"
   },
   "launch.review": {
-    "source": "cli/src/main.rs#Subcommand::Review, exec/src/cli.rs#Command::Review, exec/src/cli.rs#ReviewArgs",
-    "description": "Run a non-interactive code review against uncommitted changes, a base branch, a commit, or custom instructions (reconciles `review` and `exec review`; overlaps App Server `client->server review/start`)"
+    "source": "cli/src/main.rs#Subcommand::Review, exec/src/cli.rs#ReviewArgs",
+    "description": "Run a non-interactive code review via `codex review` against uncommitted changes, a base branch, a commit, or custom instructions"
+  },
+  "launch.review.trust": {
+    "source": "cli/src/main.rs#ReviewCommand::trust",
+    "description": "Persist project trust via `codex review --trust` unless explicitly untrusted"
   },
   "launch.sandbox.run": {
     "source": "cli/src/main.rs#Subcommand::Sandbox, cli/src/lib.rs#SeatbeltCommand",
-    "description": "Run a command inside the host Codex sandbox (`codex sandbox`; macOS Seatbelt on macOS arm64 with `--allow-unix-socket`, `--log-denials`, `--permission-profile`/`--permissions-profile`/`-P`, and `--sandbox-state-json`; overlaps App Server `client->server command/exec`)"
+    "description": "Run a command inside the host Codex sandbox (`codex sandbox`; macOS Seatbelt on macOS arm64 with `--allow-unix-socket`, `--log-denials`, `--permission-profile`/`--permissions-profile`/`-P`, and `--sandbox-state-json`)"
   },
   "launch.sandbox.uninstall": {
     "source": "cli/src/main.rs#SandboxSubcommand::Uninstall, cli/src/sandbox_uninstall.rs#SandboxUninstallCommand",

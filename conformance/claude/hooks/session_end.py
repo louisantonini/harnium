@@ -18,7 +18,7 @@ import time
 from http.server import ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
-from fixture import Messages, requests, harnctl
+from fixture import hook_observer, Messages, requests, harnctl
 
 
 def check_rejected_inputs(home, env):
@@ -66,6 +66,7 @@ def check_print_identity_and_observation(home, env):
 import json, sys
 from pathlib import Path
 event = json.load(sys.stdin)
+""" + hook_observer() + """
 assert Path(event["cwd"]).resolve() == Path.cwd()
 with (Path.cwd() / "print-events.jsonl").open("a") as fh:
     fh.write(json.dumps(event) + "\\n")
@@ -125,6 +126,7 @@ def check_interactive_reasons_and_identity(home, env):
 import json, sys
 from pathlib import Path
 event = json.load(sys.stdin)
+""" + hook_observer() + """
 assert Path(event["cwd"]).resolve() == Path.cwd()
 with (Path.cwd() / "pty-events.jsonl").open("a") as fh:
     fh.write(json.dumps(event) + "\\n")
@@ -226,6 +228,7 @@ def check_timing_limits(home, env):
 import json, sys, time
 from pathlib import Path
 event = json.load(sys.stdin)
+""" + hook_observer() + """
 assert event["hook_event_name"] == "SessionEnd"
 assert Path(event["cwd"]).resolve() == Path.cwd()
 cfg = json.loads((Path.cwd() / "timing-cfg.json").read_text())

@@ -201,7 +201,7 @@ fn compact_start_guards_idle_thread_and_distinguishes_dispatch_from_completion()
         body["meta"],
         json!({
             "harness": "codex",
-            "capability": "session.thread.compact.start",
+            "namespace": "app-server", "binding": "session.thread.compact.start",
             "implementation": "daemon",
             "outcome": "dispatched",
         })
@@ -497,7 +497,7 @@ fn compact_start_validates_locally_and_gates_version_before_connecting() {
     assert!(out.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.contains("binding unavailable") || stderr.contains("operation unavailable") || stderr.contains("unsupported Codex revision"),
+        stderr.contains("unsupported Codex revision"),
         "stderr: {stderr}"
     );
     assert!(!missing_sock.exists());

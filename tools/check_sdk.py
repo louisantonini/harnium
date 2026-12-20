@@ -138,7 +138,7 @@ def main():
     if len(sys.argv) != 2 or sys.argv[1] in ("-h", "--help"):
         raise SystemExit(f"usage: {sys.argv[0]} <sdk.tgz>")
 
-    target, reference = load("claude")
+    target, interfaces = load("claude")
     with tarfile.open(sys.argv[1], "r:*") as tar:
         manifest = json.loads(read_member(tar, "package/manifest.json"))
         dts = strip_comments(read_member(tar, "package/sdk.d.ts"))
@@ -152,17 +152,15 @@ def main():
         print(f"mismatch: version (manifest={sdk_version!r}, reference_version={ref_version!r})")
         ok = False
 
-    ref_hooks = {k.removeprefix("hook.") for k in reference if k.startswith("hook.")}
+    ref_hooks = {k.removeprefix("hook.") for k in interfaces["hooks"] if k.startswith("hook.")}
     ref_methods = {
         m
-        for entry in reference.values()
-        if isinstance(entry, dict)
+        for entry in interfaces["sdk"].values()
         for m in re.findall(r"sdk\.d\.ts#Query\.([A-Za-z_$][\w$]*)", entry.get("source", ""))
     }
     ref_functions = {
         f
-        for entry in reference.values()
-        if isinstance(entry, dict)
+        for entry in interfaces["sdk"].values()
         for f in re.findall(r"sdk\.d\.ts#([A-Za-z_$][\w$]*)(?![\w$.])", entry.get("source", ""))
     }
 

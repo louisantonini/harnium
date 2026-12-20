@@ -120,11 +120,11 @@ with codex_fixture.CodexFixture() as fixture:
     assert not help_res.stderr
 
     # Capabilities discovery advertises protocol.collaboration_mode.list accurately.
-    caps = run_cli(["codex", "capabilities"], env=fixture.env, cwd=proj)
+    caps = run_cli(["codex", "bindings"], env=fixture.env, cwd=proj)
     assert caps.returncode == 0, caps.stderr
     caps_res = json.loads(caps.stdout)["result"]
     assert caps_res["commands"]["app-server collaboration-mode list"] == "protocol.collaboration_mode.list"
-    entry = caps_res["reference"]["protocol.collaboration_mode.list"]
+    entry = caps_res["interfaces"]["app-server"]["protocol.collaboration_mode.list"]
     assert entry["implemented"] is True
     assert entry["available"] is True
     assert entry["requires_instance"] is False
@@ -141,7 +141,7 @@ with codex_fixture.CodexFixture() as fixture:
     default_json = json.loads(default_run.stdout)
     assert default_json["meta"] == dict(
         harness="codex",
-        capability="protocol.collaboration_mode.list",
+        namespace="app-server", binding="protocol.collaboration_mode.list",
         implementation="app-server",
         outcome="observed",
     )

@@ -58,11 +58,11 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     assert not exec_help.stderr
 
     # Capabilities report advertises launch.exec with submit/json contract.
-    caps = run_cli(["codex", "capabilities"], env=fx.env, cwd=fx.project)
+    caps = run_cli(["codex", "bindings"], env=fx.env, cwd=fx.project)
     assert caps.returncode == 0, caps.stderr
     caps_res = json.loads(caps.stdout)["result"]
     assert caps_res["commands"]["cli exec"] == "launch.exec"
-    exec_ref = caps_res["reference"]["launch.exec"]
+    exec_ref = caps_res["interfaces"]["cli"]["launch.exec"]
     assert exec_ref["implemented"] is True
     assert exec_ref["available"] is True
     assert exec_ref["command"] == "cli exec"
@@ -91,7 +91,7 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     payload = json.loads(res.stdout)
     expected_meta = dict(
         harness="codex",
-        capability="launch.exec",
+        namespace="cli", binding="launch.exec",
         implementation="cli",
         outcome="dispatched",
     )
@@ -120,7 +120,7 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     assert not (fx.codex_home / "auth.json").exists()
 
     trace_lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
-    assert expected_meta in trace_lines, trace_lines
+    assert dict(expected_meta, controls=[]) in trace_lines, trace_lines
 
     # Typed --model, --cd, and --output-schema options reach Codex and return structured text.
     subdir = fx.project / "sub"
@@ -286,11 +286,11 @@ sys.exit(0)
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
 
     # Mismatched version reports version_match=False while global launch.exec stays available.
-    gated = run_cli(["codex", "capabilities"], env=env, cwd=work)
+    gated = run_cli(["codex", "bindings"], env=env, cwd=work)
     assert gated.returncode == 0, gated.stderr
     gated_res = json.loads(gated.stdout)["result"]
     assert gated_res["version_match"] is False
-    gated_exec = gated_res["reference"]["launch.exec"]
+    gated_exec = gated_res["interfaces"]["cli"]["launch.exec"]
     assert gated_exec["implemented"] is True
     assert gated_exec["available"] is True
     assert "verified" not in gated_exec
@@ -333,7 +333,7 @@ sys.exit(0)
         assert len(trace_records) == 1, (mode, failed.stderr)
         assert trace_records[0] == dict(
             harness="codex",
-            capability="launch.exec",
+            namespace="cli", binding="launch.exec",
             implementation="cli",
             outcome="unknown",
         ), (mode, trace_records[0])

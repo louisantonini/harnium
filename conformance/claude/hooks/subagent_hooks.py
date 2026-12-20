@@ -12,7 +12,7 @@ import threading
 from http.server import ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
-from fixture import Messages, requests, harnctl
+from fixture import hook_observer, Messages, requests, harnctl
 
 
 class SubagentProbe(Messages):
@@ -113,6 +113,7 @@ def check_subagent_start(home, env):
 import json, sys
 from pathlib import Path
 event = json.load(sys.stdin)
+""" + hook_observer() + """
 assert event["hook_event_name"] == "SubagentStart"
 assert Path(event["cwd"]).resolve() == Path.cwd()
 assert event.get("agent_id")
@@ -175,6 +176,7 @@ def check_subagent_stop(home, env):
 import json, sys
 from pathlib import Path
 event = json.load(sys.stdin)
+""" + hook_observer() + """
 assert event["hook_event_name"] == "SubagentStop"
 assert Path(event["cwd"]).resolve() == Path.cwd()
 assert event.get("agent_id")

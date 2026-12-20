@@ -1,5 +1,5 @@
 //! Synthetic local-mock integration tests for bounded live streaming of Antigravity ACP
-//! assistant text chunks (`capabilities::acp_stream` over `interfaces::acp::AcpClient`).
+//! assistant text chunks (`bindings::acp_stream` over `interfaces::acp::AcpClient`).
 //!
 //! Verification scope: synthetic local Python stdio mock process only. Never invokes `agy` or
 //! `antigravity`, never accesses host user sessions or external networks, and makes no live TUI
@@ -11,8 +11,8 @@ mod interfaces {
     pub mod acp;
 }
 
-#[path = "../src/harnesses/antigravity/capabilities"]
-mod capabilities {
+#[path = "../src/harnesses/antigravity/bindings"]
+mod bindings {
     #[allow(dead_code)]
     pub mod acp_session;
     #[allow(dead_code)]
@@ -21,11 +21,11 @@ mod capabilities {
     pub mod acp_turn;
 }
 
-use capabilities::acp_stream::{
+use bindings::acp_stream::{
     StreamError, StreamEvent, StreamLimits, StreamStatus, TruncationReason, VERIFICATION_SCOPE,
     stream_prompt_text,
 };
-use capabilities::acp_turn::{PromptRequest, StopReason};
+use bindings::acp_turn::{PromptRequest, StopReason};
 use interfaces::acp::{AcpClient, Config, Error as TransportError};
 use serde_json::json;
 use std::path::PathBuf;

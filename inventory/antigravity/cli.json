@@ -16,8 +16,8 @@
     "description": "Read account quota windows and reset times"
   },
   "acp.launch.app-data-dir": {
-    "source": "agy help acp · --app-data-dir / --app_data_dir · --cli_dir_name",
-    "description": "Override the application data directory and CLI subdirectory for the ACP server"
+    "source": "agy help acp · --app-data-dir / --app_data_dir",
+    "description": "Override the application data directory for the ACP server"
   },
   "acp.launch.cli-dir-name": {
     "source": "agy help acp · --cli_dir_name",
@@ -168,7 +168,7 @@
     "description": "Select the model for the current CLI session"
   },
   "launch.print": {
-    "source": "agy --help · --print, --output-format, --print-timeout",
+    "source": "agy --help · --print",
     "description": "Run a single prompt non-interactively and print the response"
   },
   "launch.print.disable-slash-commands": {
@@ -249,7 +249,7 @@
   },
   "session.conversations.list": {
     "source": "agy conversations list --help · --limit",
-    "description": "List account-wide saved conversations via native CLI (read-only; unlike project-scoped ACP session list)"
+    "description": "List account-wide saved conversations via native CLI (read-only)"
   },
   "session.mic-serve": {
     "source": "agy mic-serve --help",

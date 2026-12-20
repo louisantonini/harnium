@@ -7,17 +7,15 @@ from surface import select
 
 
 class Surface(unittest.TestCase):
-    def test_selects_runtime_effects_without_assuming_implementation(self):
-        members = {"launch": {}, "interactive.panel": {}, "interactive.rename": {"runtime": "Changes saved title"},
-                   "draft": {"interface_only": "Composer state"}, "hook.SessionEnd": {}}
-        result = select(members, {"launch": {"command": "cli launch"}})
-        self.assertEqual(result["counts"], dict(known=3, implemented=1, excluded=2))
-        self.assertEqual(set(result["excluded"]), {"draft", "interactive.panel"})
-        self.assertFalse(result["members"]["interactive.rename"]["implemented"])
-
-    def test_redundant_exceptions_fail(self):
-        with self.assertRaises(ValueError):
-            select({"interactive.panel": {"interface_only": "UI"}}, {})
+    def test_uses_declared_interface_only(self):
+        members = {"runtime": {"interactive.rename": {}, "list": {}}, "tui": {"panel": {}},
+                   "cli": {"list": {}}}
+        result = select(members, {"cli": {"list": {"command": "cli list"}}})
+        self.assertEqual(result["counts"], dict(known=3, implemented=1, excluded=1))
+        self.assertEqual(set(result["excluded"]), {"panel"})
+        self.assertFalse(result["interfaces"]["runtime"]["interactive.rename"]["implemented"])
+        self.assertFalse(result["interfaces"]["runtime"]["list"]["implemented"])
+        self.assertTrue(result["interfaces"]["cli"]["list"]["implemented"])
 
 
 if __name__ == "__main__":

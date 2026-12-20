@@ -140,7 +140,7 @@ trust_level = "trusted"
     payload_a = json.loads(list_a.stdout)
     assert payload_a["meta"] == {
         "harness": "codex",
-        "capability": "protocol.skills.list",
+        "namespace": "app-server", "binding": "protocol.skills.list",
         "implementation": "app-server",
         "outcome": "observed",
     }

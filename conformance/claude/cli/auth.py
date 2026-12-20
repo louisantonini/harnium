@@ -70,12 +70,12 @@ def run_test(root: Path, port: int) -> None:
             text=True,
         )
 
-    # 1. Verify capabilities discovery reports cli.auth.status cleanly on 2.1.332.
-    caps_proc = invoke("capabilities")
+    # 1. Verify bindings discovery reports cli.auth.status cleanly on 2.1.332.
+    caps_proc = invoke("bindings")
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr)
     caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"], caps["installed_version"]
-    auth_cap = caps["reference"]["cli.auth.status"]
+    auth_cap = caps["interfaces"]["cli"]["cli.auth.status"]
     assert auth_cap["implemented"] is True, auth_cap
     assert auth_cap["available"] is True, auth_cap
     assert auth_cap["command"] == "cli auth status", auth_cap
@@ -91,7 +91,7 @@ def run_test(root: Path, port: int) -> None:
     body = json.loads(status_proc.stdout)
     assert body["meta"] == {
         "harness": "claude",
-        "capability": "cli.auth.status",
+        "namespace": "cli", "binding": "cli.auth.status",
         "implementation": "cli",
         "outcome": "observed",
     }, body

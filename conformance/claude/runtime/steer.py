@@ -177,12 +177,12 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("capabilities", timeout=20.0)
+    caps_proc = invoke("bindings", timeout=20.0)
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr, caps_proc.stdout[:300])
     caps = json.loads(caps_proc.stdout)["result"]
 
     assert caps["version_match"], caps["installed_version"]
-    cap = caps["reference"]["turn.steer"]
+    cap = caps["interfaces"]["runtime"]["turn.steer"]
     assert cap["implemented"] is True, cap
     assert cap["available"] is None, cap
     assert cap["command"] == "runtime turn steer", cap
@@ -267,7 +267,7 @@ def run_test(home: Path, port: int) -> None:
             record = json.loads(result.stdout)
             assert record["meta"] == {
                 "harness": "claude",
-                "capability": operation,
+                "namespace": "runtime", "binding": operation,
                 "implementation": "inspector",
                 "outcome": "observed",
             }
@@ -292,8 +292,8 @@ def run_test(home: Path, port: int) -> None:
         (instance,) = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
-        connected = json.loads(invoke("capabilities", *target).stdout)["result"]
-        assert connected["reference"]["turn.steer"]["available"] is True
+        connected = json.loads(invoke("bindings", *target).stdout)["result"]
+        assert connected["interfaces"]["runtime"]["turn.steer"]["available"] is True
 
         idle = {"query_active": False, "loading": False}
         assert read("turn.status") == idle
@@ -338,7 +338,7 @@ def run_test(home: Path, port: int) -> None:
         assert json.loads(steer1.stdout) == {
             "meta": {
                 "harness": "claude",
-                "capability": "turn.steer",
+                "namespace": "runtime", "binding": "turn.steer",
                 "implementation": "inspector",
                 "outcome": "dispatched",
             },
@@ -403,7 +403,7 @@ def run_test(home: Path, port: int) -> None:
         assert json.loads(steer2.stdout) == {
             "meta": {
                 "harness": "claude",
-                "capability": "turn.steer",
+                "namespace": "runtime", "binding": "turn.steer",
                 "implementation": "inspector",
                 "outcome": "dispatched",
             },

@@ -6,16 +6,16 @@ mod interfaces {
 }
 
 #[path = "."]
-mod capabilities {
+mod bindings {
     #[path = "."]
     pub mod turn {
         #[allow(dead_code)]
-        #[path = "../src/harnesses/codex/capabilities/turn/rpc.rs"]
+        #[path = "../src/harnesses/codex/bindings/turn/rpc.rs"]
         pub mod rpc;
     }
 }
 
-use capabilities::turn::rpc::{
+use bindings::turn::rpc::{
     TurnControlError, TurnInterruptRequest, TurnLifecycleEvent, TurnStatus, TurnSteerRequest,
     TurnTarget, interrupt_turn, interrupt_turn_and_wait, parse_turn_notification, steer_turn,
 };

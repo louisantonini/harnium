@@ -39,6 +39,35 @@ impl Implementation {
     }
 }
 
+pub struct Interface {
+    pub name: &'static str,
+    entries: &'static [&'static [Binding]],
+}
+
+impl Interface {
+    pub const fn new(name: &'static str, entries: &'static [&'static [Binding]]) -> Self {
+        Self { name, entries }
+    }
+
+    pub fn bindings(&self) -> impl Iterator<Item = &'static Binding> {
+        self.entries
+            .iter()
+            .flat_map(|entries| entries.iter())
+            .inspect(|op| {
+                assert_eq!(op.namespace(), self.name, "misplaced binding {}", op.name);
+            })
+    }
+
+    pub fn accepts(&self, prefix: &str) -> bool {
+        self.name
+            == if prefix == "bindings" {
+                "adapter"
+            } else {
+                prefix
+            }
+    }
+}
+
 pub struct Binding {
     pub name: &'static str,
     pub usage: &'static str,
@@ -69,7 +98,7 @@ impl Binding {
 
     pub fn namespace(&self) -> &'static str {
         match self.command().expect("missing command") {
-            "capabilities" => "adapter",
+            "bindings" => "adapter",
             path => path.split_once(' ').expect("missing interface prefix").0,
         }
     }
@@ -78,22 +107,45 @@ impl Binding {
         self.contract = Some(contract);
         self
     }
-    pub const fn parameter(mut self, parent: &'static str, name: &'static str) -> Self {
-        self.parent = Some(parent);
-        self.parameter = Some(name);
-        self
+    pub const fn input(
+        &self,
+        name: &'static str,
+        parameter: &'static str,
+        usage: &'static str,
+        source: &'static str,
+    ) -> Self {
+        Self {
+            name,
+            usage,
+            source,
+            implementation: self.implementation,
+            parent: Some(
+                self.contract
+                    .expect("parameter owner must be a command")
+                    .path,
+            ),
+            parameter: Some(parameter),
+            contract: None,
+        }
     }
+
     pub fn command(&self) -> Option<&'static str> {
         self.contract.map(|spec| spec.path).or(self.parent)
     }
 
-    pub fn require(
+    pub fn controls<'a>(
         &self,
-        eligible: impl FnOnce(&Implementation) -> Result<bool>,
-    ) -> Result<&'static Implementation> {
-        if !eligible(self.implementation)? {
-            return Err("binding unavailable for this session".into());
-        }
-        Ok(self.implementation)
+        bindings: impl Iterator<Item = &'a Binding>,
+        matches: &clap::ArgMatches,
+    ) -> Vec<&'static str> {
+        let path = self.contract.expect("command binding").path;
+        bindings
+            .filter(|item| item.parent == Some(path))
+            .filter(|item| {
+                matches.value_source(item.parameter.unwrap())
+                    == Some(clap::parser::ValueSource::CommandLine)
+            })
+            .map(|item| item.name)
+            .collect()
     }
 }

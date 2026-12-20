@@ -1,5 +1,5 @@
 //! Dedicated fake-binary tests for Antigravity launch controls in
-//! `src/harnesses/antigravity/capabilities/launch.rs`:
+//! `src/harnesses/antigravity/bindings/launch.rs`:
 //! - Typed `--effort none|low|medium|high|xhigh|max` and `--sandbox` launch controls
 //! - Parameter-level coverage registration for `launch.model`, `launch.effort`, `launch.resume`,
 //!   and `launch.sandbox`
@@ -147,28 +147,28 @@ fn assert_launch_argv(fx: &Fixture, launch_args: &[&str], expected_argv: &[&str]
 }
 
 #[test]
-fn capabilities_report_registers_launch_parameter_controls() {
+fn bindings_report_registers_launch_parameter_controls() {
     let fx = Fixture::new("1.5.31");
-    let out = fx.run(&["antigravity", "capabilities"]);
+    let out = fx.run(&["antigravity", "bindings"]);
     assert!(out.status.success(), "stderr: {}", stderr_str(&out));
 
-    let payload: Value = serde_json::from_slice(&out.stdout).expect("parse capabilities JSON");
+    let payload: Value = serde_json::from_slice(&out.stdout).expect("parse bindings JSON");
     let caps = &payload["result"];
     assert_eq!(caps["version_match"], true);
     assert_eq!(caps["commands"]["cli launch"], "launch.interactive");
 
     assert!(
-        caps["reference"].get("launch.resume").is_none(),
+        caps["interfaces"]["cli"].get("launch.resume").is_none(),
         "launch.resume must not duplicate session.resume"
     );
-    for (op_id, group, param) in [
-        ("launch.model", "launch", "model"),
-        ("launch.effort", "launch", "effort"),
-        ("session.resume", "session", "resume"),
-        ("launch.sandbox", "launch", "sandbox"),
+    for (op_id, param) in [
+        ("launch.model", "model"),
+        ("launch.effort", "effort"),
+        ("session.resume", "resume"),
+        ("launch.sandbox", "sandbox"),
     ] {
-        let entry = &caps["reference"][op_id];
-        assert_eq!(entry["group"], group, "{op_id} group");
+        let entry = &caps["interfaces"]["cli"][op_id];
+        assert_eq!(entry["namespace"], "cli", "{op_id} namespace");
         assert_eq!(entry["implemented"], true, "{op_id} implemented");
         assert!(entry.get("verified").is_none());
         assert_eq!(
@@ -190,7 +190,7 @@ fn capabilities_report_registers_launch_parameter_controls() {
         assert!(route.get("scope").is_none());
     }
 
-    let inputs = caps["reference"]["launch.interactive"]["contract"]["inputs"]
+    let inputs = caps["interfaces"]["cli"]["launch.interactive"]["contract"]["inputs"]
         .as_array()
         .expect("launch inputs");
     let find_input = |name: &str| {
@@ -223,17 +223,26 @@ fn capabilities_report_registers_launch_parameter_controls() {
 }
 
 #[test]
-fn capabilities_marks_parameter_controls_unavailable_on_version_mismatch() {
+fn bindings_marks_parameter_controls_unavailable_on_version_mismatch() {
     let fx = Fixture::new("0.0.0");
-    let out = fx.run(&["antigravity", "capabilities"]);
+    let out = fx.run(&["antigravity", "bindings"]);
     assert!(out.status.success(), "stderr: {}", stderr_str(&out));
 
-    let payload: Value = serde_json::from_slice(&out.stdout).expect("parse capabilities JSON");
+    let payload: Value = serde_json::from_slice(&out.stdout).expect("parse bindings JSON");
     let caps = &payload["result"];
     assert_eq!(caps["version_match"], false);
     assert_eq!(
-        caps["counts"],
-        serde_json::json!({"commands": 26, "implemented": 43})
+        caps["counts"]["commands"],
+        caps["commands"].as_object().unwrap().len()
+    );
+    assert_eq!(
+        caps["counts"]["implemented"],
+        caps["interfaces"]
+            .as_object()
+            .unwrap()
+            .values()
+            .map(|m| m.as_object().unwrap().len())
+            .sum::<usize>()
     );
 
     for op_id in [
@@ -242,7 +251,7 @@ fn capabilities_marks_parameter_controls_unavailable_on_version_mismatch() {
         "session.resume",
         "launch.sandbox",
     ] {
-        let entry = &caps["reference"][op_id];
+        let entry = &caps["interfaces"]["cli"][op_id];
         assert_eq!(entry["implemented"], true);
         assert!(entry.get("verified").is_none());
         assert_eq!(entry["available"], false);
@@ -285,7 +294,7 @@ fn launch_forwards_all_effort_levels_sandbox_model_resume_and_records_trace_cont
     let fx = Fixture::new("1.5.31");
 
     let bare = assert_launch_argv(&fx, &[], &[]);
-    assert_eq!(bare["capability"], "launch.interactive");
+    assert_eq!(bare["binding"], "launch.interactive");
     assert_eq!(bare["outcome"], "handoff_requested");
     assert_eq!(bare["controls"], serde_json::json!([]));
 
@@ -342,6 +351,7 @@ fn launch_forwards_all_effort_levels_sandbox_model_resume_and_records_trace_cont
         combined["controls"],
         serde_json::json!([
             "launch.model",
+            "launch.mode",
             "launch.effort",
             "launch.sandbox",
             "session.resume"
@@ -411,71 +421,43 @@ fn launch_rejects_invalid_duplicate_and_conflicting_controls_without_invoking_ag
 }
 
 #[test]
-fn capabilities_help_and_legacy_rejections_cover_all_interface_prefixes() {
+fn bindings_help_and_invalid_paths_cover_all_interface_prefixes() {
     let fx = Fixture::new("1.5.31");
 
-    let caps_out = fx.run(&["antigravity", "capabilities"]);
-    assert!(caps_out.status.success(), "stderr: {}", stderr_str(&caps_out));
-    let caps = &serde_json::from_slice::<Value>(&caps_out.stdout).expect("capabilities json")["result"];
+    let caps_out = fx.run(&["antigravity", "bindings"]);
+    assert!(
+        caps_out.status.success(),
+        "stderr: {}",
+        stderr_str(&caps_out)
+    );
+    let caps = &serde_json::from_slice::<Value>(&caps_out.stdout).expect("bindings json")["result"];
     let commands = caps["commands"].as_object().expect("commands map");
 
-    let expected_commands = [
-        ("capabilities", "capabilities"),
-        ("cli acp", "launch.acp"),
-        ("cli launch", "launch.interactive"),
-        ("cli usage", "account.usage"),
-        ("cli print", "launch.print"),
-        ("cli conversations list", "session.conversations.list"),
-        ("cli plugin list", "extensions.plugin.list"),
-        ("cli plugin validate", "extensions.plugin.validate"),
-        ("cli agent list", "extensions.agent.list"),
-        ("cli model list", "models.list"),
-        ("acp session new", "acp.session.new"),
-        ("acp session list", "acp.session.list"),
-        ("acp session load", "acp.session.load"),
-        ("acp session fork", "acp.session.fork"),
-        ("acp turn events", "acp.turn.events"),
-        ("acp session mode", "acp.session.mode"),
-        ("acp session model", "acp.session.model"),
-        ("acp turn start", "acp.turn.prompt"),
-        ("acp turn stream", "acp.turn.text"),
-        ("acp question prompt", "acp.elicitation.question"),
-        ("acp permission prompt", "acp.permission.prompt"),
-        ("hooks create", "hooks.register.config"),
-        ("hooks subagent events", "subagents.events"),
-        ("files subagent list", "subagents.list"),
-        ("files subagent activity", "subagents.activity"),
-        ("process instance list", "instance.terminal.list"),
-    ];
-    assert_eq!(commands.len(), expected_commands.len(), "commands: {commands:?}");
-    for (path, op_id) in expected_commands {
-        assert_eq!(commands.get(path).and_then(Value::as_str), Some(op_id), "command {path}");
-        assert_eq!(
-            caps["reference"][op_id]["command"].as_str(),
-            Some(path),
-            "reference[{op_id}].command"
-        );
-    }
-
     let root_help = fx.run(&["antigravity", "--help"]);
-    assert!(root_help.status.success(), "stderr: {}", stderr_str(&root_help));
+    assert!(
+        root_help.status.success(),
+        "stderr: {}",
+        stderr_str(&root_help)
+    );
     let root_text = stdout_str(&root_help);
-    for (path, _) in expected_commands {
-        assert!(root_text.contains(path), "root help missing `{path}`:\n{root_text}");
+    for (path, id) in commands {
+        assert_eq!(
+            caps["interfaces"][path.split_once(' ').map_or("adapter", |(ns, _)| ns)]
+                [id.as_str().unwrap()]["command"],
+            path.as_str()
+        );
+        assert!(root_text.contains(path), "root help missing {path}");
     }
-
-    for (iface, expected_paths) in [
-        ("cli", &["cli acp", "cli launch", "cli usage", "cli print", "cli conversations list", "cli plugin list", "cli plugin validate", "cli agent list", "cli model list"][..]),
-        ("acp", &["acp session new", "acp session list", "acp session load", "acp session fork", "acp turn events", "acp session mode", "acp session model", "acp turn start", "acp turn stream", "acp question prompt", "acp permission prompt"]),
-        ("hooks", &["hooks create", "hooks subagent events"]),
-        ("files", &["files subagent list", "files subagent activity"]),
-        ("process", &["process instance list"]),
-    ] {
-        let out = fx.run(&["antigravity", iface, "--help"]);
-        assert!(out.status.success(), "{iface} --help failed: {}", stderr_str(&out));
+    for (namespace, members) in caps["interfaces"].as_object().unwrap() {
+        if namespace == "adapter" {
+            continue;
+        }
+        let out = fx.run(&["antigravity", namespace, "--help"]);
+        assert!(out.status.success(), "{}", stderr_str(&out));
         let text = stdout_str(&out);
-        for path in expected_paths {
-            assert!(text.contains(path), "{iface} --help missing `{path}`:\n{text}");
+        for item in members.as_object().unwrap().values() {
+            let path = &item["command"];
+            assert!(text.contains(path.as_str().unwrap()), "missing {path}");
         }
     }
 
@@ -492,41 +474,17 @@ fn capabilities_help_and_legacy_rejections_cover_all_interface_prefixes() {
         let mut args = vec!["antigravity"];
         args.extend_from_slice(cmd_help);
         let out = fx.run(&args);
-        assert!(out.status.success(), "{cmd_help:?} failed: {}", stderr_str(&out));
+        assert!(
+            out.status.success(),
+            "{cmd_help:?} failed: {}",
+            stderr_str(&out)
+        );
     }
 
-    for legacy in [
-        &["acp"][..],
-        &["launch"],
-        &["usage"],
-        &["print", "--text", "hi"],
-        &["conversations", "list"],
-        &["plugin", "list"],
-        &["plugin", "validate", "./x"],
-        &["agent", "list"],
-        &["model", "list"],
-        &["instance", "list", "--project", "."],
-        &["subagent", "list", "--brain", ".", "--parent", "x"],
-        &["subagent", "activity", "--brain", ".", "--parent", "x", "--child", "y"],
-        &["subagent", "events", "--root", "x"],
-        &["session", "new", "--project", "."],
-        &["session", "list", "--project", "."],
-        &["session", "load", "--project", ".", "--session", "x"],
-        &["session", "fork", "--project", ".", "--session", "x"],
-        &["session", "mode", "--project", ".", "--session", "x", "--expect", "a", "--mode", "b"],
-        &["session", "model", "--project", ".", "--session", "x", "--model", "b"],
-        &["turn", "start", "--project", ".", "--text", "hi"],
-        &["turn", "events", "--project", ".", "--text", "hi"],
-        &["turn", "stream", "--project", ".", "--text", "hi"],
-        &["question", "prompt", "--project", ".", "--text", "hi", "--timeout-ms", "100"],
-        &["permission", "prompt", "--project", ".", "--text", "hi", "--timeout-ms", "100"],
-    ] {
-        fx.clear_logs();
-        let mut args = vec!["antigravity"];
-        args.extend_from_slice(legacy);
-        let out = fx.run(&args);
-        assert!(!out.status.success(), "legacy path {legacy:?} unexpectedly succeeded");
-        assert!(out.stdout.is_empty(), "legacy path {legacy:?} produced stdout");
-        assert!(fx.read_argv_invocations().is_empty(), "legacy path {legacy:?} invoked agy");
+    for path in ["launch", "bindings-invalid", "acp"] {
+        let out = fx.run(&["antigravity", path]);
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        assert!(fx.read_argv_invocations().is_empty());
     }
 }

@@ -187,10 +187,10 @@ trust_level = "trusted"
     assert not help_res.stderr
 
     # 2. Capabilities report advertises background_terminals.list as instance-scoped and preserves siblings.
-    caps_res = run_cli(["codex", "capabilities"], env=env, cwd=proj)
+    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
     assert caps_res.returncode == 0, caps_res.stderr
     caps = json.loads(caps_res.stdout)["result"]
-    bg_cap = caps["reference"]["session.thread.background_terminals.list"]
+    bg_cap = caps["interfaces"]["app-server"]["session.thread.background_terminals.list"]
     assert bg_cap["implemented"] is True
     assert bg_cap["available"] is None
     assert bg_cap["requires_instance"] is True
@@ -276,7 +276,7 @@ trust_level = "trusted"
         payload = json.loads(list_res.stdout)
         assert payload["meta"] == dict(
             harness="codex",
-            capability="session.thread.background_terminals.list",
+            namespace="app-server", binding="session.thread.background_terminals.list",
             implementation="daemon",
             outcome="observed",
         )
@@ -376,7 +376,7 @@ trust_level = "trusted"
         records = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
         assert any(
             r.get("harness") == "codex"
-            and r.get("capability") == "session.thread.background_terminals.list"
+            and r.get("binding") == "session.thread.background_terminals.list"
             and r.get("implementation") == "daemon"
             and r.get("outcome") == "observed"
             for r in records

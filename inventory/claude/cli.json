@@ -60,16 +60,20 @@
     "description": "Enable the SendUserMessage tool at launch"
   },
   "cli.chrome": {
-    "source": "claude --help · --chrome --no-chrome",
-    "description": "Control the Chrome integration at startup"
+    "source": "claude --help · --chrome",
+    "description": "Enable Chrome integration"
   },
   "cli.cloud.attach": {
     "source": "claude --help · --cloud",
     "description": "Attach to a cloud session by ID or URL"
   },
   "cli.cloud.create": {
-    "source": "claude --help · --cloud --environment",
-    "description": "Start a cloud session from a description and optional environment"
+    "source": "claude --help · --cloud",
+    "description": "Start a cloud session from a description"
+  },
+  "cli.cloud.environment": {
+    "source": "claude --help · --environment",
+    "description": "Choose a cloud environment"
   },
   "cli.continue": {
     "source": "claude --help · --continue",
@@ -100,8 +104,12 @@
     "description": "Remove the installed background service"
   },
   "cli.debug": {
-    "source": "claude --help · --debug --debug-file --verbose",
-    "description": "Enable diagnostic logging with optional filtering and file output"
+    "source": "claude --help · --debug",
+    "description": "Enable diagnostic logging with optional filtering"
+  },
+  "cli.debug-file": {
+    "source": "claude --help · --debug-file",
+    "description": "Write diagnostic logs to a file"
   },
   "cli.desktop": {
     "source": "claude --help · --desktop · /desktop /app",
@@ -168,8 +176,8 @@
     "description": "List configured MCP servers and check health where approved"
   },
   "cli.mcp.load": {
-    "source": "claude --help · --mcp-config --strict-mcp-config",
-    "description": "Load session MCP definitions with optional isolation from other sources"
+    "source": "claude --help · --mcp-config",
+    "description": "Load session MCP definitions"
   },
   "cli.mcp.login": {
     "source": "claude mcp login --help",
@@ -191,9 +199,17 @@
     "source": "claude mcp serve --help",
     "description": "Run Claude Code as an MCP server"
   },
+  "cli.mcp.strict": {
+    "source": "claude --help · --strict-mcp-config",
+    "description": "Use only the supplied MCP definitions"
+  },
   "cli.model": {
     "source": "claude --help · --model",
     "description": "Select the initial model"
+  },
+  "cli.no-chrome": {
+    "source": "claude --help · --no-chrome",
+    "description": "Disable Chrome integration"
   },
   "cli.permission-prompts": {
     "source": "claude --help · --permission-prompts",
@@ -264,8 +280,8 @@
     "description": "[--data-size [PLUGIN]]  List installed plugins as JSON"
   },
   "cli.plugin.load": {
-    "source": "claude --help · --plugin-dir --plugin-url",
-    "description": "Load session plugins from directories, archives or URLs"
+    "source": "claude --help · --plugin-dir",
+    "description": "Load session plugins from local paths"
   },
   "cli.plugin.marketplace.add": {
     "source": "claude plugin marketplace add --help",
@@ -319,16 +335,48 @@
     "source": "claude plugin update --help",
     "description": "Update an installed plugin for the next launch"
   },
+  "cli.plugin.url": {
+    "source": "claude --help · --plugin-url",
+    "description": "Load session plugins from URLs"
+  },
   "cli.plugin.validate": {
     "source": "claude plugin validate --help",
     "description": "PATH [--strict] [--profile NAME]  Validate manifests or a directory of plugin components as JSON"
   },
   "cli.print": {
-    "source": "claude --help · --print --output-format --json-schema --max-budget-usd --no-session-persistence",
+    "source": "claude --help · --print",
     "description": "Run a prompt noninteractively and return the formatted result"
   },
+  "cli.print.forward-subagent-text": {
+    "source": "claude --help · --forward-subagent-text",
+    "description": "Forward subagent text into the stream"
+  },
+  "cli.print.include-hook-events": {
+    "source": "claude --help · --include-hook-events",
+    "description": "Include hook events in the stream"
+  },
+  "cli.print.include-partial-messages": {
+    "source": "claude --help · --include-partial-messages",
+    "description": "Include partial messages in the stream"
+  },
+  "cli.print.json-schema": {
+    "source": "claude --help · --json-schema",
+    "description": "Validate structured output against a JSON schema"
+  },
+  "cli.print.max-budget-usd": {
+    "source": "claude --help · --max-budget-usd",
+    "description": "Set the spending limit for print mode"
+  },
+  "cli.print.no-session-persistence": {
+    "source": "claude --help · --no-session-persistence",
+    "description": "Disable saving the session in print mode"
+  },
+  "cli.print.output-format": {
+    "source": "claude --help · --output-format",
+    "description": "Choose the print output format"
+  },
   "cli.print.stream": {
-    "source": "claude --help · --print --output-format=stream-json --verbose --include-partial-messages --include-hook-events --forward-subagent-text",
+    "source": "claude --help · --print --output-format=stream-json",
     "description": "Stream prompt events and partial responses noninteractively as NDJSON"
   },
   "cli.prompt": {
@@ -356,8 +404,12 @@
     "description": "Start remote control alongside the interactive session"
   },
   "cli.remote-control.reattach": {
-    "source": "claude remote-control --help · --continue --session-id",
-    "description": "Reconnect the remote server to a previously recorded session"
+    "source": "claude remote-control --help · --continue",
+    "description": "Continue the previous remote session"
+  },
+  "cli.remote-control.session-id": {
+    "source": "claude remote-control --help · --session-id",
+    "description": "Reconnect to a remote session by ID"
   },
   "cli.respawn": {
     "source": "claude respawn --help",
@@ -379,6 +431,10 @@
     "source": "claude --help · --safe-mode",
     "description": "Start with customizations disabled subject to managed policy"
   },
+  "cli.session-id": {
+    "source": "claude --help · --session-id",
+    "description": "Set the session ID"
+  },
   "cli.settings": {
     "source": "claude --help · --settings",
     "description": "Supply session settings from a JSON file"
@@ -392,16 +448,24 @@
     "description": "Set up a long-lived subscription token"
   },
   "cli.system-prompt": {
-    "source": "claude --help · --system-prompt --system-prompt-file",
+    "source": "claude --help · --system-prompt",
     "description": "Replace the session system prompt"
   },
   "cli.system-prompt.append": {
-    "source": "claude --help · --append-system-prompt --append-system-prompt-file",
+    "source": "claude --help · --append-system-prompt",
     "description": "Append instructions to the default system prompt"
+  },
+  "cli.system-prompt.append.file": {
+    "source": "claude --help · --append-system-prompt-file",
+    "description": "Supply --append-system-prompt from a file"
   },
   "cli.system-prompt.dynamic": {
     "source": "claude --help · --exclude-dynamic-system-prompt-sections",
     "description": "Move dynamic instructions into the first user message"
+  },
+  "cli.system-prompt.file": {
+    "source": "claude --help · --system-prompt-file",
+    "description": "Supply --system-prompt from a file"
   },
   "cli.system-prompt.snapshot": {
     "source": "claude --help · --system-prompt-snapshot",
@@ -410,6 +474,10 @@
   "cli.teleport": {
     "source": "claude --help · --teleport · /teleport /tp",
     "description": "Resume a teleport session locally"
+  },
+  "cli.tmux": {
+    "source": "claude --help · --tmux",
+    "description": "Use tmux with a worktree"
   },
   "cli.tools": {
     "source": "claude --help · --tools",
@@ -431,9 +499,13 @@
     "source": "claude update --help",
     "description": "Check for updates and apply an available update"
   },
+  "cli.verbose": {
+    "source": "claude --help · --verbose",
+    "description": "Enable verbose output"
+  },
   "cli.worktree": {
-    "source": "claude --help · --worktree --tmux",
-    "description": "Create a Git worktree for a session, optionally with tmux"
+    "source": "claude --help · --worktree",
+    "description": "Create a Git worktree for the session"
   },
   "inspect": {
     "source": "claude agents --help · --json --all",
@@ -456,7 +528,7 @@
     "description": "ID  Stop a background session"
   },
   "usage": {
-    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET · claude -p --input-format stream-json --output-format stream-json (get_usage)",
+    "source": "claude -p --input-format stream-json --output-format stream-json (get_usage)",
     "description": "[--project DIR]  Read account plan quota and rate-limit utilization via non-UI get_usage control request without running a model turn"
   }
 }

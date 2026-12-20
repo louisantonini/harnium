@@ -376,7 +376,7 @@ fn subagents_activity_observes_lifecycle_and_drops_non_activity_items() {
     let payload: Value = serde_json::from_slice(&out.stdout).expect("parse cli json");
     assert_eq!(payload["meta"]["harness"], "codex");
     assert_eq!(
-        payload["meta"]["capability"],
+        payload["meta"]["binding"],
         "subagents.protocol.observe-activity"
     );
     assert_eq!(payload["meta"]["implementation"], "daemon");

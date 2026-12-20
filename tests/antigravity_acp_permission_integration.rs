@@ -1,5 +1,5 @@
 //! Synthetic local-mock integration tests for `acp_permission_client`:
-//! connecting `interfaces::acp` (`AcpClient`) with `capabilities::acp_permission`
+//! connecting `interfaces::acp` (`AcpClient`) with `bindings::acp_permission`
 //! (`PermissionRequest`, `PermissionDecision`, `PermissionTracker`, once-only validation).
 //!
 //! Verification scope: synthetic local Python stdio mock subprocesses only. Never invokes `agy` or
@@ -12,8 +12,8 @@ mod interfaces {
     pub mod acp;
 }
 
-#[path = "../src/harnesses/antigravity/capabilities"]
-mod capabilities {
+#[path = "../src/harnesses/antigravity/bindings"]
+mod bindings {
     #[allow(dead_code)]
     pub mod acp_permission;
     #[allow(dead_code)]
@@ -28,11 +28,11 @@ use acp_permission_client::{
     ExplicitPermissionDecision, PermissionClientError, PermissionHandlingPolicy,
     VERIFICATION_SCOPE, prompt_with_permission_policy, request_with_permission_policy,
 };
-use capabilities::acp_permission::{
+use bindings::acp_permission::{
     PermissionDecision, PermissionError, PermissionOptionKind, PermissionOutcome,
     RequestId as PermissionRequestId, StaleReason,
 };
-use capabilities::acp_turn::PromptRequest;
+use bindings::acp_turn::PromptRequest;
 use interfaces::acp::{AcpClient, Config, Error as RpcError, RequestId as RpcRequestId};
 use serde_json::{Value, json};
 use std::fs;

@@ -277,7 +277,7 @@ fn turn_events_observes_loaded_thread_filters_other_threads_and_unsubscribes() {
 
     let payload: Value = serde_json::from_slice(&out.stdout).expect("parse json output");
     assert_eq!(payload["meta"]["harness"], "codex");
-    assert_eq!(payload["meta"]["capability"], "protocol.turn.events");
+    assert_eq!(payload["meta"]["binding"], "protocol.turn.events");
     assert_eq!(payload["meta"]["implementation"], "daemon");
     assert_eq!(payload["meta"]["outcome"], "observed");
 

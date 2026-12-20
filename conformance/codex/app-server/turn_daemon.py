@@ -365,14 +365,14 @@ trust_level = "trusted"
     assert not int_help.stderr
 
     # Capabilities report advertises protocol.turn.steer and protocol.turn.interrupt as instance-scoped.
-    caps_res = run_cli(["codex", "capabilities"], env=env, cwd=proj)
+    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
     assert caps_res.returncode == 0, caps_res.stderr
     caps = json.loads(caps_res.stdout)["result"]
     for cap_id, cmd_path, effect in (
         ("protocol.turn.steer", "app-server turn steer", "submit"),
         ("protocol.turn.interrupt", "app-server turn interrupt", "stop"),
     ):
-        entry = caps["reference"][cap_id]
+        entry = caps["interfaces"]["app-server"][cap_id]
         assert entry["implemented"] is True, entry
         assert entry["available"] is None, entry
         assert entry["requires_instance"] is True, entry
@@ -488,7 +488,7 @@ trust_level = "trusted"
             steer_payload = json.loads(steer_res.stdout)
             assert steer_payload["meta"] == dict(
                 harness="codex",
-                capability="protocol.turn.steer",
+                namespace="app-server", binding="protocol.turn.steer",
                 implementation="daemon",
                 outcome="dispatched",
             )
@@ -564,7 +564,7 @@ trust_level = "trusted"
             int_payload = json.loads(int_res.stdout)
             assert int_payload["meta"] == dict(
                 harness="codex",
-                capability="protocol.turn.interrupt",
+                namespace="app-server", binding="protocol.turn.interrupt",
                 implementation="daemon",
                 outcome="confirmed",
             )
@@ -592,12 +592,12 @@ trust_level = "trusted"
             steer_gate.set()
             driver.close()
 
-        # Verify trace receipts recorded both daemon turn capabilities.
+        # Verify trace receipts recorded both daemon turn bindings.
         trace_lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
         assert (
             dict(
                 harness="codex",
-                capability="protocol.turn.steer",
+                namespace="app-server", binding="protocol.turn.steer",
                 implementation="daemon",
                 outcome="dispatched",
             )
@@ -606,7 +606,7 @@ trust_level = "trusted"
         assert (
             dict(
                 harness="codex",
-                capability="protocol.turn.interrupt",
+                namespace="app-server", binding="protocol.turn.interrupt",
                 implementation="daemon",
                 outcome="confirmed",
             )
@@ -644,6 +644,6 @@ with tempfile.TemporaryDirectory(prefix="harnctl-cxtd-ver-") as tmp:
     ):
         gated = run_cli(cmd, env=env, cwd=work)
         assert gated.returncode != 0 and not gated.stdout
-        assert "binding unavailable" in gated.stderr or "operation unavailable" in gated.stderr or "unsupported Codex revision" in gated.stderr, gated.stderr
+        assert "unsupported Codex revision" in gated.stderr, gated.stderr
 
 print("Codex isolated daemon live turn steer and interrupt passed.")

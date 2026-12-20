@@ -1,4 +1,4 @@
-mod capabilities;
+mod bindings;
 mod discovery;
 mod interfaces;
 
@@ -7,42 +7,49 @@ use interfaces::native::capture as native;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = "0.179.0";
-pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nUse cli launch for an interactive session or cli exec for a non-interactive request. Use process instance list to find local processes. Live control requires an explicit App Server socket. See capabilities for route requirements and availability.";
+pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nUse cli launch for an interactive session or cli exec for a non-interactive request. Use process instance list to find local processes. Live control requires an explicit App Server socket. See bindings for interface requirements and availability.";
 
-pub const GROUPS: &[(&str, &[Binding])] = &[
-    ("adapter", &[discovery::CAPABILITIES]),
-    ("launch", &[capabilities::launch::LAUNCH]),
-    ("launch", capabilities::launch::CONTROLS),
-    ("launch", &[capabilities::exec::EXEC]),
-    ("launch", capabilities::exec::CONTROLS),
-    ("protocol", capabilities::account::BINDINGS),
-    ("protocol", capabilities::models::BINDINGS),
-    ("protocol", capabilities::collaboration_modes::BINDINGS),
-    ("protocol", capabilities::rate_limits::BINDINGS),
-    ("protocol", capabilities::mcp::BINDINGS),
-    ("protocol", capabilities::skills::BINDINGS),
-    ("protocol", capabilities::turn::BINDINGS),
-    ("protocol", capabilities::turn_start::BINDINGS),
-    ("protocol", capabilities::status::BINDINGS),
-    ("protocol", capabilities::events::BINDINGS),
-    ("protocol", capabilities::decisions::BINDINGS),
-    ("protocol", capabilities::permissions::BINDINGS),
-    ("protocol", capabilities::user_input::BINDINGS),
-    ("hooks", capabilities::hooks::BINDINGS),
-    ("session", capabilities::session_read::BINDINGS),
-    ("session", capabilities::history::BINDINGS),
-    ("session", capabilities::daemon::BINDINGS),
-    ("session", capabilities::token_usage::BINDINGS),
-    ("session", capabilities::compact::BINDINGS),
-    ("session", capabilities::background_terminals::BINDINGS),
-    ("session", capabilities::switch_model::BINDINGS),
-    ("instance", capabilities::instances::BINDINGS),
-    ("subagents", capabilities::subagents::BINDINGS),
+use crate::core::Interface;
+pub const INTERFACES: &[Interface] = &[
+    Interface::new("adapter", &[&[discovery::DISCOVERY]]),
+    Interface::new(
+        "cli",
+        &[
+            &[bindings::launch::LAUNCH],
+            bindings::launch::CONTROLS,
+            &[bindings::exec::EXEC],
+            bindings::exec::CONTROLS,
+        ],
+    ),
+    Interface::new(
+        "app-server",
+        &[
+            bindings::account::BINDINGS,
+            bindings::models::BINDINGS,
+            bindings::collaboration_modes::BINDINGS,
+            bindings::rate_limits::BINDINGS,
+            bindings::mcp::BINDINGS,
+            bindings::skills::BINDINGS,
+            bindings::turn::BINDINGS,
+            bindings::turn_start::BINDINGS,
+            bindings::status::BINDINGS,
+            bindings::events::BINDINGS,
+            bindings::decisions::BINDINGS,
+            bindings::permissions::BINDINGS,
+            bindings::user_input::BINDINGS,
+            bindings::hooks::BINDINGS,
+            bindings::session_read::BINDINGS,
+            bindings::history::BINDINGS,
+            bindings::daemon::BINDINGS,
+            bindings::token_usage::BINDINGS,
+            bindings::compact::BINDINGS,
+            bindings::background_terminals::BINDINGS,
+            bindings::switch_model::BINDINGS,
+            bindings::subagents::BINDINGS,
+        ],
+    ),
+    Interface::new("process", &[bindings::instances::BINDINGS]),
 ];
-
-pub fn bindings() -> impl Iterator<Item = &'static Binding> {
-    GROUPS.iter().flat_map(|(_, ops)| ops.iter())
-}
 
 pub fn parse_version(raw: &str) -> Result<String> {
     let mut parts = raw.split_whitespace();
@@ -61,7 +68,6 @@ pub fn installed() -> Result<String> {
     parse_version(&native(&["--version"])?)
 }
 
-#[allow(dead_code)]
 pub fn require_target_version(installed: &str) -> Result<()> {
     if installed == TARGET {
         Ok(())
@@ -106,131 +112,107 @@ impl Access<'_> {
 }
 
 pub fn execute(
+    interface: &Interface,
     op: &Binding,
     args: &[String],
     trace: Option<Box<dyn std::io::Write>>,
     matches: Option<&clap::ArgMatches>,
 ) -> Result<Output> {
-    let mut version = None;
-    let mut daemon_client = None;
-    let selected = op.require(|route| {
-        let mut access = Access::default();
-        match route.target {
-            Target::Global(_) => {}
-            Target::Socket(selector) => {
-                let parsed = matches.ok_or("missing daemon options")?;
-                if capabilities::turn::handles(selector) {
-                    capabilities::turn::validate_args(selector, parsed)?;
-                } else if capabilities::turn_start::handles(selector) {
-                    capabilities::turn_start::validate_args(selector, parsed)?;
-                } else if capabilities::compact::handles(selector) {
-                    capabilities::compact::validate_args(selector, parsed)?;
-                } else if capabilities::user_input::handles(selector) {
-                    capabilities::user_input::validate_args(selector, parsed)?;
-                } else if capabilities::decisions::handles(selector) {
-                    capabilities::decisions::validate_args(selector, parsed)?;
-                } else if capabilities::permissions::handles(selector) {
-                    capabilities::permissions::validate_args(selector, parsed)?;
-                } else if capabilities::status::handles(selector) {
-                    capabilities::status::validate_args(selector, parsed)?;
-                } else if capabilities::events::handles(selector) {
-                    capabilities::events::validate_args(selector, parsed)?;
-                } else if capabilities::token_usage::handles(selector) {
-                    capabilities::token_usage::validate_args(selector, parsed)?;
-                } else if capabilities::subagents::activity::handles(selector) {
-                    capabilities::subagents::activity::validate_args(selector, parsed)?;
-                } else if capabilities::background_terminals::handles(selector) {
-                    capabilities::background_terminals::validate_args(selector, parsed)?;
-                } else if capabilities::switch_model::handles(selector) {
-                    capabilities::switch_model::validate_args(selector, parsed)?;
-                } else {
-                    capabilities::daemon::parse_query(parsed)?;
-                }
-                let home = capabilities::daemon::home_target(parsed)?;
-                let discovered = home
-                    .as_ref()
-                    .map(|dir| dir.join("app-server-control/app-server-control.sock"));
-                let socket = match &discovered {
-                    Some(path) => path.to_str().ok_or("non-UTF8 Codex home")?,
-                    None => parsed
-                        .get_one::<String>("socket")
-                        .ok_or("expected --socket PATH")?,
-                };
-                if version.is_none() {
-                    version = Some(installed()?);
-                }
-                access.installed = version.as_deref();
-                if access.installed == Some(TARGET) {
-                    let mut config = interfaces::daemon::Config::default();
-                    if capabilities::events::handles(selector)
-                        || capabilities::token_usage::handles(selector)
-                        || capabilities::subagents::activity::handles(selector)
-                        || capabilities::user_input::handles(selector)
-                        || capabilities::decisions::handles(selector)
-                        || capabilities::permissions::handles(selector)
-                    {
-                        config.server_request_policy =
-                            interfaces::daemon::ServerRequestPolicy::PassiveAbort;
-                    }
-                    if capabilities::background_terminals::handles(selector)
-                        || capabilities::switch_model::handles(selector)
-                    {
-                        config.experimental_api = true;
-                    }
-                    let client = interfaces::daemon::DaemonClient::connect(socket, config)?;
-                    if let Some(home) = home
-                        && std::path::Path::new(&client.initialize_response().codex_home)
-                            .canonicalize()?
-                            != home
-                    {
-                        return Err("daemon identity does not match --codex-home".into());
-                    }
-                    daemon_client = Some(client);
-                    access.socket = Some(true);
-                }
-            }
-            Target::Library(_) | Target::Session { .. } => {
-                if version.is_none() {
-                    version = Some(installed()?);
-                }
-                access.installed = version.as_deref();
-            }
-        }
-        let (ok, reason) = access.eligible(route);
-        ok.ok_or_else(|| reason.unwrap_or("eligibility unknown").into())
-    })?;
-    let outcome = match selected.target {
+    let outcome = match op.implementation.target {
         Target::Global(handle) => handle(args),
-        Target::Library(handle) => handle(matches.ok_or("missing library options")?),
+        Target::Library(handle) => {
+            require_target_version(&installed()?)?;
+            handle(matches.ok_or("missing library options")?)
+        }
         Target::Socket(selector) => {
-            let mut client = daemon_client.ok_or("missing daemon connection")?;
             let parsed = matches.ok_or("missing daemon options")?;
-            let result = if capabilities::turn::handles(selector) {
-                capabilities::turn::execute(&mut client, selector, parsed)
-            } else if capabilities::turn_start::handles(selector) {
-                capabilities::turn_start::execute(&mut client, selector, parsed)
-            } else if capabilities::compact::handles(selector) {
-                capabilities::compact::execute(&mut client, selector, parsed)
-            } else if capabilities::user_input::handles(selector) {
-                capabilities::user_input::execute(&mut client, selector, parsed)
-            } else if capabilities::decisions::handles(selector) {
-                capabilities::decisions::execute(&mut client, selector, parsed)
-            } else if capabilities::permissions::handles(selector) {
-                capabilities::permissions::execute(&mut client, selector, parsed)
-            } else if capabilities::status::handles(selector) {
-                capabilities::status::execute(&mut client, selector, parsed)
-            } else if capabilities::events::handles(selector) {
-                capabilities::events::execute(&mut client, selector, parsed)
-            } else if capabilities::token_usage::handles(selector) {
-                capabilities::token_usage::execute(&mut client, selector, parsed)
-            } else if capabilities::subagents::activity::handles(selector) {
-                capabilities::subagents::activity::execute(&mut client, selector, parsed)
-            } else if capabilities::background_terminals::handles(selector) {
-                capabilities::background_terminals::execute(&mut client, selector, parsed)
-            } else if capabilities::switch_model::handles(selector) {
-                capabilities::switch_model::execute(&mut client, selector, parsed)
+            if bindings::turn::handles(selector) {
+                bindings::turn::validate_args(selector, parsed)?;
+            } else if bindings::turn_start::handles(selector) {
+                bindings::turn_start::validate_args(selector, parsed)?;
+            } else if bindings::compact::handles(selector) {
+                bindings::compact::validate_args(selector, parsed)?;
+            } else if bindings::user_input::handles(selector) {
+                bindings::user_input::validate_args(selector, parsed)?;
+            } else if bindings::decisions::handles(selector) {
+                bindings::decisions::validate_args(selector, parsed)?;
+            } else if bindings::permissions::handles(selector) {
+                bindings::permissions::validate_args(selector, parsed)?;
+            } else if bindings::status::handles(selector) {
+                bindings::status::validate_args(selector, parsed)?;
+            } else if bindings::events::handles(selector) {
+                bindings::events::validate_args(selector, parsed)?;
+            } else if bindings::token_usage::handles(selector) {
+                bindings::token_usage::validate_args(selector, parsed)?;
+            } else if bindings::subagents::activity::handles(selector) {
+                bindings::subagents::activity::validate_args(selector, parsed)?;
+            } else if bindings::background_terminals::handles(selector) {
+                bindings::background_terminals::validate_args(selector, parsed)?;
+            } else if bindings::switch_model::handles(selector) {
+                bindings::switch_model::validate_args(selector, parsed)?;
             } else {
-                capabilities::daemon::execute(&mut client, selector, parsed)
+                bindings::daemon::parse_query(parsed)?;
+            }
+            let home = bindings::daemon::home_target(parsed)?;
+            let discovered = home
+                .as_ref()
+                .map(|dir| dir.join("app-server-control/app-server-control.sock"));
+            let socket = match &discovered {
+                Some(path) => path.to_str().ok_or("non-UTF8 Codex home")?,
+                None => parsed
+                    .get_one::<String>("socket")
+                    .ok_or("expected --socket PATH")?,
+            };
+            require_target_version(&installed()?)?;
+            let mut config = interfaces::daemon::Config::default();
+            if bindings::events::handles(selector)
+                || bindings::token_usage::handles(selector)
+                || bindings::subagents::activity::handles(selector)
+                || bindings::user_input::handles(selector)
+                || bindings::decisions::handles(selector)
+                || bindings::permissions::handles(selector)
+            {
+                config.server_request_policy =
+                    interfaces::daemon::ServerRequestPolicy::PassiveAbort;
+            }
+            if bindings::background_terminals::handles(selector)
+                || bindings::switch_model::handles(selector)
+            {
+                config.experimental_api = true;
+            }
+            let mut client = interfaces::daemon::DaemonClient::connect(socket, config)?;
+            if let Some(home) = home
+                && std::path::Path::new(&client.initialize_response().codex_home).canonicalize()?
+                    != home
+            {
+                return Err("daemon identity does not match --codex-home".into());
+            }
+            let result = if bindings::turn::handles(selector) {
+                bindings::turn::execute(&mut client, selector, parsed)
+            } else if bindings::turn_start::handles(selector) {
+                bindings::turn_start::execute(&mut client, selector, parsed)
+            } else if bindings::compact::handles(selector) {
+                bindings::compact::execute(&mut client, selector, parsed)
+            } else if bindings::user_input::handles(selector) {
+                bindings::user_input::execute(&mut client, selector, parsed)
+            } else if bindings::decisions::handles(selector) {
+                bindings::decisions::execute(&mut client, selector, parsed)
+            } else if bindings::permissions::handles(selector) {
+                bindings::permissions::execute(&mut client, selector, parsed)
+            } else if bindings::status::handles(selector) {
+                bindings::status::execute(&mut client, selector, parsed)
+            } else if bindings::events::handles(selector) {
+                bindings::events::execute(&mut client, selector, parsed)
+            } else if bindings::token_usage::handles(selector) {
+                bindings::token_usage::execute(&mut client, selector, parsed)
+            } else if bindings::subagents::activity::handles(selector) {
+                bindings::subagents::activity::execute(&mut client, selector, parsed)
+            } else if bindings::background_terminals::handles(selector) {
+                bindings::background_terminals::execute(&mut client, selector, parsed)
+            } else if bindings::switch_model::handles(selector) {
+                bindings::switch_model::execute(&mut client, selector, parsed)
+            } else {
+                bindings::daemon::execute(&mut client, selector, parsed)
             };
             client.close();
             result
@@ -261,13 +243,20 @@ pub fn execute(
         Ok(Output::Exec(_)) => "handoff_requested",
         Err(_) => "unknown",
     };
-    let meta = serde_json::json!({"harness":NAME,"capability":op.name,"implementation":selected.id,"outcome":status});
+    let meta = serde_json::json!({"harness":NAME,"namespace":interface.name,"binding":op.name,"implementation":op.implementation.id,"outcome":status});
     if let Some(mut trace) = trace {
         let mut receipt = meta.clone();
-        if op.name == capabilities::launch::LAUNCH.name && outcome.is_ok() {
-            capabilities::launch::annotate(&mut receipt, args)?;
-        } else if op.name == capabilities::exec::EXEC.name && outcome.is_ok() {
-            capabilities::exec::annotate(&mut receipt, args)?;
+        if outcome.is_ok()
+            && let Some(m) = matches
+        {
+            let controls = op.controls(interface.bindings(), m);
+            if !controls.is_empty()
+                || interface
+                    .bindings()
+                    .any(|entry| entry.parent == op.command())
+            {
+                receipt["controls"] = serde_json::json!(controls);
+            }
         }
         // Concurrent clients can append to the same trace. Keep the newline with the JSON.
         trace.write_all(format!("{receipt}\n").as_bytes())?;

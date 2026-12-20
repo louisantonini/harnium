@@ -6,16 +6,16 @@ mod interfaces {
 }
 
 #[path = "."]
-mod capabilities {
+mod bindings {
     #[path = "."]
     pub mod user_input {
         #[allow(dead_code)]
-        #[path = "../src/harnesses/codex/capabilities/user_input/rpc.rs"]
+        #[path = "../src/harnesses/codex/bindings/user_input/rpc.rs"]
         pub mod rpc;
     }
 }
 
-use capabilities::user_input::rpc::{
+use bindings::user_input::rpc::{
     AnswerKind, PendingUserInputRequests, QuestionAnswer, QuestionInputMode,
     REQUEST_USER_INPUT_METHOD, SERVER_REQUEST_RESOLVED_METHOD, SessionEvent, USER_NOTE_PREFIX,
     UserInputError, UserInputOption, UserInputQuestion, UserInputRequest, UserInputSession,

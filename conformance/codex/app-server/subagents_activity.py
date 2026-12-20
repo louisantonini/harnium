@@ -407,10 +407,10 @@ trust_level = "trusted"
     assert not help_res.stderr
 
     # 2. Capabilities report advertises subagents.protocol.observe-activity.
-    caps_res = run_cli(["codex", "capabilities"], env=env, cwd=proj)
+    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
     assert caps_res.returncode == 0, caps_res.stderr
     caps = json.loads(caps_res.stdout)["result"]
-    entry = caps["reference"]["subagents.protocol.observe-activity"]
+    entry = caps["interfaces"]["app-server"]["subagents.protocol.observe-activity"]
     assert entry["implemented"] is True, entry
     assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
@@ -505,7 +505,7 @@ trust_level = "trusted"
             assert obs_proc.returncode == 0, f"stderr: {obs_err}"
             payload = json.loads(obs_out)
             assert payload["meta"]["harness"] == "codex", payload
-            assert payload["meta"]["capability"] == "subagents.protocol.observe-activity", payload
+            assert payload["meta"]["binding"] == "subagents.protocol.observe-activity", payload
             assert payload["meta"]["implementation"] == "daemon", payload
             assert payload["meta"]["outcome"] == "observed", payload
 
@@ -598,7 +598,7 @@ trust_level = "trusted"
     records = [json.loads(line) for line in trace_file.read_text(encoding="utf-8").splitlines() if line.strip()]
     assert any(
         r.get("harness") == "codex"
-        and r.get("capability") == "subagents.protocol.observe-activity"
+        and r.get("binding") == "subagents.protocol.observe-activity"
         and r.get("implementation") == "daemon"
         and r.get("outcome") == "observed"
         for r in records

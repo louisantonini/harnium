@@ -12,7 +12,7 @@ import threading
 from http.server import ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
-from fixture import Messages, requests, harnctl
+from fixture import hook_observer, Messages, requests, harnctl
 
 
 class ReadProbe(Messages):
@@ -67,6 +67,7 @@ import json, sys
 from pathlib import Path
 
 event = json.load(sys.stdin)
+""" + hook_observer() + """
 name = event["hook_event_name"]
 assert name in ("PreToolUse", "PostToolUse", "PostToolUseFailure"), name
 assert Path(event["cwd"]).resolve() == Path.cwd()

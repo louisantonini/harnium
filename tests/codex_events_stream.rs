@@ -357,7 +357,7 @@ fn turn_events_stream_delivers_live_ndjson_before_terminal_and_filters_strictly(
     let mut line1 = String::new();
     reader.read_line(&mut line1).expect("read line 1");
     let rec1: Value = serde_json::from_str(&line1).expect("parse line 1");
-    assert_eq!(rec1["meta"]["capability"], "protocol.turn.events.stream");
+    assert_eq!(rec1["meta"]["binding"], "protocol.turn.events.stream");
     assert_eq!(rec1["meta"]["outcome"], "observed");
     assert_eq!(rec1["result"]["seq"], 1);
     assert_eq!(rec1["result"]["method"], "item/started");
@@ -403,7 +403,7 @@ fn turn_events_stream_delivers_live_ndjson_before_terminal_and_filters_strictly(
         trace_lines,
         vec![json!({
             "harness": "codex",
-            "capability": "protocol.turn.events.stream",
+            "namespace": "app-server", "binding": "protocol.turn.events.stream",
             "implementation": "daemon",
             "outcome": "streamed"
         })]

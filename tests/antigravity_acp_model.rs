@@ -11,8 +11,8 @@ mod interfaces {
     pub mod acp;
 }
 
-#[path = "../src/harnesses/antigravity/capabilities"]
-mod capabilities {
+#[path = "../src/harnesses/antigravity/bindings"]
+mod bindings {
     #[allow(dead_code)]
     pub mod acp_options;
     #[allow(dead_code)]
@@ -34,15 +34,13 @@ use acp_options_runtime::{
     SetModelGuard, VERIFICATION_SCOPE,
 };
 use acp_runtime::AcpSessionRuntime;
-use capabilities::acp_options::{
+use bindings::acp_options::{
     METHOD_SESSION_SET_CONFIG_OPTION, METHOD_SESSION_SET_MODEL, ModelSelectionMethod, ModelSource,
     OptionsError, RequestId, ResolvedModelState, SelectionStatus, SessionOptionsTracker,
     SetConfigOptionRequest, SetConfigOptionResponse, SetModelOutcome, SetModelRequest,
     SetModelResponse,
 };
-use capabilities::acp_session::{
-    METHOD_SESSION_LOAD, METHOD_SESSION_RESUME, SessionNewRequest,
-};
+use bindings::acp_session::{METHOD_SESSION_LOAD, METHOD_SESSION_RESUME, SessionNewRequest};
 use interfaces::acp::Config;
 use serde_json::json;
 use std::process::Command;
@@ -69,7 +67,12 @@ fn exact_model_validation_rejects_case_substring_whitespace_and_unknown_catalogs
     // Unknown catalog fails closed.
     let mut empty = SessionOptionsTracker::new("ag-sess-empty").unwrap();
     assert!(matches!(
-        empty.prepare_set_model(RequestId::from(1), "gemini-2.5-pro"),
+        empty.prepare_set_model(
+            RequestId::from(1),
+            "gemini-2.5-pro",
+            ModelSelectionMethod::model_config(),
+            None
+        ),
         Err(OptionsError::UnknownModelState { .. })
     ));
 
@@ -109,21 +112,36 @@ fn exact_model_validation_rejects_case_substring_whitespace_and_unknown_catalogs
     ] {
         assert!(
             matches!(
-                tracker.prepare_set_model(RequestId::from(1), bad),
+                tracker.prepare_set_model(
+                    RequestId::from(1),
+                    bad,
+                    ModelSelectionMethod::model_config(),
+                    None
+                ),
                 Err(OptionsError::UnknownModel { .. })
             ),
             "expected UnknownModel for `{bad}`"
         );
     }
     assert!(matches!(
-        tracker.prepare_set_model(RequestId::from(1), "   "),
+        tracker.prepare_set_model(
+            RequestId::from(1),
+            "   ",
+            ModelSelectionMethod::model_config(),
+            None
+        ),
         Err(OptionsError::InvalidInput(_))
     ));
     assert!(!tracker.has_pending_set_model());
 
-    // Exact match succeeds and prefers `session/set_config_option`.
+    // Exact match succeeds via `session/set_config_option`.
     let (method, frame) = tracker
-        .prepare_set_model(RequestId::from(10), "gemini-2.5-flash")
+        .prepare_set_model(
+            RequestId::from(10),
+            "gemini-2.5-flash",
+            ModelSelectionMethod::model_config(),
+            None,
+        )
         .unwrap();
     assert_eq!(
         method,
@@ -139,7 +157,12 @@ fn exact_model_validation_rejects_case_substring_whitespace_and_unknown_catalogs
 
     // Second concurrent request fails closed.
     assert!(matches!(
-        tracker.prepare_set_model(RequestId::from(11), "gemini-2.5-pro"),
+        tracker.prepare_set_model(
+            RequestId::from(11),
+            "gemini-2.5-pro",
+            ModelSelectionMethod::model_config(),
+            None
+        ),
         Err(OptionsError::PendingModelRequestActive { .. })
     ));
 
@@ -238,12 +261,22 @@ fn set_model_and_set_config_option_wire_roundtrip_and_catalog_disagreement() {
         SessionOptionsTracker::from_session_result("ag-sess-3", &distinct_namespaces).unwrap();
     // ID from `models` namespace is rejected by `configOptions` namespace.
     assert!(matches!(
-        tracker.prepare_set_model(RequestId::from(1), "gemini-4-neon-low"),
+        tracker.prepare_set_model(
+            RequestId::from(1),
+            "gemini-4-neon-low",
+            ModelSelectionMethod::model_config(),
+            None
+        ),
         Err(OptionsError::UnknownModel { .. })
     ));
     // ID from `configOptions` namespace succeeds via `session/set_config_option`.
     let (method, frame) = tracker
-        .prepare_set_model(RequestId::from(2), "gemini-4-carbon")
+        .prepare_set_model(
+            RequestId::from(2),
+            "gemini-4-carbon",
+            ModelSelectionMethod::model_config(),
+            None,
+        )
         .unwrap();
     assert_eq!(
         method,
@@ -381,18 +414,23 @@ for raw in sys.stdin:
         .set_model_with_readback(
             &mut runtime,
             "gemini-2.5-flash",
-            &SetModelGuard::expect_current("wrong-model"),
+            &SetModelGuard::new(ModelSelectionMethod::model_config())
+                .with_expected_current("wrong-model"),
             &ReadbackRequest::resume("ag-sess-1", "/tmp/workspace"),
         )
         .unwrap_err();
-    assert!(matches!(err, OptionsRuntimeError::ExpectedModelMismatch { .. }));
+    assert!(matches!(
+        err,
+        OptionsRuntimeError::ExpectedModelMismatch { .. }
+    ));
 
     // Unknown target model fails closed BEFORE any wire traffic.
     let err = options
         .set_model_with_readback(
             &mut runtime,
             "gemini-2.5-FLASH",
-            &SetModelGuard::expect_current("gemini-2.5-pro"),
+            &SetModelGuard::new(ModelSelectionMethod::model_config())
+                .with_expected_current("gemini-2.5-pro"),
             &ReadbackRequest::resume("ag-sess-1", "/tmp/workspace"),
         )
         .unwrap_err();
@@ -406,7 +444,8 @@ for raw in sys.stdin:
         .set_model_with_available_readback(
             &mut runtime,
             "gemini-2.5-flash",
-            &SetModelGuard::expect_current("gemini-2.5-pro"),
+            &SetModelGuard::new(ModelSelectionMethod::model_config())
+                .with_expected_current("gemini-2.5-pro"),
             "/tmp/workspace",
         )
         .unwrap();
@@ -432,7 +471,7 @@ for raw in sys.stdin:
 }
 
 #[test]
-fn runtime_set_model_fallback_with_load_readback_and_unavailable_readback_truthfulness() {
+fn runtime_set_model_direct_with_load_readback_and_unavailable_readback_truthfulness() {
     // Case 1: Only `models` (no `configOptions`) and only `load` readback (no `resume`).
     let load_only_script = r#"
 import json, sys
@@ -510,7 +549,7 @@ for raw in sys.stdin:
         .set_model_with_available_readback(
             &mut rt,
             "gemini-2.5-flash",
-            &SetModelGuard::new(),
+            &SetModelGuard::new(ModelSelectionMethod::SetModel),
             "/tmp/workspace",
         )
         .unwrap();
@@ -584,7 +623,7 @@ for raw in sys.stdin:
         .set_model_with_available_readback(
             &mut rt2,
             "gemini-2.5-flash",
-            &SetModelGuard::new(),
+            &SetModelGuard::new(ModelSelectionMethod::SetModel),
             "/tmp/workspace",
         )
         .unwrap();
@@ -737,7 +776,12 @@ for raw in sys.stdin:
 
     // 1. Mismatch on readback -> not verified.
     let r1 = opts
-        .set_model_with_readback(&mut rt, "gemini-2.5-flash", &SetModelGuard::new(), &rb)
+        .set_model_with_readback(
+            &mut rt,
+            "gemini-2.5-flash",
+            &SetModelGuard::new(ModelSelectionMethod::model_config()),
+            &rb,
+        )
         .unwrap();
     assert!(matches!(
         r1.readback,
@@ -747,7 +791,12 @@ for raw in sys.stdin:
 
     // 2. Omitted matching namespace (`configOptions`) on readback -> ModelUnknown, not verified.
     let r2 = opts
-        .set_model_with_readback(&mut rt, "gemini-2.5-flash", &SetModelGuard::new(), &rb)
+        .set_model_with_readback(
+            &mut rt,
+            "gemini-2.5-flash",
+            &SetModelGuard::new(ModelSelectionMethod::model_config()),
+            &rb,
+        )
         .unwrap();
     assert!(matches!(
         r2.readback,
@@ -757,7 +806,12 @@ for raw in sys.stdin:
 
     // 3. Omitted model state on readback -> ModelUnknown, not falsely confirmed from cache!
     let r3 = opts
-        .set_model_with_readback(&mut rt, "gemini-2.5-flash", &SetModelGuard::new(), &rb)
+        .set_model_with_readback(
+            &mut rt,
+            "gemini-2.5-flash",
+            &SetModelGuard::new(ModelSelectionMethod::model_config()),
+            &rb,
+        )
         .unwrap();
     assert!(matches!(
         r3.readback,
@@ -767,7 +821,12 @@ for raw in sys.stdin:
 
     // 4. RPC error -> Rejected, readback Skipped, not verified.
     let r4 = opts
-        .set_model_with_readback(&mut rt, "gemini-2.5-flash", &SetModelGuard::new(), &rb)
+        .set_model_with_readback(
+            &mut rt,
+            "gemini-2.5-flash",
+            &SetModelGuard::new(ModelSelectionMethod::model_config()),
+            &rb,
+        )
         .unwrap();
     assert!(matches!(r4.outcome, SetModelOutcome::Rejected { .. }));
     assert!(matches!(
@@ -875,12 +934,12 @@ for raw in sys.stdin:
         AcpOptionsRuntime::open_session(&mut rt, &SessionNewRequest::new("/tmp/workspace"))
             .unwrap();
 
-    // 1. Default namespace (`configOptions`): rejects `models`-namespace ID before wire traffic.
+    // 1. Selected namespace (`configOptions`): rejects `models`-namespace ID before wire traffic.
     let err = opts
         .set_model_with_available_readback(
             &mut rt,
             "gemini-4-neon-low",
-            &SetModelGuard::new(),
+            &SetModelGuard::new(ModelSelectionMethod::model_config()),
             "/tmp/workspace",
         )
         .unwrap_err();
@@ -889,13 +948,14 @@ for raw in sys.stdin:
         OptionsRuntimeError::Options(OptionsError::UnknownModel { .. })
     ));
 
-    // 2. Default namespace (`configOptions`): guarded change with base model ID succeeds and
+    // 2. Selected namespace (`configOptions`): guarded change with base model ID succeeds and
     //    confirms on readback even though `models.currentModelId` is `"gemini-4-carbon-medium"`.
     let r1 = opts
         .set_model_with_available_readback(
             &mut rt,
             "gemini-4-carbon",
-            &SetModelGuard::expect_current("gemini-4-neon"),
+            &SetModelGuard::new(ModelSelectionMethod::model_config())
+                .with_expected_current("gemini-4-neon"),
             "/tmp/workspace",
         )
         .unwrap();
@@ -917,8 +977,8 @@ for raw in sys.stdin:
         .set_model_with_available_readback(
             &mut rt,
             "gemini-4-neon-low",
-            &SetModelGuard::expect_current("gemini-4-carbon-medium")
-                .with_method(ModelSelectionMethod::SetModel),
+            &SetModelGuard::new(ModelSelectionMethod::SetModel)
+                .with_expected_current("gemini-4-carbon-medium"),
             "/tmp/workspace",
         )
         .unwrap();

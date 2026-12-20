@@ -187,13 +187,13 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("capabilities", timeout=20.0)
+    caps_proc = invoke("bindings", timeout=20.0)
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr, caps_proc.stdout[:300])
     caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"], caps["installed_version"]
     for op in ("subagents", "turn.stream"):
-        assert caps["reference"][op]["implemented"] is True, op
-        assert caps["reference"][op]["available"] is None, op
+        assert caps["interfaces"]["runtime"][op]["implemented"] is True, op
+        assert caps["interfaces"]["runtime"][op]["available"] is None, op
         # Negative cases before launch
         assert invoke("runtime", "inspect", op).returncode != 0, op
         assert invoke("runtime", "inspect", op, "--socket", str(sock)).returncode != 0, op
@@ -257,7 +257,7 @@ def run_test(home: Path, port: int) -> None:
             result = invoke("runtime", "inspect", operation, "--socket", str(sock))
             assert result.returncode == 0, (operation, result.stderr)
             record=json.loads(result.stdout)
-            assert record["meta"] == {"harness":"claude","capability":operation,"implementation":"inspector","outcome":"observed"}
+            assert record["meta"] == {"harness":"claude","namespace": "runtime", "binding":operation,"implementation":"inspector","outcome":"observed"}
             return record["result"]
 
         # Wait for composer ready

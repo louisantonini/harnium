@@ -223,7 +223,7 @@ fn turn_start_guards_idle_thread_and_dispatches_exact_payload() {
         body["meta"],
         json!({
             "harness": "codex",
-            "capability": "protocol.turn.start",
+            "namespace": "app-server", "binding": "protocol.turn.start",
             "implementation": "daemon",
             "outcome": "dispatched",
         })
@@ -540,7 +540,7 @@ fn turn_start_validates_locally_and_gates_version_before_connecting() {
     assert!(out.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.contains("binding unavailable") || stderr.contains("operation unavailable") || stderr.contains("unsupported Codex revision"),
+        stderr.contains("unsupported Codex revision"),
         "stderr: {stderr}"
     );
     assert!(!missing_sock.exists());

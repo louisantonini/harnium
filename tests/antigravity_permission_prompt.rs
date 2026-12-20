@@ -281,23 +281,23 @@ fn finish_child(mut child: Child) -> (std::process::ExitStatus, String) {
 }
 
 #[test]
-fn capabilities_exposes_permission_prompt_truthfully_and_preserves_turn_start() {
+fn bindings_exposes_permission_prompt_truthfully_and_preserves_turn_start() {
     let env = MockEnv::new("caps", json!({}));
     let out = env
         .command()
-        .args(["antigravity", "capabilities"])
+        .args(["antigravity", "bindings"])
         .stdin(Stdio::null())
         .output()
-        .expect("run capabilities");
+        .expect("run bindings");
     assert!(
         out.status.success(),
-        "capabilities failed: {}",
+        "bindings failed: {}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let doc: Value = serde_json::from_slice(&out.stdout).expect("parse capabilities json");
+    let doc: Value = serde_json::from_slice(&out.stdout).expect("parse bindings json");
     let result = &doc["result"];
 
-    let perm_op = &result["reference"]["acp.permission.prompt"];
+    let perm_op = &result["interfaces"]["acp"]["acp.permission.prompt"];
     assert_eq!(perm_op["command"], "acp permission prompt");
     assert_eq!(perm_op["implemented"], true);
     assert_eq!(perm_op["implementation"]["id"], "acp");
@@ -309,7 +309,7 @@ fn capabilities_exposes_permission_prompt_truthfully_and_preserves_turn_start() 
     assert_eq!(perm_op["contract"]["output"]["mode"], "ndjson");
 
     // Existing turn start command remains prefixed under acp.
-    assert_eq!(result["reference"]["acp.turn.prompt"]["command"], "acp turn start");
+    assert_eq!(result["interfaces"]["acp"]["acp.turn.prompt"]["command"], "acp turn start");
     assert_eq!(result["commands"]["acp permission prompt"], "acp.permission.prompt");
     assert_eq!(result["commands"]["acp turn start"], "acp.turn.prompt");
 }

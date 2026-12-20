@@ -49,16 +49,16 @@ def check(home, port, package):
             assert record["meta"]["implementation"] == "sdk"
         return record["result"]
 
-    assert cli("capabilities")["reference"]["session.info"]["available"] is None
-    assert cli("capabilities")["reference"]["session.messages"]["available"] is None
-    assert cli("capabilities")["reference"]["session.subagents"]["available"] is None
-    assert cli("capabilities")["reference"]["session.subagent-messages"]["available"] is None
-    caps = cli("capabilities", "--sdk", package)
-    assert caps["reference"]["session.info"]["available"] is True
-    assert caps["reference"]["session.messages"]["available"] is True
-    assert caps["reference"]["session.subagents"]["available"] is True
-    assert caps["reference"]["session.subagent-messages"]["available"] is True
-    list_inputs = {i["name"] for i in caps["reference"]["sessions.list"]["contract"]["inputs"]}
+    assert cli("bindings")["interfaces"]["sdk"]["session.info"]["available"] is None
+    assert cli("bindings")["interfaces"]["sdk"]["session.messages"]["available"] is None
+    assert cli("bindings")["interfaces"]["sdk"]["session.subagents"]["available"] is None
+    assert cli("bindings")["interfaces"]["sdk"]["session.subagent-messages"]["available"] is None
+    caps = cli("bindings", "--sdk", package)
+    assert caps["interfaces"]["sdk"]["session.info"]["available"] is True
+    assert caps["interfaces"]["sdk"]["session.messages"]["available"] is True
+    assert caps["interfaces"]["sdk"]["session.subagents"]["available"] is True
+    assert caps["interfaces"]["sdk"]["session.subagent-messages"]["available"] is True
+    list_inputs = {i["name"] for i in caps["interfaces"]["sdk"]["sessions.list"]["contract"]["inputs"]}
     assert list_inputs == {"sdk", "project", "limit", "offset", "include-worktrees", "exclude-programmatic"}
     args = ["--project", home, "--sdk", package]
     assert cli("sdk", "listSessions", *args) == []
@@ -178,7 +178,7 @@ def check(home, port, package):
         assert run(*harnctl, "sdk", "getSubagentMessages", sub_sid, agent_id, *bad_opt, *args).returncode
     (other / "package.json").write_text((package / "package.json").read_text())
     (other / "sdk.mjs").write_text('import {writeFileSync} from "node:fs";writeFileSync("unexpected","ran")')
-    bad_caps = cli("capabilities", "--sdk", other)["reference"]
+    bad_caps = cli("bindings", "--sdk", other)["interfaces"]["sdk"]
     assert bad_caps["sessions.list"]["available"] is False
     assert bad_caps["session.messages"]["available"] is False
     assert bad_caps["session.subagents"]["available"] is False

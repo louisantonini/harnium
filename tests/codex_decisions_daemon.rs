@@ -349,7 +349,7 @@ fn approval_pending_filters_human_and_verification_and_decides_exact_once_only()
         file_body["meta"],
         json!({
             "harness": "codex",
-            "capability": "protocol.approval.file_change",
+            "namespace": "app-server", "binding": "protocol.approval.file_change",
             "implementation": "daemon",
             "outcome": "dispatched",
         })

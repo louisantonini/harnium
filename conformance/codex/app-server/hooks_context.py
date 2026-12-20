@@ -209,7 +209,7 @@ timeout = 5
     ss_payload = json.loads(ss_cli.stdout)
     assert ss_payload["meta"] == {
         "harness": "codex",
-        "capability": "hooks.session_start.inject_context",
+        "namespace": "app-server", "binding": "hooks.session_start.inject_context",
         "implementation": "app-server",
         "outcome": "confirmed",
     }, ss_payload
@@ -256,7 +256,7 @@ timeout = 5
     ups_payload = json.loads(ups_cli.stdout)
     assert ups_payload["meta"] == {
         "harness": "codex",
-        "capability": "hooks.user_prompt_submit.inject_context",
+        "namespace": "app-server", "binding": "hooks.user_prompt_submit.inject_context",
         "implementation": "app-server",
         "outcome": "confirmed",
     }, ups_payload

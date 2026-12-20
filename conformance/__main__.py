@@ -6,6 +6,7 @@ from pathlib import Path
 import platform
 import subprocess
 import sys
+import tempfile
 
 from suite import ROOT, discover, execute, exit_status
 sys.path.insert(0, str(ROOT.parent / "tools"))
@@ -29,20 +30,21 @@ def main():
         parser.error("--agy-child requires --agy-account")
     harness = args.harness
     binary = args.binary.resolve(strict=True)
-    target, members = load(harness)
+    target, interfaces = load(harness)
     caps = report(binary, harness)
-    validate(target, members, caps)
-    ref = caps["reference"]
-    cases = discover(harness, members)
-    scope = {k for k, v in members.items() if not args.interface or v["namespace"] == args.interface}
-    if not scope:
+    validate(target, interfaces, caps)
+    cases = discover(harness, interfaces)
+    if args.interface and args.interface not in interfaces:
         parser.error("unknown interface")
-    selected = [c for c in cases if scope.intersection(c.members)]
+    scope = {ns: set(entries) for ns, entries in interfaces.items() if not args.interface or ns == args.interface}
+    selected = [c for c in cases if c.namespace in scope]
     if args.case:
         if unknown := set(args.case) - {c.name for c in selected}:
             parser.error(f"unknown cases {sorted(unknown)}")
         selected = [c for c in selected if c.name in args.case]
-        scope.intersection_update(k for c in selected for k in c.members)
+        scope = {}
+        for case in selected:
+            scope.setdefault(case.namespace, set()).update(case.members)
     if args.run:
         if not selected:
             parser.error("no checks in scope")
@@ -60,32 +62,43 @@ def main():
             print(f"{case.name} skipped, requires {missing}", file=sys.stderr)
             return "skipped"
         try:
-            execute(case, harness, binary, ref, sdk)
+            execute(case, harness, binary, caps["interfaces"].get(case.namespace, {}), sdk, child)
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
             print(f"{case.name} failed: {error}", file=sys.stderr)
             return "failed"
         return "passed"
 
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        results = dict(zip((c.name for c in selected), pool.map(run, selected)))
-    rows = {}
-    for key in sorted(scope):
-        checks = [case.name for case in selected if key in case.members]
-        states = {results[name] for name in checks}
-        status = next((v for v in ("failed", "skipped", "not-run", "passed") if v in states), "unchecked")
-        rows[key] = dict(interface=members[key]["namespace"], implemented=key in ref, checks=checks, result=status)
-    gaps = [k for k, v in rows.items() if v["implemented"] and not v["checks"]]
-    counts = dict(known=len(rows), implemented=sum(v["implemented"] for v in rows.values()),
-                  checked=sum(bool(v["checks"]) for v in rows.values()),
-                  passed=sum(v["result"] == "passed" for v in rows.values()))
+    with tempfile.TemporaryDirectory() as work:
+        child = None
+        if args.run and args.agy_child and any("child" in c.requires for c in selected):
+            from antigravity.child import live
+            child = live([binary, "antigravity"], Path(work).resolve())
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            results = dict(zip((c.name for c in selected), pool.map(run, selected)))
+    rows, gaps = {}, []
+    for namespace, keys in scope.items():
+        bindings = caps["interfaces"].get(namespace, {})
+        entries = rows[namespace] = {}
+        for key in sorted(keys):
+            checks = [c.name for c in selected if c.namespace == namespace and key in c.members]
+            states = {results[name] for name in checks}
+            status = next((v for v in ("failed", "skipped", "not-run", "passed") if v in states), "unchecked")
+            entries[key] = dict(implemented=key in bindings, checks=checks, result=status)
+            if key in bindings and not checks:
+                gaps.append(f"{namespace}/{key}")
+    all_rows = [v for entries in rows.values() for v in entries.values()]
+    counts = dict(known=len(all_rows), implemented=sum(v["implemented"] for v in all_rows),
+                  checked=sum(bool(v["checks"]) for v in all_rows),
+                  passed=sum(v["result"] == "passed" for v in all_rows))
     if args.json:
         print(json.dumps(dict(harness=harness, target=target, installed=caps["installed_version"],
-                              counts=counts, missing_checks=gaps, cases=results, members=rows), indent=2))
+                              counts=counts, missing_checks=gaps, cases=results, interfaces=rows), indent=2))
     else:
         print(f"{harness} {target['revision']} (installed {caps['installed_version']})")
-        for key, row in rows.items():
-            if row["implemented"] or row["checks"] or args.interface:
-                print(f"{key:55} {'bound' if row['implemented'] else 'unbound':8} {row['result']}")
+        for namespace, entries in rows.items():
+            for key, row in entries.items():
+                if row["implemented"] or row["checks"] or args.interface:
+                    print(f"{namespace:12} {key:55} {'bound' if row['implemented'] else 'unbound':8} {row['result']}")
         print("  ".join(f"{key} {count}" for key, count in counts.items()))
         if not target["complete"]:
             print("Inventory incomplete.")

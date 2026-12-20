@@ -73,16 +73,16 @@ def check(home, server):
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
         return p.stdout
 
-    caps = json.loads(cli("capabilities"))["result"]
+    caps = json.loads(cli("bindings"))["result"]
     assert caps["version_match"], caps["installed_version"]
     for key, param in (("cli.tools", "tools"), ("cli.tools.deny", "disallowed-tools")):
-        ref = caps["reference"][key]
+        ref = caps["interfaces"]["cli"][key]
         assert (
             ref["implemented"] is True
             and ref["available"] is True
             and ref["parameter"] == param
         ), (key, ref)
-    assert "cli.tools.allow" not in caps["reference"]
+    assert "cli.tools.allow" not in caps["interfaces"]["cli"]
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,

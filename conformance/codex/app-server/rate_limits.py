@@ -307,11 +307,11 @@ try:
         assert not help_res.stderr
 
         # Capabilities discovery advertises protocol.account.rate_limits.read accurately.
-        caps = run_cli(["codex", "capabilities"], env=env, cwd=proj)
+        caps = run_cli(["codex", "bindings"], env=env, cwd=proj)
         assert caps.returncode == 0, caps.stderr
         caps_res = json.loads(caps.stdout)["result"]
         assert caps_res["commands"]["app-server account rate-limits"] == "protocol.account.rate_limits.read"
-        entry = caps_res["reference"]["protocol.account.rate_limits.read"]
+        entry = caps_res["interfaces"]["app-server"]["protocol.account.rate_limits.read"]
         assert entry["implemented"] is True
         assert entry["available"] is True
         assert entry["requires_instance"] is False
@@ -328,7 +328,7 @@ try:
         default_json = json.loads(default_run.stdout)
         assert default_json["meta"] == dict(
             harness="codex",
-            capability="protocol.account.rate_limits.read",
+            namespace="app-server", binding="protocol.account.rate_limits.read",
             implementation="app-server",
             outcome="observed",
         )

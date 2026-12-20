@@ -29,14 +29,14 @@ def missing(members, directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
-    target, members = load("codex")
+    target, interfaces = load("codex")
     version = subprocess.check_output(["codex", "--version"], text=True).split()[-1]
     if version != target["revision"]:
         parser.error("installed Codex revision differs from the inventory")
     with tempfile.TemporaryDirectory() as work:
         subprocess.run(["codex", "app-server", "generate-json-schema", "--experimental", "--out", work],
                        cwd=work, check=True, timeout=30)
-        gaps = missing(members, Path(work))
+        gaps = missing(interfaces["app-server"], Path(work))
         if gaps:
             parser.error(f"missing App Server declarations: {gaps}")
         print(f"Codex {version}: {len(list(methods(Path(work))))} method declarations accounted for")

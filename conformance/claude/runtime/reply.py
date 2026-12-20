@@ -445,11 +445,11 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("capabilities", timeout=20.0)
+    caps_proc = invoke("bindings", timeout=20.0)
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr, caps_proc.stdout[:300])
     caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"], caps["installed_version"]
-    reply_cap = caps["reference"]["reply"]
+    reply_cap = caps["interfaces"]["runtime"]["reply"]
     assert reply_cap["implemented"] is True, reply_cap
     assert reply_cap["available"] is None, reply_cap
     assert reply_cap["command"] == "runtime inspect reply", reply_cap
@@ -488,9 +488,9 @@ def run_test(home: Path, port: int) -> None:
         session_id = instance_row["sessionId"]
         target = ["--instance", instance, "--socket", str(sock)]
 
-        connected = json.loads(invoke("capabilities", *target).stdout)["result"]
+        connected = json.loads(invoke("bindings", *target).stdout)["result"]
         assert connected["instance_id"] == instance
-        assert connected["reference"]["reply"]["available"] is True
+        assert connected["interfaces"]["runtime"]["reply"]["available"] is True
         assert invoke("runtime", "inspect", "reply", "--socket", str(sock), "--instance", "unknown").returncode != 0
 
         def read_reply():
@@ -499,7 +499,7 @@ def run_test(home: Path, port: int) -> None:
             record = json.loads(res.stdout)
             assert record["meta"] == {
                 "harness": "claude",
-                "capability": "reply",
+                "namespace": "runtime", "binding": "reply",
                 "implementation": "inspector",
                 "outcome": "observed",
             }

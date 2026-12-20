@@ -249,7 +249,7 @@ fn permissions_reply_grants_exact_turn_scoped_request_and_confirms_resolution() 
         body["meta"],
         json!({
             "harness": "codex",
-            "capability": "protocol.approval.permissions",
+            "namespace": "app-server", "binding": "protocol.approval.permissions",
             "implementation": "daemon",
             "outcome": "dispatched"
         })
