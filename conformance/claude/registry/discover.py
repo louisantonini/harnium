@@ -20,7 +20,18 @@ import time
 from http.server import ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
-from fixture import Messages, harnctl
+from fixture import Messages, harnctl, requests
+
+
+class SessionMessages(Messages):
+    writer_started = threading.Event()
+    release_writer = threading.Event()
+
+    def tool_request(self, body):
+        if "overlapping-writer" in json.dumps(body["messages"]):
+            self.writer_started.set()
+            assert self.release_writer.wait(20)
+
 
 
 def start_pty(cmd, cwd: Path, env: dict):
@@ -144,7 +155,11 @@ def run_test(home: Path, port: int) -> None:
     inspected_master = -1
     try:
         # 1. Start a live interactive Claude session WITHOUT --inspect-socket in proj_a.
-        plain_proc, plain_master = start_pty(["claude"], proj_a, env)
+        plain_proc, plain_master = start_pty(
+            ["claude", "--permission-mode", "plan", "--effort", "low",
+             "--append-system-prompt", "discovery-marker", "discovery-seed"],
+            proj_a, env,
+        )
 
         found_plain = None
         deadline = time.monotonic() + 12.0
@@ -154,7 +169,7 @@ def run_test(home: Path, port: int) -> None:
             res = invoke("registry", "session", "discover", "--project", str(proj_a))
             assert res.returncode == 0, res.stderr
             body = json.loads(res.stdout)
-            if body["result"]["sessions"]:
+            if requests and body["result"]["sessions"] and body["result"]["sessions"][0]["status"] == "idle":
                 found_plain = body["result"]["sessions"][0]
                 break
         assert found_plain is not None, "Plain interactive Claude session not discovered"
@@ -184,9 +199,20 @@ def run_test(home: Path, port: int) -> None:
             assert other_res["sessions"] == [], (other_dir, other_res)
             assert other_res["skipped"]["other_project"] >= 1, (other_dir, other_res)
 
-        # 2. Start a second live interactive Claude session WITH --inspect-socket in proj_a.
+        # The registry identifies live clients. The transcript describes the last persisted turn.
+        sid = found_plain["session_id"]
+        transcript, = (config / "projects").glob(f"*/{sid}.jsonl")
+        records = [json.loads(line) for line in transcript.read_text().splitlines()]
+        assistant = next(row for row in reversed(records) if row["type"] == "assistant")
+        assert assistant["message"]["model"] == requests[-1]["model"]
+        assert assistant["effort"] == requests[-1]["output_config"]["effort"] == "low"
+        assert any(row["type"] == "permission-mode" and row["permissionMode"] == "plan" for row in records)
+        assert any("discovery-marker" in str(row.get("attachment", {}).get("systemPrompt")) for row in records)
+        assert not {"permissionMode", "effort", "model"}.intersection(found_plain)
+
+        # 2. Open the same session through another live client with a private inspector.
         inspected_proc, inspected_master = start_pty(
-            [*harnctl, "cli", "launch", "--inspect-socket", str(sock), "--", "--permission-mode", "acceptEdits"],
+            [*harnctl, "cli", "launch", "--resume", sid, "--inspect-socket", str(sock), "--", "--permission-mode", "acceptEdits"],
             proj_a,
             env,
         )
@@ -201,7 +227,8 @@ def run_test(home: Path, port: int) -> None:
             res = invoke("registry", "session", "discover", "--project", str(proj_a), "--socket", str(sock))
             if res.returncode == 0:
                 sessions = json.loads(res.stdout)["result"]["sessions"]
-                if len(sessions) == 2 and any(s["attachment"]["available"] for s in sessions):
+                if (len(sessions) == 2 and all(s["session_id"] == sid and s["status"] == "idle" for s in sessions)
+                        and any(s["attachment"]["available"] for s in sessions)):
                     both = sessions
                     break
         assert both is not None, "Inspected interactive session not discovered with matching socket"
@@ -220,6 +247,33 @@ def run_test(home: Path, port: int) -> None:
             "reason": "socket_belongs_to_other_instance",
             "socket": None,
         }, by_pid[plain_proc.pid]
+
+        assert {s["session_id"] for s in both} == {sid}
+        assert len({s["id"] for s in both}) == 2
+
+        # A non-interactive writer can resume the same UUID while both terminals are idle.
+        with subprocess.Popen(
+            ["claude", "--resume", sid, "-p", "--output-format", "json", "overlapping-writer"],
+            cwd=proj_a, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True,
+        ) as writer:
+            try:
+                assert SessionMessages.writer_started.wait(12)
+                overlapping = invoke("registry", "session", "discover", "--project", str(proj_a))
+                rows = json.loads(overlapping.stdout)["result"]["sessions"]
+                assert {r["session_id"] for r in rows} == {sid}
+                assert {r["pid"]: r["status"] for r in rows} == {
+                    plain_proc.pid: "idle", inspected_proc.pid: "idle", writer.pid: "busy",
+                }, rows
+            finally:
+                SessionMessages.release_writer.set()
+                try:
+                    output, err = writer.communicate(timeout=10)
+                except subprocess.TimeoutExpired:
+                    writer.kill()
+                    raise
+            assert writer.returncode == 0, err
+            assert json.loads(output)["session_id"] == sid
 
         # Negative cases: invalid socket and invalid project fail closed.
         missing_sock = home / "missing.sock"
@@ -248,7 +302,7 @@ def run_test(home: Path, port: int) -> None:
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-disc-") as tmp, ThreadingHTTPServer(
-        ("127.0.0.1", 0), Messages
+        ("127.0.0.1", 0), SessionMessages
     ) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:

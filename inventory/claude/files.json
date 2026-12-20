@@ -1,0 +1,10 @@
+{
+  "session.message.lineage": {
+    "source": "<CLAUDE_CONFIG_DIR>/projects/<project>/<session-id>.jsonl · uuid, parentUuid",
+    "description": "Read recorded message ancestry, including siblings sharing a parent"
+  },
+  "session.turn.settings": {
+    "source": "<CLAUDE_CONFIG_DIR>/projects/<project>/<session-id>.jsonl · assistant.message.model, assistant.effort, permission-mode.permissionMode, attachment.systemPrompt",
+    "description": "Read historical settings recorded in a session transcript where present"
+  }
+}
