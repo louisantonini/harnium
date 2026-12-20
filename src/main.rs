@@ -1,7 +1,6 @@
 mod cli;
 mod core;
 mod harnesses;
-mod transports;
 
 use std::process::ExitCode;
 

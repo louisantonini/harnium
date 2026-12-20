@@ -1,7 +1,4 @@
-use crate::{
-    core::{Output, Result},
-    transports::process,
-};
+use crate::core::{Output, Result, process};
 pub fn capture(args: &[&str]) -> Result<String> {
     process::capture(super::super::NAME, args)
 }

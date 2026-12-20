@@ -48,8 +48,8 @@ mod discovery;
 use crate::core::{
     Binding, Output, Result, Target,
     contract::{Effect, Response},
+    process::capture,
 };
-use crate::transports::process::capture;
 use bindings::{acp, extensions, launch, models, print, session};
 use serde_json::json;
 

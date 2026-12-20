@@ -977,7 +977,7 @@ where
                 Ok(Some(notif)) => notif,
                 Ok(None) => {
                     if check_stdout_disconnect
-                        && crate::transports::process::output_disconnected().unwrap_or(false)
+                        && crate::core::process::output_disconnected().unwrap_or(false)
                     {
                         let _ = best_effort_unsubscribe(client, thread_id);
                         return Err(EventsError::OutputDisconnected);

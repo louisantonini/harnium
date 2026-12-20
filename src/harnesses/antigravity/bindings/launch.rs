@@ -214,7 +214,7 @@ fn launch(m: &clap::ArgMatches) -> Result<Output> {
 }
 
 fn remote_status(_: &[String]) -> Result<Output> {
-    let output = crate::transports::process::capture("agy", &["remote-control", "status"])?;
+    let output = crate::core::process::capture("agy", &["remote-control", "status"])?;
     let status = output
         .lines()
         .find_map(|line| line.strip_prefix("Daemon status: "))
@@ -227,7 +227,7 @@ fn remote_status(_: &[String]) -> Result<Output> {
 }
 
 fn usage(_: &[String]) -> Result<Output> {
-    let raw = crate::transports::process::capture("agy", &["usage"])?;
+    let raw = crate::core::process::capture("agy", &["usage"])?;
     let mut rows = Vec::new();
     for line in raw.lines().filter(|l| !l.is_empty()) {
         let fields: Vec<_> = line.split('\t').collect();

@@ -293,7 +293,7 @@ fn stream(
             let item =
                 checked(conn.wait_for_event(json!(promise), Duration::from_millis(timeout))?)?;
             if item["heartbeat"] == true {
-                if crate::transports::process::output_disconnected()? {
+                if crate::core::process::output_disconnected()? {
                     break;
                 }
                 continue;
