@@ -186,7 +186,6 @@ def check_capabilities_and_rejections():
         ref = caps["reference"]["cli.permissions"]
         assert (
             ref["implemented"] is True
-            and ref["verified"] is True
             and ref["available"] is True
             and ref["command"] == "cli launch"
             and ref["parameter"] == "permission-mode"
@@ -194,8 +193,8 @@ def check_capabilities_and_rejections():
         launch_inputs = caps["reference"]["launch"]["contract"]["inputs"]
         mode_input = next(i for i in launch_inputs if i["name"] == "permission-mode")
         assert "bypassPermissions" not in mode_input["choices"], mode_input
-        assert caps["reference"]["cli.permissions.bypass"]["implemented"] is False
-        assert caps["reference"]["cli.permissions.enable-bypass"]["implemented"] is False
+        assert "cli.permissions.bypass" not in caps["reference"]
+        assert "cli.permissions.enable-bypass" not in caps["reference"]
 
         for bad in (
             ("--permission-mode", "bypassPermissions"),

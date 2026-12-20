@@ -198,13 +198,11 @@ def run_context_lifecycle(port: int) -> None:
 
             wait_ready()
 
-            # Discovery reports context.usage separately from SDK /context inventory.
             caps_no_sock = json.loads(invoke("capabilities", timeout=20.0).stdout)["result"]
             assert caps_no_sock["version_match"]
             assert caps_no_sock["reference"]["context.usage"]["implemented"] is True
-            assert caps_no_sock["reference"]["context.usage"]["verified"] is True
             assert caps_no_sock["reference"]["context.usage"]["available"] is None
-            assert caps_no_sock["reference"]["context"]["implemented"] is False
+            assert "context" not in caps_no_sock["reference"]
 
             caps_with_sock = json.loads(
                 invoke("capabilities", "--socket", str(sock), timeout=20.0).stdout

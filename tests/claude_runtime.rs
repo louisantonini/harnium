@@ -185,7 +185,6 @@ fn discovery_exposes_read_only_model_choices_and_effort_operations() {
     ] {
         let op = &doc["result"]["reference"][name];
         assert_eq!(op["implemented"], true, "{name}");
-        assert_eq!(op["verified"], true, "{name}");
         assert_eq!(op["available"], Value::Null, "{name}");
         assert_eq!(op["command"], cmd, "{name}");
         assert_eq!(op["contract"]["effect"], "read", "{name}");

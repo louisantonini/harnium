@@ -184,7 +184,6 @@ def run_test(home: Path, port: int) -> None:
     assert caps["version_match"], caps["installed_version"]
     cap = caps["reference"]["turn.steer"]
     assert cap["implemented"] is True, cap
-    assert cap["verified"] is True, cap
     assert cap["available"] is None, cap
     assert cap["command"] == "runtime turn steer", cap
     assert cap["contract"]["effect"] == "submit", cap

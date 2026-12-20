@@ -161,7 +161,6 @@ fn discovery_exposes_read_only_permission_mode_operation() {
     let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
     let op = &doc["result"]["reference"]["permission.mode"];
     assert_eq!(op["implemented"], true);
-    assert_eq!(op["verified"], true);
     assert_eq!(op["available"], Value::Null);
     assert_eq!(op["command"], "runtime inspect permission.mode");
     assert_eq!(op["contract"]["effect"], "read");
@@ -346,10 +345,6 @@ fn discovery_exposes_typed_cli_permissions_without_bypass() {
     let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
     let op = &doc["result"]["reference"]["cli.permissions"];
     assert_eq!(op["implemented"], true);
-    assert_eq!(
-        op["verified"],
-        cfg!(all(target_os = "macos", target_arch = "aarch64"))
-    );
     assert_eq!(op["available"], true);
     assert_eq!(op["command"], "cli launch");
     assert_eq!(op["parameter"], "permission-mode");
@@ -374,14 +369,16 @@ fn discovery_exposes_typed_cli_permissions_without_bypass() {
     );
     assert!(!choices.contains(&"bypassPermissions"));
 
-    // Bypass operations remain unimplemented.
-    assert_eq!(
-        doc["result"]["reference"]["cli.permissions.bypass"]["implemented"],
-        false
+    // Bypass operations are not exposed.
+    assert!(
+        doc["result"]["reference"]
+            .get("cli.permissions.bypass")
+            .is_none()
     );
-    assert_eq!(
-        doc["result"]["reference"]["cli.permissions.enable-bypass"]["implemented"],
-        false
+    assert!(
+        doc["result"]["reference"]
+            .get("cli.permissions.enable-bypass")
+            .is_none()
     );
     let _ = fs::remove_dir_all(&dir);
 }

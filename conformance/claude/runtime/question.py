@@ -271,7 +271,6 @@ def run_test(home: Path, port: int) -> None:
     assert caps["version_match"], caps["installed_version"]
     for op in ("question", "question.answer"):
         assert caps["reference"][op]["implemented"] is True, op
-        assert caps["reference"][op]["verified"] is True, op
         assert caps["reference"][op]["available"] is None, op
 
     assert invoke("runtime", "inspect", "question", "--socket", str(sock)).returncode != 0

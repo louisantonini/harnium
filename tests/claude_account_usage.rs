@@ -134,14 +134,9 @@ fn capabilities_exposes_account_usage_contract() {
 
     let entry = &result["reference"]["account.usage"];
     assert_eq!(entry["implemented"], true);
-    assert_eq!(entry["verified"], true);
     assert!(entry["available"].is_null());
     assert_eq!(entry["contract"]["effect"], "read");
     assert_eq!(entry["contract"]["command"], "runtime inspect account.usage");
-    assert_eq!(
-        entry["implementation"]["test"],
-        "tests/claude_account_usage.py"
-    );
 
     let _ = fs::remove_dir_all(&dir);
 }

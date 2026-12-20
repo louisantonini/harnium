@@ -25,12 +25,7 @@ const STEER_ROUTES: &Implementation = &Implementation {
     custom: true,
     target: Target::Socket(include_str!("steer.js")),
     tested: None,
-}
-.tested_on(
-    "2.1.332",
-    "tests/claude_steer.py",
-    "opt-in interactive TUI mid-turn steering without interrupt or restart on a private inspector socket",
-);
+};
 
 pub const STEER: Binding = Binding::new(
     "turn.steer",

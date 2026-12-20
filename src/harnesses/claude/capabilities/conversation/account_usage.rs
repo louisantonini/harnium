@@ -9,12 +9,7 @@ const ROUTES: &Implementation = &Implementation {
     custom: true,
     target: Target::Socket(include_str!("account_usage.js")),
     tested: None,
-}
-.tested_on(
-    "2.1.332",
-    "tests/claude_account_usage.py",
-    "opt-in interactive TUI read-only runtime account usage allowance inspection",
-);
+};
 
 const KNOWN_STATUSES: [&str; 3] = ["allowed", "allowed_warning", "rejected"];
 const KNOWN_RATE_LIMIT_TYPES: [&str; 6] = [

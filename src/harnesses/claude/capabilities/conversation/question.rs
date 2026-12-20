@@ -11,25 +11,7 @@ const ROUTES: &Implementation = &Implementation {
     custom: true,
     target: Target::Socket(include_str!("question.js")),
     tested: None,
-}
-.tested_on(
-    "2.1.332",
-    "tests/question.py",
-    "pending AskUserQuestion clarification on a private inspector socket",
-);
-
-const MULTI_ROUTES: &Implementation = &Implementation {
-    id: "inspector",
-    interface: "Bun inspector over private Unix socket",
-    custom: true,
-    target: Target::Socket(include_str!("question.js")),
-    tested: None,
-}
-.tested_on(
-    "2.1.332",
-    "tests/claude_question_multiselect.py",
-    "pending single-question multi-select AskUserQuestion clarification on a private inspector socket",
-);
+};
 
 const CHOICE_SHAPE: Shape = Shape::Object(&[
     ("value", Shape::String),
@@ -111,7 +93,7 @@ pub const ANSWER_MULTI: Binding = Binding::new(
     "question.answer-multi",
     "Answer a pending single-question multi-select AskUserQuestion clarification matching an exact prompt and valid choices",
     "Claude TUI · AskUserQuestion onUpdateQuestionState, onAnswer, onSubmit and onFinalResponse",
-    MULTI_ROUTES,
+    ROUTES,
 )
 .bind(Contract {
     path: "runtime question answer-multi",

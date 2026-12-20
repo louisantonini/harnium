@@ -451,7 +451,6 @@ def run_test(home: Path, port: int) -> None:
     assert caps["version_match"], caps["installed_version"]
     reply_cap = caps["reference"]["reply"]
     assert reply_cap["implemented"] is True, reply_cap
-    assert reply_cap["verified"] is True, reply_cap
     assert reply_cap["available"] is None, reply_cap
     assert reply_cap["command"] == "runtime inspect reply", reply_cap
 

@@ -260,7 +260,7 @@ def verify_real_cli(root: Path) -> None:
         assert json.loads(cwd_res.stdout)["result"] == no_plan_body["result"]
         assert not (config / "projects").exists() or list((config / "projects").rglob("*.jsonl")) == []
 
-        # 3. Capabilities discovery reports usage implemented, available, and verified via this test.
+        # 3. Capabilities discovery reports usage implemented and available.
         caps_res = run_sandboxed(["capabilities"], cwd=project, env=no_plan_env)
         assert caps_res.returncode == 0, (caps_res.returncode, caps_res.stderr)
         caps = json.loads(caps_res.stdout)["result"]
@@ -268,11 +268,9 @@ def verify_real_cli(root: Path) -> None:
         assert caps["commands"]["cli account usage"] == "usage", caps["commands"]
         usage_cap = caps["reference"]["usage"]
         assert usage_cap["implemented"] is True, usage_cap
-        assert usage_cap["verified"] is True, usage_cap
         assert usage_cap["available"] is True, usage_cap
         assert usage_cap["command"] == "cli account usage", usage_cap
         assert usage_cap["implementation"]["id"] == "cli", usage_cap
-        assert usage_cap["implementation"]["test"] == "tests/claude_quota.py", usage_cap
 
         # 4. Help and strict input/scope safeguards fail closed.
         help_res = run_sandboxed(["cli", "account", "usage", "--help"], cwd=project, env=no_plan_env)

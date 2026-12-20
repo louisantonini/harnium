@@ -10,12 +10,7 @@ const ROUTES: &Implementation = &Implementation {
     custom: true,
     target: Target::Socket(include_str!("model.js")),
     tested: None,
-}
-.tested_on(
-    "2.1.332",
-    "tests/claude_model.py",
-    "opt-in interactive TUI model inspection and guarded in-session override",
-);
+};
 
 const INSPECT_SHAPE: Shape = Shape::Object(&[
     ("effective", Shape::Nullable(&Shape::String)),

@@ -79,11 +79,10 @@ def check(home, server):
         ref = caps["reference"][key]
         assert (
             ref["implemented"] is True
-            and ref["verified"] is True
             and ref["available"] is True
             and ref["parameter"] == param
         ), (key, ref)
-    assert caps["reference"]["cli.tools.allow"]["implemented"] is False
+    assert "cli.tools.allow" not in caps["reference"]
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,

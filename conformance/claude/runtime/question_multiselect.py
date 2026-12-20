@@ -344,7 +344,6 @@ def run_test(home: Path, port: int) -> None:
     caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"], caps["installed_version"]
     assert caps["reference"]["question.answer-multi"]["implemented"] is True
-    assert caps["reference"]["question.answer-multi"]["verified"] is True
     assert caps["reference"]["question.answer-multi"]["available"] is None
 
     # Fails closed before launch

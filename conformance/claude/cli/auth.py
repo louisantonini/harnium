@@ -77,12 +77,9 @@ def run_test(root: Path, port: int) -> None:
     assert caps["version_match"], caps["installed_version"]
     auth_cap = caps["reference"]["cli.auth.status"]
     assert auth_cap["implemented"] is True, auth_cap
-    assert auth_cap["verified"] is True, auth_cap
     assert auth_cap["available"] is True, auth_cap
     assert auth_cap["command"] == "cli auth status", auth_cap
     assert auth_cap["implementation"]["id"] == "cli", auth_cap
-    assert auth_cap["implementation"]["test"] == "tests/claude_auth.py", auth_cap
-    assert auth_cap["implementation"]["scope"] == "logged-out isolated fake home", auth_cap
 
     # 2. Run read-only auth status in the logged-out isolated fake home.
     TrafficSink.hits.clear()

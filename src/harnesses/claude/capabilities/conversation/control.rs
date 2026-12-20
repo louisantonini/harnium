@@ -11,12 +11,7 @@ pub(super) const ROUTES: &Implementation = &Implementation {
     custom: true,
     target: Target::Socket(include_str!("control.js")),
     tested: None,
-}
-.tested_on(
-    "2.1.332",
-    "tests/draft.py",
-    "interactive prompt on a private inspector socket",
-);
+};
 
 pub(super) fn target() -> Vec<Arg> {
     vec![
@@ -92,12 +87,7 @@ const QUEUE_OBSERVE_ROUTES: &Implementation = &Implementation {
     custom: true,
     target: Target::Socket(include_str!("queue_observe.js")),
     tested: None,
-}
-.tested_on(
-    "2.1.332",
-    "tests/observe.py",
-    "interactive prompt on a private inspector socket",
-);
+};
 
 pub const QUEUE_OBSERVE: Binding = Binding::new(
     "queue.observe",
@@ -131,12 +121,7 @@ const SUBAGENTS_OBSERVE_ROUTES: &Implementation = &Implementation {
     custom: true,
     target: Target::Socket(include_str!("subagents_observe.js")),
     tested: None,
-}
-.tested_on(
-    "2.1.332",
-    "tests/observe.py",
-    "interactive prompt on a private inspector socket",
-);
+};
 
 pub const SUBAGENTS_OBSERVE: Binding = Binding::new(
     "subagents.observe",

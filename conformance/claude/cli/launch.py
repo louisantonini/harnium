@@ -44,15 +44,15 @@ def check(home, port):
 
     caps = json.loads(cli("capabilities"))
     assert caps["version_match"], caps["installed_version"]
-    assert sum(caps["groups"].values()) == caps["counts"]["known"]
+    assert sum(caps["groups"].values()) == caps["counts"]["implemented"]
     assert all(item["source"] for item in caps["reference"].values())
-    assert all(item["implemented"] == (item["command"] in caps["commands"])
+    assert all(item["implemented"] and item["command"] in caps["commands"]
                for key, item in caps["reference"].items())
     assert caps["reference"]["stop"]["available"] is None
-    assert caps["reference"]["send"]["implemented"] is False
-    assert caps["counts"]["known"] == len(caps["reference"])
+    assert "send" not in caps["reference"]
+    assert caps["counts"]["implemented"] == len(caps["reference"])
     assert caps["counts"]["commands"] == len(caps["commands"])
-    assert caps["counts"]["verified"] == sum(r["verified"] for r in caps["reference"].values())
+    assert set(caps["counts"]) == {"commands", "implemented"}
     assert invoke(*harnctl, "send").returncode != 0
     assert invoke(*harnctl, "launch").returncode != 0
     assert invoke(*harnctl, "instances").returncode != 0

@@ -20,12 +20,7 @@ pub const REPLY: Binding = Binding::new(
         custom: true,
         target: Target::Socket(include_str!("reply.js")),
         tested: None,
-    }
-    .tested_on(
-        "2.1.332",
-        "tests/reply.py",
-        "opt-in interactive TUI live reply inspection",
-    ),
+    },
 )
 .bind(Contract::read(
     "runtime inspect reply",

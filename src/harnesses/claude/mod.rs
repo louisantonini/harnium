@@ -1,4 +1,3 @@
-#[macro_use]
 mod interfaces;
 mod capabilities;
 mod coverage;
@@ -29,15 +28,11 @@ pub const GROUPS: &[(&str, &[Binding])] = &[
     ("conversation", capabilities::conversation::OPERATIONS),
     ("conversation", capabilities::approval::OPERATIONS),
     ("conversation", capabilities::steer::OPERATIONS),
-    ("hooks", capabilities::hooks::OPERATIONS),
-    ("plugins", capabilities::plugins::INVENTORY),
-    ("settings", capabilities::settings::INVENTORY),
-    ("mcp", capabilities::mcp::INVENTORY),
-    ("session", capabilities::session::INVENTORY),
-    ("conversation", capabilities::conversation::INVENTORY),
-    ("launch", capabilities::launch::INVENTORY),
-    ("interactive", capabilities::interactive::INVENTORY),
-    ("administration", capabilities::administration::INVENTORY),
+    ("plugins", capabilities::plugins::OPERATIONS),
+    ("settings", capabilities::settings::OPERATIONS),
+    ("mcp", capabilities::mcp::OPERATIONS),
+    ("session", capabilities::session::OPERATIONS),
+    ("administration", capabilities::administration::OPERATIONS),
 ];
 
 pub fn operations() -> impl Iterator<Item = &'static Binding> {

@@ -11,12 +11,7 @@ const QUEUE_SUBMIT_ROUTES: &Implementation = &Implementation {
     custom: true,
     target: Target::Socket(include_str!("queue_submit.js")),
     tested: None,
-}
-.tested_on(
-    "2.1.332",
-    "tests/queue_submit.py",
-    "interactive prompt on a private inspector socket",
-);
+};
 
 pub const SUBMIT: Binding = Binding::new(
     "prompt.queue",

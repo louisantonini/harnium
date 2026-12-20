@@ -9,12 +9,7 @@ const ROUTES: &Implementation = &Implementation {
     custom: true,
     target: Target::Socket(include_str!("permission_mode.js")),
     tested: None,
-}
-.tested_on(
-    "2.1.332",
-    "tests/claude_permission_mode.py",
-    "opt-in interactive TUI read-only permission mode and state inspection",
-);
+};
 
 pub const KNOWN_MODES: &[&str] = &[
     "default",

@@ -9,12 +9,7 @@ const ROUTES: &Implementation = &Implementation {
     custom: true,
     target: Target::Socket(include_str!("runtime.js")),
     tested: None,
-}
-.tested_on(
-    "2.1.332",
-    "tests/claude_runtime.py",
-    "opt-in interactive TUI read-only model choices and effort inspection",
-);
+};
 
 pub const KNOWN_EFFORT_LEVELS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 

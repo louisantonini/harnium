@@ -21,12 +21,7 @@ pub const ACTIVE: Binding = Binding::new(
         custom: true,
         target: Target::Socket(include_str!("turn_active.js")),
         tested: None,
-    }
-    .tested_on(
-        "2.1.332",
-        "tests/interrupt.py",
-        "opt-in interactive TUI turn identity",
-    ),
+    },
 )
 .bind(Contract::read(
     "runtime inspect turn.active",
@@ -50,12 +45,7 @@ pub const CANCEL: Binding = Binding::new(
         custom: true,
         target: Target::Socket(include_str!("interrupt.js")),
         tested: None,
-    }
-    .tested_on(
-        "2.1.332",
-        "tests/interrupt.py",
-        "guarded interactive turn cancellation on a private inspector socket",
-    ),
+    },
 )
 .bind(Contract {
     path: "runtime turn cancel",

@@ -56,12 +56,7 @@ const ROUTES: &Implementation = &Implementation {
     custom: false,
     target: Target::Global(handle),
     tested: None,
-}
-.tested_on(
-    "2.1.332",
-    "tests/claude_quota.py",
-    "sandboxed non-UI get_usage control request with fake OAuth loopback TLS proxy and no-plan isolation",
-);
+};
 
 fn quota_args() -> Vec<Arg> {
     vec![option("project", "DIR").help("Working directory for the read-only control process")]

@@ -9,12 +9,7 @@ const ROUTES: &Implementation = &Implementation {
     custom: true,
     target: Target::Socket(include_str!("agent_details.js")),
     tested: None,
-}
-.tested_on(
-    "2.1.332",
-    "tests/claude_agent_details.py",
-    "opt-in interactive TUI subagent identity and lifecycle inspection",
-);
+};
 
 const STATUS_CHOICES: [&str; 8] = [
     "running",

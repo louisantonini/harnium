@@ -52,14 +52,12 @@ def check(home, port):
     sources_ref = caps["reference"]["cli.settings.sources"]
     assert (
         sources_ref["implemented"] is True
-        and sources_ref["verified"] is True
         and sources_ref["available"] is True
         and sources_ref["parameter"] == "setting-sources"
     ), sources_ref
     settings_ref = caps["reference"]["cli.settings"]
     assert (
         settings_ref["implemented"] is True
-        and settings_ref["verified"] is True
         and settings_ref["available"] is True
         and settings_ref["parameter"] == "settings"
     ), settings_ref

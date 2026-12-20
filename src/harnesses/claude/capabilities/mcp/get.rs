@@ -32,7 +32,7 @@ pub(super) const OPERATION: Binding = Binding::new(
         custom: false,
         target: Target::Global(handle),
         tested: None,
-    }.tested_on("2.1.332", "tests/claude_mcp_get.py", "redacted reads of CLI-created local configuration without server contact"),
+    },
 )
 .bind(Contract::read(
     "config mcp get",

@@ -5,11 +5,7 @@ pub(super) const OPERATION: Binding = Binding::new(
     "cli.plugin.marketplace.list",
     "List registered marketplaces as JSON",
     "claude plugin marketplace list --help",
-    &Implementation::native(Target::Global(handle)).tested_on(
-        "2.1.332",
-        "tests/claude.py",
-        "native CLI",
-    ),
+    &Implementation::native(Target::Global(handle)),
 )
 .bind(Contract::read(
     "cli plugin marketplace list",

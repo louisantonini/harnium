@@ -55,12 +55,7 @@ pub const DISCOVER: Binding = Binding::new(
         custom: false,
         target: Target::Global(handle),
         tested: None,
-    }
-    .tested_on(
-        "2.1.332",
-        "tests/claude_discover.py",
-        "isolated interactive sessions registry with and without opt-in inspector",
-    ),
+    },
 )
 .bind(Contract::read(
     "registry session discover",

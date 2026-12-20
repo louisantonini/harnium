@@ -193,7 +193,6 @@ def run_test(home: Path, port: int) -> None:
     assert caps["version_match"], caps["installed_version"]
     for op in ("subagents", "turn.stream"):
         assert caps["reference"][op]["implemented"] is True, op
-        assert caps["reference"][op]["verified"] is True, op
         assert caps["reference"][op]["available"] is None, op
         # Negative cases before launch
         assert invoke("runtime", "inspect", op).returncode != 0, op

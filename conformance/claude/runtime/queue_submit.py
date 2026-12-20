@@ -110,7 +110,6 @@ def run_test(home: Path, port: int) -> None:
     assert caps["version_match"], caps["installed_version"]
     cap = caps["reference"]["prompt.queue"]
     assert cap["implemented"] is True, cap
-    assert cap["verified"] is True, cap
     assert cap["available"] is None, cap
     assert cap["command"] == "runtime queue submit", cap
     assert cap["contract"]["effect"] == "queue", cap

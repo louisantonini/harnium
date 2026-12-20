@@ -4,8 +4,6 @@ pub mod agents;
 pub mod approval;
 pub mod conversation;
 pub mod discover;
-pub mod hooks;
-pub mod interactive;
 pub mod launch;
 pub mod mcp;
 pub mod plugins;

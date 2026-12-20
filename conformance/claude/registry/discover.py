@@ -109,7 +109,6 @@ def run_test(home: Path, port: int) -> None:
     assert caps["version_match"], caps["installed_version"]
     disc_cap = caps["reference"]["session.discover"]
     assert disc_cap["implemented"] is True, disc_cap
-    assert disc_cap["verified"] is True, disc_cap
     assert disc_cap["available"] is True, disc_cap
     assert disc_cap["command"] == "registry session discover", disc_cap
 

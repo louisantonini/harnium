@@ -386,7 +386,6 @@ def run_test(home: Path, port: int) -> None:
     for op_name, subcmd in (("queue.observe", "queue"), ("subagents.observe", "subagents")):
         cap = caps["reference"][op_name]
         assert cap["implemented"] is True, cap
-        assert cap["verified"] is True, cap
         assert cap["available"] is None, cap
         assert cap["implementation"]["observation"] == "subscription", cap
         # Negative cases before launch

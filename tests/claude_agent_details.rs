@@ -212,7 +212,6 @@ fn capabilities_exposes_subagents_details_and_gates_version() {
     let payload: Value = serde_json::from_slice(&out.stdout).unwrap();
     let entry = &payload["result"]["reference"]["subagents.details"];
     assert_eq!(entry["implemented"], true);
-    assert_eq!(entry["verified"], true);
     assert_eq!(entry["available"], Value::Null);
     assert_eq!(entry["command"], "runtime inspect subagents.details");
     assert_eq!(entry["contract"]["effect"], "read");
@@ -236,7 +235,7 @@ fn capabilities_exposes_subagents_details_and_gates_version() {
     let mismatched_payload: Value = serde_json::from_slice(&mismatched.stdout).unwrap();
     assert_eq!(mismatched_payload["result"]["version_match"], false);
     assert_eq!(
-        mismatched_payload["result"]["reference"]["subagents.details"]["verified"],
+        mismatched_payload["result"]["reference"]["subagents.details"]["available"],
         false
     );
     let _ = fs::remove_dir_all(&dir);

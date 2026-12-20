@@ -15,7 +15,7 @@ use crate::core::contract::*;
 use crate::core::{Binding, Implementation, Target};
 
 macro_rules! live {
-    ($id:literal,$purpose:literal,$source:literal,$file:literal,$shape:expr,$test:literal $(,)?) => {
+    ($id:literal,$purpose:literal,$source:literal,$file:literal,$shape:expr $(,)?) => {
         Binding::new(
             $id,
             concat!($purpose, " (experimental)"),
@@ -26,8 +26,7 @@ macro_rules! live {
                 custom: true,
                 target: Target::Socket(include_str!($file)),
                 tested: None,
-            }
-            .tested_on("2.1.332", $test, "opt-in interactive TUI"),
+            },
         )
         .bind(Contract::read(
             concat!("runtime inspect ", $id),
@@ -48,8 +47,7 @@ pub const OPERATIONS: &[Binding] = &[
         "Read the focused composer's text and cursor offset",
         "Claude TUI composer · value and cursorOffset",
         "draft.js",
-        Shape::Object(&[("text", Shape::String), ("cursor_offset", Shape::Integer)]),
-        "tests/draft.py"
+        Shape::Object(&[("text", Shape::String), ("cursor_offset", Shape::Integer)])
     ),
     control::EDIT,
     draft::CURSOR,
@@ -75,6 +73,7 @@ pub const OPERATIONS: &[Binding] = &[
     account_usage::INSPECT,
     context::INSPECT,
     permission_mode::INSPECT,
+    quota::OPERATION,
     live!(
         "queue",
         "Inspect pending messages",
@@ -87,7 +86,6 @@ pub const OPERATIONS: &[Binding] = &[
                 ("wait", Shape::Boolean)
             ]))
         )]),
-        "tests/draft.py",
     ),
     live!(
         "actions",
@@ -95,7 +93,6 @@ pub const OPERATIONS: &[Binding] = &[
         "Claude TUI · keyHandlerRegistry and hasHandler",
         "actions.js",
         Shape::Object(&[("actions", Shape::Array(&Shape::String))]),
-        "tests/draft.py",
     ),
     live!(
         "subagents",
@@ -114,7 +111,6 @@ pub const OPERATIONS: &[Binding] = &[
                 ]))
             )
         ]),
-        "tests/live.py",
     ),
     live!(
         "turn.status",
@@ -125,7 +121,6 @@ pub const OPERATIONS: &[Binding] = &[
             ("query_active", Shape::Boolean),
             ("loading", Shape::Boolean)
         ]),
-        "tests/draft.py",
     ),
     live!(
         "turn.stream",
@@ -146,38 +141,5 @@ pub const OPERATIONS: &[Binding] = &[
                 Shape::Nullable(&Shape::Object(&[("streaming", Shape::Boolean)]))
             )
         ]),
-        "tests/live.py",
     ),
-];
-
-#[rustfmt::skip]
-pub const INVENTORY:&[Binding]=&[
-    Binding::discovered("tui",
-        "interactive.command.clear",
-        "Start a fresh conversation while retaining loops",
-        "/clear /new /reset",
-    ),
-    Binding::discovered("tui",
-        "interactive.command.compact",
-        "Summarize the conversation with optional instructions",
-        "/compact",
-    ),
-    Binding::discovered("tui",
-        "interactive.command.rewind",
-        "Restore code, conversation or both from a checkpoint",
-        "/rewind /checkpoint /undo",
-    ),
-    Binding::discovered("tui",
-        "interactive.command.usage",
-        "Inspect session costs, activity and usage limits",
-        "/usage /cost /stats",
-    ),
-    query!("turn.interrupt",interrupt,"Interrupt the current query and return a receipt when supported"),
-    query!("context",getContextUsage,"Read context usage by category","/context"),
-    quota::OPERATION,
-    query!("files.rewind",rewindFiles,"Preview or restore tracked files at a user message checkpoint"),
-    query!("files.seed-read",seedReadState,"Seed the file read cache if the modification time matches"),
-    query!("send",streamInput,"Stream user messages into a running SDK query"),
-    query!("task.stop",stopTask,"Stop a running task by ID"),
-    query!("task.background",backgroundTasks,"Move eligible running tasks to the background"),
 ];

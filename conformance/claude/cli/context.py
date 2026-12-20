@@ -62,7 +62,6 @@ def check(home, port):
     replace_ref = caps["reference"]["cli.system-prompt"]
     assert (
         replace_ref["implemented"] is True
-        and replace_ref["verified"] is True
         and replace_ref["available"] is True
         and replace_ref["parameter"] == "system-prompt"
         and "--system-prompt-file" in replace_ref["source"]
@@ -71,7 +70,6 @@ def check(home, port):
     append_ref = caps["reference"]["cli.system-prompt.append"]
     assert (
         append_ref["implemented"] is True
-        and append_ref["verified"] is True
         and append_ref["available"] is True
         and append_ref["parameter"] == "append-system-prompt"
         and "--append-system-prompt-file" in append_ref["source"]

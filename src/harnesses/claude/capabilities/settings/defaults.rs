@@ -7,8 +7,7 @@ pub(super) const OPERATION: Binding = Binding::new(
     "claude auto-mode defaults --help",
     &Implementation::native(Target::Global(|args| {
         crate::harnesses::claude::interfaces::native::json(&command_args(args)?)
-    }))
-    .tested_on("2.1.332", "tests/claude.py", "native CLI"),
+    })),
 )
 .bind(Contract::read(
     "cli auto-mode defaults",

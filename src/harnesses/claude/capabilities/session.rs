@@ -15,8 +15,7 @@ pub const LIST: Binding = Binding::new(
             _ => return Err("expected cli instances [--all]".into()),
         };
         Ok(Output::Json(Value::Array(records(all)?)))
-    }))
-    .tested_on("2.1.332", "tests/claude.py", "native CLI"),
+    })),
 )
 .bind(Contract::read(
     "cli instances",
@@ -32,8 +31,7 @@ pub const INSPECT: Binding = Binding::new(
         include_stopped: true,
         accepts: |_| true,
         handle: |_, row| Ok(Output::Json(row)),
-    })
-    .tested_on("2.1.332", "tests/claude.py", "native CLI"),
+    }),
 )
 .bind(Contract::read(
     "cli inspect session",
@@ -49,8 +47,7 @@ pub const LOGS: Binding = Binding::new(
         include_stopped: true,
         accepts: background,
         handle: |args, _| native_session("logs", args),
-    })
-    .tested_on("2.1.332", "tests/claude.py", "background session"),
+    }),
 )
 .bind(Contract {
     path: "cli logs",
@@ -66,8 +63,7 @@ pub const ATTACH: Binding = Binding::new(
         include_stopped: true,
         accepts: background,
         handle: |args, _| native_session("attach", args),
-    })
-    .tested_on("2.1.332", "tests/claude.py", "background session"),
+    }),
 )
 .bind(Contract {
     path: "cli attach",
@@ -83,8 +79,7 @@ pub const STOP: Binding = Binding::new(
         include_stopped: false,
         accepts: running,
         handle: |args, _| native_session("stop", args),
-    })
-    .tested_on("2.1.332", "tests/claude.py", "background session"),
+    }),
 )
 .bind(Contract {
     path: "cli stop",
@@ -164,11 +159,6 @@ const fn sdk_impl(handle: fn(&clap::ArgMatches) -> Result<Output>) -> Implementa
         target: Target::Library(handle),
         tested: None,
     }
-    .tested_on(
-        "2.1.332",
-        "tests/sdk.py",
-        "SDK 0.3.332 local project transcripts",
-    )
 }
 const SDK_LIST: &Implementation = &sdk_impl(crate::harnesses::claude::interfaces::sdk::list);
 const SDK_INFO: &Implementation = &sdk_impl(crate::harnesses::claude::interfaces::sdk::info);
@@ -187,111 +177,8 @@ fn sdk_inputs() -> Vec<clap::Arg> {
 }
 
 #[rustfmt::skip]
-pub const INVENTORY:&[Binding]=&[
+pub const OPERATIONS: &[Binding] = &[
     super::agents::OPERATION,
-    Binding::discovered("cli",
-        "cli.respawn",
-        "Restart selected background sessions on the current binary",
-        "claude respawn --help",
-    ),
-    Binding::discovered("cli",
-        "cli.rm",
-        "Remove a background session and its worktree while retaining the transcript",
-        "claude rm --help",
-    ),
-    Binding::discovered("cli",
-        "cli.daemon.run",
-        "Run the background supervisor in the foreground",
-        "claude daemon --help · run",
-    ),
-    Binding::discovered("cli",
-        "cli.daemon.status",
-        "Read the supervisor process identity, version and uptime",
-        "claude daemon --help · status",
-    ),
-    Binding::discovered("cli",
-        "cli.daemon.logs",
-        "Follow the supervisor log",
-        "claude daemon --help · logs",
-    ),
-    Binding::discovered("cli",
-        "cli.daemon.uninstall",
-        "Remove the installed background service",
-        "claude daemon --help · uninstall",
-    ),
-    Binding::discovered("cli",
-        "cli.daemon.stop",
-        "Stop the supervisor and terminate background sessions",
-        "claude daemon --help · stop",
-    ),
-    Binding::discovered("cli",
-        "cli.daemon.detach",
-        "Stop the supervisor while leaving workers running",
-        "claude daemon --help · stop --keep-workers",
-    ),
-    Binding::discovered("cli",
-        "cli.remote-control",
-        "Serve local sessions to remote clients with a spawn mode and capacity",
-        "claude remote-control --help",
-    ),
-    Binding::discovered("cli",
-        "cli.remote-control.reattach",
-        "Reconnect the remote server to a previously recorded session",
-        "claude remote-control --help · --continue --session-id",
-    ),
-    Binding::discovered("cli",
-        "cli.remote-control.interactive",
-        "Start remote control alongside the interactive session",
-        "claude --help · --remote-control",
-    ),
-    Binding::discovered("tui",
-        "interactive.command.agents",
-        "Display the migration notice for subagent management",
-        "/agents",
-    ),
-    Binding::discovered("tui",
-        "interactive.command.background",
-        "Move the current foreground session into the background",
-        "/background /bg",
-    ),
-    Binding::discovered("tui",
-        "interactive.command.branch",
-        "Branch from the current conversation point",
-        "/branch",
-    ),
-    Binding::discovered("tui",
-        "interactive.command.daemon",
-        "Manage background services and routines interactively",
-        "/daemon",
-    ),
-    Binding::discovered("tui",
-        "interactive.command.fork",
-        "Start a background copy while retaining this session",
-        "/fork",
-    ),
-    Binding::discovered("tui",
-        "interactive.command.remote-control",
-        "Connect or disconnect remote access to the current session",
-        "/remote-control /rc",
-    ),
-    Binding::discovered("tui",
-        "interactive.command.rename",
-        "Rename the current conversation",
-        "/rename /name",
-    ),
-    Binding::discovered("tui",
-        "interactive.command.resume",
-        "Resume another conversation from the running client",
-        "/resume /continue",
-    ),
-    Binding::discovered("tui",
-        "interactive.command.session",
-        "Display this cloud session’s URL and QR code",
-        "/session",
-    ),
-    export!("session.query",query,"Start an SDK query session with a prompt or message stream"),
-    export!("session.startup",startup,"Pre-warm a Claude Code subprocess for a known SDK session configuration"),
-    export!("session.prewarm",prewarm,"Start a parked spare Claude Code process to claim later for a session"),
     Binding::new("sessions.list","List persisted sessions for one project with optional pagination and SDK filters","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#listSessions",SDK_LIST)
         .bind(Contract::read("sdk listSessions",||{let mut args=sdk_inputs();args.extend([option("limit","COUNT"),option("offset","COUNT"),flag("include-worktrees"),flag("exclude-programmatic")]);args},Shape::Array(&SESSION_INFO))),
     Binding::new("session.info","Read persisted session metadata by ID","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSessionInfo",SDK_INFO)
@@ -302,18 +189,6 @@ pub const INVENTORY:&[Binding]=&[
         .bind(Contract::read("sdk listSubagents",||{let mut args=sdk_inputs();args.push(positional("SESSION_ID"));args},Shape::Array(&Shape::String))),
     Binding::new("session.subagent-messages","Read chronological conversation messages from a subagent transcript","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSubagentMessages",SDK_SUBAGENT_MESSAGES)
         .bind(Contract::read("sdk getSubagentMessages",||{let mut args=sdk_inputs();args.extend([positional("SESSION_ID"),positional("AGENT_ID"),option("limit","COUNT"),option("offset","COUNT")]);args},Shape::Array(&SESSION_MESSAGE))),
-    export!("session.fork",forkSession,"Fork a persisted session transcript into a new branch with fresh UUIDs"),
-    export!("session.rename",renameSession,"Rename a persisted session by appending a custom-title entry"),
-    export!("session.tag",tagSession,"Set or clear a tag on a persisted session"),
-    export!("session.archive",archiveSession,"Mark a local session as archived without modifying its transcript"),
-    export!("session.unarchive",unarchiveSession,"Clear the archived mark on a local session"),
-    export!("session.delete",deleteSession,"Delete a session transcript and subagent transcripts locally or in a session store"),
-    export!("session.import",importSessionToStore,"Import a local JSONL session and optional subagent transcripts into a session store (alpha)"),
-    query!("session.initialization",initializationResult,"Read the cached initialization response"),
-    query!("session.reinitialize",reinitialize,"Repeat initialization and redeliver outstanding control requests"),
-    query!("agents.definitions",supportedAgents,"List available subagent definitions"),
-    query!("session.read-file",readFile,"Read a file from the session filesystem for the remote sidebar"),
-    query!("session.close",close,"Close the SDK query and terminate its process"),
 ];
 
 #[cfg(test)]

@@ -35,9 +35,9 @@ def check(home, port):
     caps = json.loads(cli("capabilities"))["result"]
     assert caps["version_match"], caps["installed_version"]
     model_ref = caps["reference"]["cli.model"]
-    assert model_ref["implemented"] is True and model_ref["verified"] is True and model_ref["available"] is True, model_ref
+    assert model_ref["implemented"] is True and model_ref["available"] is True, model_ref
     effort_ref = caps["reference"]["cli.effort"]
-    assert effort_ref["implemented"] is True and effort_ref["verified"] is True and effort_ref["available"] is True, effort_ref
+    assert effort_ref["implemented"] is True and effort_ref["available"] is True, effort_ref
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True, theme="dark", lastOnboardingVersion=caps["installed_version"],
         projects={str(home): dict(hasTrustDialogAccepted=True)})))

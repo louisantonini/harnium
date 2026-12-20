@@ -92,10 +92,8 @@ def check(home, port):
     caps = json.loads(cli("capabilities"))
     assert caps["version_match"], caps["installed_version"]
     assert caps["reference"]["cli.plugin.details"]["implemented"] is True
-    assert caps["reference"]["cli.plugin.details"]["verified"] is True
     assert caps["reference"]["cli.plugin.details"]["available"] is True
     assert caps["reference"]["cli.plugin.tag.preview"]["implemented"] is True
-    assert caps["reference"]["cli.plugin.tag.preview"]["verified"] is True
     assert caps["reference"]["cli.plugin.tag.preview"]["available"] is True
 
     (config / ".claude.json").write_text(json.dumps(dict(

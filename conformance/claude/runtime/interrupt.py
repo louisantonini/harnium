@@ -151,10 +151,8 @@ def run_test(home: Path, port: int) -> None:
 
     for op in ("turn.active", "turn.cancel"):
         assert caps["reference"][op]["implemented"] is True, op
-        assert caps["reference"][op]["verified"] is True, op
         assert caps["reference"][op]["available"] is None, op
-    # SDK Query.interrupt inventory must remain distinct from interactive TUI turn.cancel
-    assert caps["reference"]["turn.interrupt"]["implemented"] is False
+    assert "turn.interrupt" not in caps["reference"]
 
     # Pre-launch negative cases
     assert invoke("runtime", "inspect", "turn.active").returncode != 0

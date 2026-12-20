@@ -237,13 +237,11 @@ def run_gateway_quota_lifecycle(port: int) -> None:
 
             wait_ready()
 
-            # Discovery reports account.usage independently of context.usage and /usage inventory.
             caps_no_sock = json.loads(invoke("capabilities", timeout=20.0).stdout)["result"]
             assert caps_no_sock["version_match"]
             assert caps_no_sock["reference"]["account.usage"]["implemented"] is True
-            assert caps_no_sock["reference"]["account.usage"]["verified"] is True
             assert caps_no_sock["reference"]["account.usage"]["available"] is None
-            assert caps_no_sock["reference"]["interactive.command.usage"]["implemented"] is False
+            assert "interactive.command.usage" not in caps_no_sock["reference"]
 
             caps_with_sock = json.loads(
                 invoke("capabilities", "--socket", str(sock), timeout=20.0).stdout

@@ -75,10 +75,8 @@ def check(home, port):
     caps = json.loads(cli("capabilities"))["result"]
     assert caps["version_match"], caps["installed_version"]
     assert caps["reference"]["cli.resume"]["implemented"] is True
-    assert caps["reference"]["cli.resume"]["verified"] is True
     assert caps["reference"]["cli.resume"]["available"] is True
     assert caps["reference"]["cli.fork"]["implemented"] is True
-    assert caps["reference"]["cli.fork"]["verified"] is True
     assert caps["reference"]["cli.fork"]["available"] is True
 
     # Create an initial persisted print session and capture its session_id.

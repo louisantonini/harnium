@@ -9,12 +9,7 @@ const ROUTES: &Implementation = &Implementation {
     custom: true,
     target: Target::Socket(include_str!("context.js")),
     tested: None,
-}
-.tested_on(
-    "2.1.332",
-    "tests/claude_context.py",
-    "opt-in interactive TUI read-only runtime context usage inspection",
-);
+};
 
 const OBSERVED_USAGE_SHAPE: Shape = Shape::Object(&[
     ("message_id", Shape::Nullable(&Shape::String)),

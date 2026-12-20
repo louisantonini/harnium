@@ -143,7 +143,6 @@ def check(home: Path, port: int) -> None:
     prompt_ref = caps["reference"]["cli.prompt"]
     assert (
         prompt_ref["implemented"] is True
-        and prompt_ref["verified"] is True
         and prompt_ref["available"] is True
         and prompt_ref["parameter"] == "prompt"
         and prompt_ref["command"] == "cli launch"

@@ -180,7 +180,6 @@ def run_test(home: Path, port: int) -> None:
     assert caps["version_match"], caps["installed_version"]
     ref = caps["reference"]["subagents.details"]
     assert ref["implemented"] is True, ref
-    assert ref["verified"] is True, ref
     assert ref["available"] is None, ref
     assert invoke("runtime", "inspect", "subagents.details").returncode != 0
     assert invoke("runtime", "inspect", "subagents.details", "--socket", str(sock)).returncode != 0

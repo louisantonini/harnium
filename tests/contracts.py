@@ -25,7 +25,8 @@ esac
                               env=dict(PATH=work, HOME=work), capture_output=True, text=True)
 
     discovery = json.loads(invoke("capabilities").stdout)["result"]
-    assert not discovery["version_match"] and discovery["counts"]["verified"] == 0
+    assert not discovery["version_match"] and "verified" not in discovery["counts"]
+    assert discovery["counts"]["implemented"] > 0 and discovery["counts"]["commands"] > 0
     assert discovery["reference"]["draft"]["available"] is False
     assert invoke("runtime", "inspect", "draft", "--socket", str(home / "test")).returncode != 0
     assert invoke("cli", "launch", "--inspect-socket", str(home / "test")).returncode != 0

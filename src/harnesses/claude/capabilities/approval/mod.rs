@@ -10,12 +10,7 @@ const ROUTES: &Implementation = &Implementation {
     custom: true,
     target: Target::Socket(include_str!("approval.js")),
     tested: None,
-}
-.tested_on(
-    "2.1.332",
-    "tests/approval.py",
-    "interactive tool permission prompt on a private inspector socket",
-);
+};
 
 fn target() -> Vec<Arg> {
     vec![

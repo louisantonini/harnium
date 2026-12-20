@@ -79,11 +79,7 @@ pub const LAUNCH: Binding = Binding::new(
     "launch",
     "Launch Claude with composable session controls",
     "claude --help · --settings and --bg",
-    &Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?)))).tested_on(
-        "2.1.332",
-        "tests/claude.py",
-        "native launch and hook delivery",
-    ),
+    &Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?)))),
 )
 .bind(Contract {
     path: "cli launch",
@@ -93,33 +89,15 @@ pub const LAUNCH: Binding = Binding::new(
 });
 
 macro_rules! control {
-    ($id:literal,$name:literal,$effect:literal,$test:literal) => {
-        control!(
-            $id,
-            $name,
-            $effect,
-            concat!("claude --help · --", $name),
-            $test,
-            "print mode with local Messages endpoint"
-        )
+    ($id:literal,$name:literal,$effect:literal) => {
+        control!($id, $name, $effect, concat!("claude --help · --", $name))
     };
-    ($id:literal,$name:literal,$effect:literal,$source:expr,$test:literal) => {
-        control!(
-            $id,
-            $name,
-            $effect,
-            $source,
-            $test,
-            "print mode with local Messages endpoint"
-        )
-    };
-    ($id:literal,$name:literal,$effect:literal,$source:expr,$test:literal,$scope:literal) => {
+    ($id:literal,$name:literal,$effect:literal,$source:expr) => {
         Binding::new(
             $id,
             $effect,
             $source,
-            &Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
-                .tested_on("2.1.332", $test, $scope),
+            &Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?)))),
         )
         .parameter("cli launch", $name)
     };
@@ -129,95 +107,67 @@ pub const CONTROLS: &[Binding] = &[
         "cli.prompt",
         "prompt",
         "Start an interactive session with an initial prompt",
-        "claude --help · [prompt]",
-        "tests/claude_prompt.py",
-        "interactive PTY launch with local Messages endpoint"
+        "claude --help · [prompt]"
     ),
     control!(
         "cli.model",
         "model",
-        "Select the initial model",
-        "tests/settings.py"
+        "Select the initial model"
     ),
     control!(
         "cli.effort",
         "effort",
-        "Set initial effort",
-        "tests/settings.py"
+        "Set initial effort"
     ),
     control!(
         "cli.resume",
         "resume",
-        "Resume by explicit session ID",
-        "tests/session.py"
+        "Resume by explicit session ID"
     ),
     control!(
         "cli.fork",
         "fork-session",
-        "Resume under a new session identity",
-        "tests/session.py"
+        "Resume under a new session identity"
     ),
     control!(
         "cli.system-prompt",
         "system-prompt",
         "Replace the session system prompt",
-        "claude --help · --system-prompt --system-prompt-file",
-        "tests/context.py"
+        "claude --help · --system-prompt --system-prompt-file"
     ),
     control!(
         "cli.system-prompt.append",
         "append-system-prompt",
         "Append instructions to the default system prompt",
-        "claude --help · --append-system-prompt --append-system-prompt-file",
-        "tests/context.py"
+        "claude --help · --append-system-prompt --append-system-prompt-file"
     ),
     control!(
         "cli.tools",
         "tools",
-        "Select available built-in tools",
-        "tests/tools.py"
+        "Select available built-in tools"
     ),
     control!(
         "cli.tools.deny",
         "disallowed-tools",
-        "Supply tool deny rules",
-        "tests/tools.py"
+        "Supply tool deny rules"
     ),
     control!(
         "cli.permissions",
         "permission-mode",
         "Set the initial permission mode without bypass",
-        "claude --help · --permission-mode",
-        "tests/claude_permission_mode.py",
-        "initial permission mode without bypass in isolated interactive TUI"
+        "claude --help · --permission-mode"
     ),
     control!(
         "cli.settings.sources",
         "setting-sources",
         "Choose settings sources",
-        "claude --help · --setting-sources",
-        "tests/claude_config.py",
-        "explicit setting sources in print mode with local Messages endpoint"
+        "claude --help · --setting-sources"
     ),
     control!(
         "cli.settings",
         "settings",
         "Supply session settings from a JSON file",
-        "claude --help · --settings",
-        "tests/claude_config.py",
-        "JSON settings file in print mode with local Messages endpoint"
-    ),
-    Binding::discovered(
-        "cli",
-        "cli.continue",
-        "Resume the most recent conversation",
-        "claude --help · --continue",
-    ),
-    Binding::discovered(
-        "cli",
-        "cli.from-pr",
-        "Resume by pull request",
-        "claude --help · --from-pr",
+        "claude --help · --settings"
     ),
 ];
 pub const HELP: &str = "--on handlers receive native hook JSON on stdin. --inspect-socket grants full debugger access. Use an unused path in a private directory.";
@@ -751,130 +701,6 @@ fn launch(args: &[String]) -> Result<Command> {
     }
     Ok(cmd)
 }
-
-#[rustfmt::skip]
-pub const INVENTORY:&[Binding]=&[
-    Binding::discovered("cli",
-        "cli.teleport",
-        "Resume a teleport session locally",
-        "claude --help · --teleport · /teleport /tp",
-    ),
-    Binding::discovered("cli",
-        "cli.cloud.create",
-        "Start a cloud session from a description and optional environment",
-        "claude --help · --cloud --environment",
-    ),
-    Binding::discovered("cli",
-        "cli.cloud.attach",
-        "Attach to a cloud session by ID or URL",
-        "claude --help · --cloud",
-    ),
-    Binding::discovered("cli",
-        "cli.desktop",
-        "Open the session in Claude Desktop",
-        "claude --help · --desktop · /desktop /app",
-    ),
-    Binding::discovered("cli",
-        "cli.worktree",
-        "Create a Git worktree for a session, optionally with tmux",
-        "claude --help · --worktree --tmux",
-    ),
-    Binding::discovered("cli",
-        "cli.agent",
-        "Select the primary session agent",
-        "claude --help · --agent",
-    ),
-    Binding::discovered("cli",
-        "cli.agent.define",
-        "Supply custom agent definitions at launch",
-        "claude --help · --agents",
-    ),
-    Binding::discovered("cli",
-        "cli.fallback-model",
-        "Set fallback models for print mode",
-        "claude --help · --fallback-model",
-    ),
-    Binding::discovered("cli",
-        "cli.system-prompt.snapshot",
-        "Control recording of the session system prompt",
-        "claude --help · --system-prompt-snapshot",
-    ),
-    Binding::discovered("cli",
-        "cli.system-prompt.dynamic",
-        "Move dynamic instructions into the first user message",
-        "claude --help · --exclude-dynamic-system-prompt-sections",
-    ),
-    Binding::discovered("cli",
-        "cli.autocompact",
-        "Select an automatic or explicit compaction window",
-        "claude --help · --autocompact",
-    ),
-    Binding::discovered("cli",
-        "cli.permission-prompts",
-        "Choose who answers permission prompts in print mode",
-        "claude --help · --permission-prompts",
-    ),
-    Binding::discovered("cli",
-        "cli.add-dir",
-        "Grant access to additional directories at launch",
-        "claude --help · --add-dir",
-    ),
-    Binding::discovered("cli",
-        "cli.tools.allow",
-        "Supply tool allow rules",
-        "claude --help · --allowedTools",
-    ),
-    Binding::discovered("cli",
-        "cli.brief",
-        "Enable the SendUserMessage tool at launch",
-        "claude --help · --brief",
-    ),
-    Binding::discovered("cli",
-        "cli.bare",
-        "Start in minimal mode",
-        "claude --help · --bare",
-    ),
-    Binding::discovered("cli",
-        "cli.safe-mode",
-        "Start with customizations disabled subject to managed policy",
-        "claude --help · --safe-mode",
-    ),
-    Binding::discovered("cli",
-        "cli.restricted",
-        "Restrict code execution tools and settings sources",
-        "claude --help · --restricted",
-    ),
-    Binding::discovered("cli",
-        "cli.disable-slash-commands",
-        "Disable skills and commands",
-        "claude --help · --disable-slash-commands",
-    ),
-    Binding::discovered("cli",
-        "cli.file",
-        "Download specified files at startup",
-        "claude --help · --file",
-    ),
-    Binding::discovered("cli",
-        "cli.chrome",
-        "Control the Chrome integration at startup",
-        "claude --help · --chrome --no-chrome",
-    ),
-    Binding::discovered("cli",
-        "cli.ide",
-        "Connect to an IDE at startup",
-        "claude --help · --ide",
-    ),
-    Binding::discovered("cli",
-        "cli.debug",
-        "Enable diagnostic logging with optional filtering and file output",
-        "claude --help · --debug --debug-file --verbose",
-    ),
-    Binding::discovered("cli",
-        "cli.prompt-suggestions",
-        "Configure predicted prompts after each turn",
-        "claude --help · --prompt-suggestions",
-    ),
-];
 
 #[cfg(test)]
 mod tests {

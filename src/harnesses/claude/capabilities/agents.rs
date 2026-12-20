@@ -6,11 +6,7 @@ pub(crate) const OPERATION: Binding = Binding::new(
     "cli.agents",
     "[--all] [--cwd DIR]  List native agent sessions as JSON",
     "claude agents --help · --json",
-    &Implementation::native(Target::Global(handle)).tested_on(
-        "2.1.332",
-        "tests/claude_agents.py",
-        "native session listing and directory filtering with disposable session records",
-    ),
+    &Implementation::native(Target::Global(handle)),
 )
 .bind(Contract::read(
     "cli agents",

@@ -147,7 +147,7 @@ fn capabilities_exposes_multi_select_contract_and_gates_version() {
     let mismatched_payload: Value = serde_json::from_slice(&mismatched.stdout).unwrap();
     assert_eq!(mismatched_payload["result"]["version_match"], false);
     assert_eq!(
-        mismatched_payload["result"]["reference"]["question.answer-multi"]["verified"],
+        mismatched_payload["result"]["reference"]["question.answer-multi"]["available"],
         false
     );
     let _ = fs::remove_dir_all(&dir);

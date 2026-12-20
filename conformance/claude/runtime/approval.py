@@ -188,7 +188,6 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
     assert caps["version_match"], caps["installed_version"]
     for op in ("approval", "approval.resolve"):
         assert caps["reference"][op]["implemented"] is True, op
-        assert caps["reference"][op]["verified"] is True, op
         assert caps["reference"][op]["available"] is None, op
 
     resolve_inputs = {
