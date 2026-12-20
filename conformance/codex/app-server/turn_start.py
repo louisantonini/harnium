@@ -1,8 +1,9 @@
 """Scoped Codex live turn start verification over an owned temporary isolated daemon with fake local Responses."""
 
-MEMBERS = ['protocol.turn.start']
+MEMBERS = ['protocol.turn.start', 'protocol.turn.status']
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -299,6 +300,60 @@ def stop_daemon(proc):
         proc.wait()
 
 
+def check_concurrent_clients(driver, thread_id, sock_path, gate, server, env, proj, trace_file):
+    params = {"threadId": thread_id}
+    peer = LocalDaemonWs(sock_path)
+    barrier = threading.Barrier(2)
+    prompts = {"concurrent-input-A", "concurrent-input-B"}
+
+    def submit(client, text):
+        barrier.wait(timeout=5)
+        turn = client.call("turn/start", {**params, "input": [{"type": "text", "text": text}]})
+        return turn["turn"]["id"]
+
+    try:
+        # Membership is per connection. Joining the loaded thread leaves the original client subscribed.
+        assert peer.call("thread/unsubscribe", params)["status"] == "notSubscribed"
+        joined = peer.call("thread/resume", {**params, "excludeTurns": True})
+        assert joined["thread"]["id"] == thread_id
+        offset = len(server.requests)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first, second = pool.map(submit, [driver, peer], sorted(prompts))
+        assert first == second, (first, second)
+        for client in (driver, peer):
+            assert client.wait_for_turn_event("turn/started", thread_id, first) == "inProgress"
+
+        assert peer.call("thread/unsubscribe", params)["status"] == "unsubscribed"
+        assert peer.call("thread/unsubscribe", params)["status"] == "notSubscribed"
+        args = ["codex", f"--trace={trace_file}", "app-server", "turn", "status",
+                "--socket", str(sock_path), "--thread", thread_id]
+        status = run_cli(args, env=env, cwd=proj)
+        assert status.returncode == 0, status.stderr
+        assert json.loads(status.stdout)["result"]["active_turn"]["id"] == first
+        gate.set()
+        assert driver.wait_for_turn_event("turn/completed", thread_id, first) == "completed"
+
+        # Read on the unsubscribed socket to drain any notifications preceding this response.
+        snapshot = peer.call("thread/read", {**params, "includeTurns": True})["thread"]
+        assert not any(n.get("method") == "turn/completed" and
+                       n["params"]["turn"]["id"] == first for n in peer._notifications)
+        assert [t["status"] for t in snapshot["turns"] if t["id"] == first] == ["completed"]
+        assert len(server.requests) > offset
+        assert prompts.issubset(server.requests[-1].input_texts(role="user"))
+
+        assert driver.call("thread/unsubscribe", params)["status"] == "unsubscribed"
+    finally:
+        gate.set()
+        peer.close()
+
+    status = run_cli(args, env=env, cwd=proj)
+    assert status.returncode == 0, status.stderr
+    result = json.loads(status.stdout)["result"]
+    assert result["loaded"] and result["thread_status"] == "idle"
+    assert result["latest_turn"] == {"id": first, "status": "completed"}
+
+
+concurrent_gate = threading.Event()
 turn1_gate = threading.Event()
 plan = [
     {
@@ -308,6 +363,14 @@ plan = [
     {
         "events": fx_mod.text_response("turn2-started-ok", response_id="resp_ts_2", item_id="msg_ts_2"),
         "hold": None,
+    },
+    {
+        "events": fx_mod.text_response("concurrent-1", response_id="resp_ts_3", item_id="msg_ts_3"),
+        "hold": concurrent_gate,
+    },
+    {
+        "events": fx_mod.text_response("concurrent-2", response_id="resp_ts_4", item_id="msg_ts_4"),
+        "hold": concurrent_gate,
     },
 ]
 
@@ -534,6 +597,8 @@ trust_level = "trusted"
             assert any(token2 in text for text in server.requests[1].input_texts(role="user")), (
                 server.requests[1].input_texts()
             )
+            check_concurrent_clients(driver, thread_id, sock_path, concurrent_gate, server, env, proj, trace_file)
+            delivered = len(server.requests)
         finally:
             turn1_gate.set()
             driver.close()
@@ -581,7 +646,7 @@ trust_level = "trusted"
         assert loaded_check.returncode == 0, loaded_check.stderr
         loaded_ids = json.loads(loaded_check.stdout)["result"]["threads"]
         assert thread_id not in loaded_ids, loaded_ids
-        assert len(server.requests) == 2, len(server.requests)
+        assert len(server.requests) == delivered, len(server.requests)
     finally:
         stop_daemon(daemon_proc2)
 

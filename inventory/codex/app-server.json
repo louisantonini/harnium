@@ -1184,8 +1184,8 @@
     "description": "Stop a thread's active realtime session [experimental]"
   },
   "session.thread.resume": {
-    "source": "app-server client->server thread/resume · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadResume · cli/src/main.rs#ResumeCommand · exec/src/cli.rs#Command::Resume · tui/src/slash_command.rs#SlashCommand::Resume",
-    "description": "Resume a saved thread/session by id, name, --last, or path (experimental parameters include history/path/initialTurnsPage; picker mode in interactive CLI)"
+    "source": "app-server client->server thread/resume · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadResume",
+    "description": "Resume a thread on this connection by ID, path or supplied history and return thread settings. Use excludeTurns to omit turns from the response."
   },
   "session.thread.revert": {
     "source": "app-server client->server thread/revert · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRevert",

@@ -1,11 +1,13 @@
 """Scoped Codex background terminals list verification over an owned temporary isolated daemon.
 
 Verifies `session.thread.background_terminals.list` read-only against a loaded thread on an
-isolated Codex App Server daemon socket without starting or stopping real terminals.
+isolated Codex App Server daemon socket including an owned sleep process across reconnect and restart.
 """
 
 MEMBERS = ['session.thread.background_terminals.list']
 
+from contextlib import contextmanager
+import re
 import base64
 import json
 import os
@@ -17,6 +19,8 @@ import subprocess
 import sys
 import tempfile
 import time
+
+import codex_fixture as fx
 
 REVISION = os.environ["HARNCTL_TARGET_REVISION"]
 
@@ -135,6 +139,39 @@ class LocalDaemonWs:
         self._sock.close()
 
 
+@contextmanager
+def daemon(proj, sock_path, env):
+    daemon_proc = subprocess.Popen(
+        ["codex", "app-server", "--listen", f"unix://{sock_path}"],
+        cwd=proj,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline and not sock_path.exists():
+            if daemon_proc.poll() is not None:
+                err = daemon_proc.stderr.read().decode("utf-8", errors="replace")
+                raise RuntimeError(
+                    f"isolated daemon exited early: {daemon_proc.returncode} {err}"
+                )
+            time.sleep(0.05)
+        assert sock_path.exists(), "isolated daemon socket did not appear"
+        yield
+    finally:
+        if daemon_proc.poll() is None:
+            daemon_proc.send_signal(signal.SIGTERM)
+            try:
+                daemon_proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                daemon_proc.kill()
+                daemon_proc.wait(timeout=5)
+        if daemon_proc.stderr is not None:
+            daemon_proc.stderr.close()
+
+
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxbg-") as tmp:
     root = Path(tmp).resolve()
     home = root / "home"
@@ -224,29 +261,11 @@ trust_level = "trusted"
 
     # 4. Launch an owned temporary isolated Codex App Server daemon on a private Unix socket.
     sock_path = sock_dir / "app-server.sock"
-    daemon_proc = subprocess.Popen(
-        ["codex", "app-server", "--listen", f"unix://{sock_path}"],
-        cwd=proj,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-    )
     trace_file = trace_arg if trace_arg is not None else root / "trace.jsonl"
     if not trace_file.exists():
         trace_file.touch(mode=0o600)
 
-    try:
-        deadline = time.monotonic() + 10.0
-        while time.monotonic() < deadline and not sock_path.exists():
-            if daemon_proc.poll() is not None:
-                err = daemon_proc.stderr.read().decode("utf-8", errors="replace")
-                raise RuntimeError(
-                    f"isolated daemon exited early: {daemon_proc.returncode} {err}"
-                )
-            time.sleep(0.05)
-        assert sock_path.exists(), "isolated daemon socket did not appear"
-
+    with daemon(proj, sock_path, env):
         # Seed a single loaded ephemeral thread (no turns, no terminals spawned).
         seeder = LocalDaemonWs(sock_path)
         try:
@@ -383,15 +402,66 @@ trust_level = "trusted"
             and r.get("outcome") == "observed"
             for r in records
         ), records
-    finally:
-        if daemon_proc.poll() is None:
-            daemon_proc.send_signal(signal.SIGTERM)
-            try:
-                daemon_proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                daemon_proc.kill()
-                daemon_proc.wait(timeout=5)
-        if daemon_proc.stderr is not None:
-            daemon_proc.stderr.close()
 
+
+def background_disconnect():
+    with fx.CodexFixture() as fixture, tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+        env, project = fixture.env, fixture.project
+        sock = Path(tmp).resolve() / "codex.sock"
+        def terminals():
+            result = run_cli(["codex", "app-server", "session", "background-terminals", "list",
+                              "--socket", str(sock), "--thread", tid], env=env, cwd=project)
+            assert result.returncode == 0, result.stderr
+            return json.loads(result.stdout)["result"]["terminals"]
+
+        fixture.server.queue_response([
+            fx.ev_response_created("resp_sleep"),
+            fx.ev_function_call("call_sleep", "exec_command",
+                                {"cmd": "echo PID=$$; exec /bin/sleep 19.537", "workdir": str(project), "yield_time_ms": 150}),
+            fx.ev_completed("resp_sleep"),
+        ])
+        fixture.server.queue_text("ready")
+        with daemon(project, sock, env):
+            driver = LocalDaemonWs(sock)
+            try:
+                tid = driver.call("thread/start", {"cwd": str(project), "approvalPolicy": "never"})["thread"]["id"]
+                turn = driver.call("turn/start", {"threadId": tid, "input": [{"type": "text", "text": "test"}]})["turn"]["id"]
+                deadline = time.monotonic() + 12
+                while time.monotonic() < deadline:
+                    current = driver.call("thread/read", {"threadId": tid, "includeTurns": True})["thread"]
+                    if current["turns"] and current["turns"][-1]["status"] == "completed":
+                        break
+                    time.sleep(.1)
+                else:
+                    raise AssertionError("background command turn did not complete")
+                assert current["turns"][-1]["id"] == turn
+                row, = terminals()
+                assert row["item_id"] == "call_sleep" and row["process_id"]
+                output = fixture.server.requests[-1].function_call_outputs()["call_sleep"]
+                pid = re.search(r"PID=([0-9]+)", output)[1]
+            finally:
+                driver.close()
+
+            def alive():
+                command = subprocess.run(["ps", "-p", pid, "-o", "command="], capture_output=True, text=True)
+                return "sleep 19.537" in command.stdout
+
+            remaining, = terminals()
+            assert remaining["process_id"] == row["process_id"] and alive()
+
+        deadline = time.monotonic() + 3
+        while alive() and time.monotonic() < deadline:
+            time.sleep(.05)
+        assert not alive(), "background command survived daemon shutdown"
+        sock = Path(tmp).resolve() / "next.sock"
+        with daemon(project, sock, env):
+            driver = LocalDaemonWs(sock)
+            try:
+                assert driver.call("thread/resume", {"threadId": tid})["thread"]["id"] == tid
+                assert terminals() == []
+            finally:
+                driver.close()
+
+
+background_disconnect()
 print("codex_background_terminals.py ok")
