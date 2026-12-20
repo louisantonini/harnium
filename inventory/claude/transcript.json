@@ -3,6 +3,10 @@
     "source": "<CLAUDE_CONFIG_DIR>/projects/<project>/<session-id>.jsonl · origin.kind",
     "description": "Read recorded message provenance, including peer delivery"
   },
+  "session.subagent.metadata": {
+    "source": "<CLAUDE_CONFIG_DIR>/projects/<project>/<session-id>/subagents/agent-<agent-id>.meta.json",
+    "description": "Read persisted subagent metadata for parentage, depth, model, request shape and completion"
+  },
   "message.parent": {
     "source": "<CLAUDE_CONFIG_DIR>/projects/<project>/<session-id>.jsonl · uuid, parentUuid",
     "description": "Message identity and parent link"

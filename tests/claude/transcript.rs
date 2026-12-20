@@ -135,3 +135,164 @@ fn transcript_rejects_missing_file_and_non_regular_paths() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+fn run_transcript_with_config(config: &std::path::Path, args: &[&str]) -> std::process::Output {
+    let bin = temp_dir("claude-rev-meta");
+    let cli = bin.join("claude");
+    fs::write(
+        &cli,
+        format!("#!/bin/sh\necho '{} (Claude Code)'\n", env!("CLAUDE_REVISION")),
+    )
+    .unwrap();
+    fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
+    let result = Command::new(harnctl_bin())
+        .args(["claude", "transcript"])
+        .args(args)
+        .env_clear()
+        .env("PATH", &bin)
+        .env("CLAUDE_CONFIG_DIR", config)
+        .output()
+        .unwrap();
+    let _ = fs::remove_dir_all(bin);
+    result
+}
+
+fn encode_test_project(project: &std::path::Path) -> String {
+    project
+        .to_str()
+        .unwrap()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
+#[test]
+fn subagent_metadata_reads_nested_redacts_and_enforces_scope_and_path_safety() {
+    let root = temp_dir("claude-subagent-meta");
+    let config = root.join("config");
+    let project = root.join("proj_a");
+    let other_project = root.join("proj_b");
+    fs::create_dir_all(&config).unwrap();
+    fs::create_dir_all(&project).unwrap();
+    fs::create_dir_all(&other_project).unwrap();
+
+    let sid = "11111111-1111-4111-8111-111111111111";
+    let empty_sid = "22222222-2222-4222-8222-222222222222";
+    let proj_store = config.join("projects").join(encode_test_project(&project));
+    let subagents_dir = proj_store.join(sid).join("subagents");
+    fs::create_dir_all(&subagents_dir).unwrap();
+    fs::write(proj_store.join(format!("{sid}.jsonl")), "{}\n").unwrap();
+    fs::write(proj_store.join(format!("{empty_sid}.jsonl")), "{}\n").unwrap();
+
+    let child_id = "a1111111111111111";
+    let grandchild_id = "a2222222222222222";
+    let secret_desc = "SECRET_META_DESC_NEVER_EXPOSE";
+    let secret_prompt = "SECRET_META_PROMPT_NEVER_EXPOSE";
+    fs::write(
+        subagents_dir.join(format!("agent-{child_id}.meta.json")),
+        format!(
+            r#"{{"agentType":"general-purpose","isBuiltIn":true,"description":"{secret_desc}","prompt":"{secret_prompt}","toolUseId":"toolu_p1","spawnDepth":1,"requestShape":"background","requestNonInteractive":true,"model":"claude-opus-5-5","pickedEffortModel":"claude-opus-5-5","stoppedByUser":true}}"#
+        ),
+    )
+    .unwrap();
+    fs::write(
+        subagents_dir.join(format!("agent-{grandchild_id}.meta.json")),
+        format!(
+            r#"{{"agentType":"Explore","isBuiltIn":true,"description":"{secret_desc}","toolUseId":"toolu_c1","parentAgentId":"{child_id}","spawnDepth":2,"requestShape":"foreground","requestNonInteractive":true,"model":"claude-opus-5-5","pickedEffortModel":"claude-opus-5-5","finished":true}}"#
+        ),
+    )
+    .unwrap();
+
+    let proj_str = project.to_str().unwrap();
+    let out = run_transcript_with_config(&config, &["subagent", "metadata", "--project", proj_str, sid]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(!stdout.contains(secret_desc));
+    assert!(!stdout.contains(secret_prompt));
+    let parsed: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(parsed["meta"]["binding"], "session.subagent.metadata");
+    assert_eq!(parsed["meta"]["outcome"], "observed");
+    assert_eq!(parsed["result"]["session_id"], sid);
+    let rows = parsed["result"]["subagents"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["agent_id"], child_id);
+    assert_eq!(rows[0]["parent_agent_id"], Value::Null);
+    assert_eq!(rows[0]["spawn_depth"], 1);
+    assert_eq!(rows[0]["finished"], false);
+    assert_eq!(rows[0]["stopped_by_user"], true);
+    assert_eq!(rows[1]["agent_id"], grandchild_id);
+    assert_eq!(rows[1]["parent_agent_id"], child_id);
+    assert_eq!(rows[1]["spawn_depth"], 2);
+    assert_eq!(rows[1]["finished"], true);
+    assert_eq!(rows[1]["stopped_by_user"], false);
+
+    // Filter by --agent
+    let filtered = run_transcript_with_config(
+        &config,
+        &["subagent", "metadata", "--project", proj_str, "--agent", grandchild_id, sid],
+    );
+    assert!(filtered.status.success());
+    let f_val: Value = serde_json::from_slice(&filtered.stdout).unwrap();
+    assert_eq!(f_val["result"]["subagents"].as_array().unwrap().len(), 1);
+    assert_eq!(f_val["result"]["subagents"][0]["agent_id"], grandchild_id);
+
+    // Session without subagents returns empty list when unfiltered, fails when --agent given
+    let empty_ok = run_transcript_with_config(&config, &["subagent", "metadata", "--project", proj_str, empty_sid]);
+    assert!(empty_ok.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&empty_ok.stdout).unwrap()["result"]["subagents"],
+        serde_json::json!([])
+    );
+    assert!(
+        !run_transcript_with_config(
+            &config,
+            &["subagent", "metadata", "--project", proj_str, "--agent", child_id, empty_sid],
+        )
+        .status
+        .success()
+    );
+
+    // Scope & input validation failures
+    assert!(
+        !run_transcript_with_config(
+            &config,
+            &["subagent", "metadata", "--project", other_project.to_str().unwrap(), sid],
+        )
+        .status
+        .success()
+    );
+    assert!(
+        !run_transcript_with_config(&config, &["subagent", "metadata", "--project", proj_str, child_id])
+            .status
+            .success()
+    );
+    assert!(
+        !run_transcript_with_config(
+            &config,
+            &["subagent", "metadata", "--project", proj_str, "--agent", "../escape", sid],
+        )
+        .status
+        .success()
+    );
+
+    // Symlink safety: symlinked .meta.json must fail closed
+    let outside = root.join("outside.json");
+    fs::write(&outside, r#"{"spawnDepth":1,"finished":true}"#).unwrap();
+    let sym_meta = subagents_dir.join("agent-asym1111111111111.meta.json");
+    std::os::unix::fs::symlink(&outside, &sym_meta).unwrap();
+    assert!(
+        !run_transcript_with_config(&config, &["subagent", "metadata", "--project", proj_str, sid])
+            .status
+            .success()
+    );
+    assert!(
+        !run_transcript_with_config(
+            &config,
+            &["subagent", "metadata", "--project", proj_str, "--agent", "asym1111111111111", sid],
+        )
+        .status
+        .success()
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
