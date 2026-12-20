@@ -326,6 +326,14 @@ pub const BINDINGS: &[Binding] = &[
         response: Response::Json(Shape::Object(&[
             ("session_id", Shape::String),
             ("mode", Shape::String),
+            ("models", Shape::Nullable(&SESSION_MODELS_SHAPE)),
+            ("modes", Shape::Nullable(&SESSION_MODES_SHAPE)),
+            (
+                "config_options",
+                Shape::Nullable(&SESSION_CONFIG_OPTIONS_SHAPE),
+            ),
+            ("meta", Shape::Nullable(&Shape::Object(&[]))),
+            ("readback_meta", Shape::Nullable(&Shape::Object(&[]))),
         ])),
     }),
     Binding::new(
@@ -1377,6 +1385,28 @@ fn stream_text(m: &ArgMatches) -> Result<Output> {
     })?;
     Ok(Output::Streamed)
 }
+fn options_state_fields(options: &AcpOptionsRuntime) -> (serde_json::Value, serde_json::Value, serde_json::Value) {
+    let models = options
+        .models()
+        .map(super::acp_options::SessionModelState::to_json)
+        .unwrap_or(serde_json::Value::Null);
+    let modes = options
+        .modes()
+        .map(super::acp_options::SessionModeState::to_json)
+        .unwrap_or(serde_json::Value::Null);
+    let config_options = options
+        .config_options()
+        .map(|opts| {
+            serde_json::Value::Array(
+                opts.iter()
+                    .map(super::acp_options::SessionConfigOption::to_json)
+                    .collect(),
+            )
+        })
+        .unwrap_or(serde_json::Value::Null);
+    (models, modes, config_options)
+}
+
 fn mode(m: &ArgMatches) -> Result<Output> {
     let id = arg(m, "session")?;
     let target = arg(m, "mode")?;
@@ -1396,7 +1426,17 @@ fn mode(m: &ArgMatches) -> Result<Output> {
     if !report.is_verified() || report.current_mode_id.as_deref() != Some(target) {
         return Err("mode change not confirmed by ACP".into());
     }
-    Ok(Output::Json(json!({"session_id":id,"mode":target})))
+    let (models, modes, config_options) = options_state_fields(&options);
+    let out = json!({
+        "session_id": id,
+        "mode": target,
+        "models": models,
+        "modes": modes,
+        "config_options": config_options,
+        "meta": options.last_set_meta().cloned(),
+        "readback_meta": options.last_readback_meta().cloned(),
+    });
+    Ok(Output::Json(redact::sanitize_json(&out).0))
 }
 const fn model_contract(path: &'static str) -> Contract {
     Contract {
@@ -1415,6 +1455,16 @@ const fn model_contract(path: &'static str) -> Contract {
             ("model", Shape::String),
             ("method", Shape::String),
             ("verified", Shape::Boolean),
+            ("readback", Shape::String),
+            ("thought_level", Shape::Nullable(&Shape::String)),
+            ("models", Shape::Nullable(&SESSION_MODELS_SHAPE)),
+            ("modes", Shape::Nullable(&SESSION_MODES_SHAPE)),
+            (
+                "config_options",
+                Shape::Nullable(&SESSION_CONFIG_OPTIONS_SHAPE),
+            ),
+            ("meta", Shape::Nullable(&Shape::Object(&[]))),
+            ("readback_meta", Shape::Nullable(&Shape::Object(&[]))),
         ])),
     }
 }
@@ -1449,13 +1499,24 @@ fn model(m: &ArgMatches, method: ModelSelectionMethod) -> Result<Output> {
         ModelReadbackVerification::Unavailable { .. } => "unavailable",
         _ => "unconfirmed",
     };
-    Ok(Output::Json(json!({
+    let thought_level = options
+        .thought_level_option()
+        .and_then(|view| view.current_level);
+    let (models, modes, config_options) = options_state_fields(&options);
+    let out = json!({
         "session_id": id,
         "model": target,
         "method": report.method.rpc_method(),
         "verified": true,
         "readback": readback,
-    })))
+        "thought_level": thought_level,
+        "models": models,
+        "modes": modes,
+        "config_options": config_options,
+        "meta": options.last_set_meta().cloned(),
+        "readback_meta": options.last_readback_meta().cloned(),
+    });
+    Ok(Output::Json(redact::sanitize_json(&out).0))
 }
 
 #[cfg(test)]
@@ -1658,6 +1719,16 @@ mod tests {
         let steer_keys = shape_keys("acp.turn.steer");
         for k in ["usage", "steer_usage", "response_meta", "steer_response_meta", "settings", "session_state", "usage_updates", "updates"] {
             assert!(steer_keys.contains(&k), "acp.turn.steer missing {k}");
+        }
+        let mode_keys = shape_keys("acp.session.mode");
+        for k in ["session_id", "mode", "models", "modes", "config_options", "meta", "readback_meta"] {
+            assert!(mode_keys.contains(&k), "acp.session.mode missing {k}");
+        }
+        for name in ["acp.session.model", "acp.session.set-model"] {
+            let keys = shape_keys(name);
+            for k in ["session_id", "model", "method", "verified", "readback", "thought_level", "models", "modes", "config_options", "meta", "readback_meta"] {
+                assert!(keys.contains(&k), "{name} missing {k}");
+            }
         }
     }
 }

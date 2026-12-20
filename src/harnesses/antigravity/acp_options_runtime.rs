@@ -436,6 +436,8 @@ impl SetModelReport {
 pub struct AcpOptionsRuntime {
     tracker: SessionOptionsTracker,
     next_local_request_id: i64,
+    last_set_meta: Option<Map<String, Value>>,
+    last_readback_meta: Option<Map<String, Value>>,
 }
 
 impl AcpOptionsRuntime {
@@ -444,6 +446,8 @@ impl AcpOptionsRuntime {
         Ok(Self {
             tracker: SessionOptionsTracker::new(session_id)?,
             next_local_request_id: 1,
+            last_set_meta: None,
+            last_readback_meta: None,
         })
     }
 
@@ -551,6 +555,14 @@ impl AcpOptionsRuntime {
 
     pub fn resolved_thought_level(&self) -> SelectionStatus {
         self.tracker.resolved_thought_level()
+    }
+
+    pub fn last_set_meta(&self) -> Option<&Map<String, Value>> {
+        self.last_set_meta.as_ref()
+    }
+
+    pub fn last_readback_meta(&self) -> Option<&Map<String, Value>> {
+        self.last_readback_meta.as_ref()
     }
 
     /// Validate and ingest a single [`Notification`] frame, strictly scoped to `self.session_id()`.
@@ -700,15 +712,20 @@ impl AcpOptionsRuntime {
         }
 
         // 7. Reconcile the JSON-RPC outcome truthfully through SessionOptionsTracker.
+        self.last_set_meta = None;
         let outcome = match rpc_outcome {
             Ok(result) => {
+                let raw_meta = result.get("_meta").and_then(Value::as_object).cloned();
                 let response_frame = json!({
                     "jsonrpc": JSONRPC_VERSION,
                     "id": local_id.to_json(),
                     "result": result,
                 });
                 match self.tracker.complete_set_mode(&response_frame) {
-                    Ok(outcome) => outcome,
+                    Ok(outcome) => {
+                        self.last_set_meta = raw_meta;
+                        outcome
+                    },
                     Err(err) => {
                         let _ = self.tracker.abort_pending_set_mode(format!(
                             "invalid {METHOD_SESSION_SET_MODE} response: {err}"
@@ -784,6 +801,7 @@ impl AcpOptionsRuntime {
                 let response = runtime.session_resume(resume_req)?;
                 let replayed_updates =
                     self.drain_client_notifications(runtime, METHOD_SESSION_RESUME)?;
+                self.last_readback_meta = response.meta.clone();
                 let snapshot = snapshot_from_session_resume(&response)?;
                 let reported_mode_id = snapshot
                     .modes
@@ -813,6 +831,7 @@ impl AcpOptionsRuntime {
             }
             ReadbackRequest::Load(load_req) => {
                 let loaded = runtime.session_load(load_req)?;
+                self.last_readback_meta = loaded.response.meta.clone();
                 let snapshot = snapshot_from_session_load(&loaded.response)?;
                 let (fresh_from_load, _) = Self::from_loaded_session(&loaded)?;
                 let reported_model = fresh_from_load.resolved_model();
@@ -1019,15 +1038,20 @@ impl AcpOptionsRuntime {
             }
         }
 
+        self.last_set_meta = None;
         let outcome = match rpc_outcome {
             Ok(result) => {
+                let raw_meta = result.get("_meta").and_then(Value::as_object).cloned();
                 let response_frame = json!({
                     "jsonrpc": JSONRPC_VERSION,
                     "id": local_id.to_json(),
                     "result": result,
                 });
                 match self.tracker.complete_set_model(&response_frame) {
-                    Ok(outcome) => outcome,
+                    Ok(outcome) => {
+                        self.last_set_meta = raw_meta;
+                        outcome
+                    },
                     Err(err) => {
                         let _ = self.tracker.abort_pending_set_model(format!(
                             "invalid {rpc_method} response: {err}"

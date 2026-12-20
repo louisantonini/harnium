@@ -911,3 +911,162 @@ for line in sys.stdin:
     assert_eq!(res["updates"], 3);
     assert_eq!(res["usage_updates"].as_array().unwrap().len(), 1);
 }
+
+#[test]
+fn session_model_set_model_and_mode_preserve_config_options_thought_level_and_meta() {
+    let options_peer = r#"
+root_id = os.environ["TEST_ROOT_ID"]
+project = os.environ["TEST_PROJECT"]
+state = {
+    "mode": "default",
+    "model_cfg": "gemini-3.1-pro",
+    "model_id": "gemini-3.1-pro-low",
+    "thought_level": "high",
+}
+
+def current_models():
+    return {
+        "currentModelId": state["model_id"],
+        "availableModels": [
+            {"modelId": "gemini-3.1-pro-low", "name": "Pro Low"},
+            {"modelId": "gemini-4-hydrogen-low", "name": "Hydrogen Low"},
+        ],
+    }
+
+def current_modes():
+    return {
+        "currentModeId": state["mode"],
+        "availableModes": [
+            {"id": "default", "name": "Default"},
+            {"id": "plan", "name": "Plan"},
+        ],
+    }
+
+def current_config():
+    return [
+        {
+            "id": "model",
+            "name": "Model",
+            "category": "model",
+            "type": "select",
+            "currentValue": state["model_cfg"],
+            "options": [
+                {"value": "gemini-3.1-pro", "name": "Pro"},
+                {"value": "gemini-4-hydrogen", "name": "Hydrogen"},
+            ],
+        },
+        {
+            "id": "thought_level",
+            "name": "Thought Level",
+            "category": "thought_level",
+            "type": "select",
+            "currentValue": state["thought_level"],
+            "options": [
+                {"value": "low", "name": "Low"},
+                {"value": "high", "name": "High"},
+            ],
+        },
+    ]
+
+for line in sys.stdin:
+    msg = json.loads(line)
+    m = msg.get("method")
+    req_id = msg.get("id")
+    p = msg.get("params") or {}
+    if m == "initialize":
+        send({"jsonrpc": "2.0", "id": req_id, "result": {"protocolVersion": 1, "agentInfo": {"name": "Antigravity ACP Server", "version": "1.5.31"}, "agentCapabilities": {"sessionCapabilities": {"list": {}, "resume": {}}}}})
+    elif m == "session/list":
+        send({"jsonrpc": "2.0", "id": req_id, "result": {"sessions": [{"sessionId": root_id, "cwd": project}]}})
+    elif m == "session/resume":
+        send({"jsonrpc": "2.0", "id": req_id, "result": {"sessionId": p["sessionId"], "models": current_models(), "modes": current_modes(), "configOptions": current_config(), "_meta": {"source": "resume"}}})
+    elif m == "session/set_config_option":
+        if p.get("configId") == "model":
+            state["model_cfg"] = p["value"]
+            if p["value"] == "gemini-4-hydrogen":
+                state["model_id"] = "gemini-4-hydrogen-low"
+                state["thought_level"] = "low"
+        send({"jsonrpc": "2.0", "id": req_id, "result": {"configOptions": current_config(), "_meta": {"set": "config_option"}}})
+    elif m == "session/set_model":
+        state["model_id"] = p["modelId"]
+        send({"jsonrpc": "2.0", "id": req_id, "result": {"_meta": {"set": "set_model"}}})
+    elif m == "session/set_mode":
+        state["mode"] = p["modeId"]
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": p["sessionId"], "update": {"sessionUpdate": "current_mode_update", "currentModeId": state["mode"]}}})
+        send({"jsonrpc": "2.0", "id": req_id, "result": {"_meta": {"set": "set_mode"}}})
+"#;
+    let env = FakeCliEnv::new("options-fidelity", options_peer);
+    let proj = env.project.to_str().unwrap();
+    let extra = [("TEST_PROJECT", proj), ("TEST_ROOT_ID", ROOT_ID)];
+
+    let model_out = env.run(
+        &[
+            "antigravity",
+            "acp",
+            "session",
+            "model",
+            "--project",
+            proj,
+            "--session",
+            ROOT_ID,
+            "--model",
+            "gemini-4-hydrogen",
+        ],
+        &extra,
+    );
+    assert!(model_out.status.success(), "{}", String::from_utf8_lossy(&model_out.stderr));
+    let model_res = serde_json::from_slice::<Value>(&model_out.stdout).unwrap()["result"].clone();
+    assert_eq!(model_res["model"], "gemini-4-hydrogen");
+    assert_eq!(model_res["thought_level"], "low");
+    assert_eq!(model_res["meta"], json!({"set": "config_option"}));
+    assert_eq!(model_res["readback_meta"], json!({"source": "resume"}));
+    assert_eq!(model_res["config_options"][0]["currentValue"], "gemini-4-hydrogen");
+    assert_eq!(model_res["config_options"][1]["currentValue"], "low");
+    assert_eq!(model_res["models"]["currentModelId"], "gemini-4-hydrogen-low");
+
+    let set_model_out = env.run(
+        &[
+            "antigravity",
+            "acp",
+            "session",
+            "set-model",
+            "--project",
+            proj,
+            "--session",
+            ROOT_ID,
+            "--model",
+            "gemini-3.1-pro-low",
+        ],
+        &extra,
+    );
+    assert!(set_model_out.status.success(), "{}", String::from_utf8_lossy(&set_model_out.stderr));
+    let set_model_res = serde_json::from_slice::<Value>(&set_model_out.stdout).unwrap()["result"].clone();
+    assert_eq!(set_model_res["model"], "gemini-3.1-pro-low");
+    assert_eq!(set_model_res["meta"], json!({"set": "set_model"}));
+    assert_eq!(set_model_res["models"]["currentModelId"], "gemini-3.1-pro-low");
+    assert!(set_model_res["config_options"].is_array());
+
+    let mode_out = env.run(
+        &[
+            "antigravity",
+            "acp",
+            "session",
+            "mode",
+            "--project",
+            proj,
+            "--session",
+            ROOT_ID,
+            "--expect",
+            "default",
+            "--mode",
+            "plan",
+        ],
+        &extra,
+    );
+    assert!(mode_out.status.success(), "{}", String::from_utf8_lossy(&mode_out.stderr));
+    let mode_res = serde_json::from_slice::<Value>(&mode_out.stdout).unwrap()["result"].clone();
+    assert_eq!(mode_res["mode"], "plan");
+    assert_eq!(mode_res["modes"]["currentModeId"], "plan");
+    assert_eq!(mode_res["meta"], json!({"set": "set_mode"}));
+    assert_eq!(mode_res["readback_meta"], json!({"source": "resume"}));
+    assert!(mode_res["config_options"].is_array());
+}

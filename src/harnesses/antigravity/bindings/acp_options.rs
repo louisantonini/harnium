@@ -294,6 +294,19 @@ impl SessionMode {
             meta: optional_meta(obj, "session mode")?,
         })
     }
+
+    pub fn to_json(&self) -> Value {
+        let mut obj = Map::new();
+        obj.insert("id".into(), Value::String(self.id.clone()));
+        obj.insert("name".into(), Value::String(self.name.clone()));
+        if let Some(desc) = &self.description {
+            obj.insert("description".into(), Value::String(desc.clone()));
+        }
+        if let Some(meta) = &self.meta {
+            obj.insert("_meta".into(), Value::Object(meta.clone()));
+        }
+        Value::Object(obj)
+    }
 }
 
 /// Active and available modes for an ACP session (`modes`).
@@ -407,6 +420,13 @@ impl SessionModeState {
                 available: self.available_mode_ids(),
             })
     }
+
+    pub fn to_json(&self) -> Value {
+        json!({
+            "currentModeId": self.current_mode_id,
+            "availableModes": self.available_modes.iter().map(SessionMode::to_json).collect::<Vec<_>>(),
+        })
+    }
 }
 
 /// A selectable model reported in `models.availableModels`.
@@ -429,6 +449,19 @@ impl SessionModelInfo {
             description: optional_string(obj, "description", "session model")?,
             meta: optional_meta(obj, "session model")?,
         })
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut obj = Map::new();
+        obj.insert("modelId".into(), Value::String(self.model_id.clone()));
+        obj.insert("name".into(), Value::String(self.name.clone()));
+        if let Some(desc) = &self.description {
+            obj.insert("description".into(), Value::String(desc.clone()));
+        }
+        if let Some(meta) = &self.meta {
+            obj.insert("_meta".into(), Value::Object(meta.clone()));
+        }
+        Value::Object(obj)
     }
 }
 
@@ -509,6 +542,13 @@ impl SessionModelState {
                 requested: target_model_id.to_owned(),
                 available: self.available_model_ids(),
             })
+    }
+
+    pub fn to_json(&self) -> Value {
+        json!({
+            "currentModelId": self.current_model_id,
+            "availableModels": self.available_models.iter().map(SessionModelInfo::to_json).collect::<Vec<_>>(),
+        })
     }
 }
 
@@ -764,6 +804,84 @@ impl SessionConfigOption {
             },
         }
     }
+
+    pub fn to_json(&self) -> Value {
+        let mut obj = Map::new();
+        obj.insert("id".into(), Value::String(self.id.clone()));
+        obj.insert("name".into(), Value::String(self.name.clone()));
+        if let Some(desc) = &self.description {
+            obj.insert("description".into(), Value::String(desc.clone()));
+        }
+        if let Some(cat) = self.category.as_str() {
+            obj.insert("category".into(), Value::String(cat.to_owned()));
+        }
+        if let Some(kind) = self.option_type.as_str() {
+            obj.insert("type".into(), Value::String(kind.to_owned()));
+        }
+        match &self.current_value {
+            ConfigOptionValue::String(s) => {
+                obj.insert("currentValue".into(), Value::String(s.clone()));
+            }
+            ConfigOptionValue::Bool(b) => {
+                obj.insert("currentValue".into(), Value::Bool(*b));
+            }
+            ConfigOptionValue::Other(v) => {
+                obj.insert("currentValue".into(), v.clone());
+            }
+            ConfigOptionValue::Unset => {}
+        }
+        match &self.choices {
+            ConfigOptionChoices::Select(list) => {
+                let mut entries = Vec::new();
+                let mut idx = 0;
+                while idx < list.len() {
+                    if let Some(group_id) = &list[idx].group {
+                        let group_name = list[idx]
+                            .group_name
+                            .as_deref()
+                            .unwrap_or(group_id.as_str());
+                        let mut group_opts = Vec::new();
+                        while idx < list.len()
+                            && list[idx].group.as_deref() == Some(group_id.as_str())
+                        {
+                            group_opts.push(choice_to_json(&list[idx]));
+                            idx += 1;
+                        }
+                        entries.push(json!({
+                            "group": group_id,
+                            "name": group_name,
+                            "options": group_opts,
+                        }));
+                    } else {
+                        entries.push(choice_to_json(&list[idx]));
+                        idx += 1;
+                    }
+                }
+                obj.insert("options".into(), Value::Array(entries));
+            }
+            ConfigOptionChoices::Raw(raw) => {
+                obj.insert("options".into(), raw.clone());
+            }
+            ConfigOptionChoices::None => {}
+        }
+        if let Some(meta) = &self.meta {
+            obj.insert("_meta".into(), Value::Object(meta.clone()));
+        }
+        Value::Object(obj)
+    }
+}
+
+fn choice_to_json(choice: &ConfigSelectChoice) -> Value {
+    let mut obj = Map::new();
+    obj.insert("value".into(), Value::String(choice.value.clone()));
+    obj.insert("name".into(), Value::String(choice.name.clone()));
+    if let Some(desc) = &choice.description {
+        obj.insert("description".into(), Value::String(desc.clone()));
+    }
+    if let Some(meta) = &choice.meta {
+        obj.insert("_meta".into(), Value::Object(meta.clone()));
+    }
+    Value::Object(obj)
 }
 
 /// Typed view of a `category: "model"` configuration option.
