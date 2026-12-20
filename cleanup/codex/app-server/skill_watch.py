@@ -12,11 +12,10 @@ from daemon_fixture import running_daemon
 with CodexFixture() as fx:
     with (fx.codex_home / "config.toml").open("a") as config:
         config.write(f'\n[projects.{json.dumps(str(fx.project))}]\ntrust_level = "trusted"\n')
-    (fx.codex_home / "skills").mkdir()
+    skill = fx.codex_home / "skills/probe/SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text("---\nname: probe\ndescription: Fixture skill\n---\nProbe\n")
     with running_daemon(fx) as daemon:
-        skill = daemon.fx.codex_home / "skills/probe/SKILL.md"
-        skill.parent.mkdir(parents=True)
-        skill.write_text("---\nname: probe\ndescription: Fixture skill\n---\nProbe\n")
         daemon.thread()
         daemon.client.call("skills/list", {"cwds": [str(daemon.fx.project)], "forceReload": True})
         cmd = [Path(sys.argv[1]).resolve(), "codex", f"--trace={Path(sys.argv[2]).resolve()}",
