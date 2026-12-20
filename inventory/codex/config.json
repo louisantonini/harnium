@@ -14,5 +14,9 @@
   "subagents.roles.import": {
     "source": "external-agent-migration/src/subagents.rs#import_subagents_with_rewrite_profile · externalAgentConfig/detect (client->server) · externalAgentConfig/import (client->server)",
     "description": "Detect and import external subagent definitions (such as Claude Code .md agents) into Codex agent role .toml files"
+  },
+  "tui.terminal_title": {
+    "source": "config.toml · tui.terminal_title · tui/src/bottom_pane/title_setup.rs · tui/src/chatwidget/status_surfaces.rs",
+    "description": "Select terminal title items. The thread-id item renders a truncated identifier."
   }
 }

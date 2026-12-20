@@ -2,5 +2,9 @@
   "session.discover": {
     "source": "<CLAUDE_CONFIG_DIR>/sessions/*.json · opt-in inspector socket",
     "description": "[--project DIR] [--socket PATH]  Discover registered Claude processes with PID, session ID and per-process status"
+  },
+  "session.peer.features": {
+    "source": "<CLAUDE_CONFIG_DIR>/sessions/*.json · peerProtocol, peerFeatures",
+    "description": "Read the peer protocol revision and feature names advertised by a registered process"
   }
 }
