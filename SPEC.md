@@ -36,7 +36,18 @@
 - Cite authoritative sources.
 - Distinguish separate invocations.
 - A native binding identifies its inventory entry in `native_member`.
-- A derived binding supplies an operation with no direct harness equivalent and sets `native_member` to null.
+- A derived binding sets `native_member` to null; it supplies an operation with no direct harness equivalent or a deliberate caller convenience when the native operation is independently available.
+
+## Fidelity
+
+- Every native binding must preserve the information and semantics of its native operation.
+- **Could a caller reconstruct the native result without consulting the harness again?**
+- Representation changes must be reversible.
+- Preserve records, fields, ordering, multiplicity, identifiers, relationships, pagination, explicit truncation, and completion or error semantics.
+- Keep overlapping native sources distinct.
+- Deliberate narrowing is permitted only for explicit caller-selected filtering, sensitive-data protection, or necessary resource bounds, each explicit and verifiable.
+- Sensitive-data protection excludes credentials, secrets, hidden reasoning, and private prompt dumps while preserving existing harness access protections.
+- Disclose any unavoidable information or semantic loss explicitly.
 
 ## Compatibility and availability
 
@@ -53,7 +64,9 @@
 - The [coverage report](tools/surface.py) compares bindings with the known native inventory by harness and interface.
 - Derived bindings count toward neither side of native coverage.
 - [Software tests](tests) verify harnctl’s behavior, including [derived bindings](tests/bindings).
-- [Conformance](conformance) checks fidelity to the real harness at its pinned revision.
+- [Conformance](conformance) checks [fidelity](#fidelity) to the real harness at its pinned revision.
+- Conformance checks must verify native information and semantic equivalence, reversible transforms, and distinct overlapping sources against native harness output.
+- Conformance checks must verify explicit caller-selected filtering, necessary resource bounds, sensitive-data exclusions, and disclosed unavoidable loss.
 - Dependencies may use fixtures.
 - Setup calls earn no credit across interfaces.
 - Count observed events separately.
