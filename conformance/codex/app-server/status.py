@@ -26,6 +26,14 @@ binary = Path(sys.argv[1]).resolve(strict=True)
 trace_arg = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 
 
+def check_thread_metadata(driver, result):
+    native = driver.call("thread/read", {"threadId": result["thread_id"], "includeTurns": False})["thread"]
+    assert native["id"] == result["thread_id"]
+    assert result["can_accept_direct_input"] is native["canAcceptDirectInput"]
+    assert result["parent_thread_id"] == native["parentThreadId"]
+    assert result["attached_to_thread_id"] == native["attachedToThreadId"]
+
+
 def run_cli(args, *, env, cwd, timeout=20):
     return subprocess.run(
         [binary, *args],
@@ -415,6 +423,7 @@ trust_level = "trusted"
             )
             assert idle_body["result"]["thread_id"] == thread_id
             assert idle_body["result"]["loaded"] is True
+            check_thread_metadata(driver, idle_body["result"])
             assert idle_body["result"]["ephemeral"] is False
             assert idle_body["result"]["thread_status"] == "idle"
             assert idle_body["result"]["active"] is False
@@ -459,6 +468,7 @@ trust_level = "trusted"
             )
             assert active_body["result"]["thread_id"] == thread_id
             assert active_body["result"]["loaded"] is True
+            check_thread_metadata(driver, active_body["result"])
             assert active_body["result"]["ephemeral"] is False
             assert active_body["result"]["thread_status"] == "active"
             assert active_body["result"]["active"] is True
@@ -480,6 +490,7 @@ trust_level = "trusted"
             assert done_res.returncode == 0, (done_res.stderr, done_res.stdout)
             done_body = json.loads(done_res.stdout)["result"]
             assert done_body["loaded"] is True
+            check_thread_metadata(driver, done_body)
             assert done_body["thread_status"] == "idle"
             assert done_body["active"] is False
             assert done_body["active_turn"] is None
@@ -496,6 +507,7 @@ trust_level = "trusted"
             eph_body = json.loads(eph_res.stdout)["result"]
             assert eph_body["thread_id"] == eph_id
             assert eph_body["loaded"] is True
+            check_thread_metadata(driver, eph_body)
             assert eph_body["ephemeral"] is True
             assert eph_body["thread_status"] == "idle"
             assert eph_body["active"] is False
@@ -577,6 +589,7 @@ trust_level = "trusted"
         unloaded_body = json.loads(unloaded_res.stdout)["result"]
         assert unloaded_body["loaded"] is False, unloaded_body
         assert unloaded_body["thread_status"] == "notLoaded", unloaded_body
+        assert unloaded_body["can_accept_direct_input"] is None
         assert unloaded_body["active"] is False
         assert unloaded_body["active_turn"] is None
         assert unloaded_body["latest_turn"] is None

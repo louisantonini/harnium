@@ -138,6 +138,9 @@ fn turn_status_observes_active_turn_and_flags_read_only() {
                     "thread": {
                         "id": "thr-active-1",
                         "ephemeral": false,
+                        "canAcceptDirectInput": false,
+                        "parentThreadId": "parent",
+                        "attachedToThreadId": "owner",
                         "status": {
                             "type": "active",
                             "activeFlags": ["waitingOnApproval"]
@@ -211,6 +214,9 @@ fn turn_status_observes_active_turn_and_flags_read_only() {
     assert_eq!(body["result"]["thread_id"], "thr-active-1");
     assert_eq!(body["result"]["loaded"], true);
     assert_eq!(body["result"]["ephemeral"], false);
+    assert_eq!(body["result"]["can_accept_direct_input"], false);
+    assert_eq!(body["result"]["parent_thread_id"], "parent");
+    assert_eq!(body["result"]["attached_to_thread_id"], "owner");
     assert_eq!(body["result"]["thread_status"], "active");
     assert_eq!(body["result"]["active"], true);
     assert_eq!(body["result"]["active_flags"], json!(["waitingOnApproval"]));

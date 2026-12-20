@@ -35,6 +35,9 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
     ("thread_id", Shape::String),
     ("loaded", Shape::Boolean),
     ("ephemeral", Shape::Boolean),
+    ("can_accept_direct_input", Shape::Nullable(&Shape::Boolean)),
+    ("parent_thread_id", Shape::Nullable(&Shape::String)),
+    ("attached_to_thread_id", Shape::Nullable(&Shape::String)),
     ("thread_status", Shape::String),
     ("active", Shape::Boolean),
     ("active_flags", ACTIVE_FLAGS_SHAPE),
@@ -52,7 +55,7 @@ fn arguments() -> Vec<Arg> {
 
 pub const TURN_STATUS: Binding = Binding::new(
     "protocol.turn.status",
-    "Inspect read-only thread and active turn status on an explicitly targeted local daemon socket without resuming or mutating the thread",
+    "Read live thread and turn status, direct input eligibility, subagent parent and attachment owner from a daemon socket without resuming the thread",
     "app-server client->server thread/read + thread/turns/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadTurnsList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
     &Implementation {
         id: "daemon",
@@ -193,10 +196,11 @@ impl TurnSummary {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThreadTurnStatus {
     pub thread_id: String,
-    pub loaded: bool,
+    pub can_accept_direct_input: Option<bool>,
+    pub parent_thread_id: Option<String>,
+    pub attached_to_thread_id: Option<String>,
     pub ephemeral: bool,
     pub thread_status: ThreadStatus,
-    pub active_turn: Option<TurnSummary>,
     pub latest_turn: Option<TurnSummary>,
 }
 
@@ -289,11 +293,9 @@ pub fn inspect_turn_status(
             "includeTurns": false,
         })),
     )?;
-    let (ephemeral, thread_status) = parse_thread_read(thread_id, &raw_read)?;
-    let loaded = thread_status.is_loaded();
-
-    let latest_turn = if loaded && !ephemeral {
-        match client.request_raw(
+    let mut snapshot = parse_thread_read(thread_id, &raw_read)?;
+    if snapshot.thread_status.is_loaded() && !snapshot.ephemeral {
+        snapshot.latest_turn = match client.request_raw(
             "thread/turns/list",
             Some(json!({
                 "threadId": thread_id,
@@ -304,32 +306,15 @@ pub fn inspect_turn_status(
         ) {
             Ok(raw_turns) => parse_latest_turn(&raw_turns)?,
             Err(DaemonError::Rpc(rpc_err))
-                if !thread_status.is_active()
+                if !snapshot.thread_status.is_active()
                     && is_unmaterialized_turns_error(&rpc_err.message) =>
             {
                 None
             }
             Err(err) => return Err(StatusError::Daemon(err)),
-        }
-    } else {
-        None
-    };
-
-    let active_turn = match (&thread_status, &latest_turn) {
-        (ThreadStatus::Active { .. }, Some(turn)) if turn.status == TurnStatus::InProgress => {
-            Some(turn.clone())
-        }
-        _ => None,
-    };
-
-    Ok(ThreadTurnStatus {
-        thread_id: thread_id.to_owned(),
-        loaded,
-        ephemeral,
-        thread_status,
-        active_turn,
-        latest_turn,
-    })
+        };
+    }
+    Ok(snapshot)
 }
 
 fn is_unmaterialized_turns_error(message: &str) -> bool {
@@ -340,7 +325,7 @@ fn is_unmaterialized_turns_error(message: &str) -> bool {
 fn parse_thread_read(
     expected_thread_id: &str,
     raw: &Value,
-) -> std::result::Result<(bool, ThreadStatus), StatusError> {
+) -> std::result::Result<ThreadTurnStatus, StatusError> {
     let obj = raw.as_object().ok_or_else(|| {
         StatusError::InvalidResponse("thread/read result must be an object".into())
     })?;
@@ -369,7 +354,31 @@ fn parse_thread_read(
         StatusError::InvalidResponse("thread/read `thread` missing `status`".into())
     })?;
     let thread_status = ThreadStatus::from_json(status_val)?;
-    Ok((ephemeral, thread_status))
+    let can_accept_direct_input = match thread.get("canAcceptDirectInput") {
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(value)) => Some(*value),
+        _ => {
+            return Err(StatusError::InvalidResponse(
+                "thread/read expected boolean or null for canAcceptDirectInput".into(),
+            ));
+        }
+    };
+    let optional_id = |key: &str| match thread.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(id)) if validate_thread_id(id).is_ok() => Ok(Some(id.clone())),
+        _ => Err(StatusError::InvalidResponse(format!(
+            "thread/read expected thread ID or null for {key}"
+        ))),
+    };
+    Ok(ThreadTurnStatus {
+        thread_id: actual_id.to_owned(),
+        ephemeral,
+        thread_status,
+        can_accept_direct_input,
+        parent_thread_id: optional_id("parentThreadId")?,
+        attached_to_thread_id: optional_id("attachedToThreadId")?,
+        latest_turn: None,
+    })
 }
 
 fn parse_latest_turn(raw: &Value) -> std::result::Result<Option<TurnSummary>, StatusError> {
@@ -427,14 +436,21 @@ pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) 
     }
     let thread_id = parse_thread_id(matches)?;
     let status = inspect_turn_status(client, thread_id)?;
+    let active_turn = status
+        .latest_turn
+        .as_ref()
+        .filter(|turn| status.thread_status.is_active() && turn.status == TurnStatus::InProgress);
     let payload = json!({
         "thread_id": status.thread_id,
-        "loaded": status.loaded,
+        "loaded": status.thread_status.is_loaded(),
+        "can_accept_direct_input": status.can_accept_direct_input,
+        "parent_thread_id": status.parent_thread_id,
+        "attached_to_thread_id": status.attached_to_thread_id,
         "ephemeral": status.ephemeral,
         "thread_status": status.thread_status.as_str(),
         "active": status.thread_status.is_active(),
         "active_flags": status.thread_status.active_flags(),
-        "active_turn": status.active_turn.as_ref().map(TurnSummary::to_json),
+        "active_turn": active_turn.map(TurnSummary::to_json),
         "latest_turn": status.latest_turn.as_ref().map(TurnSummary::to_json),
         "daemon": daemon_metadata(client),
     });
@@ -472,6 +488,24 @@ mod tests {
     }
 
     #[test]
+    fn rejects_invalid_thread_metadata() {
+        for (field, invalid) in [
+            ("canAcceptDirectInput", json!("false")),
+            ("parentThreadId", json!("bad id")),
+            ("attachedToThreadId", json!(false)),
+        ] {
+            let raw = json!({"thread": {
+                "id": "thr-1", "ephemeral": false, "status": {"type":"idle"},
+                (field): invalid,
+            }});
+            assert!(matches!(
+                parse_thread_read("thr-1", &raw),
+                Err(StatusError::InvalidResponse(_))
+            ));
+        }
+    }
+
+    #[test]
     fn parse_thread_read_handles_all_status_variants_and_rejects_mismatch() {
         let active = json!({
             "thread": {
@@ -483,8 +517,10 @@ mod tests {
                 }
             }
         });
-        let (ephemeral, status) = parse_thread_read("thr-1", &active).unwrap();
-        assert!(!ephemeral);
+        let snapshot = parse_thread_read("thr-1", &active).unwrap();
+        assert!(!snapshot.ephemeral);
+        assert_eq!(snapshot.can_accept_direct_input, None);
+        let status = snapshot.thread_status;
         assert_eq!(
             status,
             ThreadStatus::Active {
@@ -501,7 +537,9 @@ mod tests {
                 "status": { "type": "notLoaded" }
             }
         });
-        let (_, status) = parse_thread_read("thr-1", &not_loaded).unwrap();
+        let status = parse_thread_read("thr-1", &not_loaded)
+            .unwrap()
+            .thread_status;
         assert_eq!(status, ThreadStatus::NotLoaded);
         assert!(!status.is_loaded());
         assert!(!status.is_active());
@@ -571,6 +609,9 @@ mod tests {
 
         let active = json!({
             "thread_id": "thr-1",
+            "can_accept_direct_input": null,
+            "parent_thread_id": null,
+            "attached_to_thread_id": null,
             "loaded": true,
             "ephemeral": false,
             "thread_status": "active",
@@ -584,6 +625,9 @@ mod tests {
 
         let idle = json!({
             "thread_id": "thr-1",
+            "can_accept_direct_input": null,
+            "parent_thread_id": null,
+            "attached_to_thread_id": null,
             "loaded": false,
             "ephemeral": false,
             "thread_status": "notLoaded",
@@ -597,6 +641,9 @@ mod tests {
 
         let malformed = json!({
             "thread_id": "thr-1",
+            "can_accept_direct_input": null,
+            "parent_thread_id": null,
+            "attached_to_thread_id": null,
             "loaded": "yes",
             "ephemeral": false,
             "thread_status": "idle",

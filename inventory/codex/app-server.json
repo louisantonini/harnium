@@ -777,7 +777,7 @@
   },
   "protocol.turn.status": {
     "source": "app-server client->server thread/read + thread/turns/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadTurnsList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    "description": "Inspect read-only thread and active turn status on an explicitly targeted local daemon socket without resuming or mutating the thread"
+    "description": "Read live thread and turn status, direct input eligibility, subagent parent and attachment owner from a daemon socket without resuming the thread"
   },
   "protocol.turn.steer": {
     "source": "client->server turn/steer · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnSteer · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
