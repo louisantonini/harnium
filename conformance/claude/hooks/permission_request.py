@@ -1,6 +1,6 @@
 """Verify native PermissionRequest interception (allow, deny with message, updatedInput) in a disposable home."""
 
-MEMBERS = ['hook.PermissionRequest']
+EVENTS = ['hook.PermissionRequest']
 
 import json
 import os

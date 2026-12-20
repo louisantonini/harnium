@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-from suite import ROOT, discover, execute, exit_status
+from suite import ROOT, coverage, discover, execute, exit_status
 sys.path.insert(0, str(ROOT.parent / "tools"))
 from inventory import INVENTORY, load, report, validate
 
@@ -33,7 +33,7 @@ def main():
     target, interfaces = load(harness)
     caps = report(binary, harness)
     validate(target, interfaces, caps)
-    cases = discover(harness, interfaces)
+    cases = discover(harness, interfaces, bindings=caps["interfaces"])
     if args.interface and args.interface not in interfaces:
         parser.error("unknown interface")
     scope = {ns: set(entries) for ns, entries in interfaces.items() if not args.interface or ns == args.interface}
@@ -75,21 +75,7 @@ def main():
             child = live([binary, "antigravity"], Path(work).resolve())
         with ThreadPoolExecutor(max_workers=3) as pool:
             results = dict(zip((c.name for c in selected), pool.map(run, selected)))
-    rows, gaps = {}, []
-    for namespace, keys in scope.items():
-        bindings = caps["interfaces"].get(namespace, {})
-        entries = rows[namespace] = {}
-        for key in sorted(keys):
-            checks = [c.name for c in selected if c.namespace == namespace and key in c.members]
-            states = {results[name] for name in checks}
-            status = next((v for v in ("failed", "skipped", "not-run", "passed") if v in states), "unchecked")
-            entries[key] = dict(implemented=key in bindings, checks=checks, result=status)
-            if key in bindings and not checks:
-                gaps.append(f"{namespace}/{key}")
-    all_rows = [v for entries in rows.values() for v in entries.values()]
-    counts = dict(known=len(all_rows), implemented=sum(v["implemented"] for v in all_rows),
-                  checked=sum(bool(v["checks"]) for v in all_rows),
-                  passed=sum(v["result"] == "passed" for v in all_rows))
+    rows, gaps, counts = coverage(scope, caps["interfaces"], selected, results)
     if args.json:
         print(json.dumps(dict(harness=harness, target=target, installed=caps["installed_version"],
                               counts=counts, missing_checks=gaps, cases=results, interfaces=rows), indent=2))
@@ -97,9 +83,13 @@ def main():
         print(f"{harness} {target['revision']} (installed {caps['installed_version']})")
         for namespace, entries in rows.items():
             for key, row in entries.items():
-                if row["implemented"] or row["checks"] or args.interface:
-                    print(f"{namespace:12} {key:55} {'bound' if row['implemented'] else 'unbound':8} {row['result']}")
-        print("  ".join(f"{key} {count}" for key, count in counts.items()))
+                if row["kind"] != "unbound" or args.interface:
+                    print(f"{namespace:12} {key:55} {row['kind']:8} {row['result']}")
+        print("Inventory members {known}  Bindings {implemented}  With checks {bindings_with_checks}  "
+              "Passed {bindings_passed}".format(**counts))
+        print("Native events with checks {events_with_checks}  Passed {events_passed}".format(**counts))
+        if not args.run:
+            print("Listing only. No checks executed.")
         if not target["complete"]:
             print("Inventory incomplete.")
     return exit_status(results, gaps, run=args.run, strict=args.strict, explicit=bool(args.case))

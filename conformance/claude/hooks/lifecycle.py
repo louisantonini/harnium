@@ -1,6 +1,6 @@
 """Verify native PostToolUse and Stop lifecycle effects in a disposable home."""
 
-MEMBERS = ['hook.PostToolUse', 'hook.Stop']
+EVENTS = ['hook.PostToolUse', 'hook.Stop']
 
 import json
 import os

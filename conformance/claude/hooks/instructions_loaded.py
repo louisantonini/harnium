@@ -1,6 +1,6 @@
 """Verify native InstructionsLoaded hook observation, source/scope attribution, and context distinction."""
 
-MEMBERS = ['hook.InstructionsLoaded']
+EVENTS = ['hook.InstructionsLoaded']
 
 import json
 import os

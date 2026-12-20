@@ -47,14 +47,17 @@ Track attachment to instances launched without a control interface separately. A
 ## Inventory
 
 [Inventory](inventory) declares the known members of each native interface at the target revision, including parameters, events and responses.
-Derive declarations from authoritative sources where possible. Declare distinct invocations separately. Record discovery limits independently of implementation coverage.
+Derive declarations from authoritative sources where possible. Declare distinct native invocations separately.
+A binding states the subset of a native operation it exposes. Record discovery limits independently of implementation coverage.
 
 ## Conformance
 
 [Conformance](conformance) mirrors the inventory by harness and interface. Each check verifies members of one interface. Setup calls receive no credit across interfaces.
-Measure inventory completeness, implementation coverage and check coverage independently.
-Determine conformance only from checks executed against the target revision in the current run.
-Keep [software tests](tests) separate from harness conformance.
+Each case declares binding IDs in `MEMBERS` or native event IDs in `EVENTS`. Event checks require observed events and count separately from binding checks.
+Report inventory size, implemented bindings, members with checks and passing members independently.
+A member passes when every selected check for it passes against the target revision in the current run.
+Conformance exercises the real interface under test. Dependencies behind that interface may use controlled fixtures.
+[Software tests](tests) cover harnctl behavior with substitute harnesses, simulated protocol peers and invalid inputs.
 
 ## Compatibility
 

@@ -1,6 +1,6 @@
 """Verify native SubagentStart and SubagentStop lifecycle effects in a disposable home."""
 
-MEMBERS = ['hook.SubagentStart', 'hook.SubagentStop']
+EVENTS = ['hook.SubagentStart', 'hook.SubagentStop']
 
 import json
 import os

@@ -1,6 +1,6 @@
 """Verify native UserPromptSubmit and PreToolUse interception in a disposable home."""
 
-MEMBERS = ['hook.PreToolUse', 'hook.UserPromptSubmit']
+EVENTS = ['hook.PreToolUse', 'hook.UserPromptSubmit']
 
 import json
 import os

@@ -7,7 +7,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "conformance")]
 from inventory import INVENTORY, load, validate
-from suite import check_trace, discover, exit_status
+from suite import Case, check_trace, coverage, discover, exit_status
 
 
 class Correspondence(unittest.TestCase):
@@ -55,6 +55,43 @@ class Correspondence(unittest.TestCase):
         caps["interfaces"]["cli"]["stale"] = {"namespace": "cli"}
         with self.assertRaisesRegex(ValueError, "undeclared"):
             validate(target, {}, caps)
+
+    def test_dropped_binding_cannot_become_a_native_event(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            path = root / "example" / "hooks" / "stop.py"
+            path.parent.mkdir(parents=True)
+            inventory = {"hooks": {"stop": {}}}
+            path.write_text("MEMBERS = ['stop']")
+            with self.assertRaisesRegex(ValueError, "expected bindings"):
+                discover("example", inventory, root, bindings={})
+            path.write_text("EVENTS = ['stop']")
+            self.assertTrue(discover("example", inventory, root, bindings={})[0].events)
+            with self.assertRaisesRegex(ValueError, "expected native events"):
+                discover("example", inventory, root, bindings=inventory)
+            path.write_text("EVENTS = ['stop']\nMEMBERS = ['stop']")
+            with self.assertRaisesRegex(ValueError, "either"):
+                discover("example", inventory, root)
+
+    def test_coverage_separates_registration_events_and_current_execution(self):
+        scope = {"cli": {"send", "missing", "unknown"}, "hooks": {"send"}}
+        bindings = {"cli": {"send": {}, "missing": {}}}
+        cases = [Case(Path(name + ".py"), ("send",), (), name.startswith("hooks/"))
+                 for name in ("cli/direct", "cli/resume", "hooks/event")]
+        results = {case.name: "not-run" for case in cases}
+        rows, gaps, counts = coverage(scope, bindings, cases, results)
+        self.assertEqual(gaps, ["cli/missing"])
+        self.assertEqual(rows["hooks"]["send"]["kind"], "event")
+        self.assertEqual(rows["cli"]["unknown"]["kind"], "unbound")
+        self.assertEqual(counts, dict(known=4, implemented=2, bindings_with_checks=1,
+                                      bindings_passed=0, events_with_checks=1, events_passed=0))
+        results.update({"cli/direct": "passed", "hooks/event": "passed"})
+        for state in ("skipped", "failed", "passed"):
+            results["cli/resume"] = state
+            rows, _, counts = coverage(scope, bindings, cases, results)
+            self.assertEqual(rows["cli"]["send"]["result"], state)
+            self.assertEqual(counts["bindings_passed"], int(state == "passed"))
+            self.assertEqual(counts["events_passed"], 1)
 
     def test_strict_check_coverage_is_independent_of_execution(self):
         for gaps, expected in [([], 0), (["missing"], 1)]:

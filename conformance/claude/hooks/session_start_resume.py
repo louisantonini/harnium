@@ -1,6 +1,6 @@
 """Verify native SessionStart continuation on resume and fork with exact session identity and model input delivery."""
 
-MEMBERS = ['hook.SessionStart']
+EVENTS = ['hook.SessionStart']
 
 import json
 import os

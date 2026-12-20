@@ -1,6 +1,6 @@
 """Verify native SessionEnd lifecycle observation, exact reason/identity and timing limits."""
 
-MEMBERS = ['hook.SessionEnd']
+EVENTS = ['hook.SessionEnd']
 
 import fcntl
 import json

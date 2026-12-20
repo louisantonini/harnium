@@ -1,6 +1,6 @@
 """Verify Claude PostToolUseFailure and PreToolUse refusal distinction in a disposable home."""
 
-MEMBERS = ['hook.PostToolUseFailure']
+EVENTS = ['hook.PostToolUseFailure']
 
 import json
 import os
