@@ -26,11 +26,17 @@ const HOOK_SHAPE: Shape = Shape::Object(&[
     ("trust_status", Shape::String),
 ]);
 
+const THREAD_SHAPE: Shape = Shape::Object(&[
+    ("id", Shape::String),
+    ("ephemeral", Shape::Boolean),
+]);
+
 pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
     ("thread_id", Shape::String),
     ("project", Shape::String),
     ("ephemeral", Shape::Boolean),
     ("hooks", Shape::Array(&HOOK_SHAPE)),
+    ("response", Shape::Object(&[("thread", THREAD_SHAPE)])),
     ("daemon", DAEMON_SHAPE),
 ]);
 
@@ -151,10 +157,32 @@ pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
     Ok(())
 }
 
-fn parse_thread_start_response(raw: &Value) -> Result<String> {
+fn same_project(expected_canonical: &Path, recorded_cwd: &str) -> bool {
+    if recorded_cwd.is_empty() {
+        return false;
+    }
+    let recorded = Path::new(recorded_cwd);
+    if !recorded.is_absolute() {
+        return false;
+    }
+    let resolved = recorded
+        .canonicalize()
+        .unwrap_or_else(|_| recorded.to_path_buf());
+    resolved == expected_canonical
+}
+
+fn parse_thread_start_response(raw: &Value, expected_project: &Path) -> Result<String> {
     let obj = raw
         .as_object()
         .ok_or("thread/start result must be a JSON object")?;
+    if let Some(cwd_val) = obj.get("cwd") {
+        let cwd = cwd_val
+            .as_str()
+            .ok_or("thread/start `cwd` must be a string")?;
+        if !same_project(expected_project, cwd) {
+            return Err("thread/start `cwd` does not match requested --project".into());
+        }
+    }
     let thread = obj
         .get("thread")
         .and_then(Value::as_object)
@@ -167,6 +195,14 @@ fn parse_thread_start_response(raw: &Value) -> Result<String> {
         .to_owned();
     if thread.get("ephemeral").and_then(Value::as_bool) != Some(true) {
         return Err("thread/start did not confirm ephemeral=true".into());
+    }
+    if let Some(cwd_val) = thread.get("cwd") {
+        let cwd = cwd_val
+            .as_str()
+            .ok_or("thread/start `thread.cwd` must be a string")?;
+        if !same_project(expected_project, cwd) {
+            return Err("thread/start `thread.cwd` does not match requested --project".into());
+        }
     }
     Ok(thread_id)
 }
@@ -212,7 +248,7 @@ pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) 
     }
 
     let raw_start = client.request_raw(SELECTOR, Some(Value::Object(params)))?;
-    let thread_id = parse_thread_start_response(&raw_start)?;
+    let thread_id = parse_thread_start_response(&raw_start, &req.project)?;
 
     let confirmed_hooks: Vec<Value> = if req.temp_hooks.hooks.is_empty() {
         Vec::new()
@@ -232,6 +268,7 @@ pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) 
         "project": project_str,
         "ephemeral": true,
         "hooks": confirmed_hooks,
+        "response": raw_start,
         "daemon": daemon_info_json(client),
     })))
 }
@@ -307,23 +344,54 @@ mod tests {
 
     #[test]
     fn response_parser_requires_ephemeral_true_and_non_empty_id() {
+        let proj = std::env::temp_dir().canonicalize().unwrap();
+        let proj_str = proj.to_str().unwrap();
         assert_eq!(
-            parse_thread_start_response(&json!({
-                "thread": { "id": "thr-1", "ephemeral": true }
-            }))
+            parse_thread_start_response(
+                &json!({
+                    "thread": { "id": "thr-1", "ephemeral": true, "cwd": proj_str },
+                    "cwd": proj_str
+                }),
+                &proj
+            )
             .unwrap(),
             "thr-1"
         );
         assert!(
-            parse_thread_start_response(&json!({
-                "thread": { "id": "thr-1", "ephemeral": false }
-            }))
+            parse_thread_start_response(
+                &json!({
+                    "thread": { "id": "thr-1", "ephemeral": false }
+                }),
+                &proj
+            )
             .is_err()
         );
         assert!(
-            parse_thread_start_response(&json!({
-                "thread": { "id": "", "ephemeral": true }
-            }))
+            parse_thread_start_response(
+                &json!({
+                    "thread": { "id": "", "ephemeral": true }
+                }),
+                &proj
+            )
+            .is_err()
+        );
+        assert!(
+            parse_thread_start_response(
+                &json!({
+                    "thread": { "id": "thr-1", "ephemeral": true, "cwd": "/nonexistent/other" }
+                }),
+                &proj
+            )
+            .is_err()
+        );
+        assert!(
+            parse_thread_start_response(
+                &json!({
+                    "thread": { "id": "thr-1", "ephemeral": true },
+                    "cwd": "/nonexistent/other"
+                }),
+                &proj
+            )
             .is_err()
         );
     }

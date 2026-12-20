@@ -664,10 +664,152 @@ fn app_server_session_start_passes_scoped_ephemeral_config_and_verifies_thread_h
     assert_eq!(resp["result"]["hooks"].as_array().unwrap().len(), 2);
     assert_eq!(resp["result"]["hooks"][0]["trust_status"], "trusted");
     assert_eq!(resp["result"]["hooks"][1]["trust_status"], "trusted");
+    assert_eq!(
+        resp["result"]["response"],
+        json!({
+            "thread": {
+                "id": "thr-eph-1",
+                "ephemeral": true
+            }
+        })
+    );
 
     assert!(!proj.join(".codex").exists());
     assert_eq!(
         fs::read_to_string(ch.join("config.toml")).unwrap(),
         baseline_cfg
     );
+}
+
+#[test]
+fn app_server_session_start_preserves_full_thread_start_response_and_rejects_mismatched_cwd() {
+    let dir = TempDir::new("session-start-fidelity");
+    let ch = dir.path().join("codex-home");
+    let proj = dir.path().join("proj");
+    let other_proj = dir.path().join("other-proj");
+    fs::create_dir_all(&ch).unwrap();
+    fs::create_dir_all(&proj).unwrap();
+    fs::create_dir_all(&other_proj).unwrap();
+    let proj = proj.canonicalize().unwrap();
+    let proj_str = proj.to_str().unwrap().to_owned();
+    let other_str = other_proj.canonicalize().unwrap().to_str().unwrap().to_owned();
+
+    let bin = dir.path().join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let log_file = dir.path().join("invocations.jsonl");
+    write_mock_codex(&bin, &log_file, true);
+
+    let start_payload = json!({
+        "thread": {
+            "id": "thr-eph-full",
+            "ephemeral": true,
+            "cwd": proj_str,
+            "model": "gpt-5.4",
+            "modelProvider": "local_mock",
+            "reasoningEffort": null,
+            "createdAt": 0,
+            "status": { "type": "idle" },
+            "source": "appServer",
+            "canAcceptDirectInput": true,
+            "turns": [],
+            "extraThread": "kept"
+        },
+        "model": "gpt-5.4",
+        "modelProvider": "local_mock",
+        "cwd": proj_str,
+        "approvalPolicy": "never",
+        "approvalsReviewer": "user",
+        "sandbox": { "type": "workspaceWrite" },
+        "activePermissionProfile": { "id": ":workspace", "extends": null },
+        "disabledPluginIds": [],
+        "instructionSources": [],
+        "multiAgentMode": "explicitRequestOnly",
+        "extraTop": 99
+    });
+    let expected_start = start_payload.clone();
+
+    let sock = dir.path().join("d.sock");
+    let sock_str = sock.to_str().unwrap().to_owned();
+    let ch_clone = ch.clone();
+    let server = spawn_mock_ws_server(&sock, move |mut ws| {
+        handle_initialize(&mut ws, &ch_clone);
+        let ts_req = read_json(&mut ws);
+        assert_eq!(ts_req["method"], "thread/start");
+        write_json(
+            &mut ws,
+            &json!({ "id": ts_req["id"], "result": expected_start }),
+        );
+    });
+
+    let out = run_harnctl(
+        &bin,
+        &ch,
+        &proj,
+        &[
+            "codex",
+            "app-server",
+            "session",
+            "start",
+            "--socket",
+            &sock_str,
+            "--project",
+            proj.to_str().unwrap(),
+        ],
+    );
+    server.join().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let resp: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(resp["result"]["thread_id"], "thr-eph-full");
+    assert_eq!(resp["result"]["ephemeral"], true);
+    assert_eq!(resp["result"]["response"], start_payload);
+    assert!(resp["result"]["response"].get("serviceTier").is_none());
+    assert_eq!(
+        resp["result"]["response"]["thread"].get("reasoningEffort"),
+        Some(&Value::Null)
+    );
+    assert_eq!(resp["result"]["response"]["thread"]["createdAt"], 0);
+    assert_eq!(resp["result"]["response"]["extraTop"], 99);
+
+    // Mismatched project cwd in thread/start response must fail closed.
+    let sock_bad = dir.path().join("bad.sock");
+    let ch_clone2 = ch.clone();
+    let srv_bad = spawn_mock_ws_server(&sock_bad, move |mut ws| {
+        handle_initialize(&mut ws, &ch_clone2);
+        let ts_req = read_json(&mut ws);
+        write_json(
+            &mut ws,
+            &json!({
+                "id": ts_req["id"],
+                "result": {
+                    "thread": {
+                        "id": "thr-eph-wrong",
+                        "ephemeral": true,
+                        "cwd": other_str
+                    }
+                }
+            }),
+        );
+    });
+    let out_bad = run_harnctl(
+        &bin,
+        &ch,
+        &proj,
+        &[
+            "codex",
+            "app-server",
+            "session",
+            "start",
+            "--socket",
+            sock_bad.to_str().unwrap(),
+            "--project",
+            proj.to_str().unwrap(),
+        ],
+    );
+    srv_bad.join().unwrap();
+    assert!(!out_bad.status.success());
+    assert!(out_bad.stdout.is_empty());
 }

@@ -763,3 +763,253 @@ fn turn_events_rejects_invalid_args_before_touching_socket() {
         );
     }
 }
+
+#[test]
+fn thread_settings_preserves_full_resume_response_and_enforces_safety_guards() {
+    let dir = TempDir::new("thread-settings");
+    write_fake_codex(dir.path(), "0.179.0");
+    let sock = dir.path().join("daemon.sock");
+    let sock_str = sock.to_str().unwrap().to_owned();
+
+    let resume_payload = json!({
+        "thread": {
+            "id": "thr-set-1",
+            "ephemeral": false,
+            "status": { "type": "idle" },
+            "source": {
+                "subAgent": {
+                    "thread_spawn": {
+                        "parent_thread_id": "thr-parent-1",
+                        "depth": 1,
+                        "agent_nickname": "Scout",
+                        "agent_role": "worker"
+                    }
+                }
+            },
+            "path": "/tmp/mock/rollout.jsonl",
+            "agentNickname": "Scout",
+            "agentRole": "worker",
+            "canAcceptDirectInput": true,
+            "createdAt": 0,
+            "turns": [],
+            "extraThreadField": "kept"
+        },
+        "model": "gpt-5.4",
+        "modelProvider": "local_mock",
+        "cwd": "/tmp/mock-proj",
+        "approvalPolicy": "never",
+        "sandbox": { "type": "readOnly" },
+        "serviceTier": null,
+        "approvalsReviewer": "user",
+        "disabledPluginIds": ["plugin-a"],
+        "instructionSources": ["/tmp/mock-proj/AGENTS.md"],
+        "activePermissionProfile": { "id": ":workspace", "extends": null },
+        "collaborationMode": {
+            "mode": "default",
+            "settings": {
+                "model": "gpt-5.4",
+                "reasoning_effort": null,
+                "developer_instructions": null
+            }
+        },
+        "multiAgentMode": "explicitRequestOnly",
+        "turnsBackwardsCursor": "cur-turns",
+        "itemsBackwardsCursor": "cur-items",
+        "itemsRevision": "rev-1",
+        "extraResumeField": 42
+    });
+    let expected_reply = resume_payload.clone();
+
+    let server = spawn_mock_ws_server(&sock, move |mut ws| {
+        handle_initialize(&mut ws);
+
+        let read_req = read_json(&mut ws);
+        assert_eq!(read_req["method"], "thread/read");
+        assert_eq!(read_req["params"], json!({ "threadId": "thr-set-1", "includeTurns": false }));
+        write_json(
+            &mut ws,
+            &json!({
+                "id": read_req["id"],
+                "result": {
+                    "thread": {
+                        "id": "thr-set-1",
+                        "ephemeral": false,
+                        "status": { "type": "idle" }
+                    }
+                }
+            }),
+        );
+
+        let resume_req = read_json(&mut ws);
+        assert_eq!(resume_req["method"], "thread/resume");
+        assert_eq!(
+            resume_req["params"],
+            json!({ "threadId": "thr-set-1", "excludeTurns": true })
+        );
+        write_json(&mut ws, &json!({ "id": resume_req["id"], "result": expected_reply }));
+
+        handle_unsubscribe(&mut ws, "thr-set-1");
+    });
+
+    let out = run_harnctl(
+        dir.path(),
+        &[
+            "codex",
+            "app-server",
+            "thread",
+            "settings",
+            "--socket",
+            &sock_str,
+            "--thread",
+            "thr-set-1",
+        ],
+    );
+    server.join().expect("server thread");
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let payload: Value = serde_json::from_slice(&out.stdout).expect("parse stdout json");
+    assert_eq!(
+        payload["meta"],
+        json!({
+            "harness": "codex",
+            "namespace": "app-server",
+            "binding": "session.thread.resume",
+            "implementation": "daemon",
+            "outcome": "observed"
+        })
+    );
+    let res = &payload["result"];
+    assert_eq!(res["thread_id"], "thr-set-1");
+    assert_eq!(res["model"], "gpt-5.4");
+    assert_eq!(res["model_provider"], "local_mock");
+    assert!(res["reasoning_effort"].is_null());
+    assert_eq!(res["cwd"], "/tmp/mock-proj");
+    assert_eq!(res["approval_policy"], "never");
+    assert_eq!(res["sandbox"], json!({ "type": "readOnly" }));
+    assert_eq!(
+        res["subscription"],
+        json!({ "method": "thread/resume", "exclude_turns": true, "unsubscribed": true })
+    );
+    assert_eq!(res["response"], resume_payload);
+    assert!(res["response"].get("reasoningEffort").is_none());
+    assert_eq!(res["response"].get("serviceTier"), Some(&Value::Null));
+    assert_eq!(res["response"]["thread"]["createdAt"], 0);
+    assert_eq!(res["response"]["thread"]["extraThreadField"], "kept");
+    assert_eq!(res["response"]["extraResumeField"], 42);
+}
+
+#[test]
+fn thread_settings_refuses_unloaded_thread_and_unsubscribes_on_invalid_resume_response() {
+    let dir = TempDir::new("thread-settings-err");
+    write_fake_codex(dir.path(), "0.179.0");
+
+    // 1. Unloaded thread must fail closed before calling thread/resume.
+    let sock_cold = dir.path().join("cold.sock");
+    let saw_resume = Arc::new(AtomicBool::new(false));
+    let saw_resume_srv = Arc::clone(&saw_resume);
+    let srv_cold = spawn_mock_ws_server(&sock_cold, move |mut ws| {
+        handle_initialize(&mut ws);
+        let read_req = read_json(&mut ws);
+        write_json(
+            &mut ws,
+            &json!({
+                "id": read_req["id"],
+                "result": {
+                    "thread": {
+                        "id": "thr-cold",
+                        "ephemeral": false,
+                        "status": { "type": "notLoaded" }
+                    }
+                }
+            }),
+        );
+        for frame in collect_remaining_text_frames(&mut ws) {
+            if frame.contains("thread/resume") {
+                saw_resume_srv.store(true, Ordering::SeqCst);
+            }
+        }
+    });
+    let out_cold = run_harnctl(
+        dir.path(),
+        &[
+            "codex",
+            "app-server",
+            "thread",
+            "settings",
+            "--socket",
+            sock_cold.to_str().unwrap(),
+            "--thread",
+            "thr-cold",
+        ],
+    );
+    srv_cold.join().expect("cold server");
+    assert!(!out_cold.status.success());
+    assert!(out_cold.stdout.is_empty());
+    assert!(!saw_resume.load(Ordering::SeqCst));
+
+    // 2. Mismatched thread/resume response still unsubscribes and fails closed.
+    let sock_bad = dir.path().join("bad.sock");
+    let saw_unsub = Arc::new(AtomicBool::new(false));
+    let saw_unsub_srv = Arc::clone(&saw_unsub);
+    let srv_bad = spawn_mock_ws_server(&sock_bad, move |mut ws| {
+        handle_initialize(&mut ws);
+        let read_req = read_json(&mut ws);
+        write_json(
+            &mut ws,
+            &json!({
+                "id": read_req["id"],
+                "result": {
+                    "thread": {
+                        "id": "thr-want",
+                        "ephemeral": false,
+                        "status": { "type": "idle" }
+                    }
+                }
+            }),
+        );
+        let resume_req = read_json(&mut ws);
+        write_json(
+            &mut ws,
+            &json!({
+                "id": resume_req["id"],
+                "result": {
+                    "thread": { "id": "thr-other" },
+                    "model": "gpt-5.4",
+                    "modelProvider": "local_mock",
+                    "cwd": "/tmp",
+                    "approvalPolicy": "never",
+                    "sandbox": { "type": "readOnly" }
+                }
+            }),
+        );
+        let unsub_req = read_json(&mut ws);
+        if unsub_req["method"] == "thread/unsubscribe" && unsub_req["params"]["threadId"] == "thr-want" {
+            saw_unsub_srv.store(true, Ordering::SeqCst);
+        }
+        write_json(
+            &mut ws,
+            &json!({ "id": unsub_req["id"], "result": { "status": "unsubscribed" } }),
+        );
+    });
+    let out_bad = run_harnctl(
+        dir.path(),
+        &[
+            "codex",
+            "app-server",
+            "thread",
+            "settings",
+            "--socket",
+            sock_bad.to_str().unwrap(),
+            "--thread",
+            "thr-want",
+        ],
+    );
+    srv_bad.join().expect("bad server");
+    assert!(!out_bad.status.success());
+    assert!(out_bad.stdout.is_empty());
+    assert!(saw_unsub.load(Ordering::SeqCst));
+}

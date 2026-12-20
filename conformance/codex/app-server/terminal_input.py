@@ -89,9 +89,33 @@ with CodexFixture() as fixture:
         assert settings["thread_id"] == thread and settings["subscription"]["unsubscribed"], settings
         assert settings["model"] == "gpt-5.4" and settings["model_provider"], settings
         assert settings["approval_policy"] and settings["sandbox"], settings
+        resp = settings["response"]
+        assert resp["thread"]["id"] == thread and resp["thread"]["ephemeral"] is False, resp["thread"]
+        assert resp["thread"]["status"]["type"] == "idle", resp["thread"]
+        assert resp["thread"]["canAcceptDirectInput"] is True, resp["thread"]
+        assert resp["thread"]["path"] == str(target), (resp["thread"]["path"], target)
+        for key in (
+            "approvalsReviewer",
+            "activePermissionProfile",
+            "collaborationMode",
+            "multiAgentMode",
+            "disabledPluginIds",
+            "instructionSources",
+            "turnsBackwardsCursor",
+            "itemsBackwardsCursor",
+            "itemsRevision",
+        ):
+            assert key in resp, (key, resp)
+        assert resp["model"] == settings["model"], resp
+        assert resp["modelProvider"] == settings["model_provider"], resp
+        assert resp["approvalPolicy"] == settings["approval_policy"], resp
+        assert resp["sandbox"] == settings["sandbox"], resp
         result = fixture.run_cmd([binary, "codex", *trace, "app-server", "turn", "start",
                                   "--socket", socket, "--thread", thread, marker])
         assert result.returncode == 0, result.stderr
+        turn_body = json.loads(result.stdout)["result"]
+        assert turn_body["response"]["turn"]["id"] == turn_body["turn_id"], turn_body
+        assert turn_body["response"]["turn"]["status"] == "inProgress", turn_body
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline and marker.encode() not in terminals[0][2]:
             time.sleep(.1)

@@ -27,7 +27,7 @@ const BREAKDOWN_SHAPE: Shape = Shape::Object(&[
     ("total_tokens", Shape::Integer),
     ("input_tokens", Shape::Integer),
     ("cached_input_tokens", Shape::Integer),
-    ("cache_write_input_tokens", Shape::Integer),
+    ("cache_write_input_tokens", NULLABLE_INTEGER),
     ("output_tokens", Shape::Integer),
     ("reasoning_output_tokens", Shape::Integer),
 ]);
@@ -40,6 +40,7 @@ const UPDATE_SHAPE: Shape = Shape::Object(&[
     ("total", BREAKDOWN_SHAPE),
     ("last", BREAKDOWN_SHAPE),
     ("model_context_window", NULLABLE_INTEGER),
+    ("params", Shape::Any),
 ]);
 
 const NULLABLE_UPDATE_SHAPE: Shape = Shape::Nullable(&UPDATE_SHAPE);
@@ -99,7 +100,7 @@ pub struct TokenUsageBreakdown {
     pub total_tokens: i64,
     pub input_tokens: i64,
     pub cached_input_tokens: i64,
-    pub cache_write_input_tokens: i64,
+    pub cache_write_input_tokens: Option<i64>,
     pub output_tokens: i64,
     pub reasoning_output_tokens: i64,
 }
@@ -118,7 +119,7 @@ impl TokenUsageBreakdown {
 }
 
 /// Single normalized `thread/tokenUsage/updated` notification scoped to the target thread.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TokenUsageUpdate {
     pub seq: usize,
     pub thread_id: String,
@@ -126,6 +127,7 @@ pub struct TokenUsageUpdate {
     pub total: TokenUsageBreakdown,
     pub last: TokenUsageBreakdown,
     pub model_context_window: Option<i64>,
+    pub params: Value,
 }
 
 impl TokenUsageUpdate {
@@ -138,12 +140,13 @@ impl TokenUsageUpdate {
             "total": self.total.to_json(),
             "last": self.last.to_json(),
             "model_context_window": self.model_context_window,
+            "params": self.params,
         })
     }
 }
 
 /// Result of bounded live `thread/tokenUsage/updated` observation for one loaded thread.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TokenUsageObservation {
     pub thread_id: String,
     pub turn_filter: Option<String>,
@@ -263,12 +266,12 @@ fn parse_breakdown(
         })
     };
     let cache_write_input_tokens = match obj.get("cacheWriteInputTokens") {
-        None => 0,
-        Some(v) => v.as_i64().ok_or_else(|| {
+        None => None,
+        Some(v) => Some(v.as_i64().ok_or_else(|| {
             EventsError::InvalidResponse(format!(
                 "thread/tokenUsage/updated `tokenUsage.{field_name}.cacheWriteInputTokens` must be an integer"
             ))
-        })?,
+        })?),
     };
     Ok(TokenUsageBreakdown {
         total_tokens: req_i64("totalTokens")?,
@@ -327,6 +330,7 @@ fn parse_token_usage_event(
         total,
         last,
         model_context_window,
+        params: event.params.clone(),
     })
 }
 
@@ -387,10 +391,12 @@ mod tests {
         assert_eq!(parsed.thread_id, "thr-1");
         assert_eq!(parsed.turn_id, "turn-7");
         assert_eq!(parsed.total.total_tokens, 120);
-        assert_eq!(parsed.total.cache_write_input_tokens, 5);
+        assert_eq!(parsed.total.cache_write_input_tokens, Some(5));
         assert_eq!(parsed.last.total_tokens, 60);
-        assert_eq!(parsed.last.cache_write_input_tokens, 0);
+        assert_eq!(parsed.last.cache_write_input_tokens, None);
         assert_eq!(parsed.model_context_window, Some(200_000));
+        assert_eq!(parsed.params, event.params);
+        assert!(UPDATE_SHAPE.accepts(&parsed.to_json()));
 
         let missing_usage = ObservedEvent {
             params: json!({ "threadId": "thr-1", "turnId": "turn-7" }),

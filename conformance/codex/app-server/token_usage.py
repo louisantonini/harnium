@@ -493,8 +493,28 @@ trust_level = "trusted"
                 ):
                     assert isinstance(latest[section][field], int), (section, field, latest)
 
-            # Confirm turn completion on driver, then verify bounded timeout on idle loaded thread.
+            # Confirm turn completion on driver and compare native notification params in order.
             driver.wait_for_turn_event("turn/completed", thread_id, turn_id, timeout=10.0)
+            native_usage_notifs = [
+                n["params"]
+                for n in driver._notifications
+                if n.get("method") == "thread/tokenUsage/updated"
+                and (n.get("params") or {}).get("threadId") == thread_id
+                and (n.get("params") or {}).get("turnId") == turn_id
+            ]
+            assert native_usage_notifs, driver._notifications
+            observed_params = [u["params"] for u in updates]
+            assert observed_params == native_usage_notifs[-len(observed_params):], (
+                observed_params,
+                native_usage_notifs,
+            )
+            for u in updates:
+                p_tu = u["params"]["tokenUsage"]
+                assert u["total"]["total_tokens"] == p_tu["total"]["totalTokens"], u
+                assert u["total"]["cache_write_input_tokens"] == p_tu["total"].get("cacheWriteInputTokens"), u
+                assert u["last"]["total_tokens"] == p_tu["last"]["totalTokens"], u
+                assert u["last"]["cache_write_input_tokens"] == p_tu["last"].get("cacheWriteInputTokens"), u
+                assert u["model_context_window"] == p_tu.get("modelContextWindow"), u
             idle_res = run_cli(
                 [
                     "codex",

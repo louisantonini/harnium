@@ -113,11 +113,42 @@ with th_mod.TempHooksFixture(default_text="session-start-ok") as fx:
         assert Path(result["daemon"]["codex_home"]).resolve() == fx.codex_home.resolve(), result
         assert Path(result["daemon"]["socket"]).resolve() == daemon.socket.resolve(), result
 
-        # Thread is loaded and ephemeral on the daemon.
+        # Thread is loaded and ephemeral on the daemon; response preserves full ThreadStartResponse.
         read_res = ws.call("thread/read", {"threadId": tid, "includeTurns": False})
         assert read_res["thread"]["id"] == tid, read_res
         assert read_res["thread"]["ephemeral"] is True, read_res
         assert Path(read_res["thread"]["cwd"]).resolve() == fx.proj_a.resolve(), read_res
+        resp = result["response"]
+        assert resp["model"] == fx_mod.DEFAULT_MODEL, resp
+        assert resp["modelProvider"] == read_res["thread"]["modelProvider"], resp
+        assert Path(resp["cwd"]).resolve() == fx.proj_a.resolve(), resp
+        for key in (
+            "approvalPolicy",
+            "approvalsReviewer",
+            "sandbox",
+            "activePermissionProfile",
+            "disabledPluginIds",
+            "instructionSources",
+            "runtimeWorkspaceRoots",
+            "multiAgentMode",
+            "serviceTier",
+            "reasoningEffort",
+        ):
+            assert key in resp, (key, resp)
+        for field in (
+            "id",
+            "ephemeral",
+            "model",
+            "modelProvider",
+            "cliVersion",
+            "source",
+            "historyMode",
+            "canAcceptDirectInput",
+            "status",
+            "turns",
+        ):
+            assert resp["thread"][field] == read_res["thread"][field], (field, resp["thread"], read_res["thread"])
+        assert Path(resp["thread"]["cwd"]).resolve() == fx.proj_a.resolve(), resp["thread"]
 
         # Running a turn delivers user prompt to loopback Responses server with selected model.
         fx.server.clear_requests()

@@ -85,6 +85,7 @@ pub const BINDINGS: &[Binding] = &[
         response: Response::Json(Shape::Object(&[
             ("daemon", DAEMON_SHAPE),
             ("status", Shape::String),
+            ("response", Shape::Object(&[("status", Shape::String)])),
         ])),
     }),
     Binding::new(
@@ -106,6 +107,7 @@ pub const BINDINGS: &[Binding] = &[
         Shape::Object(&[
             ("daemon", DAEMON_SHAPE),
             ("contents", Shape::Nullable(&Shape::String)),
+            ("response", Shape::Object(&[])),
         ]),
     )),
     Binding::new(
@@ -121,6 +123,7 @@ pub const BINDINGS: &[Binding] = &[
         response: Response::Json(Shape::Object(&[
             ("daemon", DAEMON_SHAPE),
             ("event", Shape::String),
+            ("params", Shape::Any),
         ])),
     }),
 ];
@@ -214,6 +217,7 @@ pub fn execute(client: &mut DaemonClient, selector: &str, request: Request) -> R
                     .ok_or("timed out waiting for skills/changed")?;
                 if event.method == CHANGED {
                     result["event"] = json!(CHANGED);
+                    result["params"] = event.params.unwrap_or(Value::Null);
                     break;
                 }
             }
@@ -222,16 +226,18 @@ pub fn execute(client: &mut DaemonClient, selector: &str, request: Request) -> R
             let raw = client.request_raw(selector, Some(params))?;
             match selector {
                 READ if raw.is_object()
-                    && (raw["contents"].is_string() || raw["contents"].is_null()) =>
+                    && matches!(raw.get("contents"), None | Some(Value::Null | Value::String(_))) =>
                 {
-                    result["contents"] = raw["contents"].clone()
+                    result["contents"] = raw.get("contents").cloned().unwrap_or(Value::Null);
+                    result["response"] = raw;
                 }
                 TURN if matches!(
                     raw["status"].as_str(),
                     Some("applied" | "targetUnavailable")
                 ) =>
                 {
-                    result["status"] = raw["status"].clone()
+                    result["status"] = raw["status"].clone();
+                    result["response"] = raw;
                 }
                 INJECT | THREAD if raw == json!({}) => {}
                 _ => return Err(format!("unexpected {selector} response").into()),
@@ -310,5 +316,24 @@ mod tests {
         for timeout in ["0", "3601", "-1"] {
             assert!(request(CHANGED, &["--timeout", timeout]).is_err());
         }
+    }
+    #[test]
+    fn responses_preserve_absent_null_and_extra_fields() {
+        let mut client_shape = json!({
+            "daemon": {
+                "socket": "/tmp/test.sock",
+                "version": "0.179.0",
+                "user_agent": "codex/0.179.0",
+                "codex_home": "/tmp/codex",
+                "platform_family": "unix",
+                "platform_os": "macos"
+            },
+            "contents": null,
+            "response": { "extra": 1 }
+        });
+        let read_binding = BINDINGS.iter().find(|b| b.name == "protocol.plugin.skill.read").unwrap();
+        assert!(matches!(read_binding.contract.unwrap().response, Response::Json(s) if s.accepts(&client_shape)));
+        client_shape["contents"] = json!("skill body");
+        assert!(matches!(read_binding.contract.unwrap().response, Response::Json(s) if s.accepts(&client_shape)));
     }
 }

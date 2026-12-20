@@ -327,13 +327,149 @@ fn codex_session_token_usage_filters_and_stops_on_turn_end() {
     assert_eq!(updates[0]["method"], "thread/tokenUsage/updated");
     assert_eq!(updates[0]["total"]["total_tokens"], 100);
     assert_eq!(updates[0]["total"]["cache_write_input_tokens"], 2);
-    assert_eq!(updates[0]["last"]["cache_write_input_tokens"], 0);
+    assert!(updates[0]["last"]["cache_write_input_tokens"].is_null());
     assert_eq!(updates[0]["model_context_window"], 200000);
+    assert_eq!(
+        updates[0]["params"],
+        token_usage_notification("thr-target", "turn-1", 100, 100, Some(200000))["params"]
+    );
 
     assert_eq!(updates[1]["seq"], 2);
     assert_eq!(updates[1]["total"]["total_tokens"], 180);
     assert_eq!(updates[1]["last"]["total_tokens"], 80);
     assert_eq!(res["latest"], updates[1]);
+}
+
+#[test]
+fn codex_session_token_usage_distinguishes_absent_zero_null_and_preserves_extra_fields() {
+    let tmp = TempDir::new("fidelity");
+    write_fake_codex(tmp.path(), "0.179.0");
+    let sock = tmp.path().join("daemon.sock");
+
+    let params_absent_ctx = json!({
+        "threadId": "thr-fid",
+        "turnId": "turn-1",
+        "extraNotificationField": "kept",
+        "tokenUsage": {
+            "total": {
+                "totalTokens": 10,
+                "inputTokens": 6,
+                "cachedInputTokens": 0,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 4,
+                "reasoningOutputTokens": 0,
+                "extraTotal": 1
+            },
+            "last": {
+                "totalTokens": 10,
+                "inputTokens": 6,
+                "cachedInputTokens": 0,
+                "outputTokens": 4,
+                "reasoningOutputTokens": 0
+            },
+            "extraUsageField": true
+        }
+    });
+    let params_null_ctx = json!({
+        "threadId": "thr-fid",
+        "turnId": "turn-1",
+        "tokenUsage": {
+            "total": {
+                "totalTokens": 20,
+                "inputTokens": 12,
+                "cachedInputTokens": 0,
+                "cacheWriteInputTokens": 3,
+                "outputTokens": 8,
+                "reasoningOutputTokens": 0
+            },
+            "last": {
+                "totalTokens": 10,
+                "inputTokens": 6,
+                "cachedInputTokens": 0,
+                "cacheWriteInputTokens": 0,
+                "outputTokens": 4,
+                "reasoningOutputTokens": 0
+            },
+            "modelContextWindow": null
+        }
+    });
+    let p1 = params_absent_ctx.clone();
+    let p2 = params_null_ctx.clone();
+
+    let server = spawn_mock_ws_server(&sock, move |mut ws| {
+        handle_initialize(&mut ws);
+        handle_loaded_read_and_resume(&mut ws, "thr-fid");
+        write_json(
+            &mut ws,
+            &json!({ "method": "thread/tokenUsage/updated", "params": p1 }),
+        );
+        write_json(
+            &mut ws,
+            &json!({ "method": "thread/tokenUsage/updated", "params": p2 }),
+        );
+        write_json(
+            &mut ws,
+            &json!({
+                "method": "turn/completed",
+                "params": { "threadId": "thr-fid", "turn": { "id": "turn-1", "status": "completed" } }
+            }),
+        );
+        handle_unsubscribe(&mut ws, "thr-fid");
+    });
+
+    let out = run_harnctl(
+        tmp.path(),
+        &[
+            "codex",
+            "app-server",
+            "session",
+            "token-usage",
+            "--socket",
+            sock.to_str().unwrap(),
+            "--thread",
+            "thr-fid",
+            "--turn",
+            "turn-1",
+            "--until-turn-end",
+            "--timeout-ms",
+            "2000",
+        ],
+    );
+    server.join().expect("server thread");
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let res = &serde_json::from_slice::<Value>(&out.stdout).unwrap()["result"];
+    let updates = res["updates"].as_array().unwrap();
+    assert_eq!(updates.len(), 2);
+
+    // Update 1: cacheWriteInputTokens 0 vs absent, modelContextWindow absent, extra fields kept.
+    assert_eq!(updates[0]["total"]["cache_write_input_tokens"], 0);
+    assert!(updates[0]["last"]["cache_write_input_tokens"].is_null());
+    assert!(updates[0]["model_context_window"].is_null());
+    assert_eq!(updates[0]["params"], params_absent_ctx);
+    assert!(updates[0]["params"]["tokenUsage"].get("modelContextWindow").is_none());
+    assert!(updates[0]["params"]["tokenUsage"]["last"].get("cacheWriteInputTokens").is_none());
+    assert_eq!(updates[0]["params"]["extraNotificationField"], "kept");
+    assert_eq!(updates[0]["params"]["tokenUsage"]["extraUsageField"], true);
+    assert_eq!(updates[0]["params"]["tokenUsage"]["total"]["extraTotal"], 1);
+
+    // Update 2: explicit modelContextWindow: null and cacheWriteInputTokens: 0 preserved distinctly.
+    assert_eq!(updates[1]["total"]["cache_write_input_tokens"], 3);
+    assert_eq!(updates[1]["last"]["cache_write_input_tokens"], 0);
+    assert!(updates[1]["model_context_window"].is_null());
+    assert_eq!(updates[1]["params"], params_null_ctx);
+    assert_eq!(
+        updates[1]["params"]["tokenUsage"].get("modelContextWindow"),
+        Some(&Value::Null)
+    );
+    assert_eq!(
+        updates[1]["params"]["tokenUsage"]["last"].get("cacheWriteInputTokens"),
+        Some(&json!(0))
+    );
 }
 
 #[test]

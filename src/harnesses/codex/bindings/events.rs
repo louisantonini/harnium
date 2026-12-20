@@ -174,9 +174,31 @@ fn settings_args() -> Vec<Arg> {
     ]
 }
 
+const THREAD_SETTINGS_RESPONSE_SHAPE: Shape = Shape::Object(&[
+    ("thread_id", Shape::String),
+    ("model", Shape::String),
+    ("model_provider", Shape::String),
+    ("reasoning_effort", NULLABLE_STRING),
+    ("approval_policy", Shape::Any),
+    ("sandbox", Shape::Any),
+    ("cwd", Shape::String),
+    ("subscription", SUBSCRIPTION_SHAPE),
+    (
+        "response",
+        Shape::Object(&[
+            ("thread", Shape::Object(&[("id", Shape::String)])),
+            ("model", Shape::String),
+            ("modelProvider", Shape::String),
+            ("cwd", Shape::String),
+            ("approvalPolicy", Shape::Any),
+            ("sandbox", Shape::Any),
+        ]),
+    ),
+]);
+
 const THREAD_SETTINGS: Binding = Binding::new(
     "session.thread.resume",
-    "Read settings returned by a temporary subscription to a loaded thread, without overrides or turn history",
+    "Read settings and thread state returned by a temporary subscription to a loaded thread, without overrides or turn history",
     "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe · app-server-protocol/src/protocol/v2/thread.rs#ThreadResumeResponse",
     &Implementation {
         id: "daemon",
@@ -188,16 +210,7 @@ const THREAD_SETTINGS: Binding = Binding::new(
     path: "app-server thread settings",
     args: settings_args,
     effect: Effect::Observe,
-    response: Response::Json(Shape::Object(&[
-        ("thread_id", Shape::String),
-        ("model", Shape::String),
-        ("model_provider", Shape::String),
-        ("reasoning_effort", NULLABLE_STRING),
-        ("approval_policy", Shape::Any),
-        ("sandbox", Shape::Any),
-        ("cwd", Shape::String),
-        ("subscription", SUBSCRIPTION_SHAPE),
-    ])),
+    response: Response::Json(THREAD_SETTINGS_RESPONSE_SHAPE),
 });
 
 fn settings_thread(matches: &ArgMatches) -> Result<&str> {
@@ -205,6 +218,49 @@ fn settings_thread(matches: &ArgMatches) -> Result<&str> {
         .get_one::<String>("thread")
         .ok_or("missing --thread")?;
     Ok(validate_identifier("--thread", id)?)
+}
+
+fn parse_thread_resume_settings(id: &str, reply: &Value, unsubscribed: bool) -> Result<Output> {
+    let actual = parse_thread_resume_id(reply)?;
+    if actual != id {
+        return Err(EventsError::ThreadIdMismatch {
+            expected: id.to_owned(),
+            actual,
+        }
+        .into());
+    }
+    let obj = reply
+        .as_object()
+        .ok_or("thread/resume result must be an object")?;
+    for field in ["model", "modelProvider", "cwd"] {
+        if !obj.get(field).is_some_and(Value::is_string) {
+            return Err(format!("invalid thread/resume {field}").into());
+        }
+    }
+    match obj.get("reasoningEffort") {
+        None | Some(Value::Null | Value::String(_)) => {}
+        Some(_) => return Err("invalid thread/resume reasoningEffort".into()),
+    }
+    for field in ["approvalPolicy", "sandbox"] {
+        if !obj.get(field).is_some_and(|v| !v.is_null()) {
+            return Err("missing thread/resume policy".into());
+        }
+    }
+    let reasoning_effort = obj
+        .get("reasoningEffort")
+        .cloned()
+        .unwrap_or(Value::Null);
+    Ok(Output::Json(json!({
+        "thread_id": id,
+        "model": obj["model"],
+        "model_provider": obj["modelProvider"],
+        "reasoning_effort": reasoning_effort,
+        "cwd": obj["cwd"],
+        "approval_policy": obj["approvalPolicy"],
+        "sandbox": obj["sandbox"],
+        "subscription": subscription_json(unsubscribed),
+        "response": reply,
+    })))
 }
 
 fn settings(client: &mut DaemonClient, id: &str) -> Result<Output> {
@@ -215,31 +271,7 @@ fn settings(client: &mut DaemonClient, id: &str) -> Result<Output> {
     )?;
     // Release our own subscription even when response validation fails.
     let unsubscribed = best_effort_unsubscribe(client, id);
-    let actual = parse_thread_resume_id(&reply)?;
-    if actual != id {
-        return Err(EventsError::ThreadIdMismatch {
-            expected: id.to_owned(),
-            actual,
-        }
-        .into());
-    }
-    for field in ["model", "modelProvider", "cwd"] {
-        if !reply[field].is_string() {
-            return Err(format!("invalid thread/resume {field}").into());
-        }
-    }
-    if !reply["reasoningEffort"].is_null() && !reply["reasoningEffort"].is_string() {
-        return Err("invalid thread/resume reasoningEffort".into());
-    }
-    if reply["approvalPolicy"].is_null() || reply["sandbox"].is_null() {
-        return Err("missing thread/resume policy".into());
-    }
-    Ok(Output::Json(json!({
-        "thread_id": id, "model": reply["model"], "model_provider": reply["modelProvider"],
-        "reasoning_effort": reply["reasoningEffort"], "cwd": reply["cwd"],
-        "approval_policy": reply["approvalPolicy"], "sandbox": reply["sandbox"],
-        "subscription": subscription_json(unsubscribed),
-    })))
+    parse_thread_resume_settings(id, &reply, unsubscribed)
 }
 
 pub const BINDINGS: &[Binding] = &[TURN_EVENTS, TURN_EVENTS_STREAM, THREAD_SETTINGS];
