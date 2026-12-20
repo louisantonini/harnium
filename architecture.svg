@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="286" viewBox="0 0 900 286" role="img" aria-labelledby="title description">
   <title id="title">harnctl architecture</title>
-  <desc id="description">The CLI selects a binding by harness and interface. The adapter uses its access mechanism. Inventory supplies build pins. Conformance checks exercise bindings.</desc>
+  <desc id="description">The CLI selects a binding. The adapter calls the harness. Inventory supplies build pins. Tests check software behavior, native fidelity and cleanup.</desc>
   <defs>
     <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse">
       <path d="M0 0 7 3.5 0 7Z" fill="#42566e"/>
@@ -21,8 +21,10 @@
     <rect x="216" y="58" width="206" height="76" rx="9"/>
     <rect x="478" y="58" width="206" height="76" rx="9"/>
     <rect x="740" y="58" width="142" height="76" rx="9"/>
-    <rect x="216" y="206" width="206" height="62" rx="9"/>
-    <rect x="478" y="206" width="206" height="62" rx="9"/>
+    <rect x="18" y="206" width="204" height="62" rx="9"/>
+    <rect x="238" y="206" width="204" height="62" rx="9"/>
+    <rect x="458" y="206" width="204" height="62" rx="9"/>
+    <rect x="678" y="206" width="204" height="62" rx="9"/>
   </g>
   <g class="flow" marker-start="url(#arrow)">
     <path d="M165 96H211"/>
@@ -38,14 +40,17 @@
   <text class="name" x="811" y="90">Harness</text>
   <text x="811" y="114">Native interface</text>
   <g class="flow" stroke-dasharray="5 4">
-    <path d="M319 206V155"/>
-    <path d="M581 206V155"/>
-    <path d="M422 237H473"/>
+    <path d="M120 206V178H252V155"/>
+    <path d="M340 206V155"/>
+    <path d="M560 206V155"/>
+    <path d="M780 206V178H648V155"/>
   </g>
-  <text x="245" y="183">Build pins</text>
-  <text x="641" y="183">Checks</text>
-  <text class="name" x="319" y="232">Inventory</text>
-  <text x="319" y="254">Interface members</text>
-  <text class="name" x="581" y="232">Conformance</text>
-  <text x="581" y="254">Pinned harness</text>
+  <text class="name" x="120" y="232">Inventory</text>
+  <text x="120" y="254">Build pins</text>
+  <text class="name" x="340" y="232">Software tests</text>
+  <text x="340" y="254">harnctl behavior</text>
+  <text class="name" x="560" y="232">Conformance</text>
+  <text x="560" y="254">Native behavior</text>
+  <text class="name" x="780" y="232">Cleanup</text>
+  <text x="780" y="254">Unintended residue</text>
 </svg>
