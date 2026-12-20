@@ -199,7 +199,12 @@ def run_test(home: Path, port: int) -> None:
         peer = invoke("registry", "session", "peer-features", "--instance", found_plain["id"])
         assert peer.returncode == 0, peer.stderr
         assert json.loads(peer.stdout)["result"] == {
-            "id": found_plain["id"], "protocol": record["peerProtocol"], "features": record["peerFeatures"]
+            "id": found_plain["id"],
+            "kind": "interactive",
+            "protocol": record["peerProtocol"],
+            "features": record["peerFeatures"],
+            "redacted": False,
+            "omitted_feature_indices": [],
         }
 
         # 2. Open the same session through another live client with a private inspector.
@@ -272,6 +277,94 @@ def run_test(home: Path, port: int) -> None:
         assert invoke("registry", "session", "discover", "--socket", str(missing_sock)).returncode != 0
         assert invoke("registry", "session", "discover", "--project", str(home / "no-such-dir")).returncode != 0
         assert invoke("registry", "session", "discover", "--bogus").returncode != 0
+
+        # Non-interactive background session (`kind: "bg"`) is reachable via session.peer.features
+        # while still excluded from interactive-only session.discover.
+        SessionMessages.writer_started.clear()
+        SessionMessages.release_writer.clear()
+        daemon_proc = subprocess.Popen(
+            ["claude", "daemon", "run"],
+            cwd=proj_a, env=env, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+        )
+        try:
+            dl = time.monotonic() + 12.0
+            while time.monotonic() < dl:
+                assert daemon_proc.poll() is None, "background daemon exited early"
+                st = subprocess.run(
+                    ["claude", "daemon", "status"], cwd=proj_a, env=env,
+                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5.0,
+                )
+                if st.returncode == 0 and "control.sock: reachable" in st.stdout:
+                    break
+                time.sleep(0.1)
+            else:
+                raise AssertionError("timed out waiting for disposable daemon")
+
+            bg_start = subprocess.run(
+                ["claude", "--bg", "overlapping-writer"], cwd=proj_a, env=env,
+                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15.0,
+            )
+            assert bg_start.returncode == 0, (bg_start.returncode, bg_start.stderr, bg_start.stdout)
+            assert SessionMessages.writer_started.wait(12)
+
+            bg_rec = None
+            dl = time.monotonic() + 8.0
+            while time.monotonic() < dl:
+                for path in (config / "sessions").glob("*.json"):
+                    rec = json.loads(path.read_text())
+                    if rec.get("kind") == "bg":
+                        bg_rec = rec
+                        break
+                if bg_rec is not None:
+                    break
+                time.sleep(0.05)
+            assert bg_rec is not None, "expected non-interactive bg session registry record"
+            bg_id = f"{bg_rec['kind']}:{bg_rec['pid']}:{bg_rec['sessionId']}"
+            bg_peer = invoke("registry", "session", "peer-features", "--instance", bg_id)
+            assert bg_peer.returncode == 0, bg_peer.stderr
+            assert json.loads(bg_peer.stdout)["result"] == {
+                "id": bg_id,
+                "kind": "bg",
+                "protocol": bg_rec["peerProtocol"],
+                "features": bg_rec["peerFeatures"],
+                "redacted": False,
+                "omitted_feature_indices": [],
+            }
+            disc_bg = invoke("registry", "session", "discover", "--project", str(proj_a))
+            assert disc_bg.returncode == 0, disc_bg.stderr
+            assert json.loads(disc_bg.stdout)["result"]["skipped"]["other_kind"] >= 1
+
+            # Verify bg session cleanup after stopping daemon -> peer-features fails closed.
+            SessionMessages.release_writer.set()
+            subprocess.run(
+                ["claude", "daemon", "stop", "--any"], cwd=proj_a, env=env,
+                stdin=subprocess.DEVNULL, capture_output=True, timeout=15.0,
+            )
+            dl_gone = time.monotonic() + 8.0
+            while time.monotonic() < dl_gone:
+                stale_bg = invoke("registry", "session", "peer-features", "--instance", bg_id)
+                if stale_bg.returncode != 0 and not stale_bg.stdout:
+                    break
+                time.sleep(0.1)
+            else:
+                raise AssertionError("stale bg session still matched peer-features after daemon stop")
+        finally:
+            SessionMessages.release_writer.set()
+            subprocess.run(
+                ["claude", "daemon", "stop", "--any"], cwd=proj_a, env=env,
+                stdin=subprocess.DEVNULL, capture_output=True, timeout=15.0,
+            )
+            if daemon_proc.poll() is None:
+                daemon_proc.terminate()
+                try:
+                    daemon_proc.wait(timeout=3.0)
+                except subprocess.TimeoutExpired:
+                    daemon_proc.kill()
+                    daemon_proc.wait(timeout=3.0)
+            for pipe in (daemon_proc.stdout, daemon_proc.stderr):
+                if pipe is not None:
+                    pipe.close()
     finally:
         if inspected_master != -1:
             stop_pty(inspected_proc, inspected_master)

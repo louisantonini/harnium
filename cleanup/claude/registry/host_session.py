@@ -208,8 +208,11 @@ def main() -> None:
                 }, doc["meta"]
                 assert doc["result"] == {
                     "id": row["id"],
+                    "kind": "interactive",
                     "protocol": rec["peerProtocol"],
                     "features": rec["peerFeatures"],
+                    "redacted": False,
+                    "omitted_feature_indices": [],
                 }, doc["result"]
                 for forbidden in ("messagingSocketPath", "peerToken", "procStart", "pidDomain", "/tmp/cc-socks/"):
                     assert forbidden not in out.stdout, (forbidden, out.stdout)

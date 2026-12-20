@@ -85,6 +85,7 @@ fn terminate(args: &[String]) -> Result<Output> {
         &resolve_sessions_dir()?,
         None,
         None,
+        Some("interactive"),
         current_uid(),
         query_live_process,
     )?;
@@ -120,6 +121,15 @@ pub const DISCOVER: Binding = Binding::new(
     DISCOVER_SHAPE,
 ));
 
+const PEER_FEATURES_SHAPE: Shape = Shape::Object(&[
+    ("id", Shape::String),
+    ("kind", Shape::String),
+    ("protocol", Shape::Nullable(&Shape::Integer)),
+    ("features", Shape::Nullable(&Shape::Array(&Shape::String))),
+    ("redacted", Shape::Boolean),
+    ("omitted_feature_indices", Shape::Array(&Shape::Integer)),
+]);
+
 pub const PEER_FEATURES: Binding = Binding::new(
     "session.peer.features",
     "Read advertised peer protocol and features for one live registry instance",
@@ -134,12 +144,32 @@ pub const PEER_FEATURES: Binding = Binding::new(
 .bind(Contract::read(
     "registry session peer-features",
     || vec![option("instance", "ID").required(true)],
-    Shape::Object(&[
-        ("id", Shape::String),
-        ("protocol", Shape::Nullable(&Shape::Integer)),
-        ("features", Shape::Nullable(&Shape::Array(&Shape::String))),
-    ]),
+    PEER_FEATURES_SHAPE,
 ));
+
+fn peer_features_from_sessions(sessions: Vec<DiscoveredSession>, id: &str) -> Result<Value> {
+    if id.trim().is_empty() || id.chars().any(char::is_control) {
+        return Err("invalid --instance ID".into());
+    }
+    let row = sessions
+        .into_iter()
+        .find(|row| row.id == id)
+        .ok_or("no matching live registry instance")?;
+    if row.peer_protocol_invalid {
+        return Err("invalid peerProtocol type in registry record".into());
+    }
+    if row.peer_features_invalid {
+        return Err("invalid peerFeatures type in registry record".into());
+    }
+    Ok(json!({
+        "id": row.id,
+        "kind": row.kind,
+        "protocol": row.peer_protocol,
+        "features": row.peer_features,
+        "redacted": !row.omitted_feature_indices.is_empty(),
+        "omitted_feature_indices": row.omitted_feature_indices,
+    }))
+}
 
 fn peer_features(args: &[String]) -> Result<Output> {
     let id = match args {
@@ -149,20 +179,18 @@ fn peer_features(args: &[String]) -> Result<Output> {
             .ok_or("expected --instance ID")?,
         _ => return Err("expected --instance ID".into()),
     };
+    if id.trim().is_empty() || id.chars().any(char::is_control) {
+        return Err("invalid --instance ID".into());
+    }
     let (sessions, _) = scan_registry(
         &resolve_sessions_dir()?,
+        None,
         None,
         None,
         current_uid(),
         query_live_process,
     )?;
-    let row = sessions
-        .into_iter()
-        .find(|row| row.id == id)
-        .ok_or("no matching live registry instance")?;
-    Ok(Output::Json(
-        json!({"id":row.id,"protocol":row.peer_protocol,"features":row.peer_features}),
-    ))
+    peer_features_from_sessions(sessions, id).map(Output::Json)
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -307,6 +335,9 @@ fn is_claude_comm(comm: &str) -> bool {
     if trimmed.is_empty() {
         return false;
     }
+    if trimmed.starts_with("claude ") {
+        return true;
+    }
     Path::new(trimmed)
         .file_name()
         .and_then(|name| name.to_str())
@@ -345,6 +376,44 @@ fn safe_token(value: Option<&Value>) -> Option<String> {
         return None;
     }
     Some(s.to_owned())
+}
+
+fn safe_feature_token(value: &Value) -> Option<String> {
+    let tok = safe_token(Some(value))?;
+    if tok.starts_with("sk-") {
+        return None;
+    }
+    Some(tok)
+}
+
+fn parse_peer_protocol(value: Option<&Value>) -> (Option<u64>, bool) {
+    match value {
+        None | Some(Value::Null) => (None, false),
+        Some(Value::Number(n)) => match n.as_u64() {
+            Some(v) => (Some(v), false),
+            None => (None, true),
+        },
+        Some(_) => (None, true),
+    }
+}
+
+fn parse_peer_features(value: Option<&Value>) -> (Option<Vec<String>>, Vec<usize>, bool) {
+    match value {
+        None | Some(Value::Null) => (None, Vec::new(), false),
+        Some(Value::Array(items)) => {
+            let mut kept = Vec::with_capacity(items.len());
+            let mut omitted = Vec::new();
+            for (idx, item) in items.iter().enumerate() {
+                if let Some(tok) = safe_feature_token(item) {
+                    kept.push(tok);
+                } else {
+                    omitted.push(idx);
+                }
+            }
+            (Some(kept), omitted, false)
+        }
+        Some(_) => (None, Vec::new(), true),
+    }
 }
 
 fn sanitize_name(value: Option<&Value>) -> Option<String> {
@@ -396,6 +465,7 @@ struct Skipped {
 #[derive(Debug, Clone)]
 struct DiscoveredSession {
     id: String,
+    kind: String,
     session_id: String,
     pid: u64,
     cwd: String,
@@ -406,7 +476,10 @@ struct DiscoveredSession {
     started_at: Option<i64>,
     updated_at: Option<i64>,
     peer_protocol: Option<u64>,
+    peer_protocol_invalid: bool,
     peer_features: Option<Vec<String>>,
+    omitted_feature_indices: Vec<usize>,
+    peer_features_invalid: bool,
     attachment_available: bool,
     attachment_reason: Option<&'static str>,
     attachment_socket: Option<String>,
@@ -419,7 +492,7 @@ impl DiscoveredSession {
             "session_id": self.session_id,
             "pid": self.pid,
             "cwd": self.cwd,
-            "kind": "interactive",
+            "kind": self.kind,
             "name": self.name,
             "status": self.status,
             "version": self.version,
@@ -448,6 +521,7 @@ fn discover_in_dir(
         sessions_dir,
         project_filter,
         socket_target,
+        Some("interactive"),
         expected_uid,
         probe_process,
     )?;
@@ -467,6 +541,7 @@ fn scan_registry(
     sessions_dir: &Path,
     project_filter: Option<&Path>,
     socket_target: Option<&SocketTarget>,
+    kind_filter: Option<&str>,
     expected_uid: u32,
     mut probe_process: impl FnMut(u64) -> Option<ProcessIdentity>,
 ) -> Result<(Vec<DiscoveredSession>, Skipped)> {
@@ -540,11 +615,11 @@ fn scan_registry(
                 skipped.invalid += 1;
                 continue;
             }
-            let Some(kind) = record.get("kind").and_then(Value::as_str) else {
+            let Some(kind) = safe_token(record.get("kind")) else {
                 skipped.invalid += 1;
                 continue;
             };
-            if kind != "interactive" {
+            if kind_filter.is_some_and(|expected| kind != expected) {
                 skipped.other_kind += 1;
                 continue;
             }
@@ -622,8 +697,14 @@ fn scan_registry(
                 None => (false, Some("inspector_not_activated_or_unspecified"), None),
             };
 
+            let (peer_protocol, peer_protocol_invalid) =
+                parse_peer_protocol(record.get("peerProtocol"));
+            let (peer_features, omitted_feature_indices, peer_features_invalid) =
+                parse_peer_features(record.get("peerFeatures"));
+
             sessions.push(DiscoveredSession {
-                id: format!("interactive:{pid}:{session_id}"),
+                id: format!("{kind}:{pid}:{session_id}"),
+                kind,
                 session_id,
                 pid,
                 cwd: canonical_cwd.to_string_lossy().into_owned(),
@@ -633,11 +714,11 @@ fn scan_registry(
                 entrypoint: safe_token(record.get("entrypoint")),
                 started_at: record.get("startedAt").and_then(Value::as_i64),
                 updated_at: record.get("updatedAt").and_then(Value::as_i64),
-                peer_protocol: record.get("peerProtocol").and_then(Value::as_u64),
-                peer_features: record
-                    .get("peerFeatures")
-                    .and_then(Value::as_array)
-                    .and_then(|items| items.iter().map(|item| safe_token(Some(item))).collect()),
+                peer_protocol,
+                peer_protocol_invalid,
+                peer_features,
+                omitted_feature_indices,
+                peer_features_invalid,
                 attachment_available,
                 attachment_reason,
                 attachment_socket,
@@ -756,9 +837,175 @@ mod tests {
         assert_eq!(info.lstart, "Sat Dec 19 21:11:58 2026");
         assert_eq!(info.comm, "claude");
         assert!(is_claude_comm("claude"));
+        assert!(is_claude_comm("claude bg-spare"));
         assert!(is_claude_comm("/opt/homebrew/bin/claude"));
         assert!(!is_claude_comm("claude-helper"));
         assert!(!is_claude_comm("sleep"));
+    }
+
+    #[test]
+    fn peer_features_preserves_non_interactive_kinds_and_redacts_per_element() {
+        let root = TempDir::new("peer-features");
+        let sessions_dir = root.0.join("sessions");
+        let proj = root.0.join("proj");
+        fs::create_dir_all(&sessions_dir).unwrap();
+        fs::create_dir_all(&proj).unwrap();
+
+        let uid = current_uid();
+        let start = "Sat Dec 19 21:11:58 2026";
+        let domain = expected_pid_domain();
+
+        // 1. Non-interactive bg record with mixed safe/unsafe/repeated peerFeatures.
+        write_session(
+            &sessions_dir,
+            2001,
+            json!({
+                "pid": 2001,
+                "sessionId": "aaaaaaaa-1111-4111-8111-111111111111",
+                "cwd": proj,
+                "procStart": start,
+                "kind": "bg",
+                "pidDomain": domain,
+                "peerProtocol": 1,
+                "peerFeatures": [
+                    "notify_idle",
+                    "https://secret.corp/endpoint",
+                    "notify_idle",
+                    "sk-ant-secret",
+                    42,
+                    "artifact_yield"
+                ]
+            }),
+        );
+        // 2. Interactive record with null peerFeatures.
+        write_session(
+            &sessions_dir,
+            2002,
+            json!({
+                "pid": 2002,
+                "sessionId": "bbbbbbbb-2222-4222-8222-222222222222",
+                "cwd": proj,
+                "procStart": start,
+                "kind": "interactive",
+                "pidDomain": domain,
+                "peerProtocol": 2,
+                "peerFeatures": null
+            }),
+        );
+        // 3. Record with malformed peerFeatures type fails closed when queried.
+        write_session(
+            &sessions_dir,
+            2003,
+            json!({
+                "pid": 2003,
+                "sessionId": "cccccccc-3333-4333-8333-333333333333",
+                "cwd": proj,
+                "procStart": start,
+                "kind": "bg",
+                "pidDomain": domain,
+                "peerProtocol": 1,
+                "peerFeatures": "not-an-array"
+            }),
+        );
+        // 4. Record with malformed peerProtocol type fails closed when queried.
+        write_session(
+            &sessions_dir,
+            2004,
+            json!({
+                "pid": 2004,
+                "sessionId": "dddddddd-4444-4444-8444-444444444444",
+                "cwd": proj,
+                "procStart": start,
+                "kind": "bg",
+                "pidDomain": domain,
+                "peerProtocol": "1",
+                "peerFeatures": ["notify_idle"]
+            }),
+        );
+
+        let mut procs = BTreeMap::new();
+        for (pid, comm) in [
+            (2001, "claude bg-spare"),
+            (2002, "claude"),
+            (2003, "claude bg-spare"),
+            (2004, "claude bg-spare"),
+        ] {
+            procs.insert(
+                pid,
+                ProcessIdentity {
+                    uid,
+                    lstart: start.into(),
+                    comm: comm.into(),
+                },
+            );
+        }
+
+        // discover_in_dir still filters to interactive only.
+        let disc = discover_in_dir(&sessions_dir, Some(&proj), None, uid, |pid| {
+            procs.get(&pid).cloned()
+        })
+        .unwrap();
+        assert_eq!(disc["sessions"].as_array().unwrap().len(), 1);
+        assert_eq!(disc["sessions"][0]["pid"], 2002);
+        assert_eq!(disc["skipped"]["other_kind"], 3);
+
+        let (all_sessions, _) =
+            scan_registry(&sessions_dir, None, None, None, uid, |pid| {
+                procs.get(&pid).cloned()
+            })
+            .unwrap();
+        let res_bg = peer_features_from_sessions(
+            all_sessions.clone(),
+            "bg:2001:aaaaaaaa-1111-4111-8111-111111111111",
+        )
+        .unwrap();
+        assert!(PEER_FEATURES_SHAPE.accepts(&res_bg));
+        assert_eq!(
+            res_bg,
+            json!({
+                "id": "bg:2001:aaaaaaaa-1111-4111-8111-111111111111",
+                "kind": "bg",
+                "protocol": 1,
+                "features": ["notify_idle", "notify_idle", "artifact_yield"],
+                "redacted": true,
+                "omitted_feature_indices": [1, 3, 4],
+            })
+        );
+        let serialized = res_bg.to_string();
+        assert!(!serialized.contains("secret.corp"));
+        assert!(!serialized.contains("sk-ant-secret"));
+
+        let res_null = peer_features_from_sessions(
+            all_sessions.clone(),
+            "interactive:2002:bbbbbbbb-2222-4222-8222-222222222222",
+        )
+        .unwrap();
+        assert_eq!(
+            res_null,
+            json!({
+                "id": "interactive:2002:bbbbbbbb-2222-4222-8222-222222222222",
+                "kind": "interactive",
+                "protocol": 2,
+                "features": null,
+                "redacted": false,
+                "omitted_feature_indices": [],
+            })
+        );
+
+        assert!(
+            peer_features_from_sessions(
+                all_sessions.clone(),
+                "bg:2003:cccccccc-3333-4333-8333-333333333333",
+            )
+            .is_err()
+        );
+        assert!(
+            peer_features_from_sessions(
+                all_sessions,
+                "bg:2004:dddddddd-4444-4444-8444-444444444444",
+            )
+            .is_err()
+        );
     }
 
     #[test]

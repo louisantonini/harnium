@@ -813,8 +813,10 @@ def check_permission_modes(trace_file: Path, srv: GatedControlsServer) -> None:
                 else:  # auto
                     assert "auto mode" in t_blob, t_res[0]
                     if mode == "print":
-                        assert res.returncode != 0 and not res.stdout, (res.returncode, res.stdout, res.stderr)
-                        assert "auto mode" in res.stderr.lower(), res.stderr
+                        out = parse_print_json(res)
+                        assert out["exit_code"] == 1, out
+                        assert "auto mode" in (out["stderr"] or "").lower(), out
+                        assert any(d.get("tool_name") == "Bash" for d in out["payload"].get("permission_denials", []))
                     else:
                         events, init_ev, final_ev = parse_stream_ndjson(res)
                         assert init_ev.get("permissionMode") == "auto", init_ev

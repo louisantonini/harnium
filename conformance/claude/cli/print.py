@@ -25,6 +25,8 @@ class FakeMessagesServer:
         self.unexpected = []
         self.reply_chunks = ["local-print-", "ok"]
         self.structured_payload = None
+        self.output_tokens = None
+        self.http_error = None
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -38,6 +40,15 @@ class FakeMessagesServer:
                     outer.unexpected.append((self.path, raw.decode("utf-8", "replace")))
                     self.send_response(404)
                     self.end_headers()
+                    return
+                if outer.http_error is not None:
+                    code, err_body = outer.http_error
+                    raw_err = json.dumps(err_body).encode()
+                    self.send_response(code)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raw_err)))
+                    self.end_headers()
+                    self.wfile.write(raw_err)
                     return
                 body = json.loads(raw)
                 outer.requests.append(dict(path=self.path, headers=dict(self.headers), body=body))
@@ -99,7 +110,11 @@ class FakeMessagesServer:
                     emit(
                         "message_delta",
                         delta=dict(stop_reason="end_turn", stop_sequence=None),
-                        usage=dict(output_tokens=max(1, len(outer.reply_chunks))),
+                        usage=dict(
+                            output_tokens=outer.output_tokens
+                            if outer.output_tokens is not None
+                            else max(1, len(outer.reply_chunks))
+                        ),
                     )
                 emit("message_stop")
 
@@ -225,10 +240,14 @@ def verify_real_claude():
         assert body["format"] == "json", body
         assert body["text"] == "local-print-ok", body
         assert body["is_error"] is False, body
+        assert body["exit_code"] == 0, body
+        assert body["stderr"] is None, body
+        assert body["errors"] is None, body
         assert body["subtype"] == "success", body
         assert body["stop_reason"] == "end_turn", body
         assert isinstance(body["session_id"], str) and body["session_id"], body
         assert body["payload"]["type"] == "result", body["payload"]
+        assert json.loads(body["raw"]) == body["payload"], body
         assert body["usage"]["input_tokens"] == 11, body["usage"]
 
         req1 = srv.requests[-1]["body"]
@@ -263,6 +282,7 @@ def verify_real_claude():
         text_body = json.loads(res_text.stdout)["result"]
         assert text_body["format"] == "text", text_body
         assert text_body["text"] == "plain-text-reply", text_body
+        assert text_body["exit_code"] == 0, text_body
         assert text_body["payload"] is None, text_body
         req2 = srv.requests[-1]["body"]
         assert "replace-system-marker-beta" in json.dumps(req2.get("system", "")), req2.get("system")
@@ -354,6 +374,117 @@ def verify_real_claude():
 
         req_stream = srv.requests[-1]["body"]
         assert probe_stream in json.dumps(req_stream.get("messages", [])), req_stream.get("messages")
+
+        # 6. Native error-result parity: budget exhaustion & structured-output retry exhaustion & API 400.
+        # 6a. Budget exhaustion (is_error=true, exit_code=1, errors[] without result string).
+        srv.reply_chunks = ["budget-probe-reply"]
+        srv.output_tokens = 100000
+        try:
+            native_budget = subprocess.run(
+                ["claude", "-p", "--output-format", "json", "--max-budget-usd", "0.00001", "--no-session-persistence", "budget"],
+                cwd=home, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20,
+            )
+            assert native_budget.returncode == 1, native_budget
+            native_budget_json = json.loads(native_budget.stdout)
+
+            hc_budget = run_cli(
+                ["claude", "cli", "print", "--max-budget-usd", "0.00001", "--no-session-persistence", "budget"],
+                env=env, cwd=home,
+            )
+            assert hc_budget.returncode == 0, (hc_budget.returncode, hc_budget.stderr, hc_budget.stdout)
+            b_res = json.loads(hc_budget.stdout)["result"]
+            assert b_res["is_error"] is True and b_res["exit_code"] == native_budget.returncode, b_res
+            assert b_res["subtype"] == native_budget_json["subtype"] == "error_max_budget_usd", b_res
+            assert b_res["stop_reason"] == native_budget_json["stop_reason"], b_res
+            assert b_res["errors"] == native_budget_json["errors"], b_res
+            assert b_res["text"] is None, b_res
+            assert isinstance(b_res["session_id"], str) and b_res["session_id"], b_res
+            assert b_res["usage"] == native_budget_json["usage"], b_res
+            assert json.loads(b_res["raw"]) == b_res["payload"], b_res
+            assert b_res["payload"]["modelUsage"] == native_budget_json["modelUsage"], b_res
+
+            # Same budget exhaustion in cli.print.stream must emit every event including terminal result in native order.
+            native_b_stream = subprocess.run(
+                ["claude", "-p", "--output-format", "stream-json", "--verbose", "--max-budget-usd", "0.00001", "--no-session-persistence", "budget"],
+                cwd=home, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20,
+            )
+            assert native_b_stream.returncode == 1, native_b_stream
+            native_b_events = [json.loads(l) for l in native_b_stream.stdout.splitlines() if l.strip()]
+
+            hc_b_stream = run_cli(
+                ["claude", "cli", "print", "stream", "--max-budget-usd", "0.00001", "--no-session-persistence", "budget"],
+                env=env, cwd=home,
+            )
+            assert hc_b_stream.returncode != 0, (hc_b_stream.returncode, hc_b_stream.stdout, hc_b_stream.stderr)
+            assert "maximum budget" in hc_b_stream.stderr.lower(), hc_b_stream.stderr
+            hc_b_events = [json.loads(l)["result"] for l in hc_b_stream.stdout.splitlines() if l.strip()]
+            assert [e["type"] for e in hc_b_events] == [e["type"] for e in native_b_events], (hc_b_events, native_b_events)
+            assert hc_b_events[-1]["type"] == "result", hc_b_events[-1]
+            assert hc_b_events[-1]["event"]["is_error"] is True, hc_b_events[-1]
+            assert hc_b_events[-1]["event"]["subtype"] == "error_max_budget_usd", hc_b_events[-1]
+            assert hc_b_events[-1]["event"]["errors"] == native_b_events[-1]["errors"], hc_b_events[-1]
+            assert hc_b_events[-1]["event"]["usage"] == native_b_events[-1]["usage"], hc_b_events[-1]
+        finally:
+            srv.output_tokens = None
+
+        # 6b. Structured output retry exhaustion (multiplicity + error_max_structured_output_retries).
+        strict_schema = json.dumps({"type": "object", "properties": {"count": {"type": "number"}}, "required": ["count"]})
+        srv.structured_payload = {"count": "not-a-number"}
+        try:
+            native_so_err = subprocess.run(
+                ["claude", "-p", "--output-format", "stream-json", "--verbose", "--json-schema", strict_schema, "--no-session-persistence", "fail structured"],
+                cwd=home, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20,
+            )
+            assert native_so_err.returncode == 1, native_so_err
+            native_so_events = [json.loads(l) for l in native_so_err.stdout.splitlines() if l.strip()]
+
+            hc_so_json = run_cli(
+                ["claude", "cli", "print", "--json-schema", strict_schema, "--no-session-persistence", "fail structured"],
+                env=env, cwd=home,
+            )
+            assert hc_so_json.returncode == 0, hc_so_json.stderr
+            so_res = json.loads(hc_so_json.stdout)["result"]
+            assert so_res["is_error"] is True and so_res["exit_code"] == 1, so_res
+            assert so_res["subtype"] == "error_max_structured_output_retries", so_res
+            assert so_res["payload"]["num_turns"] == native_so_events[-1]["num_turns"], so_res
+            assert so_res["errors"], so_res
+
+            hc_so_stream = run_cli(
+                ["claude", "cli", "print", "stream", "--json-schema", strict_schema, "--no-session-persistence", "fail structured"],
+                env=env, cwd=home,
+            )
+            assert hc_so_stream.returncode != 0, hc_so_stream.stdout
+            hc_so_events = [json.loads(l)["result"] for l in hc_so_stream.stdout.splitlines() if l.strip()]
+            assert [e["type"] for e in hc_so_events] == [e["type"] for e in native_so_events], (
+                [e["type"] for e in hc_so_events],
+                [e["type"] for e in native_so_events],
+            )
+            assert hc_so_events[-1]["type"] == "result" and hc_so_events[-1]["event"]["is_error"] is True
+            assert hc_so_events[-1]["event"]["subtype"] == "error_max_structured_output_retries"
+        finally:
+            srv.structured_payload = None
+
+        # 6c. API 400 error preserves result text, api_error_status, session_id, exit_code.
+        srv.http_error = (400, {"type": "error", "error": {"type": "invalid_request_error", "message": "bad-request-400"}})
+        try:
+            hc_400 = run_cli(
+                ["claude", "cli", "print", "--no-session-persistence", "api-400"],
+                env=env, cwd=home,
+            )
+            assert hc_400.returncode == 0, hc_400.stderr
+            r400 = json.loads(hc_400.stdout)["result"]
+            assert r400["is_error"] is True and r400["exit_code"] == 1, r400
+            assert "bad-request-400" in (r400["text"] or ""), r400
+            assert r400["payload"]["api_error_status"] == 400, r400
+        finally:
+            srv.http_error = None
+
+        # 6d. Negative invalid input fails closed without hitting server.
+        req_count_before = len(srv.requests)
+        bad_schema = run_cli(["claude", "cli", "print", "--json-schema", "[]", "bad"], env=env, cwd=home)
+        assert bad_schema.returncode != 0 and not bad_schema.stdout, bad_schema
+        assert len(srv.requests) == req_count_before
+
         assert not srv.unexpected, srv.unexpected
 
         # Verify trace receipts recorded both cli.print and cli.print.stream.

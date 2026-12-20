@@ -90,12 +90,7 @@ exit 1
     let stdout = String::from_utf8(out.stdout).unwrap();
     for forbidden in [
         "alice",
-        "projectsDirectory",
-        "configDirectory",
-        "authMethod",
-        "analyticsDisabled",
-        "loginExpiresAt",
-        "consoleProfileSignInOffered",
+        "/Users/alice",
         "secret-stderr-user@example.com",
     ] {
         assert!(!stdout.contains(forbidden), "leaked {forbidden}: {stdout}");
@@ -115,7 +110,13 @@ exit 1
         body["result"],
         json!({
             "logged_in": false,
-            "provider": "firstParty"
+            "auth_method": "none",
+            "provider": "firstParty",
+            "analytics_disabled": true,
+            "login_expires_at": null,
+            "console_profile_sign_in_offered": true,
+            "redacted": true,
+            "redacted_fields": ["configDirectory", "projectsDirectory"],
         })
     );
     assert_eq!(
@@ -166,7 +167,6 @@ exit 0
         "enterprise",
         "keychain",
         "sk-ant-never-leak",
-        "claude.ai",
     ] {
         assert!(!stdout.contains(forbidden), "leaked {forbidden}: {stdout}");
     }
@@ -175,15 +175,28 @@ exit 0
         body["result"],
         json!({
             "logged_in": true,
-            "provider": "bedrock"
+            "auth_method": "claude.ai",
+            "provider": "bedrock",
+            "analytics_disabled": null,
+            "login_expires_at": null,
+            "console_profile_sign_in_offered": null,
+            "redacted": true,
+            "redacted_fields": [
+                "apiKeySource",
+                "email",
+                "orgId",
+                "orgName",
+                "subscriptionType",
+                "token",
+            ],
         })
     );
 
-    // Unrecognized/custom provider string must be redacted to null.
+    // Unrecognized/custom provider string must be redacted to null with explicit redacted indicator.
     write_fake_claude(
         &root,
         r#"
-printf '{"loggedIn":true,"apiProvider":"https://corp.internal/gateway"}\n'
+printf '{"loggedIn":true,"authMethod":"oauth_token","apiProvider":"https://corp.internal/gateway","analyticsDisabled":false}\n'
 exit 0
 "#,
     );
@@ -196,7 +209,13 @@ exit 0
         body["result"],
         json!({
             "logged_in": true,
-            "provider": null
+            "auth_method": "oauth_token",
+            "provider": null,
+            "analytics_disabled": false,
+            "login_expires_at": null,
+            "console_profile_sign_in_offered": null,
+            "redacted": true,
+            "redacted_fields": ["apiProvider"],
         })
     );
 

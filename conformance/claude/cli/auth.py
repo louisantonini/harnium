@@ -59,16 +59,30 @@ def run_test(root: Path, port: int) -> None:
         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
     )
 
-    def invoke(*args, timeout: float = 20.0):
+    def invoke(*args, env_override: dict | None = None, timeout: float = 20.0):
+        run_env = env if env_override is None else {**env, **env_override}
         return subprocess.run(
             [*harnctl, *args],
             cwd=root,
-            env=env,
+            env=run_env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
             timeout=timeout,
             text=True,
         )
+
+    def native_auth_status(env_override: dict | None = None) -> dict:
+        run_env = env if env_override is None else {**env, **env_override}
+        proc = subprocess.run(
+            ["claude", "auth", "status", "--json"],
+            cwd=root,
+            env=run_env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=20.0,
+            text=True,
+        )
+        return json.loads(proc.stdout)
 
     # 1. Verify bindings discovery reports cli.auth.status cleanly.
     caps_proc = invoke("bindings")
@@ -81,43 +95,65 @@ def run_test(root: Path, port: int) -> None:
     assert auth_cap["command"] == "cli auth status", auth_cap
     assert auth_cap["implementation"]["id"] == "cli", auth_cap
 
-    # 2. Run read-only auth status in the logged-out isolated fake home.
-    TrafficSink.hits.clear()
-    status_proc = invoke("cli", "auth", "status")
-    assert status_proc.returncode == 0, (status_proc.returncode, status_proc.stderr, status_proc.stdout)
-    assert status_proc.stderr == "", status_proc.stderr
-    assert TrafficSink.hits == [], f"unexpected network traffic: {TrafficSink.hits}"
+    # 2. Compare logged-out and dummy logged-in / provider states against native oracle.
+    expected_keys = {
+        "logged_in",
+        "auth_method",
+        "provider",
+        "analytics_disabled",
+        "login_expires_at",
+        "console_profile_sign_in_offered",
+        "redacted",
+        "redacted_fields",
+    }
+    cases = [
+        ("logged_out", {}),
+        ("oauth_dummy", {"ANTHROPIC_AUTH_TOKEN": "local-dummy-token-secret"}),
+        ("bedrock_dummy", {"CLAUDE_CODE_USE_BEDROCK": "1"}),
+        ("mantle_dummy", {"CLAUDE_CODE_USE_MANTLE": "1"}),
+    ]
+    for label, extra_env in cases:
+        TrafficSink.hits.clear()
+        native_doc = native_auth_status(extra_env)
+        status_proc = invoke("cli", "auth", "status", env_override=extra_env)
+        assert status_proc.returncode == 0, (label, status_proc.returncode, status_proc.stderr, status_proc.stdout)
+        assert status_proc.stderr == "", (label, status_proc.stderr)
+        assert TrafficSink.hits == [], f"{label}: unexpected network traffic: {TrafficSink.hits}"
 
-    body = json.loads(status_proc.stdout)
-    assert body["meta"] == {
-        "harness": "claude",
-        "namespace": "cli", "binding": "cli.auth.status",
-        "implementation": "cli",
-        "outcome": "observed",
-    }, body
-    result = body["result"]
-    assert set(result.keys()) == {"logged_in", "provider"}, result
-    assert result["logged_in"] is False, result
-    assert result["provider"] == "firstParty", result
+        body = json.loads(status_proc.stdout)
+        assert body["meta"] == {
+            "harness": "claude",
+            "namespace": "cli", "binding": "cli.auth.status",
+            "implementation": "cli",
+            "outcome": "observed",
+        }, (label, body)
+        result = body["result"]
+        assert set(result.keys()) == expected_keys, (label, result)
+        assert result["logged_in"] is native_doc["loggedIn"], (label, result, native_doc)
+        assert result["auth_method"] == native_doc.get("authMethod"), (label, result, native_doc)
+        assert result["provider"] == native_doc.get("apiProvider"), (label, result, native_doc)
+        assert result["analytics_disabled"] is native_doc.get("analyticsDisabled"), (label, result, native_doc)
+        assert result["login_expires_at"] == native_doc.get("loginExpiresAt"), (label, result, native_doc)
+        assert result["console_profile_sign_in_offered"] == native_doc.get("consoleProfileSignInOffered"), (
+            label,
+            result,
+            native_doc,
+        )
+        assert result["redacted"] is True, (label, result)
+        assert result["redacted_fields"] == ["configDirectory", "projectsDirectory"], (label, result)
 
-    # 3. Verify no identifying paths, account fields, or extra native metadata appear in output.
-    raw = status_proc.stdout
-    for forbidden in (
-        str(root),
-        str(home),
-        str(config),
-        "projectsDirectory",
-        "configDirectory",
-        "authMethod",
-        "analyticsDisabled",
-        "loginExpiresAt",
-        "consoleProfileSignInOffered",
-        "email",
-        "orgId",
-        "orgName",
-        "subscriptionType",
-    ):
-        assert forbidden not in raw, (forbidden, raw)
+        raw = status_proc.stdout
+        for forbidden in (
+            str(root),
+            str(home),
+            str(config),
+            "local-dummy-token-secret",
+            "email",
+            "orgId",
+            "orgName",
+            "subscriptionType",
+        ):
+            assert forbidden not in raw, (label, forbidden, raw)
 
     # 4. Verify help works cleanly and invalid arguments fail closed with empty stdout.
     help_proc = invoke("cli", "auth", "status", "--help")

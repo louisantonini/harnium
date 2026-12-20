@@ -45,8 +45,17 @@ if mode == "bad_json":
     print("not-json")
     sys.exit(0)
 if mode == "result_error":
-    print(json.dumps({{"type": "result", "subtype": "error", "is_error": True, "result": "budget cap hit", "session_id": "s1"}}))
-    sys.exit(0)
+    print(json.dumps({{
+        "type": "result",
+        "subtype": "error_max_budget_usd",
+        "is_error": True,
+        "errors": ["budget cap hit"],
+        "session_id": "s1",
+        "stop_reason": "end_turn",
+        "structured_output": {{"partial": 1}},
+        "usage": {{"input_tokens": 3, "output_tokens": 2}},
+    }}))
+    sys.exit(1)
 if mode == "nonzero":
     sys.stderr.write("mock claude fatal\\n")
     sys.exit(2)
@@ -59,8 +68,16 @@ if mode == "stream_truncated":
     sys.exit(0)
 if mode == "stream_error_result":
     print(json.dumps({{"type": "system", "subtype": "init", "session_id": "s1"}}))
-    print(json.dumps({{"type": "result", "subtype": "error", "is_error": True, "result": "stream err", "session_id": "s1"}}))
-    sys.exit(0)
+    print(json.dumps({{
+        "type": "result",
+        "subtype": "error_max_budget_usd",
+        "is_error": True,
+        "errors": ["stream err"],
+        "session_id": "s1",
+        "stop_reason": "end_turn",
+        "usage": {{"input_tokens": 4, "output_tokens": 1}},
+    }}))
+    sys.exit(1)
 sys.exit(0)
 """,
             encoding="utf-8",
@@ -99,10 +116,25 @@ sys.exit(0)
             assert failed.returncode != 0 and not failed.stdout, (bad, failed.returncode, failed.stderr)
         assert not calls.exists(), "invalid print/stream args must fail before spawning claude"
 
-        # Fail-closed runtime error modes for cli.print.
+        # cli.print preserves valid JSON result payloads even on is_error=true and exit!=0.
+        mode_file.write_text("result_error", encoding="utf-8")
+        err_doc_proc = run_cli(["claude", "--trace", "cli", "print", "hello"], env=env, cwd=work)
+        assert err_doc_proc.returncode == 0, (err_doc_proc.returncode, err_doc_proc.stderr)
+        err_doc = json.loads(err_doc_proc.stdout)
+        assert err_doc["meta"] == dict(
+            harness="claude", namespace="cli", binding="cli.print", implementation="cli", outcome="dispatched"
+        ), err_doc["meta"]
+        err_res = err_doc["result"]
+        assert err_res["is_error"] is True and err_res["exit_code"] == 1, err_res
+        assert err_res["session_id"] == "s1" and err_res["subtype"] == "error_max_budget_usd", err_res
+        assert err_res["stop_reason"] == "end_turn" and err_res["errors"] == ["budget cap hit"], err_res
+        assert err_res["structured_output"] == {"partial": 1}, err_res
+        assert err_res["usage"] == {"input_tokens": 3, "output_tokens": 2}, err_res
+        assert err_res["payload"]["errors"] == ["budget cap hit"], err_res
+
+        # Fail-closed runtime error modes for cli.print (non-JSON / nonzero without JSON result).
         for mode, expected_err in (
             ("bad_json", "invalid JSON"),
-            ("result_error", "budget cap hit"),
             ("nonzero", "mock claude fatal"),
         ):
             mode_file.write_text(mode, encoding="utf-8")
@@ -115,6 +147,7 @@ sys.exit(0)
             ], (mode, traces)
 
         # Fail-closed runtime error modes for cli.print.stream.
+        # Note: stream_error_result MUST still emit the terminal result event in native order before failing.
         for mode, expected_err in (
             ("stream_bad_jsonl", "invalid JSONL"),
             ("stream_truncated", "without a terminal result event"),
@@ -125,6 +158,14 @@ sys.exit(0)
             failed = run_cli(["claude", "--trace", "cli", "print", "stream", "hello"], env=env, cwd=work)
             assert failed.returncode != 0, (mode, failed.stdout, failed.stderr)
             assert expected_err in failed.stderr, (mode, failed.stderr)
+            if mode == "stream_error_result":
+                streamed = [json.loads(l)["result"] for l in failed.stdout.splitlines() if l.strip()]
+                assert [e["type"] for e in streamed] == ["system", "result"], streamed
+                assert streamed[1]["session_id"] == "s1", streamed[1]
+                assert streamed[1]["subtype"] == "error_max_budget_usd", streamed[1]
+                assert streamed[1]["event"]["is_error"] is True, streamed[1]
+                assert streamed[1]["event"]["errors"] == ["stream err"], streamed[1]
+                assert streamed[1]["event"]["usage"] == {"input_tokens": 4, "output_tokens": 1}, streamed[1]
             traces = [json.loads(l) for l in failed.stderr.splitlines() if l.startswith("{")]
             assert traces == [
                 dict(harness="claude", namespace="cli", binding="cli.print.stream", implementation="cli", outcome="unknown")

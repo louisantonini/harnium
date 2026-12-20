@@ -61,10 +61,26 @@ def _check_auth_status(native_proc, harnctl_proc):
     }, doc["meta"]
     result = doc["result"]
     native_json = json.loads(native_proc.stdout)
-    assert set(result.keys()) == {"logged_in", "provider"}, result
+    assert set(result.keys()) == {
+        "logged_in",
+        "auth_method",
+        "provider",
+        "analytics_disabled",
+        "login_expires_at",
+        "console_profile_sign_in_offered",
+        "redacted",
+        "redacted_fields",
+    }, result
     assert result["logged_in"] is False and native_json.get("loggedIn") is False, (result, native_json)
+    assert result["auth_method"] == native_json.get("authMethod"), (result, native_json)
     assert result["provider"] == native_json.get("apiProvider"), (result, native_json)
-    for forbidden in ("projectsDirectory", "configDirectory", "authMethod", "email", "orgId", "orgName"):
+    assert result["analytics_disabled"] == native_json.get("analyticsDisabled"), (result, native_json)
+    assert result["redacted"] is True, result
+    assert result["redacted_fields"] == ["configDirectory", "projectsDirectory"], result
+    for key in ("projectsDirectory", "configDirectory"):
+        if key in native_json:
+            assert str(native_json[key]) not in harnctl_proc.stdout, (key, harnctl_proc.stdout)
+    for forbidden in ("email", "orgId", "orgName"):
         assert forbidden not in harnctl_proc.stdout, (forbidden, harnctl_proc.stdout)
 
 

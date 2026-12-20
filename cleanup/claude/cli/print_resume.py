@@ -620,7 +620,14 @@ def _verify_mode(mode: str, trace_file: Path) -> None:
             cwd=project,
             env=env,
         )
-        assert bad_resume.returncode != 0 and bad_resume.stdout == "", (bad_resume.returncode, bad_resume.stdout)
+        assert bad_resume.returncode != 0, (bad_resume.returncode, bad_resume.stdout, bad_resume.stderr)
+        if mode == "print":
+            assert bad_resume.stdout == "", bad_resume.stdout
+        else:
+            err_events = [json.loads(l)["result"] for l in bad_resume.stdout.splitlines() if l.strip()]
+            assert len(err_events) == 1 and err_events[0]["type"] == "result", err_events
+            assert err_events[0]["event"]["is_error"] is True, err_events[0]
+            assert missing_sid in json.dumps(err_events[0]["event"].get("errors", [])), err_events[0]
         assert srv.snap() == req_pre_neg
         assert set(_transcript_map(config).keys()) == {orig_sid, sib_sid, fork_sid}
         assert orig_path.read_bytes() == orig_bytes_after_resume

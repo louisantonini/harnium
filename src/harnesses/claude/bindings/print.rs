@@ -18,6 +18,9 @@ pub const PRINT_RESULT_SHAPE: Shape = Shape::Object(&[
     ("stop_reason", Shape::Nullable(&Shape::String)),
     ("subtype", Shape::Nullable(&Shape::String)),
     ("is_error", Shape::Boolean),
+    ("exit_code", Shape::Integer),
+    ("stderr", Shape::Nullable(&Shape::String)),
+    ("errors", Shape::Any),
     ("structured_output", Shape::Any),
     ("usage", Shape::Any),
     ("payload", Shape::Any),
@@ -461,27 +464,66 @@ fn build_stream_args(args: &[String]) -> Result<Vec<String>> {
     Ok(native)
 }
 
+fn extract_result_error(value: &Value) -> Option<String> {
+    if let Some(msg) = value
+        .get("result")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(msg.to_owned());
+    }
+    if let Some(errors) = value.get("errors").and_then(Value::as_array) {
+        let msgs: Vec<&str> = errors
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        if !msgs.is_empty() {
+            return Some(msgs.join("; "));
+        }
+    }
+    None
+}
+
 fn format_failure(status: std::process::ExitStatus, stderr: &str, stdout: &str) -> String {
     let err = stderr.trim();
     if !err.is_empty() {
         return format!("claude --print failed ({status}): {err}");
     }
-    if let Ok(parsed) = serde_json::from_str::<Value>(stdout.trim())
-        && let Some(msg) = parsed.get("result").and_then(Value::as_str)
-        && !msg.trim().is_empty()
-    {
-        return format!("claude --print failed ({status}): {}", msg.trim());
+    let out = stdout.trim();
+    if !out.is_empty() {
+        if let Ok(parsed) = serde_json::from_str::<Value>(out)
+            && let Some(msg) = extract_result_error(&parsed)
+        {
+            return format!("claude --print failed ({status}): {msg}");
+        }
+        return format!("claude --print failed ({status}): {out}");
     }
     format!("claude --print failed ({status})")
 }
 
-fn parse_print_output(format: &str, raw: String) -> Result<Value> {
+fn optional_string_field(payload: &Value, key: &str) -> Result<Value> {
+    match payload.get(key) {
+        None | Some(Value::Null) => Ok(Value::Null),
+        Some(Value::String(s)) => Ok(Value::String(s.clone())),
+        _ => Err(format!("claude --print JSON payload has non-string {key}").into()),
+    }
+}
+
+fn parse_print_output(format: &str, raw: &str, exit_code: i32, stderr: &str) -> Result<Value> {
+    let stderr_value = if stderr.is_empty() {
+        Value::Null
+    } else {
+        Value::String(stderr.to_owned())
+    };
     match format {
         "text" => {
             let trimmed = raw
                 .strip_suffix("\r\n")
                 .or_else(|| raw.strip_suffix('\n'))
-                .unwrap_or(&raw)
+                .unwrap_or(raw)
                 .to_owned();
             Ok(json!({
                 "format": "text",
@@ -491,6 +533,9 @@ fn parse_print_output(format: &str, raw: String) -> Result<Value> {
                 "stop_reason": Value::Null,
                 "subtype": Value::Null,
                 "is_error": false,
+                "exit_code": exit_code,
+                "stderr": stderr_value,
+                "errors": Value::Null,
                 "structured_output": Value::Null,
                 "usage": Value::Null,
                 "payload": Value::Null,
@@ -513,36 +558,16 @@ fn parse_print_output(format: &str, raw: String) -> Result<Value> {
                 .get("is_error")
                 .and_then(Value::as_bool)
                 .ok_or("claude --print JSON payload missing boolean is_error")?;
-            if is_error {
-                let detail = payload
-                    .get("result")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or("print turn returned is_error=true");
-                return Err(format!("claude --print failed: {detail}").into());
-            }
-            let session_id = payload
-                .get("session_id")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .ok_or("claude --print JSON payload missing session_id")?
-                .to_owned();
-            let text = match payload.get("result") {
-                None | Some(Value::Null) => Value::Null,
-                Some(Value::String(s)) => Value::String(s.clone()),
-                _ => return Err("claude --print JSON payload has non-string result".into()),
+            let session_id = match optional_string_field(&payload, "session_id")? {
+                Value::String(s) if !s.is_empty() => Value::String(s),
+                Value::Null if is_error => Value::Null,
+                Value::String(_) if is_error => Value::Null,
+                _ => return Err("claude --print JSON payload missing session_id".into()),
             };
-            let stop_reason = match payload.get("stop_reason") {
-                None | Some(Value::Null) => Value::Null,
-                Some(Value::String(s)) => Value::String(s.clone()),
-                _ => return Err("claude --print JSON payload has non-string stop_reason".into()),
-            };
-            let subtype = match payload.get("subtype") {
-                None | Some(Value::Null) => Value::Null,
-                Some(Value::String(s)) => Value::String(s.clone()),
-                _ => return Err("claude --print JSON payload has non-string subtype".into()),
-            };
+            let text = optional_string_field(&payload, "result")?;
+            let stop_reason = optional_string_field(&payload, "stop_reason")?;
+            let subtype = optional_string_field(&payload, "subtype")?;
+            let errors = payload.get("errors").cloned().unwrap_or(Value::Null);
             let structured_output = payload
                 .get("structured_output")
                 .cloned()
@@ -555,7 +580,10 @@ fn parse_print_output(format: &str, raw: String) -> Result<Value> {
                 "session_id": session_id,
                 "stop_reason": stop_reason,
                 "subtype": subtype,
-                "is_error": false,
+                "is_error": is_error,
+                "exit_code": exit_code,
+                "stderr": stderr_value,
+                "errors": errors,
                 "structured_output": structured_output,
                 "usage": usage,
                 "payload": payload,
@@ -577,10 +605,26 @@ fn run_print(args: &[String]) -> Result<Output> {
         },
     )?;
     let stdout = String::from_utf8(stdout_buf)?;
+    let Some(exit_code) = status.code() else {
+        return Err(format_failure(status, &stderr, &stdout).into());
+    };
+    if format == "json" {
+        match parse_print_output(&format, &stdout, exit_code, &stderr) {
+            Ok(parsed) => return Ok(Output::Json(parsed)),
+            Err(parse_err) => {
+                if !status.success() {
+                    return Err(format_failure(status, &stderr, &stdout).into());
+                }
+                return Err(parse_err);
+            }
+        }
+    }
     if !status.success() {
         return Err(format_failure(status, &stderr, &stdout).into());
     }
-    Ok(Output::Json(parse_print_output(&format, stdout)?))
+    Ok(Output::Json(parse_print_output(
+        &format, &stdout, exit_code, &stderr,
+    )?))
 }
 
 fn parse_stream_event(line: &str) -> Result<(Value, bool, Option<String>)> {
@@ -595,26 +639,15 @@ fn parse_stream_event(line: &str) -> Result<(Value, bool, Option<String>)> {
         .filter(|s| !s.is_empty())
         .ok_or("claude print stream event missing non-empty string type")?
         .to_owned();
-    let subtype = match event.get("subtype") {
-        None | Some(Value::Null) => Value::Null,
-        Some(Value::String(s)) => Value::String(s.clone()),
-        _ => return Err("claude print stream event has non-string subtype".into()),
-    };
-    let session_id = match event.get("session_id") {
-        None | Some(Value::Null) => Value::Null,
-        Some(Value::String(s)) => Value::String(s.clone()),
-        _ => return Err("claude print stream event has non-string session_id".into()),
-    };
+    let subtype = optional_string_field(&event, "subtype")?;
+    let session_id = optional_string_field(&event, "session_id")?;
     let is_result = event_type == "result";
     let result_error = if is_result && event.get("is_error").and_then(Value::as_bool) == Some(true)
     {
-        let detail = event
-            .get("result")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or("print stream returned is_error=true");
-        Some(detail.to_owned())
+        Some(
+            extract_result_error(&event)
+                .unwrap_or_else(|| "print stream returned is_error=true".to_owned()),
+        )
     } else {
         None
     };
@@ -646,7 +679,6 @@ fn emit_stream_line(
     }
     if err_msg.is_some() {
         *result_error = err_msg;
-        return Ok(());
     }
     let record = json!({
         "meta": {
@@ -681,7 +713,8 @@ fn run_stream(args: &[String]) -> Result<Output> {
                 emit_stream_line(line, &mut saw_result, &mut result_error, &mut out)?;
             }
             Ok(())
-        })?;
+        },
+    )?;
     if !line_buf.is_empty() {
         let line = std::str::from_utf8(&line_buf)?;
         emit_stream_line(line, &mut saw_result, &mut result_error, &mut out)?;
@@ -689,7 +722,12 @@ fn run_stream(args: &[String]) -> Result<Output> {
     drop(out);
 
     if !status.success() {
-        return Err(format_failure(status, &stderr_text, "").into());
+        if !stderr_text.trim().is_empty() || result_error.is_none() {
+            return Err(format_failure(status, &stderr_text, "").into());
+        }
+        if let Some(detail) = result_error {
+            return Err(format!("claude --print failed ({status}): {detail}").into());
+        }
     }
     if let Some(detail) = result_error {
         return Err(format!("claude print stream failed: {detail}").into());
@@ -871,11 +909,13 @@ mod tests {
 
     #[test]
     fn parses_print_outputs_and_fails_closed() {
-        let text = parse_print_output("text", "hello world\n".into()).unwrap();
+        let text = parse_print_output("text", "hello world\n", 0, "").unwrap();
         assert!(PRINT_RESULT_SHAPE.accepts(&text));
         assert_eq!(text["format"], "text");
         assert_eq!(text["text"], "hello world");
         assert_eq!(text["raw"], "hello world\n");
+        assert_eq!(text["exit_code"], 0);
+        assert!(text["stderr"].is_null());
 
         let ok_json = json!({
             "type": "result",
@@ -888,29 +928,74 @@ mod tests {
             "usage": {"input_tokens": 5, "output_tokens": 2}
         })
         .to_string();
-        let parsed = parse_print_output("json", ok_json).unwrap();
+        let parsed = parse_print_output("json", &ok_json, 0, "").unwrap();
         assert!(PRINT_RESULT_SHAPE.accepts(&parsed));
         assert_eq!(parsed["text"], "ok");
+        assert_eq!(parsed["exit_code"], 0);
         assert_eq!(parsed["structured_output"], json!({"answer": "42"}));
+
+        let err_json = json!({
+            "type": "result",
+            "subtype": "error_max_structured_output_retries",
+            "is_error": true,
+            "errors": ["Failed to provide valid structured output"],
+            "session_id": "11111111-2222-4333-8444-555555555555",
+            "stop_reason": "tool_use",
+            "terminal_reason": "structured_output_retry_exhausted",
+            "usage": {"input_tokens": 50, "output_tokens": 25},
+            "structured_output": {"partial": true}
+        })
+        .to_string();
+        let parsed_err = parse_print_output("json", &err_json, 1, "warn\n").unwrap();
+        assert!(PRINT_RESULT_SHAPE.accepts(&parsed_err));
+        assert_eq!(parsed_err["is_error"], true);
+        assert_eq!(parsed_err["exit_code"], 1);
+        assert_eq!(parsed_err["stderr"], "warn\n");
+        assert_eq!(parsed_err["subtype"], "error_max_structured_output_retries");
+        assert_eq!(parsed_err["stop_reason"], "tool_use");
+        assert_eq!(
+            parsed_err["errors"],
+            json!(["Failed to provide valid structured output"])
+        );
+        assert_eq!(parsed_err["structured_output"], json!({"partial": true}));
+        assert_eq!(parsed_err["usage"]["output_tokens"], 25);
+        assert_eq!(
+            parsed_err["payload"]["terminal_reason"],
+            "structured_output_retry_exhausted"
+        );
+        assert_eq!(parsed_err["raw"], err_json);
+
+        // Fatal startup error result without session_id still preserves payload when is_error=true.
+        let no_sid_err = json!({
+            "type": "result",
+            "subtype": "error_during_execution",
+            "is_error": true,
+            "errors": ["startup failed"]
+        })
+        .to_string();
+        let parsed_no_sid = parse_print_output("json", &no_sid_err, 1, "").unwrap();
+        assert!(PRINT_RESULT_SHAPE.accepts(&parsed_no_sid));
+        assert!(parsed_no_sid["session_id"].is_null());
+        assert_eq!(parsed_no_sid["errors"], json!(["startup failed"]));
 
         for bad in [
             "",
             "not json",
             "[]",
             r#"{"type":"assistant","is_error":false,"session_id":"s1"}"#,
-            r#"{"type":"result","is_error":true,"result":"budget exceeded","session_id":"s1"}"#,
             r#"{"type":"result","is_error":false}"#,
             r#"{"type":"result","session_id":"s1"}"#,
+            r#"{"type":"result","is_error":false,"session_id":123}"#,
         ] {
             assert!(
-                parse_print_output("json", bad.into()).is_err(),
+                parse_print_output("json", bad, 0, "").is_err(),
                 "expected parse error for {bad}"
             );
         }
     }
 
     #[test]
-    fn parses_stream_events_and_fails_closed() {
+    fn parses_and_emits_stream_events_including_error_results() {
         let (item, is_result, err) = parse_stream_event(
             r#"{"type":"system","subtype":"init","session_id":"sid-1","model":"opus"}"#,
         )
@@ -928,6 +1013,47 @@ mod tests {
         assert!(is_result);
         assert_eq!(err.as_deref(), Some("boom"));
         assert_eq!(item["type"], "result");
+
+        let (item_errors, is_result_2, err_2) = parse_stream_event(
+            r#"{"type":"result","subtype":"error_max_budget_usd","is_error":true,"errors":["budget hit"],"session_id":"sid-2","usage":{"output_tokens":3}}"#,
+        )
+        .unwrap();
+        assert!(is_result_2);
+        assert_eq!(err_2.as_deref(), Some("budget hit"));
+        assert_eq!(item_errors["event"]["usage"]["output_tokens"], 3);
+
+        let mut saw_result = false;
+        let mut result_error = None;
+        let mut buf = Vec::new();
+        emit_stream_line(
+            r#"{"type":"system","subtype":"init","session_id":"sid-2"}"#,
+            &mut saw_result,
+            &mut result_error,
+            &mut buf,
+        )
+        .unwrap();
+        emit_stream_line(
+            r#"{"type":"result","subtype":"error_max_budget_usd","is_error":true,"errors":["budget hit"],"session_id":"sid-2","usage":{"output_tokens":3}}"#,
+            &mut saw_result,
+            &mut result_error,
+            &mut buf,
+        )
+        .unwrap();
+        assert!(saw_result);
+        assert_eq!(result_error.as_deref(), Some("budget hit"));
+        let emitted: Vec<Value> = String::from_utf8(buf)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(emitted.len(), 2);
+        assert_eq!(emitted[0]["result"]["type"], "system");
+        assert_eq!(emitted[1]["result"]["type"], "result");
+        assert_eq!(emitted[1]["result"]["event"]["is_error"], true);
+        assert_eq!(
+            emitted[1]["result"]["event"]["errors"],
+            json!(["budget hit"])
+        );
 
         for bad in [
             "not json",
