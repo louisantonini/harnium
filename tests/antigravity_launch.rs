@@ -120,7 +120,7 @@ fn stderr_str(out: &Output) -> String {
 
 fn assert_launch_argv(fx: &Fixture, launch_args: &[&str], expected_argv: &[&str]) -> Value {
     fx.clear_logs();
-    let mut args = vec!["launch"];
+    let mut args = vec!["cli", "launch"];
     args.extend_from_slice(launch_args);
     let out = fx.run_traced(&args);
     assert!(
@@ -155,7 +155,7 @@ fn capabilities_report_registers_launch_parameter_controls() {
     let payload: Value = serde_json::from_slice(&out.stdout).expect("parse capabilities JSON");
     let caps = &payload["result"];
     assert_eq!(caps["version_match"], true);
-    assert_eq!(caps["commands"]["launch"], "launch.interactive");
+    assert_eq!(caps["commands"]["cli launch"], "launch.interactive");
 
     assert!(
         caps["reference"].get("launch.resume").is_none(),
@@ -178,7 +178,7 @@ fn capabilities_report_registers_launch_parameter_controls() {
             entry["available"], true,
             "{op_id} available on target version"
         );
-        assert_eq!(entry["command"], "launch", "{op_id} command");
+        assert_eq!(entry["command"], "cli launch", "{op_id} command");
         assert_eq!(entry["parameter"], param, "{op_id} parameter");
         assert!(
             entry["contract"].is_null(),
@@ -248,7 +248,14 @@ fn capabilities_marks_parameter_controls_unavailable_on_version_mismatch() {
         assert_eq!(entry["available"], false);
     }
 
-    let denied = fx.run(&["antigravity", "launch", "--effort", "high", "--sandbox"]);
+    let denied = fx.run(&[
+        "antigravity",
+        "cli",
+        "launch",
+        "--effort",
+        "high",
+        "--sandbox",
+    ]);
     assert!(!denied.status.success());
     assert!(
         fx.read_argv_invocations().is_empty(),
@@ -259,7 +266,7 @@ fn capabilities_marks_parameter_controls_unavailable_on_version_mismatch() {
 #[test]
 fn launch_help_exposes_parameter_control_descriptions() {
     let fx = Fixture::new("1.5.31");
-    let out = fx.run(&["antigravity", "launch", "--help"]);
+    let out = fx.run(&["antigravity", "cli", "launch", "--help"]);
     assert!(out.status.success(), "stderr: {}", stderr_str(&out));
     let help = stdout_str(&out);
     assert!(help.contains("--effort <LEVEL>"), "help:\n{help}");
@@ -347,38 +354,40 @@ fn launch_rejects_invalid_duplicate_and_conflicting_controls_without_invoking_ag
     let fx = Fixture::new("1.5.31");
 
     let cases: &[&[&str]] = &[
+        // Legacy unprefixed path
+        &["launch"],
         // Invalid --effort values
-        &["launch", "--effort", "ultra"],
-        &["launch", "--effort", "HIGH"],
-        &["launch", "--effort", ""],
-        &["launch", "--effort", "-high"],
+        &["cli", "launch", "--effort", "ultra"],
+        &["cli", "launch", "--effort", "HIGH"],
+        &["cli", "launch", "--effort", ""],
+        &["cli", "launch", "--effort", "-high"],
         // Duplicate typed controls
-        &["launch", "--effort", "low", "--effort", "high"],
-        &["launch", "--sandbox", "--sandbox"],
-        &["launch", "--model", "a", "--model", "b"],
-        &["launch", "--resume", "a", "--resume", "b"],
+        &["cli", "launch", "--effort", "low", "--effort", "high"],
+        &["cli", "launch", "--sandbox", "--sandbox"],
+        &["cli", "launch", "--model", "a", "--model", "b"],
+        &["cli", "launch", "--resume", "a", "--resume", "b"],
         // Invalid --model / --resume values
-        &["launch", "--model", ""],
-        &["launch", "--model", "   "],
-        &["launch", "--model", "-bad"],
-        &["launch", "--model", "bad\nvalue"],
-        &["launch", "--resume", ""],
-        &["launch", "--resume", "   "],
-        &["launch", "--resume", "-bad"],
-        &["launch", "--resume", "bad\x07id"],
+        &["cli", "launch", "--model", ""],
+        &["cli", "launch", "--model", "   "],
+        &["cli", "launch", "--model", "-bad"],
+        &["cli", "launch", "--model", "bad\nvalue"],
+        &["cli", "launch", "--resume", ""],
+        &["cli", "launch", "--resume", "   "],
+        &["cli", "launch", "--resume", "-bad"],
+        &["cli", "launch", "--resume", "bad\x07id"],
         // Conflicting / duplicate native passthrough
-        &["launch", "--", "--effort=high"],
-        &["launch", "--", "--effort"],
-        &["launch", "--effort", "low", "--", "--effort=high"],
-        &["launch", "--", "--sandbox"],
-        &["launch", "--", "--sandbox=true"],
-        &["launch", "--sandbox", "--", "--no-sandbox"],
-        &["launch", "--", "--no-sandbox"],
-        &["launch", "--", "--model=foo"],
-        &["launch", "--", "--resume=abc"],
-        &["launch", "--", "--conversation=abc"],
-        &["launch", "--", "-r"],
-        &["launch", "--", "positional"],
+        &["cli", "launch", "--", "--effort=high"],
+        &["cli", "launch", "--", "--effort"],
+        &["cli", "launch", "--effort", "low", "--", "--effort=high"],
+        &["cli", "launch", "--", "--sandbox"],
+        &["cli", "launch", "--", "--sandbox=true"],
+        &["cli", "launch", "--sandbox", "--", "--no-sandbox"],
+        &["cli", "launch", "--", "--no-sandbox"],
+        &["cli", "launch", "--", "--model=foo"],
+        &["cli", "launch", "--", "--resume=abc"],
+        &["cli", "launch", "--", "--conversation=abc"],
+        &["cli", "launch", "--", "-r"],
+        &["cli", "launch", "--", "positional"],
     ];
 
     for case in cases {
@@ -398,5 +407,126 @@ fn launch_rejects_invalid_duplicate_and_conflicting_controls_without_invoking_ag
             case
         );
         assert!(Path::new(&fx.dir).exists());
+    }
+}
+
+#[test]
+fn capabilities_help_and_legacy_rejections_cover_all_interface_prefixes() {
+    let fx = Fixture::new("1.5.31");
+
+    let caps_out = fx.run(&["antigravity", "capabilities"]);
+    assert!(caps_out.status.success(), "stderr: {}", stderr_str(&caps_out));
+    let caps = &serde_json::from_slice::<Value>(&caps_out.stdout).expect("capabilities json")["result"];
+    let commands = caps["commands"].as_object().expect("commands map");
+
+    let expected_commands = [
+        ("capabilities", "capabilities"),
+        ("cli acp", "launch.acp"),
+        ("cli launch", "launch.interactive"),
+        ("cli usage", "account.usage"),
+        ("cli print", "launch.print"),
+        ("cli conversations list", "session.conversations.list"),
+        ("cli plugin list", "extensions.plugin.list"),
+        ("cli plugin validate", "extensions.plugin.validate"),
+        ("cli agent list", "extensions.agent.list"),
+        ("cli model list", "models.list"),
+        ("acp session new", "acp.session.new"),
+        ("acp session list", "acp.session.list"),
+        ("acp session load", "acp.session.load"),
+        ("acp session fork", "acp.session.fork"),
+        ("acp turn events", "acp.turn.events"),
+        ("acp session mode", "acp.session.mode"),
+        ("acp session model", "acp.session.model"),
+        ("acp turn start", "acp.turn.prompt"),
+        ("acp turn stream", "acp.turn.text"),
+        ("acp question prompt", "acp.elicitation.question"),
+        ("acp permission prompt", "acp.permission.prompt"),
+        ("hooks create", "hooks.register.config"),
+        ("hooks subagent events", "subagents.events"),
+        ("files subagent list", "subagents.list"),
+        ("files subagent activity", "subagents.activity"),
+        ("process instance list", "instance.terminal.list"),
+    ];
+    assert_eq!(commands.len(), expected_commands.len(), "commands: {commands:?}");
+    for (path, op_id) in expected_commands {
+        assert_eq!(commands.get(path).and_then(Value::as_str), Some(op_id), "command {path}");
+        assert_eq!(
+            caps["reference"][op_id]["command"].as_str(),
+            Some(path),
+            "reference[{op_id}].command"
+        );
+    }
+
+    let root_help = fx.run(&["antigravity", "--help"]);
+    assert!(root_help.status.success(), "stderr: {}", stderr_str(&root_help));
+    let root_text = stdout_str(&root_help);
+    for (path, _) in expected_commands {
+        assert!(root_text.contains(path), "root help missing `{path}`:\n{root_text}");
+    }
+
+    for (iface, expected_paths) in [
+        ("cli", &["cli acp", "cli launch", "cli usage", "cli print", "cli conversations list", "cli plugin list", "cli plugin validate", "cli agent list", "cli model list"][..]),
+        ("acp", &["acp session new", "acp session list", "acp session load", "acp session fork", "acp turn events", "acp session mode", "acp session model", "acp turn start", "acp turn stream", "acp question prompt", "acp permission prompt"]),
+        ("hooks", &["hooks create", "hooks subagent events"]),
+        ("files", &["files subagent list", "files subagent activity"]),
+        ("process", &["process instance list"]),
+    ] {
+        let out = fx.run(&["antigravity", iface, "--help"]);
+        assert!(out.status.success(), "{iface} --help failed: {}", stderr_str(&out));
+        let text = stdout_str(&out);
+        for path in expected_paths {
+            assert!(text.contains(path), "{iface} --help missing `{path}`:\n{text}");
+        }
+    }
+
+    for cmd_help in [
+        &["cli", "acp", "--help"][..],
+        &["cli", "launch", "--help"],
+        &["acp", "turn", "start", "--help"],
+        &["acp", "turn", "events", "--help"],
+        &["hooks", "create", "--help"],
+        &["hooks", "subagent", "events", "--help"],
+        &["files", "subagent", "list", "--help"],
+        &["process", "instance", "list", "--help"],
+    ] {
+        let mut args = vec!["antigravity"];
+        args.extend_from_slice(cmd_help);
+        let out = fx.run(&args);
+        assert!(out.status.success(), "{cmd_help:?} failed: {}", stderr_str(&out));
+    }
+
+    for legacy in [
+        &["acp"][..],
+        &["launch"],
+        &["usage"],
+        &["print", "--text", "hi"],
+        &["conversations", "list"],
+        &["plugin", "list"],
+        &["plugin", "validate", "./x"],
+        &["agent", "list"],
+        &["model", "list"],
+        &["instance", "list", "--project", "."],
+        &["subagent", "list", "--brain", ".", "--parent", "x"],
+        &["subagent", "activity", "--brain", ".", "--parent", "x", "--child", "y"],
+        &["subagent", "events", "--root", "x"],
+        &["session", "new", "--project", "."],
+        &["session", "list", "--project", "."],
+        &["session", "load", "--project", ".", "--session", "x"],
+        &["session", "fork", "--project", ".", "--session", "x"],
+        &["session", "mode", "--project", ".", "--session", "x", "--expect", "a", "--mode", "b"],
+        &["session", "model", "--project", ".", "--session", "x", "--model", "b"],
+        &["turn", "start", "--project", ".", "--text", "hi"],
+        &["turn", "events", "--project", ".", "--text", "hi"],
+        &["turn", "stream", "--project", ".", "--text", "hi"],
+        &["question", "prompt", "--project", ".", "--text", "hi", "--timeout-ms", "100"],
+        &["permission", "prompt", "--project", ".", "--text", "hi", "--timeout-ms", "100"],
+    ] {
+        fx.clear_logs();
+        let mut args = vec!["antigravity"];
+        args.extend_from_slice(legacy);
+        let out = fx.run(&args);
+        assert!(!out.status.success(), "legacy path {legacy:?} unexpectedly succeeded");
+        assert!(out.stdout.is_empty(), "legacy path {legacy:?} produced stdout");
+        assert!(fx.read_argv_invocations().is_empty(), "legacy path {legacy:?} invoked agy");
     }
 }

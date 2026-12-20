@@ -24,7 +24,7 @@ def check(cli, events, parent, token):
                for step in map(json.loads, transcript.read_text().splitlines()))
 
     def invoke(*args, data="", fail=False):
-        result = subprocess.run([*cli, "subagent", *args], input=data, capture_output=True, text=True, timeout=15)
+        result = subprocess.run([*cli, *args], input=data, capture_output=True, text=True, timeout=15)
         if fail:
             assert result.returncode and not result.stdout
             return
@@ -33,23 +33,23 @@ def check(cli, events, parent, token):
         return result.stdout
 
     target = ["--brain", brain, "--parent", parent]
-    listing = json.loads(invoke("list", *target))["result"]
+    listing = json.loads(invoke("files", "subagent", "list", *target))["result"]
     assert listing["parent"] == parent and [c["id"] for c in listing["children"]] == [child]
     assert listing["children"][0]["registry_state"].startswith("SUBAGENT_STATE_")
-    result = json.loads(invoke("activity", *target, "--child", child, "--limit", "1"))["result"]
+    result = json.loads(invoke("files", "subagent", "activity", *target, "--child", child, "--limit", "1"))["result"]
     assert result["parent"] == parent and result["child"] == child
     step, = result["steps"]
     assert step["source"] == "MODEL" and step["status"] == "DONE" and step["model"].startswith("gemini-4-hydrogen")
-    invoke("activity", *target, "--child", parent, fail=True)
-    invoke("activity", *target, "--child", "../" + child, fail=True)
-    invoke("activity", *target, "--child", child, "--limit", "0", fail=True)
+    invoke("files", "subagent", "activity", *target, "--child", parent, fail=True)
+    invoke("files", "subagent", "activity", *target, "--child", "../" + child, fail=True)
+    invoke("files", "subagent", "activity", *target, "--child", child, "--limit", "0", fail=True)
     foreign = dict(child_starts[0], rootConversationId=str(uuid.uuid4()), conversationId=str(uuid.uuid4()))
-    lines = invoke("events", "--root", parent, data=json.dumps(foreign)+"\n"+events.read_text()).splitlines()
+    lines = invoke("hooks", "subagent", "events", "--root", parent, data=json.dumps(foreign)+"\n"+events.read_text()).splitlines()
     rows = [json.loads(line)["result"] for line in lines]
     assert all(r["root"] == parent and r["child"] == child for r in rows)
     assert [r["event"] for r in rows] == ["SessionStart", "PreInvocation", "PostInvocation", "Stop"]
     assert rows[-1]["fully_idle"] is True
-    invoke("events", "--root", parent, data="invalid\n", fail=True)
+    invoke("hooks", "subagent", "events", "--root", parent, data="invalid\n", fail=True)
     print("AGY direct child discovery, scoped transcript metadata and descendant hook lifecycle passed.")
 
 
@@ -86,7 +86,7 @@ print(json.dumps(r))
     prompt = ("Use invoke_subagent once to start exactly one Gemini Hydrogen (Low) child in the inherited workspace. "
               f'Its only task: "Reply exactly {token}. No tools, edits or delegation." '
               "Wait for completion and relay the result. No swarm, shell or other tools.")
-    proc = subprocess.run([*cli, "turn", "start", "--project", project, "--model", "gemini-4-hydrogen",
+    proc = subprocess.run([*cli, "acp", "turn", "start", "--project", project, "--model", "gemini-4-hydrogen",
                            "--effort", "low", "--text", prompt], cwd=root, env=dict(os.environ, BROWSER="/usr/bin/false"),
                           timeout=130, capture_output=True, stdin=subprocess.DEVNULL, check=True)
     check(cli, root / "events", json.loads(proc.stdout)["result"]["session_id"], token)

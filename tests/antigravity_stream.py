@@ -1,4 +1,4 @@
-"""Synthetic end-to-end CLI checks for `harnctl antigravity turn stream` (`acp.turn.text`).
+"""Synthetic end-to-end CLI checks for `harnctl antigravity acp turn stream` (`acp.turn.text`).
 
 Uses a disposable local fake `agy` script in an isolated temporary PATH.
 Never invokes real `agy` or `antigravity`, never accesses user sessions or external networks,
@@ -143,7 +143,7 @@ with tempfile.TemporaryDirectory() as tmp:
         "FAKE_AGY_SESSION": "sess-existing-1",
     }
 
-    # 1. Discovery reports acp.turn.text as implemented and bound to `turn stream`.
+    # 1. Discovery reports acp.turn.text as implemented and bound to `acp turn stream`.
     caps_proc = subprocess.run(
         [binary, "antigravity", "capabilities"],
         env=base_env,
@@ -153,7 +153,7 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     assert caps_proc.returncode == 0, caps_proc.stderr
     caps = json.loads(caps_proc.stdout)["result"]
-    assert caps["commands"]["turn stream"] == "acp.turn.text"
+    assert caps["commands"]["acp turn stream"] == "acp.turn.text"
     turn_text = caps["reference"]["acp.turn.text"]
     assert turn_text["implemented"] is True
     assert turn_text["implementation"]["test"] == "tests/antigravity_account.py"
@@ -170,6 +170,7 @@ with tempfile.TemporaryDirectory() as tmp:
             binary,
             "antigravity",
             f"--trace={trace}",
+            "acp",
             "turn",
             "stream",
             "--project",
@@ -241,6 +242,7 @@ with tempfile.TemporaryDirectory() as tmp:
         [
             binary,
             "antigravity",
+            "acp",
             "turn",
             "stream",
             "--project",

@@ -21,18 +21,24 @@ with tempfile.TemporaryDirectory() as home:
 
     caps = json.loads(invoke("capabilities").stdout)["result"]
     assert caps["version_match"] and caps["installed_version"] == "1.5.31"
-    assert caps["commands"]["session list"] == "acp.session.list"
-    assert invoke("launch", "--resume", "a", "--", "--conversation=b").returncode
-    assert invoke("session", "list", "--project", home + "/absent").returncode
+    assert caps["commands"]["acp session list"] == "acp.session.list"
+    assert caps["commands"]["cli acp"] == "launch.acp"
+    assert caps["commands"]["cli launch"] == "launch.interactive"
+    assert caps["commands"]["process instance list"] == "instance.terminal.list"
+    assert invoke("launch", "--resume", "a").returncode
+    assert invoke("session", "list", "--project", home).returncode
+    assert invoke("instance", "list", "--project", home).returncode
+    assert invoke("cli", "launch", "--resume", "a", "--", "--conversation=b").returncode
+    assert invoke("acp", "session", "list", "--project", home + "/absent").returncode
     request = dict(jsonrpc="2.0", id=1, method="initialize",
                    params=dict(protocolVersion=1, clientCapabilities={}))
     def terminals(path):
-        result = invoke("instance", "list", "--project", path)
+        result = invoke("process", "instance", "list", "--project", path)
         assert result.returncode == 0, result.stderr
         return json.loads(result.stdout)["result"]["instances"]
 
     assert not terminals(home)
-    with subprocess.Popen([*cli, "acp"], env=env, cwd=home, stdin=subprocess.PIPE,
+    with subprocess.Popen([*cli, "cli", "acp"], env=env, cwd=home, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True) as proc:
         try:
             proc.stdin.write((json.dumps(request) + "\n").encode())
@@ -45,7 +51,7 @@ with tempfile.TemporaryDirectory() as home:
         finally:
             proc.kill()
     master, slave = pty.openpty()
-    proc = subprocess.Popen([*cli, "launch"], env=env, cwd=home, stdin=slave, stdout=slave,
+    proc = subprocess.Popen([*cli, "cli", "launch"], env=env, cwd=home, stdin=slave, stdout=slave,
                             stderr=slave, start_new_session=True)
     os.close(slave)
     try:
@@ -83,5 +89,5 @@ with tempfile.TemporaryDirectory() as home:
     env["PATH"] = home
     incompatible = json.loads(invoke("capabilities").stdout)["result"]
     assert not incompatible["version_match"] and incompatible["counts"]["verified"] == 0
-    assert invoke("session", "list", "--project", home).returncode
+    assert invoke("acp", "session", "list", "--project", home).returncode
 print("AGY isolated PTY, ACP handoff, discovery and version guards passed.")

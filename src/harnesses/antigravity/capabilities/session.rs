@@ -34,7 +34,7 @@ pub const INVENTORY: &[Operation] = &[
         &[Implementation::native(Target::Library(list_conversations))],
     )
     .bind(Contract::read(
-        "conversations list",
+        "cli conversations list",
         conversations_list_args,
         CONVERSATIONS_LIST_SHAPE,
     )),
@@ -79,7 +79,7 @@ pub const INVENTORY: &[Operation] = &[
         "agy --help · --conversation / --resume / -r",
         &[Implementation::native(Target::Library(super::launch::launch))],
     )
-    .parameter("launch", "resume"),
+    .parameter("cli launch", "resume"),
     Operation::discovered(
         "session.project.select",
         "Select a local or remote project by ID or name for the current CLI session",

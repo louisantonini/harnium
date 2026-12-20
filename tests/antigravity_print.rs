@@ -1,4 +1,4 @@
-//! Fake-argv integration tests for `harnctl antigravity print`.
+//! Fake-argv integration tests for `harnctl antigravity cli print`.
 //!
 //! Verification scope: exercises the compiled `harnctl` CLI against a disposable fake `agy`
 //! executable in an isolated temp directory with `PATH` restricted to that directory.
@@ -89,7 +89,11 @@ fn print_handoff_forwards_typed_argv_and_records_trace() {
     let trace = tmp.path().join("trace.jsonl");
     fs::write(&trace, "").expect("touch trace");
 
-    let out = run_harnctl(tmp.path(), &trace, &["print", "--text", "hello world"]);
+    let out = run_harnctl(
+        tmp.path(),
+        &trace,
+        &["cli", "print", "--text", "hello world"],
+    );
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -102,7 +106,14 @@ fn print_handoff_forwards_typed_argv_and_records_trace() {
         let out = run_harnctl(
             tmp.path(),
             &trace,
-            &["print", "--text", "check format", "--output-format", fmt],
+            &[
+                "cli",
+                "print",
+                "--text",
+                "check format",
+                "--output-format",
+                fmt,
+            ],
         );
         assert!(out.status.success());
         let body: Value = serde_json::from_slice(&out.stdout).expect("parse stdout");
@@ -116,6 +127,7 @@ fn print_handoff_forwards_typed_argv_and_records_trace() {
         tmp.path(),
         &trace,
         &[
+            "cli",
             "print",
             "--text=- leading dash",
             "--output-format",
@@ -162,7 +174,7 @@ fn print_preserves_nonzero_exit_status_from_child() {
     let out = run_harnctl(
         tmp.path(),
         &trace,
-        &["print", "--text", "fail please", "--timeout", "30s"],
+        &["cli", "print", "--text", "fail please", "--timeout", "30s"],
     );
     assert_eq!(out.status.code(), Some(7));
     let body: Value = serde_json::from_slice(&out.stdout).expect("parse stdout");
@@ -180,18 +192,19 @@ fn print_rejects_invalid_inputs_raw_flags_and_version_mismatch() {
     fs::write(&trace, "").expect("touch trace");
 
     let rejected_cases: &[&[&str]] = &[
-        &["print"],
-        &["print", "--text", ""],
-        &["print", "--text", "   "],
-        &["print", "--text", "hi", "--output-format", "xml"],
-        &["print", "--text", "hi", "--timeout", "0s"],
-        &["print", "--text", "hi", "--timeout", "-5s"],
-        &["print", "--text", "hi", "--timeout", "30"],
-        &["print", "--text", "hi", "--timeout", "30d"],
-        &["print", "--text", "hi", "--", "--model=gemini"],
-        &["print", "--text", "hi", "--model", "gemini"],
-        &["print", "--text", "hi", "--print", "other"],
-        &["print", "--text", "hi", "extra-positional"],
+        &["print", "--text", "hi"],
+        &["cli", "print"],
+        &["cli", "print", "--text", ""],
+        &["cli", "print", "--text", "   "],
+        &["cli", "print", "--text", "hi", "--output-format", "xml"],
+        &["cli", "print", "--text", "hi", "--timeout", "0s"],
+        &["cli", "print", "--text", "hi", "--timeout", "-5s"],
+        &["cli", "print", "--text", "hi", "--timeout", "30"],
+        &["cli", "print", "--text", "hi", "--timeout", "30d"],
+        &["cli", "print", "--text", "hi", "--", "--model=gemini"],
+        &["cli", "print", "--text", "hi", "--model", "gemini"],
+        &["cli", "print", "--text", "hi", "--print", "other"],
+        &["cli", "print", "--text", "hi", "extra-positional"],
     ];
 
     for case in rejected_cases {
@@ -213,7 +226,11 @@ fn print_rejects_invalid_inputs_raw_flags_and_version_mismatch() {
     let bad_trace = bad_ver.path().join("trace.jsonl");
     fs::write(&bad_trace, "").expect("touch trace");
 
-    let out = run_harnctl(bad_ver.path(), &bad_trace, &["print", "--text", "hello"]);
+    let out = run_harnctl(
+        bad_ver.path(),
+        &bad_trace,
+        &["cli", "print", "--text", "hello"],
+    );
     assert!(!out.status.success());
     assert!(
         !bad_log.exists(),
@@ -236,7 +253,7 @@ fn capabilities_reports_print_contract_and_scoped_evidence() {
     );
     let payload: Value = serde_json::from_slice(&out.stdout).expect("parse capabilities json");
     let result = &payload["result"];
-    assert_eq!(result["commands"]["print"], "launch.print");
+    assert_eq!(result["commands"]["cli print"], "launch.print");
     let print_entries = result["reference"]
         .as_object()
         .unwrap()
@@ -256,7 +273,7 @@ fn capabilities_reports_print_contract_and_scoped_evidence() {
         cfg!(all(target_os = "macos", target_arch = "aarch64"))
     );
     assert_eq!(entry["available"], true);
-    assert_eq!(entry["command"], "print");
+    assert_eq!(entry["command"], "cli print");
     assert_eq!(
         entry["implementation"]["test"],
         "tests/antigravity_account.py"

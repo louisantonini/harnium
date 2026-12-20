@@ -16,7 +16,7 @@ pub const INVENTORY: &[Operation] = &[
         )],
     )
     .bind(Contract {
-        path: "print",
+        path: "cli print",
         args: arguments,
         effect: Effect::Launch,
         response: Response::Native("text, json, or stream-json"),
@@ -182,7 +182,7 @@ mod tests {
             .contract
             .expect("launch.print contract")
             .parser()
-            .try_get_matches_from(std::iter::once("print").chain(args.iter().copied()))
+            .try_get_matches_from(std::iter::once("cli print").chain(args.iter().copied()))
     }
 
     fn argv(cmd: &Command) -> Vec<String> {
@@ -272,7 +272,7 @@ mod tests {
             .contract
             .expect("launch.print contract")
             .describe();
-        assert_eq!(desc["command"], "print");
+        assert_eq!(desc["command"], "cli print");
         assert_eq!(desc["effect"], "launch");
         assert_eq!(desc["output"]["mode"], "handoff");
         let inputs = desc["inputs"].as_array().expect("inputs array");

@@ -28,7 +28,7 @@ pub const DISCOVER: Operation = Operation::new(
     )],
 )
 .bind(Contract::read(
-    "instance list",
+    "process instance list",
     || vec![option("project", "DIR").required(true)],
     Shape::Object(&[("instances", Shape::Array(&INSTANCE))]),
 ));

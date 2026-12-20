@@ -25,7 +25,7 @@ pub const INVENTORY: &[Operation] = &[
         &[Implementation::native(Target::Library(plugin_list))],
     )
     .bind(Contract {
-        path: "plugin list",
+        path: "cli plugin list",
         args: Vec::new,
         effect: Effect::Read,
         response: Response::Native("JSON"),
@@ -62,7 +62,7 @@ pub const INVENTORY: &[Operation] = &[
         &[Implementation::native(Target::Library(plugin_validate))],
     )
     .bind(Contract {
-        path: "plugin validate",
+        path: "cli plugin validate",
         args: || vec![positional("TARGET"), flag("strict")],
         effect: Effect::Read,
         response: Response::Native("JSON and validation exit status"),
@@ -104,7 +104,7 @@ pub const INVENTORY: &[Operation] = &[
         &[Implementation::native(Target::Global(list_agents))],
     )
     .bind(Contract {
-        path: "agent list",
+        path: "cli agent list",
         args: Vec::new,
         effect: Effect::Read,
         response: Response::Native("Antigravity streams and exit status"),
@@ -312,13 +312,13 @@ mod tests {
         assert!(
             list_spec
                 .parser()
-                .try_get_matches_from(["plugin list"])
+                .try_get_matches_from(["cli plugin list"])
                 .is_ok()
         );
         for bad in [
-            &["plugin list", "--json"][..],
-            &["plugin list", "--strict"],
-            &["plugin list", "extra"],
+            &["cli plugin list", "--json"][..],
+            &["cli plugin list", "--strict"],
+            &["cli plugin list", "extra"],
         ] {
             assert!(
                 list_spec.parser().try_get_matches_from(bad).is_err(),
@@ -335,7 +335,7 @@ mod tests {
 
         let m1 = validate_spec
             .parser()
-            .try_get_matches_from(["plugin validate", "./plugin"])
+            .try_get_matches_from(["cli plugin validate", "./plugin"])
             .unwrap();
         assert_eq!(
             m1.get_one::<String>("TARGET").map(String::as_str),
@@ -345,7 +345,7 @@ mod tests {
 
         let m2 = validate_spec
             .parser()
-            .try_get_matches_from(["plugin validate", "--strict", "./plugin"])
+            .try_get_matches_from(["cli plugin validate", "--strict", "./plugin"])
             .unwrap();
         assert_eq!(
             m2.get_one::<String>("TARGET").map(String::as_str),
@@ -355,7 +355,7 @@ mod tests {
 
         let m3 = validate_spec
             .parser()
-            .try_get_matches_from(["plugin validate", "./plugin", "--strict"])
+            .try_get_matches_from(["cli plugin validate", "./plugin", "--strict"])
             .unwrap();
         assert_eq!(
             m3.get_one::<String>("TARGET").map(String::as_str),
@@ -364,12 +364,12 @@ mod tests {
         assert!(m3.get_flag("strict"));
 
         for bad in [
-            &["plugin validate"][..],
-            &["plugin validate", "--strict"],
-            &["plugin validate", "./a", "./b"],
-            &["plugin validate", "./a", "--json"],
-            &["plugin validate", "./a", "--unknown"],
-            &["plugin validate", "./a", "--strict", "--strict"],
+            &["cli plugin validate"][..],
+            &["cli plugin validate", "--strict"],
+            &["cli plugin validate", "./a", "./b"],
+            &["cli plugin validate", "./a", "--json"],
+            &["cli plugin validate", "./a", "--unknown"],
+            &["cli plugin validate", "./a", "--strict", "--strict"],
         ] {
             assert!(
                 validate_spec.parser().try_get_matches_from(bad).is_err(),
@@ -432,7 +432,7 @@ mod tests {
         assert!(op.implementation.unwrap().tested.is_none());
 
         let spec = op.contract.expect("contract");
-        assert_eq!(spec.path, "agent list");
+        assert_eq!(spec.path, "cli agent list");
         assert!(matches!(spec.effect, Effect::Read));
         assert!(matches!(spec.response, Response::Native(_)));
         assert!((spec.args)().is_empty());

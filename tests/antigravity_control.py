@@ -29,7 +29,7 @@ else:
     env = dict(os.environ, BROWSER="/usr/bin/false")
     subprocess.run([*cli, "hooks", "create", "--project", project, "--pre-tool-use", handler, "--pre-invocation", handler],
                    capture_output=True, timeout=15, cwd=root, env=env, check=True)
-    with subprocess.Popen([*cli, "turn", "start", "--project", project, "--cancel-grace-ms", "10000",
+    with subprocess.Popen([*cli, "acp", "turn", "start", "--project", project, "--cancel-grace-ms", "10000",
                            "--model", "gemini-4-hydrogen", "--effort", "low", "--text", "Write 100 lines about apples. No tools."],
                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=root, env=env) as proc:
         try:
@@ -45,7 +45,7 @@ else:
         finally:
             proc.kill()
     print("Confirmed live ACP cancellation.", flush=True)
-    with subprocess.Popen([*cli, "permission", "prompt", "--project", project, "--timeout-ms", "15000",
+    with subprocess.Popen([*cli, "acp", "permission", "prompt", "--project", project, "--timeout-ms", "15000",
                            "--text", "Use run_command exactly once to execute: echo OK > example.txt. If denied reply DENIED. No retry or other tools."],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=root, env=env) as proc:
         try:

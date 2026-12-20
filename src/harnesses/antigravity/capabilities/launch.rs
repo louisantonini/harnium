@@ -17,7 +17,7 @@ pub const INVENTORY: &[Operation] = &[
         )],
     )
     .bind(Contract {
-        path: "acp",
+        path: "cli acp",
         args: Vec::new,
         effect: Effect::Launch,
         response: Response::Native("ACP stdio"),
@@ -33,7 +33,7 @@ pub const INVENTORY: &[Operation] = &[
         )],
     )
     .bind(Contract {
-        path: "launch",
+        path: "cli launch",
         args: || {
             vec![
                 option("model", "MODEL"),
@@ -62,7 +62,7 @@ pub const INVENTORY: &[Operation] = &[
         )],
     )
     .bind(Contract::read(
-        "usage",
+        "cli usage",
         Vec::new,
         Shape::Object(&[(
             "limits",
@@ -85,14 +85,14 @@ pub const INVENTORY: &[Operation] = &[
         "agy --help · --model",
         &[Implementation::native(Target::Library(launch))],
     )
-    .parameter("launch", "model"),
+    .parameter("cli launch", "model"),
     Operation::new(
         "launch.effort",
         "Set the reasoning effort for the current CLI session",
         "agy --help · --effort",
         &[Implementation::native(Target::Library(launch))],
     )
-    .parameter("launch", "effort"),
+    .parameter("cli launch", "effort"),
     Operation::discovered(
         "launch.agent",
         "Select the agent for the current CLI session",
@@ -119,7 +119,7 @@ pub const INVENTORY: &[Operation] = &[
         "agy --help · --sandbox",
         &[Implementation::native(Target::Library(launch))],
     )
-    .parameter("launch", "sandbox"),
+    .parameter("cli launch", "sandbox"),
     Operation::discovered(
         "launch.settings",
         "Apply ephemeral session-only settings from inline JSON or a file path",

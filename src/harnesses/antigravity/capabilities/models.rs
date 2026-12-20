@@ -11,7 +11,7 @@ pub const INVENTORY: &[Operation] = &[Operation::new(
     &[Implementation::native(Target::Global(list_models))],
 )
 .bind(Contract {
-    path: "model list",
+    path: "cli model list",
     args: Vec::new,
     effect: Effect::Read,
     response: Response::Native("Antigravity streams and exit status"),
@@ -68,7 +68,7 @@ mod tests {
         assert!(op.implementation.unwrap().tested.is_none());
 
         let spec = op.contract.expect("contract");
-        assert_eq!(spec.path, "model list");
+        assert_eq!(spec.path, "cli model list");
         assert!(matches!(spec.effect, Effect::Read));
         assert!(matches!(spec.response, Response::Native(_)));
         assert!((spec.args)().is_empty());

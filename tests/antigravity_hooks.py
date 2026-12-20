@@ -71,7 +71,7 @@ print(json.dumps(r))
         assert path.read_bytes() == original
         prompt = ("Use the read_file tool exactly once to read example.txt. Do not use any other tool or retry. "
                   "Reply with the verification token from the system message, then the file contents or DENIED if blocked.")
-        args_turn = ["turn", "start", "--project", project, "--model", "gemini-4-hydrogen", "--effort", "low", "--text", prompt]
+        args_turn = ["acp", "turn", "start", "--project", project, "--model", "gemini-4-hydrogen", "--effort", "low", "--text", prompt]
         if veto:
             turn = run(*args_turn)
         else:

@@ -7,7 +7,8 @@ import subprocess
 import sys
 import tempfile
 
-cli = [Path(sys.argv[1]).resolve(), "antigravity", "--trace=" + sys.argv[2], "turn", "events"]
+base = [Path(sys.argv[1]).resolve(), "antigravity", "--trace=" + sys.argv[2]]
+cli = [*base, "acp", "turn", "events"]
 with tempfile.TemporaryDirectory() as work:
     root = Path(work).resolve()
     project = root / "project"
@@ -38,7 +39,7 @@ with tempfile.TemporaryDirectory() as work:
     tool = rows[events.index("tool_call")]["tool_call_id"]
     assert any(r.get("tool_call_id") == tool and r.get("status") == "completed" for r in rows), rows
     assert any(r["event"] == "context" and 0 < r["used"] <= r["size"] for r in rows), rows
-    replay = subprocess.run([*cli[:-2], "session", "load", "--project", project, "--session", sid],
+    replay = subprocess.run([*base, "acp", "session", "load", "--project", project, "--session", sid],
                             cwd=root, env=dict(os.environ, BROWSER="/usr/bin/false"), timeout=30, check=True,
                             stdin=subprocess.DEVNULL, capture_output=True)
     calls = json.loads(replay.stdout)["result"]["tools"]

@@ -68,7 +68,7 @@ pub const INVENTORY: &[Operation] = &[
         &[local(list, "Direct child ID, registry state and spawn index from an isolated Hydrogen invocation")],
     )
     .bind(Contract::read(
-        "subagent list",
+        "files subagent list",
         parent_args,
         Shape::Object(&[("parent", Shape::String), ("children", Shape::Array(&CHILD))]),
     )),
@@ -79,7 +79,7 @@ pub const INVENTORY: &[Operation] = &[
         &[local(activity, "Parent membership and step metadata from the child's native transcript")],
     )
     .bind(Contract::read(
-        "subagent activity",
+        "files subagent activity",
         activity_args,
         Shape::Object(&[
             ("parent", Shape::String),
@@ -100,7 +100,7 @@ pub const INVENTORY: &[Operation] = &[
         }.tested_on("1.5.31", TEST, "SessionStart, PreInvocation, PostInvocation and Stop records from one Hydrogen child, filtered by root")],
     )
     .bind(Contract {
-        path: "subagent events",
+        path: "hooks subagent events",
         args: || vec![option("root", "ID").required(true)],
         effect: Effect::Observe,
         response: Response::Stream(EVENT),

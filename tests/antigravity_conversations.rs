@@ -1,4 +1,4 @@
-//! Fake-argv CLI tests for Antigravity `session.conversations.list` (`conversations list`).
+//! Fake-argv CLI tests for Antigravity `session.conversations.list` (`cli conversations list`).
 //!
 //! Verification scope: synthetic fake `agy` executable on an isolated disposable `PATH` only.
 //! Never invokes real `agy` or `antigravity`, never accesses host user configuration, accounts,
@@ -108,7 +108,7 @@ exit 64
 #[test]
 fn default_limit_is_20_and_reports_native_account_wide_output() {
     let env = FakeAgyEnv::new("default", STANDARD_FAKE_AGY);
-    let output = env.run(&["conversations", "list"]);
+    let output = env.run(&["cli", "conversations", "list"]);
     assert!(
         output.status.success(),
         "stderr: {}",
@@ -145,7 +145,7 @@ fn default_limit_is_20_and_reports_native_account_wide_output() {
 #[test]
 fn explicit_limit_zero_requests_all_and_positive_limit_passes_exact_argv() {
     let env_all = FakeAgyEnv::new("all", STANDARD_FAKE_AGY);
-    let out_all = env_all.run(&["conversations", "list", "--limit", "0"]);
+    let out_all = env_all.run(&["cli", "conversations", "list", "--limit", "0"]);
     assert!(
         out_all.status.success(),
         "stderr: {}",
@@ -168,7 +168,7 @@ fn explicit_limit_zero_requests_all_and_positive_limit_passes_exact_argv() {
     );
 
     let env_five = FakeAgyEnv::new("five", STANDARD_FAKE_AGY);
-    let out_five = env_five.run(&["conversations", "list", "--limit=5"]);
+    let out_five = env_five.run(&["cli", "conversations", "list", "--limit=5"]);
     assert!(
         out_five.status.success(),
         "stderr: {}",
@@ -199,7 +199,7 @@ fi
 exit 64
 "#,
     );
-    let output = env.run(&["conversations", "list", "--limit", "10"]);
+    let output = env.run(&["cli", "conversations", "list", "--limit", "10"]);
     assert!(output.status.success());
     let payload: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(payload["result"]["scope"], "account_wide");
@@ -215,14 +215,21 @@ fn invalid_limits_and_project_flag_are_rejected_without_invoking_conversations_l
     let env = FakeAgyEnv::new("reject", STANDARD_FAKE_AGY);
     let project_arg = env.path().to_string_lossy().into_owned();
     let bad_invocations: Vec<Vec<&str>> = vec![
-        vec!["conversations", "list", "--limit=-1"],
-        vec!["conversations", "list", "--limit", ""],
-        vec!["conversations", "list", "--limit", "abc"],
-        vec!["conversations", "list", "--limit", "+5"],
-        vec!["conversations", "list", "--limit", " 10"],
-        vec!["conversations", "list", "--limit", "4294967296"],
-        vec!["conversations", "list", "--limit", "5", "--limit", "10"],
-        vec!["conversations", "list", "--project", project_arg.as_str()],
+        vec!["conversations", "list"],
+        vec!["cli", "conversations", "list", "--limit=-1"],
+        vec!["cli", "conversations", "list", "--limit", ""],
+        vec!["cli", "conversations", "list", "--limit", "abc"],
+        vec!["cli", "conversations", "list", "--limit", "+5"],
+        vec!["cli", "conversations", "list", "--limit", " 10"],
+        vec!["cli", "conversations", "list", "--limit", "4294967296"],
+        vec!["cli", "conversations", "list", "--limit", "5", "--limit", "10"],
+        vec![
+            "cli",
+            "conversations",
+            "list",
+            "--project",
+            project_arg.as_str(),
+        ],
     ];
     for args in bad_invocations {
         let output = env.run(&args);
@@ -263,10 +270,10 @@ fn capabilities_distinguishes_native_account_wide_list_from_acp_project_list_and
 
     assert_eq!(result["version_match"], true);
     assert_eq!(
-        result["commands"]["conversations list"],
+        result["commands"]["cli conversations list"],
         "session.conversations.list"
     );
-    assert_eq!(result["commands"]["session list"], "acp.session.list");
+    assert_eq!(result["commands"]["acp session list"], "acp.session.list");
 
     let conv = &result["reference"]["session.conversations.list"];
     assert_eq!(conv["implemented"], true);
@@ -274,7 +281,7 @@ fn capabilities_distinguishes_native_account_wide_list_from_acp_project_list_and
     assert!(conv["available"].is_null());
     assert_eq!(conv["interface"], "native CLI");
     assert_eq!(conv["contract"]["effect"], "read");
-    assert_eq!(conv["contract"]["command"], "conversations list");
+    assert_eq!(conv["contract"]["command"], "cli conversations list");
     assert_eq!(
         conv["implementation"]["reason"],
         "requires runtime access"
@@ -312,7 +319,7 @@ fi
 exit 99
 "#,
     );
-    let output = env.run(&["conversations", "list"]);
+    let output = env.run(&["cli", "conversations", "list"]);
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());
     assert!(
@@ -337,7 +344,7 @@ printf 'not authenticated\n' >&2
 exit 1
 "#,
     );
-    let out_fail = env_fail.run(&["conversations", "list"]);
+    let out_fail = env_fail.run(&["cli", "conversations", "list"]);
     assert!(!out_fail.status.success());
     assert!(out_fail.stdout.is_empty());
     assert!(
@@ -361,7 +368,7 @@ printf '\377\376'
 exit 0
 "#,
     );
-    let out_utf8 = env_utf8.run(&["conversations", "list"]);
+    let out_utf8 = env_utf8.run(&["cli", "conversations", "list"]);
     assert!(!out_utf8.status.success());
     assert!(out_utf8.stdout.is_empty());
     assert!(
@@ -374,7 +381,7 @@ exit 0
 #[test]
 fn help_describes_limit_and_account_wide_scope_without_calling_agy() {
     let env = FakeAgyEnv::new("help", STANDARD_FAKE_AGY);
-    let output = env.run(&["conversations", "list", "--help"]);
+    let output = env.run(&["cli", "conversations", "list", "--help"]);
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("--limit"), "help: {stdout}");

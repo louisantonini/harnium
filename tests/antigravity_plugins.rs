@@ -1,7 +1,7 @@
 //! Fake-argv integration tests for Antigravity read-only plugin operations.
 //!
-//! Verification scope: exercises the public `harnctl antigravity` CLI (`plugin list`,
-//! `plugin validate`, `capabilities`, and `--help`) against a disposable local fake `agy`
+//! Verification scope: exercises the public `harnctl antigravity` CLI (`cli plugin list`,
+//! `cli plugin validate`, `capabilities`, and `--help`) against a disposable local fake `agy`
 //! executable in an isolated temporary directory with a sanitized environment. Never invokes
 //! the real `agy` or `antigravity` binary, never accesses user data, accounts, or networks,
 //! and does not claim live Antigravity CLI verification.
@@ -167,11 +167,11 @@ fn capabilities_expose_readonly_plugin_contracts_without_live_verification_claim
     let result = &payload["result"];
     assert_eq!(result["version_match"], json!(true));
     assert_eq!(
-        result["commands"]["plugin list"],
+        result["commands"]["cli plugin list"],
         json!("extensions.plugin.list")
     );
     assert_eq!(
-        result["commands"]["plugin validate"],
+        result["commands"]["cli plugin validate"],
         json!("extensions.plugin.validate")
     );
 
@@ -179,7 +179,7 @@ fn capabilities_expose_readonly_plugin_contracts_without_live_verification_claim
     assert_eq!(list_ref["implemented"], json!(true));
     assert_eq!(list_ref["verified"], json!(false));
     assert_eq!(list_ref["available"], json!(true));
-    assert_eq!(list_ref["command"], json!("plugin list"));
+    assert_eq!(list_ref["command"], json!("cli plugin list"));
     assert_eq!(list_ref["contract"]["effect"], json!("read"));
     assert_eq!(list_ref["contract"]["output"]["mode"], json!("handoff"));
     assert_eq!(list_ref["contract"]["inputs"], json!([]));
@@ -188,7 +188,7 @@ fn capabilities_expose_readonly_plugin_contracts_without_live_verification_claim
     assert_eq!(validate_ref["implemented"], json!(true));
     assert_eq!(validate_ref["verified"], json!(false));
     assert_eq!(validate_ref["available"], json!(true));
-    assert_eq!(validate_ref["command"], json!("plugin validate"));
+    assert_eq!(validate_ref["command"], json!("cli plugin validate"));
     assert_eq!(validate_ref["contract"]["effect"], json!("read"));
     assert_eq!(validate_ref["contract"]["output"]["mode"], json!("handoff"));
 
@@ -221,7 +221,7 @@ fn capabilities_expose_readonly_plugin_contracts_without_live_verification_claim
 #[test]
 fn plugin_list_hands_off_exact_readonly_json_argv_and_preserves_streams() {
     let fx = Fixture::new("list");
-    let out = fx.run(&["plugin", "list"], &[]);
+    let out = fx.run(&["cli", "plugin", "list"], &[]);
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -258,7 +258,7 @@ fn plugin_validate_hands_off_typed_target_and_optional_strict_flag() {
 
     let target_dir = fx.dir.join("sample plugin");
     let target = path_str(&target_dir);
-    let out = fx.run(&["plugin", "validate", target], &[]);
+    let out = fx.run(&["cli", "plugin", "validate", target], &[]);
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -293,7 +293,7 @@ fn plugin_validate_hands_off_typed_target_and_optional_strict_flag() {
 
     // --strict after TARGET
     fx.reset_logs();
-    let out = fx.run(&["plugin", "validate", "./my-plugin", "--strict"], &[]);
+    let out = fx.run(&["cli", "plugin", "validate", "./my-plugin", "--strict"], &[]);
     assert!(out.status.success());
     let body: Value = serde_json::from_slice(&out.stdout).expect("strict json");
     assert_eq!(
@@ -316,7 +316,7 @@ fn plugin_validate_hands_off_typed_target_and_optional_strict_flag() {
 
     // --strict before TARGET still produces canonical native argv order
     fx.reset_logs();
-    let out = fx.run(&["plugin", "validate", "--strict", "market@catalog"], &[]);
+    let out = fx.run(&["cli", "plugin", "validate", "--strict", "market@catalog"], &[]);
     assert!(out.status.success());
     assert_eq!(
         fx.recorded_argvs(),
@@ -337,7 +337,7 @@ fn plugin_validate_hands_off_typed_target_and_optional_strict_flag() {
 fn plugin_validate_preserves_native_nonzero_exit_status_and_streams() {
     let fx = Fixture::new("validate-fail");
     let out = fx.run(
-        &["plugin", "validate", "./broken-plugin", "--strict"],
+        &["cli", "plugin", "validate", "./broken-plugin", "--strict"],
         &[
             ("FAKE_AGY_EXIT", "2"),
             ("FAKE_AGY_STDERR", "validation failed: missing manifest\n"),
@@ -370,21 +370,23 @@ fn rejects_invalid_arguments_and_mutation_commands_without_plugin_handoff() {
 
     // Clap-level rejections: agy is never invoked at all.
     for args in [
-        &["plugin", "list", "--json"][..],
-        &["plugin", "list", "--strict"],
-        &["plugin", "list", "extra"],
-        &["plugin", "validate"],
-        &["plugin", "validate", "--strict"],
-        &["plugin", "validate", "./a", "./b"],
-        &["plugin", "validate", "./a", "--json"],
-        &["plugin", "validate", "./a", "--unknown"],
-        &["plugin", "validate", "./a", "--strict", "--strict"],
-        &["plugin", "install", "./a"],
-        &["plugin", "uninstall", "demo"],
-        &["plugin", "enable", "demo"],
-        &["plugin", "disable", "demo"],
-        &["plugin", "import", "claude"],
-        &["plugin", "link", "mp", "demo"],
+        &["plugin", "list"][..],
+        &["plugin", "validate", "./a"],
+        &["cli", "plugin", "list", "--json"],
+        &["cli", "plugin", "list", "--strict"],
+        &["cli", "plugin", "list", "extra"],
+        &["cli", "plugin", "validate"],
+        &["cli", "plugin", "validate", "--strict"],
+        &["cli", "plugin", "validate", "./a", "./b"],
+        &["cli", "plugin", "validate", "./a", "--json"],
+        &["cli", "plugin", "validate", "./a", "--unknown"],
+        &["cli", "plugin", "validate", "./a", "--strict", "--strict"],
+        &["cli", "plugin", "install", "./a"],
+        &["cli", "plugin", "uninstall", "demo"],
+        &["cli", "plugin", "enable", "demo"],
+        &["cli", "plugin", "disable", "demo"],
+        &["cli", "plugin", "import", "claude"],
+        &["cli", "plugin", "link", "mp", "demo"],
     ] {
         fx.reset_logs();
         let out = fx.run(args, &[]);
@@ -402,10 +404,10 @@ fn rejects_invalid_arguments_and_mutation_commands_without_plugin_handoff() {
 
     // Target-level validation rejections: version check may run, but `agy plugin ...` must never run.
     for args in [
-        &["plugin", "validate", ""][..],
-        &["plugin", "validate", "   "],
-        &["plugin", "validate", "--", "-evil"],
-        &["plugin", "validate", "--strict", "--", "--strict"],
+        &["cli", "plugin", "validate", ""][..],
+        &["cli", "plugin", "validate", "   "],
+        &["cli", "plugin", "validate", "--", "-evil"],
+        &["cli", "plugin", "validate", "--strict", "--", "--strict"],
     ] {
         fx.reset_logs();
         let out = fx.run(args, &[]);
@@ -452,8 +454,8 @@ fn revision_mismatch_blocks_plugin_handoff_and_marks_unavailable() {
     );
 
     for args in [
-        &["plugin", "list"][..],
-        &["plugin", "validate", "./my-plugin"],
+        &["cli", "plugin", "list"][..],
+        &["cli", "plugin", "validate", "./my-plugin"],
     ] {
         fx.reset_logs();
         let out = fx.run(args, &env);
@@ -469,8 +471,9 @@ fn help_lists_readonly_plugin_commands_without_invoking_agy() {
     let fx = Fixture::new("help");
     for args in [
         &["--help"][..],
-        &["plugin", "list", "--help"],
-        &["plugin", "validate", "--help"],
+        &["cli", "--help"],
+        &["cli", "plugin", "list", "--help"],
+        &["cli", "plugin", "validate", "--help"],
     ] {
         let out = fx.run(args, &[]);
         assert!(out.status.success(), "help failed for {args:?}");
@@ -482,11 +485,11 @@ fn help_lists_readonly_plugin_commands_without_invoking_agy() {
     let root_help = fx.run(&["--help"], &[]);
     let text = String::from_utf8_lossy(&root_help.stdout);
     assert!(
-        text.contains("plugin list"),
-        "missing plugin list in help:\n{text}"
+        text.contains("cli plugin list"),
+        "missing cli plugin list in help:\n{text}"
     );
     assert!(
-        text.contains("plugin validate"),
-        "missing plugin validate in help:\n{text}"
+        text.contains("cli plugin validate"),
+        "missing cli plugin validate in help:\n{text}"
     );
 }

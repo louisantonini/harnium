@@ -72,7 +72,7 @@ pub const INVENTORY: &[Operation] = &[Operation::new(
     &[acp_stdio_unverified(run_cli).tested_on("1.5.31","tests/antigravity_control.py","Authenticated ACP force_ask and one-time denial on an owned prompt")],
 )
 .bind(Contract {
-    path: "permission prompt",
+    path: "acp permission prompt",
     args: permission_prompt_args,
     effect: Effect::Intercept,
     response: Response::Stream(STREAM_SHAPE),

@@ -1,4 +1,4 @@
-//! Synthetic end-to-end CLI tests for `harnctl antigravity permission prompt`
+//! Synthetic end-to-end CLI tests for `harnctl antigravity acp permission prompt`
 //! (`acp.permission.prompt`), exercising the public typed one-time stdin permission
 //! interaction backed by `acp_permission_client`.
 //!
@@ -298,7 +298,7 @@ fn capabilities_exposes_permission_prompt_truthfully_and_preserves_turn_start() 
     let result = &doc["result"];
 
     let perm_op = &result["reference"]["acp.permission.prompt"];
-    assert_eq!(perm_op["command"], "permission prompt");
+    assert_eq!(perm_op["command"], "acp permission prompt");
     assert_eq!(perm_op["implemented"], true);
     assert_eq!(perm_op["implementation"]["test"], "tests/antigravity_control.py");
     assert_eq!(perm_op["verified"], cfg!(all(target_os = "macos", target_arch = "aarch64")));
@@ -306,10 +306,10 @@ fn capabilities_exposes_permission_prompt_truthfully_and_preserves_turn_start() 
     assert_eq!(perm_op["contract"]["effect"], "intercept");
     assert_eq!(perm_op["contract"]["output"]["mode"], "ndjson");
 
-    // Existing turn start command remains untouched.
-    assert_eq!(result["reference"]["acp.turn.prompt"]["command"], "turn start");
-    assert_eq!(result["commands"]["permission prompt"], "acp.permission.prompt");
-    assert_eq!(result["commands"]["turn start"], "acp.turn.prompt");
+    // Existing turn start command remains prefixed under acp.
+    assert_eq!(result["reference"]["acp.turn.prompt"]["command"], "acp turn start");
+    assert_eq!(result["commands"]["acp permission prompt"], "acp.permission.prompt");
+    assert_eq!(result["commands"]["acp turn start"], "acp.turn.prompt");
 }
 
 #[test]
@@ -337,6 +337,7 @@ fn interactive_allow_once_emits_request_then_accepts_bound_stdin_decision() {
         .command()
         .args([
             "antigravity",
+            "acp",
             "permission",
             "prompt",
             "--project",
@@ -439,6 +440,7 @@ fn interactive_reject_once_and_cancel_and_select_once_with_resumed_session() {
         .command()
         .args([
             "antigravity",
+            "acp",
             "permission",
             "prompt",
             "--project",
@@ -510,6 +512,7 @@ fn interactive_reject_once_and_cancel_and_select_once_with_resumed_session() {
         .command()
         .args([
             "antigravity",
+            "acp",
             "permission",
             "prompt",
             "--project",
@@ -565,6 +568,7 @@ fn prompt_without_permission_request_completes_without_reading_stdin() {
         .command()
         .args([
             "antigravity",
+            "acp",
             "permission",
             "prompt",
             "--project",
@@ -611,6 +615,7 @@ fn premature_stdin_before_emitted_request_fails_closed_with_refusal() {
         .command()
         .args([
             "antigravity",
+            "acp",
             "permission",
             "prompt",
             "--project",
@@ -676,6 +681,7 @@ fn decision_timeout_refuses_request_fail_closed() {
         .command()
         .args([
             "antigravity",
+            "acp",
             "permission",
             "prompt",
             "--project",
@@ -762,6 +768,7 @@ fn mismatches_persistent_choices_eof_and_second_request_all_fail_closed() {
             .command()
             .args([
                 "antigravity",
+                "acp",
                 "permission",
                 "prompt",
                 "--project",
@@ -821,6 +828,7 @@ fn mismatches_persistent_choices_eof_and_second_request_all_fail_closed() {
         .command()
         .args([
             "antigravity",
+            "acp",
             "permission",
             "prompt",
             "--project",

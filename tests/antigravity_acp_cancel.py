@@ -153,7 +153,7 @@ with tempfile.TemporaryDirectory() as tmp:
     cmd1 = [str(binary), "antigravity"]
     if trace_path is not None:
         cmd1.append(f"--trace={trace_path}")
-    cmd1.extend(["turn", "start", "--project", str(project), "--text", "hello", "--cancel-grace-ms", "2000"])
+    cmd1.extend(["acp", "turn", "start", "--project", str(project), "--text", "hello", "--cancel-grace-ms", "2000"])
 
     proc1 = subprocess.Popen(cmd1, env=env1, cwd=str(project), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     wait_for_file(marker1)
@@ -178,7 +178,7 @@ with tempfile.TemporaryDirectory() as tmp:
     marker2 = root / "marker2"
     log2 = root / "log2.json"
     env2 = {**base_env, "MOCK_AGY_MODE": "ignore_cancel", "MOCK_AGY_MARKER": str(marker2), "MOCK_AGY_LOG": str(log2)}
-    cmd2 = [str(binary), "antigravity", "turn", "start", "--project", str(project), "--text", "hang", "--cancel-grace-ms", "300"]
+    cmd2 = [str(binary), "antigravity", "acp", "turn", "start", "--project", str(project), "--text", "hang", "--cancel-grace-ms", "300"]
     proc2 = subprocess.Popen(cmd2, env=env2, cwd=str(project), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     wait_for_file(marker2)
     t0 = time.monotonic()
@@ -190,7 +190,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # 3. Fail closed on invalid --cancel-grace-ms 0
     bad = subprocess.run(
-        [str(binary), "antigravity", "turn", "start", "--project", str(project), "--text", "x", "--cancel-grace-ms", "0"],
+        [str(binary), "antigravity", "acp", "turn", "start", "--project", str(project), "--text", "x", "--cancel-grace-ms", "0"],
         env=env1,
         cwd=str(project),
         capture_output=True,

@@ -191,15 +191,33 @@ fn unique_inventory_and_command_paths() {
             }
         }
     }
-    // Mirror src/cli/mod.rs launch parser augmentation to guarantee `launch --help` never panics.
-    let mut launch_parser = operations()
-        .find(|op| op.name == "launch.interactive")
-        .and_then(|op| op.contract)
-        .expect("launch.interactive contract")
-        .parser();
-    for control in operations().filter(|item| item.parent == Some("launch")) {
-        launch_parser =
-            launch_parser.mut_arg(control.parameter.unwrap(), |arg| arg.help(control.usage));
+    // Mirror src/cli/mod.rs parser augmentation to guarantee `--help` never panics for any command.
+    for (_, ops) in GROUPS {
+        for op in *ops {
+            let Some(spec) = op.contract else { continue };
+            let expected_prefix = match (spec.path, op.implementation.map(|r| r.id)) {
+                ("capabilities", Some("cli")) => None,
+                (_, Some("cli")) => Some("cli "),
+                (_, Some("acp")) => Some("acp "),
+                (_, Some("hooks-json" | "agy-hook-input")) => Some("hooks "),
+                (_, Some("agy-files")) => Some("files "),
+                (_, Some("terminal-process")) => Some("process "),
+                (path, route) => panic!("unexpected route {route:?} for contract `{path}`"),
+            };
+            if let Some(prefix) = expected_prefix {
+                assert!(
+                    spec.path.starts_with(prefix),
+                    "contract `{}` for {} must start with `{prefix}`",
+                    spec.path,
+                    op.name
+                );
+            }
+            let mut parser = spec.parser();
+            for control in operations().filter(|item| item.parent == Some(spec.path)) {
+                parser =
+                    parser.mut_arg(control.parameter.unwrap(), |arg| arg.help(control.usage));
+            }
+            parser.debug_assert();
+        }
     }
-    launch_parser.debug_assert();
 }

@@ -1,5 +1,5 @@
-//! Synthetic fake-argv integration tests for Antigravity CLI `agent list` (`extensions.agent.list`)
-//! and `model list` (`models.list`).
+//! Synthetic fake-argv integration tests for Antigravity CLI `cli agent list`
+//! (`extensions.agent.list`) and `cli model list` (`models.list`).
 //!
 //! Verification scope: exercises the compiled `harnctl` binary end-to-end against a disposable fake
 //! `agy` script in an isolated temporary `PATH` and `HOME`. Never invokes real `agy` or
@@ -131,7 +131,7 @@ fn read_non_empty_lines(path: &Path) -> Vec<String> {
 #[test]
 fn agent_list_hands_off_exact_agy_agents_argv_streams_and_trace() {
     let fixture = FakeAgyFixture::new("agent-list");
-    let output = fixture.run(&["agent", "list"], "1.5.31", 0);
+    let output = fixture.run(&["cli", "agent", "list"], "1.5.31", 0);
 
     assert!(
         output.status.success(),
@@ -162,7 +162,7 @@ fn agent_list_hands_off_exact_agy_agents_argv_streams_and_trace() {
 #[test]
 fn model_list_hands_off_exact_agy_models_argv_streams_and_trace() {
     let fixture = FakeAgyFixture::new("model-list");
-    let output = fixture.run(&["model", "list"], "1.5.31", 0);
+    let output = fixture.run(&["cli", "model", "list"], "1.5.31", 0);
 
     assert!(
         output.status.success(),
@@ -195,13 +195,13 @@ fn native_handoff_preserves_nonzero_exit_status() {
     for (label, cmd_args, expected_agy_arg, expected_stdout) in [
         (
             "agent-exit",
-            &["agent", "list"][..],
+            &["cli", "agent", "list"][..],
             "agents",
             "FAKE_AGENTS_STDOUT\n",
         ),
         (
             "model-exit",
-            &["model", "list"][..],
+            &["cli", "model", "list"][..],
             "models",
             "FAKE_MODELS_STDOUT\n",
         ),
@@ -221,8 +221,22 @@ fn native_handoff_preserves_nonzero_exit_status() {
 }
 
 #[test]
-fn extra_arguments_are_rejected_without_invoking_agy() {
-    for base in [["agent", "list"], ["model", "list"]] {
+fn extra_arguments_and_legacy_paths_are_rejected_without_invoking_agy() {
+    for legacy in [&["agent", "list"][..], &["model", "list"][..]] {
+        let fixture = FakeAgyFixture::new("reject-legacy");
+        let output = fixture.run(legacy, "1.5.31", 0);
+        assert!(
+            !output.status.success(),
+            "expected legacy path rejection for {legacy:?}"
+        );
+        assert!(output.stdout.is_empty());
+        assert!(
+            fixture.log_lines().is_empty(),
+            "agy must not be invoked for legacy path {legacy:?}"
+        );
+        assert!(fixture.trace_records().is_empty());
+    }
+    for base in [["cli", "agent", "list"], ["cli", "model", "list"]] {
         for extra in [
             &["--json"][..],
             &["--all"][..],
@@ -251,10 +265,12 @@ fn extra_arguments_are_rejected_without_invoking_agy() {
 #[test]
 fn help_prints_usage_without_invoking_agy() {
     for (args, expected_snippet) in [
-        (&["--help"][..], "agent list"),
-        (&["--help"][..], "model list"),
-        (&["agent", "list", "--help"][..], "List available agents"),
-        (&["model", "list", "--help"][..], "List available models"),
+        (&["--help"][..], "cli agent list"),
+        (&["--help"][..], "cli model list"),
+        (&["cli", "--help"][..], "cli agent list"),
+        (&["cli", "--help"][..], "cli model list"),
+        (&["cli", "agent", "list", "--help"][..], "List available agents"),
+        (&["cli", "model", "list", "--help"][..], "List available models"),
     ] {
         let fixture = FakeAgyFixture::new("help");
         let output = fixture.run(args, "1.5.31", 0);
@@ -280,10 +296,14 @@ fn version_mismatch_fails_closed_before_handoff() {
     for (label, cmd_args, expected_cap) in [
         (
             "agent-mismatch",
-            &["agent", "list"][..],
+            &["cli", "agent", "list"][..],
             "extensions.agent.list",
         ),
-        ("model-mismatch", &["model", "list"][..], "models.list"),
+        (
+            "model-mismatch",
+            &["cli", "model", "list"][..],
+            "models.list",
+        ),
     ] {
         let fixture = FakeAgyFixture::new(label);
         let output = fixture.run(cmd_args, "0.0.0", 0);
@@ -310,12 +330,12 @@ fn capabilities_reports_implemented_unverified_readonly_handoff_contracts() {
     let body: Value = serde_json::from_slice(&out.stdout).expect("parse capabilities json");
     let result = &body["result"];
     assert_eq!(result["version_match"], true);
-    assert_eq!(result["commands"]["agent list"], "extensions.agent.list");
-    assert_eq!(result["commands"]["model list"], "models.list");
+    assert_eq!(result["commands"]["cli agent list"], "extensions.agent.list");
+    assert_eq!(result["commands"]["cli model list"], "models.list");
 
     for (cap_id, path) in [
-        ("extensions.agent.list", "agent list"),
-        ("models.list", "model list"),
+        ("extensions.agent.list", "cli agent list"),
+        ("models.list", "cli model list"),
     ] {
         let entry = &result["reference"][cap_id];
         assert_eq!(entry["implemented"], true, "{cap_id} implemented");

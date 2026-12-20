@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-cli = [Path(sys.argv[1]).resolve(), "antigravity", "--trace=" + sys.argv[2], "question", "prompt"]
+cli = [Path(sys.argv[1]).resolve(), "antigravity", "--trace=" + sys.argv[2], "acp", "question", "prompt"]
 with tempfile.TemporaryDirectory() as work:
     root = Path(work).resolve()
     project = root / "project"

@@ -38,7 +38,7 @@ pub const INVENTORY: &[Operation] = &[
         &[stdio(create)],
     )
     .bind(Contract {
-        path: "session new",
+        path: "acp session new",
         args: project_args,
         effect: Effect::Edit,
         response: Response::Json(Shape::Object(&[("session_id", Shape::String)])),
@@ -50,7 +50,7 @@ pub const INVENTORY: &[Operation] = &[
         &[stdio(list)],
     )
     .bind(Contract {
-        path: "session list",
+        path: "acp session list",
         args: || {
             let mut a = project_args();
             a.push(option("cursor", "CURSOR"));
@@ -72,7 +72,7 @@ pub const INVENTORY: &[Operation] = &[
         &[stdio(load)],
     )
     .bind(Contract {
-        path: "session load",
+        path: "acp session load",
         args: session_args,
         effect: Effect::Attach,
         response: Response::Json(Shape::Object(&[
@@ -99,7 +99,7 @@ pub const INVENTORY: &[Operation] = &[
         "agy acp · initialize.agentCapabilities.sessionCapabilities.resume",
         &[stdio(prompt)],
     )
-    .parameter("turn start", "session"),
+    .parameter("acp turn start", "session"),
     Operation::new(
         "acp.session.fork",
         "Fork a session by ID",
@@ -107,7 +107,7 @@ pub const INVENTORY: &[Operation] = &[
         &[stdio(fork)],
     )
     .bind(Contract {
-        path: "session fork",
+        path: "acp session fork",
         args: session_args,
         effect: Effect::Edit,
         response: Response::Json(Shape::Object(&[
@@ -122,7 +122,7 @@ pub const INVENTORY: &[Operation] = &[
         &[live_events()],
     )
     .bind(Contract {
-        path: "turn events",
+        path: "acp turn events",
         args: || {
             let mut args = project_args();
             args.extend([
@@ -142,7 +142,7 @@ pub const INVENTORY: &[Operation] = &[
         "agy acp · session/close",
         &[live_events()],
     )
-    .parameter("turn events", "close"),
+    .parameter("acp turn events", "close"),
     Operation::new(
         "acp.session.mode",
         "Select the mode for the active ACP session",
@@ -150,7 +150,7 @@ pub const INVENTORY: &[Operation] = &[
         &[stdio(mode)],
     )
     .bind(Contract {
-        path: "session mode",
+        path: "acp session mode",
         args: || {
             let mut a = session_args();
             a.extend([
@@ -172,7 +172,7 @@ pub const INVENTORY: &[Operation] = &[
         &[stdio_scoped(model, "Authenticated ACP model change and same-connection resume readback")],
     )
     .bind(Contract {
-        path: "session model",
+        path: "acp session model",
         args: || {
             let mut a = session_args();
             a.extend([
@@ -196,7 +196,7 @@ pub const INVENTORY: &[Operation] = &[
         &[stdio(prompt)],
     )
     .bind(Contract {
-        path: "turn start",
+        path: "acp turn start",
         args: || {
             let mut a = project_args();
             a.extend([
@@ -211,7 +211,7 @@ pub const INVENTORY: &[Operation] = &[
             ]);
             for op in INVENTORY {
                 if let Some(name) = op.parameter
-                    && op.parent == Some("turn start")
+                    && op.parent == Some("acp turn start")
                 {
                     let input = a
                         .iter_mut()
@@ -244,7 +244,7 @@ pub const INVENTORY: &[Operation] = &[
         "agy acp · session/cancel",
         &[stdio_unverified(prompt).tested_on("1.5.31","tests/antigravity_control.py","SIGINT during an owned ACP turn, cancellation acknowledged by AGY")],
     )
-    .parameter("turn start", "cancel-grace-ms"),
+    .parameter("acp turn start", "cancel-grace-ms"),
     Operation::new(
         "acp.turn.text",
         "Submit a prompt and stream assistant text chunks as NDJSON before completion",
@@ -255,7 +255,7 @@ pub const INVENTORY: &[Operation] = &[
         )],
     )
     .bind(Contract {
-        path: "turn stream",
+        path: "acp turn stream",
         args: || {
             let mut a = project_args();
             a.extend([
@@ -276,14 +276,14 @@ pub const INVENTORY: &[Operation] = &[
         "agy acp · session/update.usage_update",
         &[stdio(prompt)],
     )
-    .parameter("turn start", "include-context"),
+    .parameter("acp turn start", "include-context"),
     Operation::new(
         "acp.system-prompt.append",
         "Append session instructions through the Antigravity extension",
         "agy acp · initialize.agentCapabilities._meta.antigravity.systemPrompt.append",
         &[stdio(prompt)],
     )
-    .parameter("turn start", "append-system-prompt"),
+    .parameter("acp turn start", "append-system-prompt"),
     Operation::discovered(
         "acp.launch.login",
         "Authenticate interactively in terminal via ACP login flow and exit",
@@ -335,7 +335,7 @@ pub const INVENTORY: &[Operation] = &[
         "agy acp · session/set_config_option · thought_level",
         &[stdio_scoped(prompt, "ACP thought_level readback and effective model in a SessionStart hook")],
     )
-    .parameter("turn start", "effort"),
+    .parameter("acp turn start", "effort"),
     Operation::discovered(
         "acp.session.additional-directories",
         "Attach additional workspace directories to an ACP session on session/new, session/fork, session/prompt, or agy acp --add-dir",
@@ -382,7 +382,7 @@ pub const INVENTORY: &[Operation] = &[
         "agy acp · session/update.tool_call · session/update.tool_call_update",
         &[live_events()],
     )
-    .parameter("turn events", "tools"),
+    .parameter("acp turn events", "tools"),
     Operation::discovered(
         "acp.turn.auto-review",
         "Observe auto-approval and escalation trigger metadata on tool_call and session/request_permission",
@@ -410,7 +410,7 @@ pub const INVENTORY: &[Operation] = &[
         &[stdio_unverified(questions::run).tested_on("1.5.31","tests/antigravity_questions.py","Authenticated ACP single-select question and model confirmation")],
     )
     .bind(Contract {
-        path: "question prompt",
+        path: "acp question prompt",
         args: questions::args,
         effect: Effect::Intercept,
         response: Response::Stream(STREAM_SHAPE),
@@ -999,7 +999,7 @@ mod tests {
             "tests/antigravity_account.py"
         );
         let spec = op.contract.expect("acp.session.model has contract");
-        assert_eq!(spec.path, "session model");
+        assert_eq!(spec.path, "acp session model");
         assert!(matches!(spec.effect, Effect::Edit));
         assert!(matches!(spec.response, Response::Json(_)));
 
@@ -1009,7 +1009,7 @@ mod tests {
         let matched = parser
             .clone()
             .try_get_matches_from([
-                "model",
+                "acp session model",
                 "--project",
                 "/tmp/proj",
                 "--session",
@@ -1027,7 +1027,7 @@ mod tests {
         let guarded = parser
             .clone()
             .try_get_matches_from([
-                "model",
+                "acp session model",
                 "--project",
                 "/tmp/proj",
                 "--session",
@@ -1046,7 +1046,7 @@ mod tests {
         assert!(
             parser
                 .try_get_matches_from(
-                    ["model", "--project", "/tmp/proj", "--session", "ag-sess-1",]
+                    ["acp session model", "--project", "/tmp/proj", "--session", "ag-sess-1",]
                 )
                 .is_err(),
             "--model must be required"
