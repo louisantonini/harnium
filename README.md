@@ -20,6 +20,9 @@ Expose each harness’s native interfaces as completely and faithfully as possib
 - Expose overlapping interfaces separately. Callers choose the interface.
 - Identify the harness, interface and binding in execution receipts.
 - Use custom instrumentation only where provider interfaces leave gaps.
+- Scope instrumentation to its explicit target and lifetime. It must cease when that scope ends or the controlling harnctl process disconnects or exits, even abnormally.
+- Preserve native behavior for independent launches and concurrent sessions in the same project. Instrumentation must require no permanent setup.
+- Only the intended effects of explicitly requested operations may persist.
 - Keep invocations stateless. Identify inputs, targets and persistent state explicitly.
 - Leave coordination, policy and persistence to callers.
 - Run persistent processes only when the interface requires them.
@@ -58,6 +61,8 @@ Report inventory size, implemented bindings, members with checks and passing mem
 A member passes when every selected check for it passes against the target revision in the current run.
 Conformance exercises the real interface under test. Dependencies behind that interface may use controlled fixtures.
 For context inputs, distinguish what the caller offered, what reached the model request and what the response explicitly used. Marker recovery provides indirect evidence of delivery.
+For instrumented bindings, verify isolation against a concurrent session in the same project. Check for residual instrumentation after normal exit, disconnection and forced termination.
+Verify native behavior on the surviving target and on a fresh independent launch.
 
 ## Software tests
 
