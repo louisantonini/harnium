@@ -86,3 +86,14 @@ def execute(case, harness, binary, reference, sdk):
         env.pop("PYTHONOPTIMIZE", None)
         subprocess.run(cmd, check=True, env=env, cwd=ROOT.parent, timeout=180, stdout=sys.stderr)
         check_trace(trace.read_text().splitlines(), harness, reference, case.members)
+
+
+def exit_status(results, gaps, *, run, strict, explicit):
+    states = set(results.values())
+    if "failed" in states or (run and "passed" not in states):
+        return 1
+    if "skipped" in states and (strict or explicit):
+        return 1
+    if strict and gaps:
+        return 1
+    return 0

@@ -7,7 +7,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "conformance")]
 from inventory import INVENTORY, load, validate
-from suite import check_trace, discover
+from suite import check_trace, discover, exit_status
 
 
 class Correspondence(unittest.TestCase):
@@ -45,6 +45,13 @@ class Correspondence(unittest.TestCase):
         caps["reference"]["stale"] = {"namespace": "cli"}
         with self.assertRaisesRegex(ValueError, "undeclared"):
             validate(target, {}, caps)
+
+    def test_strict_check_coverage_is_independent_of_execution(self):
+        for gaps, expected in [([], 0), (["missing"], 1)]:
+            self.assertEqual(exit_status({"a": "not-run"}, gaps, run=False, strict=True, explicit=False), expected)
+        self.assertEqual(exit_status({"a": "not-run"}, ["missing"], run=False, strict=False, explicit=False), 0)
+        for state in ["skipped", "failed"]:
+            self.assertEqual(exit_status({"a": state, "b": "passed"}, [], run=True, strict=True, explicit=False), 1)
 
     def test_receipts_must_match_harness_member_and_implementation(self):
         ref = {k: {"implementation": {"id": "cli"}} for k in ["launch", "model"]}

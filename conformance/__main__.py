@@ -7,7 +7,7 @@ import platform
 import subprocess
 import sys
 
-from suite import ROOT, discover, execute
+from suite import ROOT, discover, execute, exit_status
 sys.path.insert(0, str(ROOT.parent / "tools"))
 from inventory import INVENTORY, load, report, validate
 
@@ -89,10 +89,7 @@ def main():
         print("  ".join(f"{key} {count}" for key, count in counts.items()))
         if not target["complete"]:
             print("Inventory incomplete.")
-    failed = "failed" in results.values()
-    skipped = "skipped" in results.values()
-    return int(failed or (args.run and "passed" not in results.values()) or ((args.strict or args.case) and skipped)
-               or (args.strict and gaps))
+    return exit_status(results, gaps, run=args.run, strict=args.strict, explicit=bool(args.case))
 
 
 if __name__ == "__main__":
