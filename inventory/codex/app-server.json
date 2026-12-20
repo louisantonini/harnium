@@ -771,6 +771,10 @@
     "source": "client->server turn/start + thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnStart · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
     "description": "Start a conversational turn on a thread"
   },
+  "protocol.turn.start.skill": {
+    "source": "client->server turn/start · app-server-protocol/src/protocol/v2/turn.rs#UserInput::Skill",
+    "description": "Include a skill by name and path in the turn input"
+  },
   "protocol.turn.started": {
     "source": "server->client notification turn/started · app-server-protocol/src/protocol/common.rs#ServerNotification::TurnStarted",
     "description": "Observe notification that a turn has started executing."

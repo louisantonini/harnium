@@ -655,6 +655,7 @@ trust_level = "trusted"
         dict(
             harness="codex",
             namespace="app-server", binding="protocol.turn.start",
+            controls=[],
             implementation="daemon",
             outcome="dispatched",
         )

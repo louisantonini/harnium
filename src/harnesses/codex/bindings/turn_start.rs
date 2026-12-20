@@ -47,6 +47,12 @@ pub fn arguments() -> Vec<Arg> {
         option("socket", "PATH").required(true),
         option("thread", "THREAD_ID").required(true),
         option("client-message-id", "ID"),
+        Arg::new("skill")
+            .long("skill")
+            .num_args(2)
+            .value_names(["NAME", "PATH"])
+            .action(clap::ArgAction::Append)
+            .help("Request a skill by name and absolute SKILL.md path (repeatable)"),
         positional("INPUT"),
     ]
 }
@@ -69,10 +75,25 @@ pub const TURN_START: Binding = Binding::new(
     response: Response::Json(RESPONSE_SHAPE),
 });
 
-pub const BINDINGS: &[Binding] = &[TURN_START];
+pub const BINDINGS: &[Binding] = &[
+    TURN_START,
+    TURN_START.input(
+        "protocol.turn.start.skill",
+        "skill",
+        "Request a skill by name and absolute path alongside the turn text",
+        "client->server turn/start · app-server-protocol/src/protocol/v2/turn.rs#UserInput::Skill",
+    ),
+];
 
 pub fn handles(selector: &str) -> bool {
     selector == SELECTOR
+}
+
+/// Explicit `UserInput::Skill` attachment for `turn/start`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillInput {
+    pub name: String,
+    pub path: String,
 }
 
 /// Typed `turn/start` request for an idle loaded Codex thread (`TurnStartParams` in `0.179.0`).
@@ -81,6 +102,7 @@ pub struct TurnStartRequest {
     pub thread_id: String,
     pub input: String,
     pub client_user_message_id: Option<String>,
+    pub skills: Vec<SkillInput>,
 }
 
 impl TurnStartRequest {
@@ -89,11 +111,20 @@ impl TurnStartRequest {
             thread_id: thread_id.into(),
             input: input.into(),
             client_user_message_id: None,
+            skills: Vec::new(),
         }
     }
 
     pub fn with_client_user_message_id(mut self, id: impl Into<String>) -> Self {
         self.client_user_message_id = Some(id.into());
+        self
+    }
+
+    pub fn with_skill(mut self, name: impl Into<String>, path: impl Into<String>) -> Self {
+        self.skills.push(SkillInput {
+            name: name.into(),
+            path: path.into(),
+        });
         self
     }
 
@@ -109,6 +140,33 @@ impl TurnStartRequest {
                 "turn start text input must not contain NUL bytes".into(),
             ));
         }
+        for skill in &self.skills {
+            if skill.name.trim().is_empty() {
+                return Err(TurnStartError::InvalidInput(
+                    "turn start skill name must not be empty".into(),
+                ));
+            }
+            if skill.name.contains('\0') {
+                return Err(TurnStartError::InvalidInput(
+                    "turn start skill name must not contain NUL bytes".into(),
+                ));
+            }
+            if skill.path.trim().is_empty() {
+                return Err(TurnStartError::InvalidInput(
+                    "turn start skill path must not be empty".into(),
+                ));
+            }
+            if skill.path.contains('\0') {
+                return Err(TurnStartError::InvalidInput(
+                    "turn start skill path must not contain NUL bytes".into(),
+                ));
+            }
+            if !std::path::Path::new(&skill.path).is_absolute() {
+                return Err(TurnStartError::InvalidInput(
+                    "turn start skill path must be absolute".into(),
+                ));
+            }
+        }
         if let Some(id) = &self.client_user_message_id {
             validate_identifier("client_user_message_id", id)?;
         }
@@ -121,14 +179,19 @@ impl TurnStartRequest {
             "threadId".to_string(),
             Value::String(self.thread_id.clone()),
         );
-        map.insert(
-            "input".to_string(),
-            json!([{
-                "type": "text",
-                "text": self.input,
-                "text_elements": [],
-            }]),
-        );
+        let mut input_items = vec![json!({
+            "type": "text",
+            "text": self.input,
+            "text_elements": [],
+        })];
+        for skill in &self.skills {
+            input_items.push(json!({
+                "type": "skill",
+                "name": skill.name,
+                "path": skill.path,
+            }));
+        }
+        map.insert("input".to_string(), Value::Array(input_items));
         if let Some(client_id) = &self.client_user_message_id {
             map.insert(
                 "clientUserMessageId".to_string(),
@@ -270,6 +333,15 @@ pub fn parse_start_request(matches: &ArgMatches) -> Result<TurnStartRequest> {
     let mut request = TurnStartRequest::text(thread_id.clone(), input.clone());
     if let Some(client_id) = matches.get_one::<String>("client-message-id") {
         request = request.with_client_user_message_id(client_id.clone());
+    }
+    for mut pair in matches
+        .get_occurrences::<String>("skill")
+        .into_iter()
+        .flatten()
+    {
+        let name = pair.next().ok_or("missing skill name")?;
+        let path = pair.next().ok_or("missing skill path")?;
+        request = request.with_skill(name, path);
     }
     request.validate()?;
     Ok(request)
@@ -693,5 +765,68 @@ mod tests {
             "daemon": daemon,
         });
         assert!(!RESPONSE_SHAPE.accepts(&bad));
+    }
+
+    #[test]
+    fn turn_start_request_with_skill_serializes_and_validates() {
+        let req = TurnStartRequest::text("thr-1", "hello")
+            .with_skill("my-skill", "/tmp/project/.codex/skills/my-skill/SKILL.md");
+        assert!(req.validate().is_ok());
+        let params = req.params();
+        assert_eq!(
+            params["input"],
+            json!([
+                {
+                    "type": "text",
+                    "text": "hello",
+                    "text_elements": [],
+                },
+                {
+                    "type": "skill",
+                    "name": "my-skill",
+                    "path": "/tmp/project/.codex/skills/my-skill/SKILL.md",
+                }
+            ])
+        );
+
+        let rel =
+            TurnStartRequest::text("thr-1", "hello").with_skill("my-skill", "relative/SKILL.md");
+        assert!(rel.validate().is_err());
+
+        let empty_name =
+            TurnStartRequest::text("thr-1", "hello").with_skill("  ", "/tmp/project/SKILL.md");
+        assert!(empty_name.validate().is_err());
+    }
+
+    #[test]
+    fn skill_arguments_are_complete_pairs() {
+        let cmd = clap::Command::new("start").args(arguments());
+        let base = [
+            "start",
+            "--socket",
+            "/tmp/s.sock",
+            "--thread",
+            "thr-1",
+            "hello",
+        ];
+        assert!(
+            cmd.clone()
+                .try_get_matches_from(base.into_iter().chain(["--skill", "name"]))
+                .is_err()
+        );
+        let args = cmd
+            .try_get_matches_from(base.into_iter().chain([
+                "--skill",
+                "one",
+                "/tmp/one/SKILL.md",
+                "--skill",
+                "two",
+                "/tmp/two/SKILL.md",
+            ]))
+            .unwrap();
+        let parsed = parse_start_request(&args).unwrap();
+        assert_eq!(parsed.skills.len(), 2);
+        assert_eq!(parsed.skills[0].name, "one");
+        assert_eq!(parsed.skills[1].path, "/tmp/two/SKILL.md");
     }
 }

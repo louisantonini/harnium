@@ -240,7 +240,9 @@ fn turn_start_guards_idle_thread_and_dispatches_exact_payload() {
 
     let trace: Value =
         serde_json::from_slice(&out.stderr).expect("trace receipt written to stderr");
-    assert_eq!(trace, body["meta"]);
+    let mut expected = body["meta"].clone();
+    expected["controls"] = json!([]);
+    assert_eq!(trace, expected);
 }
 
 #[test]

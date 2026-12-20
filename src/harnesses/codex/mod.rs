@@ -32,6 +32,8 @@ pub const INTERFACES: &[Interface] = &[
             bindings::rate_limits::BINDINGS,
             bindings::mcp::BINDINGS,
             bindings::skills::BINDINGS,
+            bindings::skill_settings::BINDINGS,
+            bindings::config_reload::BINDINGS,
             bindings::turn::BINDINGS,
             bindings::turn_start::BINDINGS,
             bindings::status::BINDINGS,
@@ -123,6 +125,10 @@ pub fn execute(
                 bindings::background_terminals::validate_args(selector, parsed)?;
             } else if bindings::switch_model::handles(selector) {
                 bindings::switch_model::validate_args(selector, parsed)?;
+            } else if bindings::skill_settings::handles(selector) {
+                bindings::skill_settings::validate_args(selector, parsed)?;
+            } else if bindings::config_reload::handles(selector) {
+                bindings::config_reload::validate_args(selector, parsed)?;
             } else {
                 bindings::daemon::parse_query(parsed)?;
                 if selector == bindings::daemon::QUEUE {
@@ -191,6 +197,10 @@ pub fn execute(
                 bindings::background_terminals::execute(&mut client, selector, parsed)
             } else if bindings::switch_model::handles(selector) {
                 bindings::switch_model::execute(&mut client, selector, parsed)
+            } else if bindings::skill_settings::handles(selector) {
+                bindings::skill_settings::execute(&mut client, selector, parsed)
+            } else if bindings::config_reload::handles(selector) {
+                bindings::config_reload::execute(&mut client, selector, parsed)
             } else {
                 bindings::daemon::execute(&mut client, selector, parsed)
             };
