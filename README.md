@@ -13,7 +13,7 @@ Expose each harness’s native interfaces as completely and faithfully as possib
 
 ## Design
 
-![harnctl architecture showing command dispatch, inventory and conformance](architecture.svg)
+![harnctl selects a binding and uses its access mechanism to reach the native interface](architecture.svg)
 
 - Ship one Rust executable with statically compiled adapters.
 - Preserve native interface structure, semantics and guarantees.
@@ -28,17 +28,26 @@ Expose each harness’s native interfaces as completely and faithfully as possib
 
 ## Interfaces and bindings
 
-An interface groups operations defined by one contract. The harness and interface name scope each binding. The `adapter` interface belongs to harnctl and `process` describes host OS inspection.
+An interface groups operations defined by one contract. The `adapter` interface belongs to harnctl. The `process` interface describes host OS inspection.
 
-A binding exposes an operation or a parameter of its parent command. Its implementation declares the primary access mechanism in `implementation.mechanism`. Parameters inherit the command’s implementation.
+A binding exposes an operation or a command parameter. Its ID is scoped to the harness and interface. Parameters inherit their parent command’s implementation.
 
-The same interface can support multiple access mechanisms. A shared mechanism does not imply a shared contract.
+`harnctl <HARNESS> bindings` groups bindings by interface under `interfaces`. Each binding reports its primary access mechanism in `implementation.mechanism`.
+
+An interface can support multiple access mechanisms. Distinct interfaces can share a mechanism.
+
+## Session access
+
+- Discovery identifies a running instance or a saved session.
+- Attachment connects to an existing execution context.
+- Resumption continues an existing conversation. The harness may reuse a live context or restore saved state.
+
+Track attachment to instances launched without a control interface separately. A session ID alone establishes neither control nor exclusive access.
 
 ## Inventory
 
 [Inventory](inventory) declares the known members of each native interface at the target revision, including parameters, events and responses.
 Derive declarations from authoritative sources where possible. Declare distinct invocations separately. Record discovery limits independently of implementation coverage.
-Track attachment to instances launched without a control interface separately from discovery and session resumption.
 
 ## Conformance
 

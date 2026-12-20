@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="286" viewBox="0 0 900 286" role="img" aria-labelledby="title description">
   <title id="title">harnctl architecture</title>
-  <desc id="description">The caller selects a harness and interface. The Rust CLI dispatches to a compiled adapter. Inventory supplies build pins and conformance checks exercise bindings.</desc>
+  <desc id="description">The CLI selects a binding by harness and interface. The adapter uses its access mechanism. Inventory supplies build pins. Conformance checks exercise bindings.</desc>
   <defs>
     <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse">
       <path d="M0 0 7 3.5 0 7Z" fill="#42566e"/>
@@ -33,8 +33,8 @@
   <text x="89" y="114">Command</text>
   <text class="name" x="319" y="90">CLI</text>
   <text x="319" y="114">Binding selection</text>
-  <text class="name" x="581" y="90">Harness adapter</text>
-  <text x="581" y="114">Binding execution</text>
+  <text class="name" x="581" y="90">Compiled adapter</text>
+  <text x="581" y="114">Access mechanism</text>
   <text class="name" x="811" y="90">Harness</text>
   <text x="811" y="114">Native interface</text>
   <g class="flow" stroke-dasharray="5 4">
@@ -45,7 +45,7 @@
   <text x="245" y="183">Build pins</text>
   <text x="641" y="183">Checks</text>
   <text class="name" x="319" y="232">Inventory</text>
-  <text x="319" y="254">Native members</text>
+  <text x="319" y="254">Interface members</text>
   <text class="name" x="581" y="232">Conformance</text>
   <text x="581" y="254">Pinned harness</text>
 </svg>
