@@ -273,7 +273,7 @@
   },
   "session.remote-control.start": {
     "source": "agy remote-control start --help",
-    "description": "Register and start the boot-scoped remote-control daemon with an optional instance name"
+    "description": "Register a separate headless remote-control instance at boot scope with an optional name"
   },
   "session.remote-control.start.login-scoped": {
     "source": "agy remote-control start --help · --session",

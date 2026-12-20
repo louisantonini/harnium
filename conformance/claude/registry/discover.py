@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import signal
 import struct
@@ -24,11 +25,15 @@ from fixture import Messages, harnctl, requests
 
 
 class SessionMessages(Messages):
+    peer = None
     writer_started = threading.Event()
     release_writer = threading.Event()
 
     def tool_request(self, body):
-        if "overlapping-writer" in json.dumps(body["messages"]):
+        messages = json.dumps(body["messages"])
+        if "sender-fixture" in messages and "tool_result" not in messages:
+            return "SendMessage", dict(to=self.peer, message="peer-delivery-probe", summary="peer test")
+        if "overlapping-writer" in messages:
             self.writer_started.set()
             assert self.release_writer.wait(20)
 
@@ -209,6 +214,52 @@ def run_test(home: Path, port: int) -> None:
         assert any(row["type"] == "permission-mode" and row["permissionMode"] == "plan" for row in records)
         assert any("discovery-marker" in str(row.get("attachment", {}).get("systemPrompt")) for row in records)
         assert not {"permissionMode", "effort", "model"}.intersection(found_plain)
+
+        # A foreground registry record identifies a peer, outside the background attach namespace.
+        client, fd = start_pty(["claude", "attach", sid], proj_a, env)
+        try:
+            output = bytearray()
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                if not select.select([fd], [], [], .1)[0]:
+                    if client.poll() is not None:
+                        break
+                    continue
+                try:
+                    chunk = os.read(fd, 8192)
+                except OSError as exc:
+                    if exc.errno != errno.EIO:
+                        raise
+                    break
+                if not chunk:
+                    break
+                output.extend(chunk)
+            assert client.wait(timeout=2) == 1
+            plain = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]", b"", output)
+            assert b"No session matching" in plain and sid.encode() in plain, plain[:250]
+        finally:
+            stop_pty(client, fd)
+
+        record = json.loads((config / "sessions" / f"{plain_proc.pid}.json").read_text())
+        SessionMessages.peer = record["name"]
+        assert SessionMessages.peer and record["sessionId"] == sid
+        with subprocess.Popen(["claude", "-p", "--allowedTools", "SendMessage", "--", "sender-fixture"],
+                              cwd=proj_a, env=env, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as sender:
+            try:
+                deadline = time.monotonic() + 16
+                while time.monotonic() < deadline:
+                    drain(plain_master, .1)
+                    if sender.poll() is not None and any(
+                        "discovery-seed" in str(r["messages"]) and "peer-delivery-probe" in str(r["messages"])
+                        for r in requests
+                    ):
+                        break
+                else:
+                    raise AssertionError("peer message did not reach the original session's model request")
+                assert sender.returncode == 0 and plain_proc.poll() is None
+            finally:
+                sender.kill()
 
         # 2. Open the same session through another live client with a private inspector.
         inspected_proc, inspected_master = start_pty(

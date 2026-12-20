@@ -109,7 +109,7 @@
   },
   "interactive.command.remote-control": {
     "source": "third_party/jetski/cli/commands/remote_control.go#remoteControlCommand",
-    "description": "Turn on or disable remote control for the active session via /remote-control [off]"
+    "description": "Open or close the current interactive session’s remote tunnel via /remote-control [on|off]"
   },
   "interactive.command.rename": {
     "source": "third_party/jetski/cli/commands/rename.go#renameCommand",

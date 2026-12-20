@@ -1,0 +1,6 @@
+{
+  "session.rollout.identity": {
+    "source": "<CODEX_HOME>/sessions/**/rollout-*.jsonl · session_meta.payload.id",
+    "description": "Read the persisted thread ID from rollout metadata"
+  }
+}

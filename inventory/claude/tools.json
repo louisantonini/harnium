@@ -1,0 +1,10 @@
+{
+  "peer.list": {
+    "source": "Claude Code model tool ListAgents · Peer sessions",
+    "description": "List addressable peer sessions with their names and reported status"
+  },
+  "peer.send": {
+    "source": "Claude Code model tool SendMessage · to, message, summary",
+    "description": "Send a peer message to another local Claude session by name. Inbox acceptance and delivery to the model are separate."
+  }
+}
