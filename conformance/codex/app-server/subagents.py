@@ -612,3 +612,136 @@ with codex_fixture.CodexFixture(
     # Confirm trace file contains observed receipt.
     lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
     assert direct_json["meta"] in lines
+
+
+# Real Codex multi_agent_v2 subagent discovery and blocked nested spawning in an isolated fixture.
+v2_spawned = {}
+
+
+def v2_responder(captured):
+    body_str = json.dumps(captured.body or {})
+    outputs = captured.function_call_outputs()
+    rid = next_resp_id()
+
+    if "V2_PARENT_PROMPT" in body_str and "V2_CHILD_PROMPT" not in body_str:
+        if "spawn_v2" not in outputs:
+            return tool_call_response(
+                "spawn_v2",
+                "collaboration",
+                "spawn_agent",
+                {"task_name": "worker_v2", "message": "V2_CHILD_PROMPT", "fork_turns": "none"},
+                rid,
+            )
+        with spawned_lock:
+            v2_spawned["task_name"] = json.loads(outputs["spawn_v2"]).get("task_name")
+        return codex_fixture.text_response("v2-parent-done", response_id=rid, item_id=f"msg_{rid}")
+
+    if "V2_CHILD_PROMPT" in body_str and "V2_PARENT_PROMPT" not in body_str:
+        if "spawn_v2_grand" not in outputs:
+            return tool_call_response(
+                "spawn_v2_grand",
+                "collaboration",
+                "spawn_agent",
+                {"task_name": "grand_v2", "message": "V2_GRAND_PROMPT", "fork_turns": "none"},
+                rid,
+            )
+        with spawned_lock:
+            v2_spawned["grandchild_output"] = outputs["spawn_v2_grand"]
+        return codex_fixture.text_response("v2-child-done", response_id=rid, item_id=f"msg_{rid}")
+
+    return codex_fixture.text_response("v2-unexpected-fallback", response_id=rid, item_id=f"msg_{rid}")
+
+
+with codex_fixture.CodexFixture(
+    responder=v2_responder,
+) as v2_fx:
+    cfg = v2_fx.codex_home / "config.toml"
+    cfg.write_text(cfg.read_text().replace("plugins = false\n", "plugins = false\nmulti_agent_v2 = true\n"), encoding="utf-8")
+    proj_v2 = v2_fx.root / "proj-v2"
+    proj_v2.mkdir()
+
+    # Keep stdio app-server alive until the background V2 child finishes attempting nested spawn.
+    import time as _time
+    v2_proc = subprocess.Popen(
+        ["codex", "app-server", "--listen", "stdio://"],
+        cwd=proj_v2,
+        env=v2_fx.env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    v2_rid = [0]
+
+    def v2_call(method, params=None):
+        v2_rid[0] += 1
+        cur = v2_rid[0]
+        v2_proc.stdin.write(json.dumps({"id": cur, "method": method, **({"params": params} if params is not None else {})}) + "\n")
+        v2_proc.stdin.flush()
+        while True:
+            msg = json.loads(v2_proc.stdout.readline())
+            if msg.get("id") == cur:
+                assert "result" in msg, msg
+                return msg["result"]
+
+    try:
+        v2_call("initialize", {"clientInfo": {"name": "harnctl-test", "version": "0.1.0"}, "capabilities": None})
+        v2_proc.stdin.write(json.dumps({"method": "initialized"}) + "\n")
+        v2_proc.stdin.flush()
+        v2_parent = v2_call("thread/start", {"cwd": str(proj_v2), "approvalPolicy": "never", "sandbox": "read-only", "ephemeral": False})["thread"]["id"]
+        v2_call("turn/start", {"threadId": v2_parent, "input": [{"type": "text", "text": "V2_PARENT_PROMPT"}]})
+        while True:
+            msg = json.loads(v2_proc.stdout.readline())
+            if msg.get("method") == "turn/completed" and msg.get("params", {}).get("threadId") == v2_parent:
+                break
+        deadline = _time.monotonic() + 10.0
+        while _time.monotonic() < deadline:
+            with spawned_lock:
+                done = "grandchild_output" in v2_spawned
+            if done:
+                rows = v2_call("thread/list", {"cwd": str(proj_v2), "sourceKinds": ["subAgentThreadSpawn"]})["data"]
+                kids = [r for r in rows if r.get("parentThreadId") == v2_parent]
+                if kids and kids[0]["status"]["type"] == "idle":
+                    break
+            _time.sleep(0.05)
+    finally:
+        try:
+            v2_proc.stdin.close()
+        except OSError:
+            pass
+        v2_proc.wait(timeout=10)
+
+    assert not v2_fx.server.unexpected_requests, v2_fx.server.unexpected_requests
+    v2_res = run_cli(
+        ["codex", f"--trace={trace_file}", "app-server", "subagents", "list", "--project", str(proj_v2), v2_parent],
+        env=v2_fx.env,
+        cwd=proj_v2,
+    )
+    assert v2_res.returncode == 0, v2_res.stderr
+    v2_rows = json.loads(v2_res.stdout)["result"]["data"]
+
+    assert len(v2_rows) == 1, v2_rows
+    v2_child = v2_rows[0]["id"]
+    assert v2_rows[0]["parentThreadId"] == v2_parent, v2_rows[0]
+    spawn_meta = v2_rows[0]["source"]["subAgent"]["thread_spawn"]
+    assert spawn_meta["parent_thread_id"] == v2_parent, spawn_meta
+    assert spawn_meta["depth"] == 1, spawn_meta
+    assert isinstance(spawn_meta.get("agent_path"), str) and spawn_meta["agent_path"].endswith("/worker_v2"), spawn_meta
+    assert "unsupported call" in v2_spawned.get("grandchild_output", ""), v2_spawned
+
+    # --descendants includes only depth-1 V2 child; child has no grandchildren.
+    v2_desc = run_cli(
+        ["codex", "app-server", "subagents", "list", "--project", str(proj_v2), v2_parent, "--descendants"],
+        env=v2_fx.env,
+        cwd=proj_v2,
+    )
+    assert v2_desc.returncode == 0, v2_desc.stderr
+    assert [r["id"] for r in json.loads(v2_desc.stdout)["result"]["data"]] == [v2_child]
+
+    v2_child_children = run_cli(
+        ["codex", "app-server", "subagents", "list", "--project", str(proj_v2), v2_child],
+        env=v2_fx.env,
+        cwd=proj_v2,
+    )
+    assert v2_child_children.returncode == 0, v2_child_children.stderr
+    assert json.loads(v2_child_children.stdout)["result"]["data"] == []
