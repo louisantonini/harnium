@@ -119,6 +119,13 @@ pub const STREAM: &[Binding] = &[
         || vec![positional("REQUEST_ID"), positional("JSON")],
         &route(apply),
     ),
+    control(
+        "stop_task",
+        "Write a stop_task request to stdout. Pipe to the caller's owned stream-json client stdin for a live task on that connection and verify task_updated/task_notification plus control_response by ID.",
+        "stream-json stop-task",
+        || vec![positional("REQUEST_ID"), positional("TASK_ID")],
+        &route(stop_task),
+    ),
 ];
 
 const fn route(handle: fn(&[String]) -> Result<Output>) -> Implementation {
@@ -139,12 +146,20 @@ pub(crate) fn settings(raw: &str) -> Result<Value> {
 }
 
 fn emit(id: &str, request: Value) -> Result<Output> {
-    if id.trim().is_empty() {
+    if id.trim().is_empty() || id.chars().any(char::is_control) {
         return Err("expected a nonempty request ID".into());
     }
     let frame = json!({"type":"control_request","request_id":id,"request":request});
     writeln!(std::io::stdout().lock(), "{frame}")?;
     Ok(Output::Streamed)
+}
+pub(crate) fn valid_task_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && !id.starts_with('-')
+        && !id.contains("..")
+        && id.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':' | b'.'))
 }
 fn reload(args: &[String]) -> Result<Output> {
     let [id] = args else {
@@ -161,6 +176,15 @@ fn apply(args: &[String]) -> Result<Output> {
         json!({"subtype":"apply_flag_settings","settings":settings(raw)?}),
     )
 }
+fn stop_task(args: &[String]) -> Result<Output> {
+    let [id, task_id] = args else {
+        return Err("expected REQUEST_ID TASK_ID".into());
+    };
+    if !valid_task_id(task_id) {
+        return Err("expected a valid task ID".into());
+    }
+    emit(id, json!({"subtype":"stop_task","task_id":task_id}))
+}
 
 #[cfg(test)]
 mod tests {
@@ -172,9 +196,32 @@ mod tests {
             assert!(apply(&["key".into(), raw.into()]).is_err());
         }
         assert!(reload(&["   ".into()]).is_err());
+        assert!(reload(&["req\n".into()]).is_err());
         assert!(apply(&["".into(), "{}".into()]).is_err());
         assert!(reload(&[]).is_err());
         assert!(apply(&["key".into()]).is_err());
+        assert!(stop_task(&[]).is_err());
+        assert!(stop_task(&["req".into()]).is_err());
+        assert!(stop_task(&["   ".into(), "a123".into()]).is_err());
+        assert!(stop_task(&["req\n".into(), "a123".into()]).is_err());
+        for bad_task in [
+            "",
+            "   ",
+            "-flag",
+            "../escape",
+            "..",
+            "a/b",
+            "a\\b",
+            "has space",
+            "a\nb",
+        ] {
+            assert!(
+                stop_task(&["req".into(), bad_task.into()]).is_err(),
+                "expected {bad_task:?} to be rejected"
+            );
+        }
+        assert!(valid_task_id("abdbb821bae7835b6"));
+        assert!(valid_task_id("task_1:sub-0.ok"));
     }
 
     #[test]

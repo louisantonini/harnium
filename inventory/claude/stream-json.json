@@ -7,6 +7,10 @@
     "source": "claude -p --input-format stream-json --output-format stream-json (reload_skills)",
     "description": "Reload skills from disk on the active stream-json control connection and return the refreshed skill list"
   },
+  "stop_task": {
+    "source": "claude -p --input-format stream-json --output-format stream-json (stop_task)",
+    "description": "Stop a running task by task ID on the caller's owned active stream-json control connection"
+  },
   "usage": {
     "source": "claude -p --input-format stream-json --output-format stream-json (get_usage)",
     "description": "[--project DIR]  Read account plan quota and rate-limit utilization via non-UI get_usage control request without running a model turn"

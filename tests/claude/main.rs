@@ -7,4 +7,5 @@ mod mcp_get;
 mod permission_mode;
 mod question_multiselect;
 mod runtime;
+mod stream_json;
 mod transcript;
