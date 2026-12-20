@@ -1,4 +1,6 @@
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -7,7 +9,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from checks import cleanup_report
 from inventory import load, report
-from suite import Case, discover
+from suite import Case, discover, execute
 
 
 class Cleanup(unittest.TestCase):
@@ -40,3 +42,26 @@ class Cleanup(unittest.TestCase):
             checks = discover(harness, bindings, ROOT / "cleanup", bindings=bindings)
             self.assertIn(case, [c.name for c in checks])
             self.assertNotIn(case, [c.name for c in discover(harness, interfaces)])
+
+    def test_cleanup_execute_preserves_grouped_controls_and_rejects_bad_outcome(self):
+        cli_bindings = report(ROOT / "target/debug/harnctl", "claude")["interfaces"]["cli"]
+        valid = dict(harness="claude", namespace="cli", binding="launch", implementation="cli",
+                     controls=["cli.model", "cli.effort"], outcome="handoff_requested")
+        invalid = dict(valid, outcome="observed")
+        with tempfile.TemporaryDirectory() as work:
+            case_path = Path(work) / "claude" / "cli" / "probe.py"
+            case_path.parent.mkdir(parents=True)
+            case = Case(case_path, ("launch", "cli.model", "cli.effort"), ())
+
+            case_path.write_text(
+                "import json, sys\nfrom pathlib import Path\n"
+                f"Path(sys.argv[2]).write_text(json.dumps({json.dumps(valid)}) + '\\n')\n"
+            )
+            execute(case, "claude", "1", Path(sys.executable), cli_bindings, None, None)
+
+            case_path.write_text(
+                "import json, sys\nfrom pathlib import Path\n"
+                f"Path(sys.argv[2]).write_text(json.dumps({json.dumps(invalid)}) + '\\n')\n"
+            )
+            with self.assertRaises(ValueError):
+                execute(case, "claude", "1", Path(sys.executable), cli_bindings, None, None)

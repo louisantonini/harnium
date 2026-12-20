@@ -10,6 +10,16 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1] / "conformance"
 OUTCOMES = {"observed", "handoff_requested", "confirmed", "dispatched", "queued", "streamed"}
+EFFECTS = {"read", "launch", "attach", "stop", "edit", "submit", "queue", "encode", "observe", "intercept"}
+JSON_OUTCOMES = {
+    "read": {"observed"},
+    "observe": {"observed"},
+    "stop": {"confirmed"},
+    "attach": {"confirmed"},
+    "queue": {"queued"},
+    "edit": {"confirmed", "observed"},
+    "submit": {"dispatched", "confirmed"},
+}
 
 
 @dataclass(frozen=True)
@@ -65,32 +75,97 @@ def discover(harness, interfaces, root=ROOT, *, bindings=None):
     return cases
 
 
-def check_trace(lines, harness, namespace, reference, expected):
+def _expected_outcomes(key, owner):
+    """Return the non-error receipt outcomes allowed by a command's contract."""
+    if not isinstance(owner, dict):
+        raise ValueError(f"invalid reference entry for {key}")
+    contract = owner.get("contract")
+    if not isinstance(contract, dict):
+        raise ValueError(f"missing contract metadata for {key}")
+    effect = contract.get("effect")
+    output = contract.get("output")
+    mode = output.get("mode") if isinstance(output, dict) else None
+    if effect not in EFFECTS:
+        raise ValueError(f"invalid contract effect for {key}: {effect!r}")
+    if mode == "handoff":
+        return {"handoff_requested"}
+    if mode == "ndjson":
+        return {"streamed"}
+    if mode == "json" and effect in JSON_OUTCOMES:
+        return JSON_OUTCOMES[effect]
+    raise ValueError(f"invalid contract output mode for {key}: mode={mode!r}, effect={effect!r}")
+
+
+def _check_event_receipt(record, reference):
+    """Validate a native event trace record and return its event ID."""
+    if "event" not in record or "binding" in record:
+        raise ValueError("expected native event receipt")
+    event = record["event"]
+    if not isinstance(event, str) or not event:
+        raise ValueError("invalid native event receipt")
+    if event in reference:
+        raise ValueError("native event cannot stand in for a binding")
+    if "outcome" in record and record["outcome"] not in OUTCOMES:
+        raise ValueError(f"invalid outcome {record['outcome']!r} for event {event}")
+    return event
+
+
+def _check_binding_receipt(record, reference, seen):
+    """Validate a binding trace record against contract metadata and credit exercised members."""
+    if "event" in record:
+        raise ValueError("native event cannot stand in for a binding")
+    key = record.get("binding")
+    if not isinstance(key, str) or not key or key not in reference:
+        raise ValueError(f"unknown binding receipt {key!r}")
+    owner = reference[key]
+    impl = record.get("implementation")
+    owner_impl = owner.get("implementation") if isinstance(owner, dict) else None
+    owner_impl_id = owner_impl.get("id") if isinstance(owner_impl, dict) else None
+    command = owner.get("command") if isinstance(owner, dict) else None
+    if (not isinstance(impl, str) or not impl or owner.get("parameter") is not None
+            or not isinstance(command, str) or not command or owner_impl_id != impl):
+        raise ValueError(f"invalid command receipt for {key}")
+    allowed = _expected_outcomes(key, owner)
+    outcome = record.get("outcome")
+    if outcome == "unknown":
+        return
+    if not isinstance(outcome, str) or outcome not in allowed:
+        raise ValueError(f"invalid outcome {outcome!r} for {key}")
+    seen.add(key)
+    controls = record.get("controls", [])
+    if not isinstance(controls, list) or not all(isinstance(c, str) and c for c in controls):
+        raise ValueError(f"invalid controls for {key}")
+    for control in controls:
+        parameter = reference.get(control)
+        param_impl = parameter.get("implementation") if isinstance(parameter, dict) else None
+        param_impl_id = param_impl.get("id") if isinstance(param_impl, dict) else None
+        if (not isinstance(parameter, dict) or not parameter.get("parameter")
+                or parameter.get("command") != command or param_impl_id != impl):
+            raise ValueError(f"{control} is not a parameter of {key}")
+        seen.add(control)
+
+
+def check_trace(lines, harness, namespace, reference, expected, events=False):
     seen = set()
     for line in lines:
         record = json.loads(line)
-        if record["harness"] != harness:
+        if not isinstance(record, dict):
+            raise ValueError("invalid trace record")
+        if record.get("harness") != harness:
             raise ValueError("wrong harness in trace")
-        if record["namespace"] != namespace:
+        record_ns = record.get("namespace")
+        if not isinstance(record_ns, str) or not record_ns:
+            raise ValueError("missing namespace in trace")
+        if "outcome" in record:
+            outcome = record["outcome"]
+            if not isinstance(outcome, str) or (outcome != "unknown" and outcome not in OUTCOMES):
+                raise ValueError(f"malformed outcome {outcome!r}")
+        if record_ns != namespace:
             continue
-        if "event" in record:
-            if record["event"] in reference or "binding" in record:
-                raise ValueError("native event cannot stand in for a binding")
-            seen.add(record["event"])
-            continue
-        if record["outcome"] not in OUTCOMES:
-            continue
-        key = record["binding"]
-        owner = reference[key]
-        if owner["parameter"] is not None or owner["implementation"]["id"] != record["implementation"]:
-            raise ValueError(f"invalid command receipt for {key}")
-        seen.add(key)
-        for control in record.get("controls", []):
-            parameter = reference[control]
-            if (not parameter["parameter"] or parameter["command"] != owner["command"]
-                    or parameter["implementation"]["id"] != record["implementation"]):
-                raise ValueError(f"{control} is not a parameter of {key}")
-            seen.add(control)
+        if events:
+            seen.add(_check_event_receipt(record, reference))
+        else:
+            _check_binding_receipt(record, reference, seen)
     if missing := set(expected) - seen:
         raise ValueError(f"check did not exercise {sorted(missing)}")
 
@@ -109,7 +184,14 @@ def execute(case, harness, revision, binary, reference, sdk, child):
         env["HARNCTL_TARGET_REVISION"] = revision
         env.pop("PYTHONOPTIMIZE", None)
         subprocess.run(cmd, check=True, env=env, cwd=ROOT.parent, timeout=180, stdout=sys.stderr)
-        check_trace(trace.read_text().splitlines(), harness, case.namespace, reference, case.members)
+        check_trace(
+            trace.read_text().splitlines(),
+            harness,
+            case.namespace,
+            reference,
+            case.members,
+            events=case.events,
+        )
 
 
 def coverage(scope, bindings, selected, results):
