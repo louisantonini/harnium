@@ -89,7 +89,7 @@
   },
   "queue.observe": {
     "source": "Claude TUI · messageQueue.subscribe and getCommandQueueSnapshot",
-    "description": "Stream initial pending queue and queue changes as NDJSON"
+    "description": "Observe initial pending queue and queue changes"
   },
   "reply": {
     "source": "Claude TUI · transcript.getSnapshot, turn.getSnapshot and turn.stream.previewStore",
@@ -105,7 +105,7 @@
   },
   "subagents.observe": {
     "source": "Claude TUI · store.subscribe and getState().runningSubagents",
-    "description": "Stream initial running subagent count and count transitions as NDJSON"
+    "description": "Observe initial running subagent count and count transitions"
   },
   "turn.active": {
     "source": "Claude TUI · turn.guard and turn.getSnapshot",
@@ -117,7 +117,7 @@
   },
   "turn.observe": {
     "source": "Claude TUI · turn.subscribe and getSnapshot",
-    "description": "Stream initial turn status and state changes as NDJSON"
+    "description": "Observe initial turn status and state changes"
   },
   "turn.status": {
     "source": "Claude TUI · turn.getSnapshot",

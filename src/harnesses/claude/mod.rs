@@ -18,14 +18,13 @@ pub const INTERFACES: &[Interface] = &[
         Revision::Unchecked,
         &[
             &[
-                session::LIST,
                 bindings::agents::BINDING,
-                session::INSPECT,
                 session::LOGS,
                 session::ATTACH,
                 session::STOP,
                 launch::LAUNCH,
             ],
+            bindings::agents::CONTROLS,
             launch::CONTROLS,
             bindings::print::BINDINGS,
             bindings::print::CONTROLS,
@@ -290,14 +289,14 @@ pub fn execute(
         let mut receipt = meta.clone();
         if op.command() == launch::LAUNCH.command() && outcome.is_ok() {
             launch::annotate(&mut receipt, matches.ok_or("missing arguments")?);
-        } else if (op.command() == bindings::print::PRINT.command()
-            || op.command() == bindings::print::PRINT_STREAM.command())
-            && outcome.is_ok()
+        } else if outcome.is_ok()
+            && interface
+                .bindings()
+                .any(|b| b.parameter.is_some() && b.command() == op.command())
         {
-            receipt["controls"] = serde_json::json!(op.controls(
-                bindings::print::CONTROLS.iter(),
-                matches.ok_or("missing arguments")?,
-            ));
+            receipt["controls"] = serde_json::json!(
+                op.controls(interface.bindings(), matches.ok_or("missing arguments")?,)
+            );
         }
         // Concurrent clients can append to the same trace. Keep the newline with the JSON.
         trace.write_all(format!("{receipt}\n").as_bytes())?;

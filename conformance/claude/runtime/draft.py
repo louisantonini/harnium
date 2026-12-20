@@ -170,10 +170,9 @@ def run_test(home: Path, port: int) -> None:
         assert actions == sorted(set(actions))
         assert {"chat:submit", "chat:queueSubmit", "chat:sendNow"} <= set(actions)
         idle = {"query_active": False, "loading": False}
-        instances = json.loads(invoke("cli", "instances", "--all").stdout)["result"]
+        instances = json.loads(invoke("registry", "session", "discover").stdout)["result"]["sessions"]
         instance, = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
-        assert json.loads(invoke("cli", "inspect", "session", instance).stdout)["result"]["pid"] == proc.pid
         assert json.loads(invoke("runtime", "inspect", "turn.status", *target).stdout)["result"] == idle
         assert invoke("runtime", "inspect", "draft", "--socket", str(sock), "--instance", "unknown").returncode != 0
         connected = json.loads(invoke("bindings", *target).stdout)["result"]

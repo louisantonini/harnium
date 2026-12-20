@@ -1,5 +1,5 @@
 """Read a native print transcript without exposing prompt or response bodies."""
-MEMBERS = ["session.message.lineage", "session.turn.settings", "session.message.origin"]
+MEMBERS = ["session.message.lineage", "session.turn.settings"]
 
 from http.server import ThreadingHTTPServer
 import json
@@ -41,6 +41,8 @@ with tempfile.TemporaryDirectory() as work, ThreadingHTTPServer(("127.0.0.1", 0)
     assert messages and messages == [{"uuid": r["uuid"], "parent_uuid": r.get("parentUuid")} for r in records if r.get("uuid")]
     settings = read("turn", "settings")["entries"]
     assistant = next(r for r in records if r["type"] == "assistant")
-    assert any(r["model"] == assistant["message"]["model"] and r["uuid"] == assistant["uuid"] for r in settings)
+    assert any(r["model"] == assistant["message"]["model"] and r["uuid"] == assistant["uuid"]
+               and r["effort"] == assistant["effort"] == "low" for r in settings)
+    assert any(r["kind"] == "attachment" and r["system_prompt_present"] for r in settings)
     origins = read("message", "origin")["entries"]
     assert [r["origin_kind"] for r in origins] == [r["origin"]["kind"] for r in records if r.get("origin", {}).get("kind")]

@@ -17,7 +17,15 @@
   },
   "cli.agents": {
     "source": "claude agents --help · --json",
-    "description": "[--all] [--cwd DIR]  List native agent sessions as JSON"
+    "description": "List agent sessions as JSON"
+  },
+  "cli.agents.all": {
+    "source": "claude agents --help · --json --all",
+    "description": "Include completed background sessions"
+  },
+  "cli.agents.cwd": {
+    "source": "claude agents --help · --json --cwd",
+    "description": "Filter sessions by working directory"
   },
   "cli.auth.login": {
     "source": "claude auth login --help · /login",
@@ -547,17 +555,9 @@
     "source": "claude --help · --worktree",
     "description": "Create a Git worktree for the session"
   },
-  "inspect": {
-    "source": "claude agents --help · --json --all",
-    "description": "ID  Print one listed session as JSON"
-  },
   "launch": {
     "source": "claude --help · --settings and --bg",
     "description": "Launch Claude with composable session controls"
-  },
-  "list": {
-    "source": "claude agents --help · --json",
-    "description": "[--all]  Print native session records as JSON"
   },
   "logs": {
     "source": "claude logs --help",

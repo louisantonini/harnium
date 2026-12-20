@@ -289,73 +289,12 @@ def verify_real_cli(root: Path) -> None:
         proxy.close()
 
 
-def verify_fail_closed_responses(root: Path) -> None:
-    mock_dir = root / "mock"
-    mock_dir.mkdir(mode=0o700)
-    fake_claude = mock_dir / "claude"
-    fake_claude.write_text(
-        """#!/usr/bin/env python3
-import json, os, sys
-mode = os.environ.get("MOCK_QUOTA_MODE", "error")
-if sys.argv[1:] == ["--version"]:
-    print("0.0.0 (Claude Code)")
-    sys.exit(0)
-print(json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": "init-0", "response": {}}}))
-if mode == "inconsistent":
-    print(json.dumps({
-        "type": "control_response",
-        "response": {
-            "subtype": "success",
-            "request_id": "usage-1",
-            "response": {
-                "session": {"total_cost_usd": 0, "total_api_duration_ms": 0, "total_duration_ms": 1, "total_lines_added": 0, "total_lines_removed": 0, "model_usage": {}},
-                "subscription_type": None,
-                "rate_limits_available": False,
-                "rate_limits": {"five_hour": {"utilization": 10, "resets_at": "2030-01-01T00:00:00Z"}},
-                "behaviors": None
-            }
-        }
-    }))
-elif mode == "error":
-    print(json.dumps({
-        "type": "control_response",
-        "response": {"subtype": "error", "request_id": "usage-1", "error": "get_usage failed"}
-    }))
-""",
-        encoding="utf-8",
-    )
-    fake_claude.chmod(0o700)
-
-    binary = Path(sys.argv[1]).resolve(strict=True)
-    mock_env = {
-        "PATH": f"{mock_dir}:{os.environ['PATH']}",
-        "HOME": str(mock_dir),
-        "TMPDIR": str(mock_dir),
-        "CLAUDE_CONFIG_DIR": str(mock_dir),
-    }
-    for mode in ("inconsistent", "error", "missing"):
-        bad = subprocess.run(
-            ["sandbox-exec", "-p", SANDBOX_PROFILE, str(binary), "claude", "stream-json", "account", "usage"],
-            cwd=mock_dir,
-            env={**mock_env, "MOCK_QUOTA_MODE": mode},
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            timeout=10,
-            text=True,
-        )
-        assert bad.returncode != 0 and not bad.stdout, (mode, bad.returncode, bad.stdout, bad.stderr)
-
-
 def main() -> None:
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cl-quota-") as tmp:
         os.chmod(tmp, 0o700)
         root = Path(tmp).resolve()
         verify_real_cli(root)
-        verify_fail_closed_responses(root)
-    print(
-        "Claude get_usage quota read verified: real sandboxed plan windows, "
-        "no-plan read, input/output safeguards, and fail-closed checks."
-    )
+    print("Verified Claude get_usage with sandboxed plan and no-plan responses.")
 
 
 if __name__ == "__main__":

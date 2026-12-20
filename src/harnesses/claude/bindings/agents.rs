@@ -14,6 +14,21 @@ pub(crate) const BINDING: Binding = Binding::new(
     Shape::Array(&Shape::Object(&[])),
 ));
 
+pub const CONTROLS: &[Binding] = &[
+    BINDING.input(
+        "cli.agents.all",
+        "all",
+        "Include completed background sessions",
+        "claude agents --help · --json --all",
+    ),
+    BINDING.input(
+        "cli.agents.cwd",
+        "cwd",
+        "Filter sessions by working directory",
+        "claude agents --help · --json --cwd",
+    ),
+];
+
 #[derive(Debug, Default, PartialEq, Eq)]
 struct AgentsArgs {
     all: bool,

@@ -1,6 +1,6 @@
 """Scoped isolated Claude verification for read-only cli.agents list."""
 
-MEMBERS = ['cli.agents']
+MEMBERS = ['cli.agents', 'cli.agents.cwd']
 
 import json
 import os
@@ -60,7 +60,7 @@ def check(home: Path) -> None:
         meta = record["meta"]
         assert meta["harness"] == "claude", meta
         assert meta["binding"] == expected_binding, meta
-        assert meta["implementation"] == "cli", meta
+        assert meta["implementation"] == ("adapter" if expected_binding == "bindings" else "cli"), meta
         assert meta["outcome"] == "observed", meta
         return record["result"]
 

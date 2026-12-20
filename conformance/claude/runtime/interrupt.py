@@ -220,7 +220,7 @@ def run_test(home: Path, port: int) -> None:
         assert ready, "Claude composer did not become ready"
         drain(0.1)
 
-        instances = json.loads(invoke("cli", "instances", "--all").stdout)["result"]
+        instances = json.loads(invoke("registry", "session", "discover").stdout)["result"]["sessions"]
         instance, = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
@@ -327,7 +327,6 @@ def run_test(home: Path, port: int) -> None:
 
         # Verify session process survived and settled cleanly to idle
         assert proc.poll() is None
-        assert json.loads(invoke("cli", "inspect", "session", instance).stdout)["result"]["pid"] == proc.pid
         assert read_status() == idle
         settled2 = read_active()
         assert settled2 == {

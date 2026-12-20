@@ -79,7 +79,7 @@ mod tests {
     fn mismatched_version_marks_socket_routes_unavailable() {
         let r = report("other", None, None, None);
         assert_eq!(r["version_match"], false);
-        assert_eq!(r["interfaces"]["cli"]["inspect"]["available"], Value::Null);
+        assert_eq!(r["interfaces"]["cli"]["logs"]["available"], Value::Null);
         assert_eq!(r["interfaces"]["runtime"]["draft"]["available"], false);
         assert_eq!(r["interfaces"]["cli"]["cli.print"]["available"], true);
         assert!(r["counts"].get("verified").is_none());

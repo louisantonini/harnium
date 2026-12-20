@@ -439,7 +439,7 @@ def run_test(home: Path, port: int) -> None:
                 break
         assert ready, "Claude composer did not become ready"
 
-        instances = json.loads(invoke("cli", "instances", "--all").stdout)["result"]
+        instances = json.loads(invoke("registry", "session", "discover").stdout)["result"]["sessions"]
         (instance,) = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 

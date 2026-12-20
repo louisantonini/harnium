@@ -343,7 +343,9 @@ def run_default_and_switching(port: int) -> None:
             deadline = time.monotonic() + 10.0
             while time.monotonic() < deadline:
                 drain()
-                st = json.loads(invoke("runtime", "inspect", "model", "--socket", str(sock)).stdout)["result"]
+                current = invoke("runtime", "inspect", "model", "--socket", str(sock))
+                assert current.returncode == 0, current.stderr
+                st = json.loads(current.stdout)["result"]
                 if not st["turn_active"]:
                     break
             assert st["effective"] == full_id

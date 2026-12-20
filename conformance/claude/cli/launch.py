@@ -1,6 +1,6 @@
 """Integration checks with a disposable Claude home and local Messages API."""
 
-MEMBERS = ['attach', 'cli.auto-mode.config', 'cli.auto-mode.defaults', 'cli.plugin.available', 'cli.plugin.configure', 'cli.plugin.list', 'cli.plugin.marketplace.list', 'cli.plugin.prune.preview', 'cli.plugin.validate', 'inspect', 'launch', 'list', 'logs', 'stop']
+MEMBERS = ['attach', 'cli.auto-mode.config', 'cli.auto-mode.defaults', 'cli.plugin.available', 'cli.plugin.configure', 'cli.plugin.list', 'cli.plugin.marketplace.list', 'cli.plugin.prune.preview', 'cli.plugin.validate', 'launch', 'cli.agents', 'cli.agents.all', 'logs', 'stop']
 
 import fcntl
 import pty
@@ -39,7 +39,7 @@ def check(home, port):
         if args[0] in ("cli launch", "cli logs", "cli stop", "cli.plugin.validate"):
             return p.stdout
         record=json.loads(p.stdout)
-        assert record["meta"]["implementation"]=="cli" and record["meta"]["outcome"]=="observed"
+        assert record["meta"]["implementation"] == ("adapter" if args[0] == "bindings" else "cli") and record["meta"]["outcome"]=="observed"
         return json.dumps(record["result"])
 
     caps = json.loads(cli("bindings"))
@@ -132,13 +132,12 @@ print(json.dumps({"hookSpecificOutput":{"hookEventName":event,"additionalContext
     try:
         cli("cli launch", "--", "--bg", "--name", "orchid")
         for _ in range(25):
-            rows = json.loads(cli("cli instances"))
-            if rows:
+            rows = json.loads(cli("cli agents"))
+            if rows and rows[0].get("pid") and rows[0].get("sessionId"):
                 break
             time.sleep(.2)
         assert len(rows) == 1 and rows[0]["name"] == "orchid", rows
         sid = rows[0]["id"]
-        assert json.loads(cli("cli inspect session", sid))["sessionId"] == rows[0]["sessionId"]
         live = json.loads(cli("bindings", "--instance", sid))["interfaces"]["cli"]
         assert live["stop"]["available"] and live["attach"]["available"]
         assert invoke(*harnctl, "cli", "stop", sid[:4]).returncode != 0
@@ -173,9 +172,18 @@ print(json.dumps({"hookSpecificOutput":{"hookEventName":event,"additionalContext
             os.close(slave)
             os.close(master)
         cli("cli stop", sid)
-        assert json.loads(cli("cli inspect session", sid))["state"] == "stopped"
+        for _ in range(25):
+            completed, = [row for row in json.loads(cli("cli agents", "--all")) if row["id"] == sid]
+            if completed["state"] == "stopped":
+                break
+            time.sleep(.2)
+        assert completed["state"] == "stopped" and completed["sessionId"] == rows[0]["sessionId"]
+        native = invoke("claude", "agents", "--json", "--all")
+        assert native.returncode == 0, native.stderr
+        assert any(row["id"] == sid and row["state"] == completed["state"]
+                   for row in json.loads(native.stdout))
         stopped = json.loads(cli("bindings", "--instance", sid))["interfaces"]["cli"]
-        assert not stopped["stop"]["available"] and stopped["inspect"]["available"], (stopped["stop"],cli("cli inspect session",sid))
+        assert not stopped["stop"]["available"], stopped["stop"]
         print("Background discovery, inspection, logs, attach and exact-id stop passed.")
     finally:
         invoke("claude", "daemon", "stop", "--any")

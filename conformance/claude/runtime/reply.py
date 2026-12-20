@@ -482,10 +482,10 @@ def run_test(home: Path, port: int) -> None:
         assert ready, "Claude composer did not become ready"
         drain(0.1)
 
-        instances = json.loads(invoke("cli", "instances", "--all").stdout)["result"]
+        instances = json.loads(invoke("registry", "session", "discover").stdout)["result"]["sessions"]
         instance_row, = [item for item in instances if item.get("pid") == proc.pid]
         instance = instance_row["id"]
-        session_id = instance_row["sessionId"]
+        session_id = instance_row["session_id"]
         target = ["--instance", instance, "--socket", str(sock)]
 
         connected = json.loads(invoke("bindings", *target).stdout)["result"]

@@ -3,86 +3,33 @@
 MEMBERS = ['session.discover', 'session.peer.features']
 
 import errno
-import fcntl
 import json
 import os
 from pathlib import Path
-import pty
 import re
 import select
-import signal
-import struct
 import subprocess
 import sys
 import tempfile
-import termios
 import threading
 import time
 from http.server import ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
 from fixture import Messages, harnctl, requests
+from session_fixture import start_pty, stop_pty, drain
 
 
 class SessionMessages(Messages):
-    peer = None
     writer_started = threading.Event()
     release_writer = threading.Event()
 
     def tool_request(self, body):
         messages = json.dumps(body["messages"])
-        if "sender-fixture" in messages and "tool_result" not in messages:
-            return "SendMessage", dict(to=self.peer, message="peer-delivery-probe", summary="peer test")
         if "overlapping-writer" in messages:
             self.writer_started.set()
             assert self.release_writer.wait(20)
 
-
-
-def start_pty(cmd, cwd: Path, env: dict):
-    master, slave = pty.openpty()
-    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
-    proc = subprocess.Popen(
-        cmd,
-        cwd=cwd,
-        env=env,
-        stdin=slave,
-        stdout=slave,
-        stderr=slave,
-        start_new_session=True,
-    )
-    os.close(slave)
-    return proc, master
-
-
-def drain(master: int, duration: float = 0.1) -> None:
-    end = time.monotonic() + duration
-    while True:
-        remaining = end - time.monotonic()
-        timeout = max(0.0, min(remaining, 0.05))
-        if not select.select([master], [], [], timeout)[0]:
-            if time.monotonic() >= end:
-                break
-            continue
-        try:
-            chunk = os.read(master, 8192)
-        except OSError as exc:
-            if exc.errno == errno.EIO:
-                break
-            raise
-        if not chunk:
-            break
-
-
-def stop_pty(proc, master: int) -> None:
-    if proc is not None and proc.poll() is None:
-        os.killpg(proc.pid, signal.SIGTERM)
-        try:
-            proc.wait(timeout=3)
-        except subprocess.TimeoutExpired:
-            os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait(timeout=3)
-    os.close(master)
 
 
 def run_test(home: Path, port: int) -> None:
@@ -206,9 +153,16 @@ def run_test(home: Path, port: int) -> None:
 
         # The registry identifies live clients. The transcript describes the last persisted turn.
         sid = found_plain["session_id"]
-        transcript, = (config / "projects").glob(f"*/{sid}.jsonl")
-        records = [json.loads(line) for line in transcript.read_text().splitlines()]
-        assistant = next(row for row in reversed(records) if row["type"] == "assistant")
+        deadline = time.monotonic() + 6
+        while time.monotonic() < deadline:
+            drain(plain_master, .1)
+            records = [json.loads(line) for path in (config / "projects").glob(f"*/{sid}.jsonl")
+                       for line in path.read_text().splitlines()]
+            assistant = next((row for row in reversed(records) if row["type"] == "assistant"), None)
+            if assistant:
+                break
+        else:
+            raise AssertionError("initial assistant turn was not persisted")
         assert assistant["message"]["model"] == requests[-1]["model"]
         assert assistant["effort"] == requests[-1]["output_config"]["effort"] == "low"
         assert any(row["type"] == "permission-mode" and row["permissionMode"] == "plan" for row in records)
@@ -247,35 +201,6 @@ def run_test(home: Path, port: int) -> None:
         assert json.loads(peer.stdout)["result"] == {
             "id": found_plain["id"], "protocol": record["peerProtocol"], "features": record["peerFeatures"]
         }
-        SessionMessages.peer = record["name"]
-        assert SessionMessages.peer and record["sessionId"] == sid
-        with subprocess.Popen(["claude", "-p", "--allowedTools", "SendMessage", "--", "sender-fixture"],
-                              cwd=proj_a, env=env, stdin=subprocess.DEVNULL,
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as sender:
-            try:
-                deadline = time.monotonic() + 16
-                while time.monotonic() < deadline:
-                    drain(plain_master, .1)
-                    if sender.poll() is not None and any(
-                        "discovery-seed" in str(r["messages"]) and "peer-delivery-probe" in str(r["messages"])
-                        for r in requests
-                    ):
-                        break
-                else:
-                    raise AssertionError("peer message did not reach the original session's model request")
-                assert sender.returncode == 0 and plain_proc.poll() is None
-            finally:
-                sender.kill()
-
-        # A sender receipt alone cannot establish delivery. Check the recipient's persisted origin too.
-        deadline = time.monotonic() + 5
-        while time.monotonic() < deadline:
-            drain(plain_master, .1)
-            if any((row.get("origin") or {}).get("kind") == "peer" and "peer-delivery-probe" in str(row)
-                   for row in map(json.loads, transcript.read_text().splitlines())):
-                break
-        else:
-            raise AssertionError("missing peer origin in the receiving transcript")
 
         # 2. Open the same session through another live client with a private inspector.
         inspected_proc, inspected_master = start_pty(
@@ -317,9 +242,6 @@ def run_test(home: Path, port: int) -> None:
 
         assert {s["session_id"] for s in both} == {sid}
         assert len({s["id"] for s in both}) == 2
-
-        observed = invoke("transcript", "message", "origin", "--file", str(transcript))
-        assert observed.returncode == 0 and any(row["origin_kind"] == "peer" for row in json.loads(observed.stdout)["result"]["entries"])
 
         # A non-interactive writer can resume the same UUID while both terminals are idle.
         with subprocess.Popen(

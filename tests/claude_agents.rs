@@ -105,15 +105,21 @@ esac
         }])
     );
     let trace: Value = serde_json::from_slice(&out.stderr).unwrap();
-    assert_eq!(trace, payload["meta"]);
+    let mut expected = payload["meta"].clone();
+    expected["controls"] = json!([]);
+    assert_eq!(trace, expected);
 
     let link_str = proj_link.to_string_lossy().into_owned();
     let out = run_harnctl(
         &bin_dir,
         &home,
-        &["claude", "cli", "agents", "--all", "--cwd", &link_str],
+        &["claude", "--trace", "cli", "agents", "--all", "--cwd", &link_str],
     );
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    let trace: Value = serde_json::from_slice(&out.stderr).unwrap();
+    expected["controls"] = json!(["cli.agents.all", "cli.agents.cwd"]);
+    assert_eq!(trace, expected);
 
     let calls = fs::read_to_string(&log_file).unwrap();
     let lines: Vec<&str> = calls.lines().collect();

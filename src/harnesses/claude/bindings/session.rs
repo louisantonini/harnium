@@ -4,41 +4,6 @@ use crate::core::{Binding, Implementation, Output, Result, Target};
 use serde_json::Value;
 use std::process::Command;
 
-pub const LIST: Binding = Binding::new(
-    "list",
-    "[--all]  Print native session records as JSON",
-    "claude agents --help · --json",
-    &Implementation::cli(Target::Global(|args| {
-        let all = match args {
-            [] => false,
-            [flag] if flag == "--all" => true,
-            _ => return Err("expected cli instances [--all]".into()),
-        };
-        Ok(Output::Json(Value::Array(records(all)?)))
-    })),
-)
-.bind(Contract::read(
-    "cli instances",
-    || vec![flag("all")],
-    Shape::Array(&Shape::Any),
-));
-
-pub const INSPECT: Binding = Binding::new(
-    "inspect",
-    "ID  Print one listed session as JSON",
-    "claude agents --help · --json --all",
-    &Implementation::cli(Target::Session {
-        include_stopped: true,
-        accepts: |_| true,
-        handle: |_, row| Ok(Output::Json(row)),
-    }),
-)
-.bind(Contract::read(
-    "cli inspect session",
-    || vec![positional("ID")],
-    Shape::Object(&[]),
-));
-
 pub const LOGS: Binding = Binding::new(
     "logs",
     "ID  Print recent background session output",
