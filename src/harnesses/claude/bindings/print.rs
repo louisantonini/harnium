@@ -3,8 +3,7 @@ use crate::core::contract::*;
 use crate::core::{Binding, Implementation, Output, Result, Target};
 use clap::Arg;
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Command, Stdio};
+use std::io::Write;
 
 const OUTPUT_FORMATS: [&str; 2] = ["text", "json"];
 const EFFORT_LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
@@ -568,16 +567,14 @@ fn parse_print_output(format: &str, raw: String) -> Result<Value> {
 
 fn run_print(args: &[String]) -> Result<Output> {
     let (format, native_args) = build_print_args(args)?;
-    let output = Command::new(super::NAME)
-        .args(&native_args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()?;
-    let stdout = String::from_utf8(output.stdout)?;
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    if !output.status.success() {
-        return Err(format_failure(output.status, &stderr, &stdout).into());
+    let mut stdout_buf = Vec::new();
+    let (status, stderr) = super::print_supervisor::drive_supervised(&native_args, |chunk| {
+        stdout_buf.extend_from_slice(chunk);
+        Ok(())
+    })?;
+    let stdout = String::from_utf8(stdout_buf)?;
+    if !status.success() {
+        return Err(format_failure(status, &stderr, &stdout).into());
     }
     Ok(Output::Json(parse_print_output(&format, stdout)?))
 }
@@ -629,81 +626,62 @@ fn parse_stream_event(line: &str) -> Result<(Value, bool, Option<String>)> {
     Ok((item, is_result, result_error))
 }
 
+fn emit_stream_line(
+    line: &str,
+    saw_result: &mut bool,
+    result_error: &mut Option<String>,
+    out: &mut impl Write,
+) -> Result<()> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    let (item, is_result, err_msg) = parse_stream_event(trimmed)?;
+    if is_result {
+        *saw_result = true;
+    }
+    if err_msg.is_some() {
+        *result_error = err_msg;
+        return Ok(());
+    }
+    let record = json!({
+        "meta": {
+            "harness": super::NAME,
+            "namespace": "cli",
+            "binding": PRINT_STREAM.name,
+            "implementation": "cli",
+            "outcome": "observed",
+        },
+        "result": item,
+    });
+    writeln!(out, "{record}")?;
+    out.flush()?;
+    Ok(())
+}
+
 fn run_stream(args: &[String]) -> Result<Output> {
     let native_args = build_stream_args(args)?;
-    let mut child = Command::new(super::NAME)
-        .args(&native_args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-
-    let stdout = child.stdout.take().ok_or("missing claude stdout pipe")?;
-    let mut stderr = child.stderr.take().ok_or("missing claude stderr pipe")?;
-    let stderr_handle = std::thread::spawn(move || {
-        let mut buf = String::new();
-        let _ = stderr.read_to_string(&mut buf);
-        buf
-    });
-
     let mut saw_result = false;
     let mut result_error: Option<String> = None;
-    let mut stream_err: Option<Box<dyn std::error::Error>> = None;
-    let reader = BufReader::new(stdout);
+    let mut line_buf: Vec<u8> = Vec::new();
     let mut out = std::io::stdout().lock();
 
-    for line in reader.lines() {
-        let line = match line {
-            Ok(line) => line,
-            Err(err) => {
-                stream_err = Some(err.into());
-                break;
+    let (status, stderr_text) =
+        super::print_supervisor::drive_supervised(&native_args, |chunk| {
+            line_buf.extend_from_slice(chunk);
+            while let Some(pos) = line_buf.iter().position(|&b| b == b'\n') {
+                let line_bytes: Vec<u8> = line_buf.drain(..=pos).collect();
+                let line = std::str::from_utf8(&line_bytes)?;
+                emit_stream_line(line, &mut saw_result, &mut result_error, &mut out)?;
             }
-        };
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        match parse_stream_event(trimmed) {
-            Ok((item, is_result, err_msg)) => {
-                if is_result {
-                    saw_result = true;
-                }
-                if err_msg.is_some() {
-                    result_error = err_msg;
-                    continue;
-                }
-                let record = json!({
-                    "meta": {
-                        "harness": super::NAME,
-                        "namespace":"cli","binding": PRINT_STREAM.name,
-                        "implementation": "cli",
-                        "outcome": "observed",
-                    },
-                    "result": item,
-                });
-                if let Err(err) = writeln!(out, "{record}").and_then(|()| out.flush()) {
-                    stream_err = Some(err.into());
-                    break;
-                }
-            }
-            Err(err) => {
-                stream_err = Some(err);
-                break;
-            }
-        }
+            Ok(())
+        })?;
+    if !line_buf.is_empty() {
+        let line = std::str::from_utf8(&line_buf)?;
+        emit_stream_line(line, &mut saw_result, &mut result_error, &mut out)?;
     }
     drop(out);
 
-    if stream_err.is_some() {
-        let _ = child.kill();
-    }
-    let status = child.wait()?;
-    let stderr_text = stderr_handle.join().unwrap_or_default();
-
-    if let Some(err) = stream_err {
-        return Err(err);
-    }
     if !status.success() {
         return Err(format_failure(status, &stderr_text, "").into());
     }
