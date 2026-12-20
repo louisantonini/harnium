@@ -14,20 +14,22 @@
 //! - Strictly validates the returned `ThreadForkResponse` (`thread.id != source`,
 //!   `thread.forkedFromId == source`, `ephemeral`, `cwd`, `turns`, `status.type`, `model`,
 //!   `modelProvider`) and preserves the complete native `ThreadForkResponse` (including full
-//!   `thread` metadata, turns, items, and unknown safe fields) alongside receipt fields.
+//!   `thread` metadata, turns, items, and unknown safe fields) with non-native receipt fields
+//!   (`project`, `exclude_turns`, `exclusions`, `daemon`).
 //! - Sensitive-data protection removes raw hidden reasoning (`reasoning.content` when non-empty,
 //!   `encryptedContent`/`encrypted_content`), credential fields/URL userinfo, internal prompt
 //!   dumps, and internal snapshots, disclosing every omission explicitly in `exclusions` with
 //!   safe positional metadata.
 //! - Reports `Effect::Edit` (`meta.outcome = "confirmed"`).
 
+use super::SensitiveCategory;
 use super::events::{DAEMON_SHAPE, daemon_info_json};
 use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
 use clap::{Arg, ArgMatches};
 use serde_json::{Map, Value, json};
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 pub const SELECTOR: &str = "thread/fork";
 
@@ -37,21 +39,7 @@ const NULLABLE_STRING: Shape = Shape::Nullable(&STRING_SHAPE);
 const NULLABLE_INTEGER: Shape = Shape::Nullable(&INTEGER_SHAPE);
 const NULLABLE_BOOL: Shape = Shape::Nullable(&Shape::Boolean);
 
-const RESERVED_RECEIPT_KEYS: [&str; 13] = [
-    "thread_id",
-    "forked_from_id",
-    "parent_thread_id",
-    "can_accept_direct_input",
-    "ephemeral",
-    "exclude_turns",
-    "turn_count",
-    "project",
-    "path",
-    "model_provider",
-    "thread_status",
-    "exclusions",
-    "daemon",
-];
+const RESERVED_RECEIPT_KEYS: [&str; 4] = ["project", "exclude_turns", "exclusions", "daemon"];
 
 const EXCLUSION_SHAPE: Shape = Shape::Object(&[
     ("location", Shape::String),
@@ -93,17 +81,8 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
     ("cwd", Shape::String),
     ("model", Shape::String),
     ("modelProvider", Shape::String),
-    ("thread_id", Shape::String),
-    ("forked_from_id", Shape::String),
-    ("parent_thread_id", NULLABLE_STRING),
-    ("can_accept_direct_input", NULLABLE_BOOL),
-    ("ephemeral", Shape::Boolean),
-    ("exclude_turns", Shape::Boolean),
-    ("turn_count", Shape::Integer),
     ("project", Shape::String),
-    ("path", NULLABLE_STRING),
-    ("model_provider", Shape::String),
-    ("thread_status", Shape::String),
+    ("exclude_turns", Shape::Boolean),
     ("exclusions", Shape::Array(&EXCLUSION_SHAPE)),
     ("daemon", DAEMON_SHAPE),
 ]);
@@ -160,7 +139,7 @@ impl SessionForkRequest {
     }
 
     pub fn validate(&self) -> std::result::Result<(), SessionForkError> {
-        if !valid_thread_id(&self.thread_id) {
+        if !super::is_lowercase_uuid(&self.thread_id) {
             return Err(SessionForkError::InvalidInput(
                 "expected exact lowercase UUID for --thread".into(),
             ));
@@ -218,64 +197,17 @@ impl SensitiveExclusion {
 /// Confirmed outcome of forking an explicit source thread via `thread/fork`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionForkOutcome {
-    pub thread_id: String,
-    pub forked_from_id: String,
-    pub parent_thread_id: Option<String>,
-    pub can_accept_direct_input: Option<bool>,
-    pub ephemeral: bool,
-    pub exclude_turns: bool,
-    pub turns: Vec<Value>,
     pub project: String,
-    pub path: Option<String>,
-    pub model: String,
-    pub model_provider: String,
-    pub thread_status: String,
-    pub native_response: Map<String, Value>,
+    pub exclude_turns: bool,
+    pub response: Map<String, Value>,
     pub exclusions: Vec<SensitiveExclusion>,
 }
 
 impl SessionForkOutcome {
     pub fn to_output_json(&self, daemon: Value) -> Value {
-        let mut out = self.native_response.clone();
-        out.insert("thread_id".into(), Value::String(self.thread_id.clone()));
-        out.insert(
-            "forked_from_id".into(),
-            Value::String(self.forked_from_id.clone()),
-        );
-        out.insert(
-            "parent_thread_id".into(),
-            match &self.parent_thread_id {
-                Some(id) => Value::String(id.clone()),
-                None => Value::Null,
-            },
-        );
-        out.insert(
-            "can_accept_direct_input".into(),
-            match self.can_accept_direct_input {
-                Some(v) => Value::Bool(v),
-                None => Value::Null,
-            },
-        );
-        out.insert("ephemeral".into(), Value::Bool(self.ephemeral));
-        out.insert("exclude_turns".into(), Value::Bool(self.exclude_turns));
-        out.insert("turn_count".into(), json!(self.turns.len()));
+        let mut out = self.response.clone();
         out.insert("project".into(), Value::String(self.project.clone()));
-        out.insert(
-            "path".into(),
-            match &self.path {
-                Some(p) => Value::String(p.clone()),
-                None => Value::Null,
-            },
-        );
-        out.insert("model".into(), Value::String(self.model.clone()));
-        out.insert(
-            "model_provider".into(),
-            Value::String(self.model_provider.clone()),
-        );
-        out.insert(
-            "thread_status".into(),
-            Value::String(self.thread_status.clone()),
-        );
+        out.insert("exclude_turns".into(), Value::Bool(self.exclude_turns));
         out.insert(
             "exclusions".into(),
             Value::Array(self.exclusions.iter().map(SensitiveExclusion::to_json).collect()),
@@ -332,18 +264,6 @@ impl From<DaemonError> for SessionForkError {
     }
 }
 
-fn valid_thread_id(id: &str) -> bool {
-    let bytes = id.as_bytes();
-    bytes.len() == 36
-        && bytes.iter().enumerate().all(|(idx, &b)| {
-            if matches!(idx, 8 | 13 | 18 | 23) {
-                b == b'-'
-            } else {
-                b.is_ascii_digit() || matches!(b, b'a'..=b'f')
-            }
-        })
-}
-
 fn validate_model(value: &str) -> std::result::Result<(), SessionForkError> {
     if value.is_empty()
         || value.starts_with('-')
@@ -352,36 +272,6 @@ fn validate_model(value: &str) -> std::result::Result<(), SessionForkError> {
         return Err(SessionForkError::InvalidInput("invalid --model".into()));
     }
     Ok(())
-}
-
-fn parse_project_dir(raw: &str) -> Result<PathBuf> {
-    if raw.trim().is_empty() || raw.chars().any(char::is_control) {
-        return Err("expected valid --project directory".into());
-    }
-    let canonical = Path::new(raw)
-        .canonicalize()
-        .map_err(|_| format!("--project directory `{raw}` does not exist or cannot be resolved"))?;
-    if !canonical.is_dir() {
-        return Err("expected --project to be a directory".into());
-    }
-    if canonical.to_str().is_none() {
-        return Err("expected UTF-8 --project path".into());
-    }
-    Ok(canonical)
-}
-
-fn same_project(expected_canonical: &Path, recorded_cwd: &str) -> bool {
-    if recorded_cwd.is_empty() {
-        return false;
-    }
-    let recorded = Path::new(recorded_cwd);
-    if !recorded.is_absolute() {
-        return false;
-    }
-    let resolved = recorded
-        .canonicalize()
-        .unwrap_or_else(|_| recorded.to_path_buf());
-    resolved == expected_canonical
 }
 
 pub fn parse_request(matches: &ArgMatches) -> Result<SessionForkRequest> {
@@ -398,7 +288,7 @@ pub fn parse_request(matches: &ArgMatches) -> Result<SessionForkRequest> {
         .ok_or("missing --thread THREAD_ID")?;
     let project = matches
         .get_one::<String>("project")
-        .map(|raw| parse_project_dir(raw))
+        .map(|raw| super::parse_project_dir(raw))
         .transpose()?;
     let model = matches.get_one::<String>("model").cloned();
     let request = SessionForkRequest {
@@ -495,7 +385,7 @@ fn verify_source_thread(
     }
     let cwd = non_empty_str(thread, "cwd", "thread/read `thread`")?;
     if let Some(expected_project) = &request.project
-        && !same_project(expected_project, cwd)
+        && !super::same_project(expected_project, cwd)
     {
         return Err(SessionForkError::ProjectMismatch {
             thread_id: request.thread_id.clone(),
@@ -554,62 +444,12 @@ struct ItemContext<'a> {
 }
 
 fn sensitive_key_reason(key: &str) -> Option<&'static str> {
-    match key {
-        "encryptedContent"
-        | "encrypted_content"
-        | "hiddenReasoning"
-        | "hidden_reasoning"
-        | "rawReasoning"
-        | "raw_reasoning" => Some("hidden_reasoning"),
-        "accessToken"
-        | "access_token"
-        | "refreshToken"
-        | "refresh_token"
-        | "idToken"
-        | "id_token"
-        | "apiKey"
-        | "api_key"
-        | "authToken"
-        | "auth_token"
-        | "bearerToken"
-        | "bearer_token"
-        | "oauthToken"
-        | "oauth_token"
-        | "sessionToken"
-        | "session_token"
-        | "credentials"
-        | "clientSecret"
-        | "client_secret"
-        | "privateKey"
-        | "private_key"
-        | "secretKey"
-        | "secret_key"
-        | "password"
-        | "authorization"
-        | "authHeader"
-        | "auth_header"
-        | "authHeaders"
-        | "auth_headers" => Some("credentials"),
-        "baseInstructions"
-        | "base_instructions"
-        | "developerInstructions"
-        | "developer_instructions"
-        | "systemPrompt"
-        | "system_prompt"
-        | "developerPrompt"
-        | "developer_prompt" => Some("internal_prompt"),
-        "envSnapshot"
-        | "env_snapshot"
-        | "environmentVariables"
-        | "environment_variables"
-        | "configSnapshot"
-        | "config_snapshot"
-        | "rawRequest"
-        | "raw_request"
-        | "debugDump"
-        | "debug_dump" => Some("internal_snapshot"),
-        _ => None,
-    }
+    super::classify_sensitive_key(key).map(|cat| match cat {
+        SensitiveCategory::HiddenReasoning => "hidden_reasoning",
+        SensitiveCategory::Credentials => "credentials",
+        SensitiveCategory::InternalPrompt => "internal_prompt",
+        SensitiveCategory::InternalSnapshot => "internal_snapshot",
+    })
 }
 
 fn is_non_empty_sensitive_value(value: &Value) -> bool {
@@ -656,23 +496,6 @@ fn push_exclusion(
     });
 }
 
-fn redact_url_userinfo(raw: &str) -> Option<String> {
-    let scheme_idx = raw.find("://")?;
-    let after_scheme = scheme_idx + 3;
-    let rest = &raw[after_scheme..];
-    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let authority = &rest[..authority_end];
-    let at_idx = authority.rfind('@')?;
-    if at_idx == 0 {
-        return None;
-    }
-    Some(format!(
-        "{}<redacted>@{}",
-        &raw[..after_scheme],
-        &rest[at_idx + 1..]
-    ))
-}
-
 fn sanitize_object(
     obj: &mut Map<String, Value>,
     path: &str,
@@ -702,7 +525,7 @@ fn sanitize_object(
 
     if path == "thread.gitInfo"
         && let Some(Value::String(url)) = obj.get_mut("originUrl")
-        && let Some(redacted) = redact_url_userinfo(url)
+        && let Some(redacted) = super::redact_url_userinfo(url)
     {
         *url = redacted;
         push_exclusion(exclusions, path, "originUrl", "credentials", ctx, 1);
@@ -830,16 +653,15 @@ fn parse_fork_response(
             request.thread_id
         )));
     }
-    let parent_thread_id = nullable_string(thread, "parentThreadId", "thread")?;
-    let can_accept_direct_input = match thread.get("canAcceptDirectInput") {
-        None | Some(Value::Null) => None,
-        Some(Value::Bool(b)) => Some(*b),
-        Some(_) => {
-            return Err(SessionForkError::InvalidResponse(
-                "thread `canAcceptDirectInput` must be boolean or null".into(),
-            ));
-        }
-    };
+    let _ = nullable_string(thread, "parentThreadId", "thread")?;
+    if let Some(val) = thread.get("canAcceptDirectInput")
+        && !val.is_null()
+        && !val.is_boolean()
+    {
+        return Err(SessionForkError::InvalidResponse(
+            "thread `canAcceptDirectInput` must be boolean or null".into(),
+        ));
+    }
     let ephemeral = thread
         .get("ephemeral")
         .and_then(Value::as_bool)
@@ -862,52 +684,42 @@ fn parse_fork_response(
     }
     validate_turns(raw_turns)?;
 
-    let project = non_empty_str(thread, "cwd", "thread")?.to_owned();
+    let thread_cwd = non_empty_str(thread, "cwd", "thread")?;
     let top_cwd = non_empty_str(obj, "cwd", "response")?;
     if let Some(expected_project) = &request.project
-        && (!same_project(expected_project, &project) || !same_project(expected_project, top_cwd))
+        && (!super::same_project(expected_project, thread_cwd)
+            || !super::same_project(expected_project, top_cwd))
     {
         return Err(SessionForkError::ProjectMismatch {
             thread_id: request.thread_id.clone(),
         });
     }
-    let path = nullable_string(thread, "path", "thread")?;
-    let thread_status = validate_thread_status(thread, "thread")?;
+    let _ = nullable_string(thread, "path", "thread")?;
+    let _ = validate_thread_status(thread, "thread")?;
 
-    let model = non_empty_str(obj, "model", "response")?.to_owned();
-    let model_provider = non_empty_str(obj, "modelProvider", "response")?.to_owned();
+    let _ = non_empty_str(obj, "model", "response")?;
+    let _ = non_empty_str(obj, "modelProvider", "response")?;
 
-    let mut native_response = obj.clone();
+    let project = request
+        .project
+        .as_ref()
+        .and_then(|p| p.to_str())
+        .unwrap_or(thread_cwd)
+        .to_owned();
+
+    let mut response = obj.clone();
     let mut exclusions = Vec::new();
     sanitize_object(
-        &mut native_response,
+        &mut response,
         "",
         ItemContext::default(),
         &mut exclusions,
     );
 
-    let turns = native_response
-        .get("thread")
-        .and_then(Value::as_object)
-        .and_then(|t| t.get("turns"))
-        .and_then(Value::as_array)
-        .cloned()
-        .ok_or_else(|| SessionForkError::InvalidResponse("sanitized thread missing `turns`".into()))?;
-
     Ok(SessionForkOutcome {
-        thread_id,
-        forked_from_id,
-        parent_thread_id,
-        can_accept_direct_input,
-        ephemeral,
-        exclude_turns,
-        turns,
         project,
-        path,
-        model,
-        model_provider,
-        thread_status,
-        native_response,
+        exclude_turns,
+        response,
         exclusions,
     })
 }
@@ -945,6 +757,7 @@ mod tests {
     use crate::harnesses::codex::interfaces::daemon::Config as DaemonConfig;
     use std::fs;
     use std::os::unix::net::UnixListener;
+    use std::path::Path;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::thread;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -1217,7 +1030,7 @@ mod tests {
         assert!(RESPONSE_SHAPE.accepts(&ok));
 
         let mut bad = ok.clone();
-        bad["can_accept_direct_input"] = json!("true");
+        bad["thread"]["canAcceptDirectInput"] = json!("true");
         assert!(!RESPONSE_SHAPE.accepts(&bad));
 
         let mut bad_turn = ok.clone();
@@ -1260,7 +1073,9 @@ mod tests {
         let out = outcome.to_output_json(sample_daemon_info());
         assert!(RESPONSE_SHAPE.accepts(&out));
         assert_eq!(out["exclusions"], json!([]));
-        assert_eq!(out["turn_count"], 2);
+        assert_eq!(out["exclude_turns"], false);
+        assert_eq!(out["project"], "/tmp/proj");
+        assert_eq!(out["thread"]["turns"].as_array().unwrap().len(), 2);
         assert_eq!(out["thread"]["preview"], "hello");
         assert_eq!(out["thread"]["cliVersion"], "0.179.0");
         assert_eq!(out["thread"]["approvalPolicy"], Value::Null);
@@ -1269,6 +1084,17 @@ mod tests {
         assert_eq!(out["sandbox"], json!({"type": "readOnly", "networkAccess": false}));
         assert_eq!(out["futureTopField"], json!({"nested": [1, 2, 1]}));
         assert_eq!(out["thread"]["futureThreadField"], "preserved-thread-meta");
+        for redundant in [
+            "thread_id",
+            "forked_from_id",
+            "parent_thread_id",
+            "can_accept_direct_input",
+            "turn_count",
+            "model_provider",
+            "thread_status",
+        ] {
+            assert!(out.get(redundant).is_none(), "unexpected redundant key {redundant}");
+        }
 
         // Stripping documented harnctl receipt keys reconstructs the exact native ThreadForkResponse.
         let mut reconstructed = out.as_object().unwrap().clone();
@@ -1505,11 +1331,11 @@ mod tests {
             assert_eq!(calls.len(), 2);
             assert_eq!(calls[0].0, "thread/read");
             assert_eq!(calls[1].0, "thread/fork");
-            assert_eq!(outcome.thread_id, FORK_ID);
-            assert_eq!(outcome.forked_from_id, SRC_ID);
-            assert_eq!(outcome.parent_thread_id, None);
-            assert_eq!(outcome.can_accept_direct_input, Some(true));
-            assert_eq!(outcome.turns.len(), 1);
+            assert_eq!(out["thread"]["id"], FORK_ID);
+            assert_eq!(out["thread"]["forkedFromId"], SRC_ID);
+            assert_eq!(out["thread"]["parentThreadId"], Value::Null);
+            assert_eq!(out["thread"]["canAcceptDirectInput"], true);
+            assert_eq!(out["thread"]["turns"].as_array().unwrap().len(), 1);
             assert!(RESPONSE_SHAPE.accepts(&out));
         }
 

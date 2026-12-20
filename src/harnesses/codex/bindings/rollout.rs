@@ -1,5 +1,6 @@
 //! Read-only inspection of persisted Codex rollout metadata and event logs.
 
+use super::SensitiveCategory;
 use crate::core::{Binding, Implementation, Mechanism, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, NeutralWorkdir, codex_stdio_command,
@@ -20,54 +21,18 @@ const MAX_LINES: usize = 50_000;
 const DEFAULT_EVENTS_LIMIT: usize = 500;
 const MAX_EVENTS_LIMIT: usize = 2_000;
 
-const RECORD_KINDS: [&str; 11] = [
-    "session_meta",
-    "agent_message",
-    "message",
-    "tool",
-    "lifecycle",
-    "context",
-    "usage",
-    "inter_agent_metadata",
-    "reasoning",
-    "response_item",
-    "excluded",
-];
-
 const IDENTITY_RESPONSE_SHAPE: Shape =
     Shape::Object(&[("thread_id", Shape::String), ("file", Shape::String)]);
 
-const THREAD_SUMMARY_SHAPE: Shape = Shape::Object(&[
-    ("id", Shape::String),
-    ("parent_thread_id", Shape::Nullable(&Shape::String)),
-    ("session_id", Shape::Nullable(&Shape::String)),
-    ("cwd", Shape::String),
-    ("source", Shape::Any),
-    ("agent_nickname", Shape::Nullable(&Shape::String)),
-    ("agent_role", Shape::Nullable(&Shape::String)),
-    ("agent_path", Shape::Nullable(&Shape::String)),
-    ("multi_agent_version", Shape::Nullable(&Shape::String)),
-    ("cli_version", Shape::Nullable(&Shape::String)),
-    ("model_provider", Shape::Nullable(&Shape::String)),
-    ("history_mode", Shape::Nullable(&Shape::String)),
-    ("status", Shape::Any),
-]);
+const THREAD_SHAPE: Shape =
+    Shape::Object(&[("id", Shape::String), ("cwd", Shape::String)]);
 
 const EVENT_RECORD_SHAPE: Shape = Shape::Object(&[
     ("line_index", Shape::Integer),
-    ("ordinal", Shape::Nullable(&Shape::Integer)),
-    ("timestamp", Shape::Nullable(&Shape::String)),
-    ("record_type", Shape::String),
-    ("event_kind", Shape::Nullable(&Shape::String)),
-    ("category", Shape::String),
-    ("turn_id", Shape::Nullable(&Shape::String)),
-    ("item_id", Shape::Nullable(&Shape::String)),
-    ("role", Shape::Nullable(&Shape::String)),
     ("excluded", Shape::Boolean),
     ("exclusion_reasons", Shape::Array(&Shape::String)),
     ("omitted_fields", Shape::Array(&Shape::String)),
-    ("extra_fields", Shape::Nullable(&Shape::Any)),
-    ("data", Shape::Nullable(&Shape::Any)),
+    ("record", Shape::Any),
 ]);
 
 const EVENTS_RESPONSE_SHAPE: Shape = Shape::Object(&[
@@ -76,12 +41,13 @@ const EVENTS_RESPONSE_SHAPE: Shape = Shape::Object(&[
     ("thread_id", Shape::String),
     ("parent_thread_id", Shape::Nullable(&Shape::String)),
     ("rollout_path", Shape::String),
-    ("thread", THREAD_SUMMARY_SHAPE),
+    ("thread", THREAD_SHAPE),
     (
         "filters",
         Shape::Object(&[
             ("turn_id", Shape::Nullable(&Shape::String)),
-            ("kinds", Shape::Nullable(&Shape::Array(&Shape::String))),
+            ("types", Shape::Nullable(&Shape::Array(&Shape::String))),
+            ("payload_types", Shape::Nullable(&Shape::Array(&Shape::String))),
         ]),
     ),
     (
@@ -98,6 +64,7 @@ const EVENTS_RESPONSE_SHAPE: Shape = Shape::Object(&[
         Shape::Object(&[
             ("protected_categories", Shape::Array(&Shape::String)),
             ("stripped_internal_wrappers", Shape::Array(&Shape::String)),
+            ("thread_omitted_fields", Shape::Array(&Shape::String)),
             ("excluded_record_count", Shape::Integer),
             ("redacted_field_record_count", Shape::Integer),
             ("by_reason", Shape::Any),
@@ -106,8 +73,8 @@ const EVENTS_RESPONSE_SHAPE: Shape = Shape::Object(&[
             ("scanned_by_reason", Shape::Any),
         ]),
     ),
-    ("records", Shape::Array(&EVENT_RECORD_SHAPE)),
     ("record_count", Shape::Integer),
+    ("records", Shape::Array(&EVENT_RECORD_SHAPE)),
     ("total_lines_scanned", Shape::Integer),
     ("truncated", Shape::Boolean),
     ("truncation_reason", Shape::Nullable(&Shape::String)),
@@ -123,9 +90,8 @@ fn events_arguments() -> Vec<Arg> {
         option("project", "DIR").required(true),
         option("parent", "PARENT_THREAD_ID"),
         option("turn", "TURN_ID"),
-        option("kind", "KIND")
-            .action(ArgAction::Append)
-            .value_parser(RECORD_KINDS),
+        option("type", "TYPE").action(ArgAction::Append),
+        option("payload-type", "TYPE").action(ArgAction::Append),
         option("cursor", "CURSOR"),
         option("limit", "COUNT"),
         super::frame_limit_arg(),
@@ -175,7 +141,8 @@ struct EventsQuery {
     thread_id: String,
     parent_id: Option<String>,
     turn_id: Option<String>,
-    kinds: Option<Vec<String>>,
+    types: Option<Vec<String>>,
+    payload_types: Option<Vec<String>>,
     start_line: usize,
     limit: usize,
 }
@@ -307,7 +274,10 @@ fn verify_thread_and_resolve_rollout(
 }
 
 fn parse_events_query(matches: &ArgMatches) -> Result<EventsQuery> {
-    let project = parse_project(matches)?;
+    let raw_project = matches
+        .get_one::<String>("project")
+        .ok_or("missing --project directory")?;
+    let project = super::parse_project_dir(raw_project)?;
     let thread_id = parse_uuid_arg(matches.get_one::<String>("THREAD_ID"), "THREAD_ID")?;
     let parent_id = matches
         .get_one::<String>("parent")
@@ -320,10 +290,8 @@ fn parse_events_query(matches: &ArgMatches) -> Result<EventsQuery> {
         .get_one::<String>("turn")
         .map(|raw| parse_opaque_token(raw, "--turn"))
         .transpose()?;
-    let kinds = matches
-        .get_many::<String>("kind")
-        .map(|vals| vals.cloned().collect::<Vec<_>>())
-        .filter(|v| !v.is_empty());
+    let types = parse_token_list(matches.get_many::<String>("type"), "--type")?;
+    let payload_types = parse_token_list(matches.get_many::<String>("payload-type"), "--payload-type")?;
     let start_line = match matches.get_one::<String>("cursor") {
         None => 0,
         Some(raw) => parse_line_cursor(raw)?,
@@ -347,51 +315,29 @@ fn parse_events_query(matches: &ArgMatches) -> Result<EventsQuery> {
         thread_id,
         parent_id,
         turn_id,
-        kinds,
+        types,
+        payload_types,
         start_line,
         limit,
     })
 }
 
-fn parse_project(matches: &ArgMatches) -> Result<PathBuf> {
-    let raw = matches
-        .get_one::<String>("project")
-        .ok_or("missing --project directory")?;
-    if raw.is_empty() || raw.chars().any(char::is_control) {
-        return Err("expected valid --project directory".into());
-    }
-    let canonical = Path::new(raw)
-        .canonicalize()
-        .map_err(|_| "project directory does not exist or cannot be resolved")?;
-    if !canonical.is_dir() {
-        return Err("expected --project to be a directory".into());
-    }
-    if canonical.to_str().is_none() {
-        return Err("expected UTF-8 --project path".into());
-    }
-    Ok(canonical)
-}
-
-fn valid_lowercase_uuid(id: &str) -> bool {
-    let bytes = id.as_bytes();
-    if bytes.len() != 36 {
-        return false;
-    }
-    for (idx, &b) in bytes.iter().enumerate() {
-        if matches!(idx, 8 | 13 | 18 | 23) {
-            if b != b'-' {
-                return false;
-            }
-        } else if !(b.is_ascii_digit() || matches!(b, b'a'..=b'f')) {
-            return false;
-        }
-    }
-    true
+fn parse_token_list<'a>(
+    vals: Option<clap::parser::ValuesRef<'a, String>>,
+    flag_name: &str,
+) -> Result<Option<Vec<String>>> {
+    let Some(vals) = vals else {
+        return Ok(None);
+    };
+    let parsed: Vec<String> = vals
+        .map(|raw| parse_opaque_token(raw, flag_name))
+        .collect::<Result<_>>()?;
+    Ok((!parsed.is_empty()).then_some(parsed))
 }
 
 fn parse_uuid_arg(raw: Option<&String>, label: &str) -> Result<String> {
     let id = raw.ok_or_else(|| format!("missing {label}"))?;
-    if !valid_lowercase_uuid(id) {
+    if !super::is_lowercase_uuid(id) {
         return Err(format!("expected exact lowercase UUID for {label}").into());
     }
     Ok(id.clone())
@@ -415,20 +361,6 @@ fn parse_line_cursor(raw: &str) -> Result<usize> {
         .map_err(|_| "invalid --cursor line index".into())
 }
 
-fn same_project(expected_canonical: &Path, recorded_cwd: &str) -> bool {
-    if recorded_cwd.is_empty() {
-        return false;
-    }
-    let recorded = Path::new(recorded_cwd);
-    if !recorded.is_absolute() {
-        return false;
-    }
-    let resolved = recorded
-        .canonicalize()
-        .unwrap_or_else(|_| recorded.to_path_buf());
-    resolved == expected_canonical
-}
-
 fn validate_thread_object(
     response: &Value,
     expected_thread_id: &str,
@@ -450,7 +382,7 @@ fn validate_thread_object(
         .get("cwd")
         .and_then(Value::as_str)
         .ok_or_else(|| format!("app-server thread/read response missing `thread.cwd` for {label}"))?;
-    if !same_project(expected_project, cwd) {
+    if !super::same_project(expected_project, cwd) {
         return Err(format!("{label} does not belong to the requested project").into());
     }
     Ok(thread.clone())
@@ -670,7 +602,6 @@ fn read_rollout_file_with_bounds(
     let mut line_index = 0usize;
     let mut header_checked = false;
     let mut session_meta_payload: Option<Map<String, Value>> = None;
-    let mut pending_trigger_turn: Option<bool> = None;
 
     let mut records: Vec<Value> = Vec::new();
     let mut excluded_record_count = 0usize;
@@ -754,19 +685,29 @@ fn read_rollout_file_with_bounds(
             header_checked = true;
         }
 
-        let projected = project_rollout_record(line_index, obj, &mut pending_trigger_turn)?;
+        let entry = sanitize_rollout_record(line_index, obj)?;
         let matches_turn = match &query.turn_id {
             None => true,
-            Some(expected_turn) => projected["turn_id"].as_str() == Some(expected_turn.as_str()),
+            Some(expected_turn) => extract_turn_id(obj).as_deref() == Some(expected_turn.as_str()),
         };
-        let matches_kind = match &query.kinds {
+        let matches_type = match &query.types {
             None => true,
-            Some(allowed) => projected["category"]
-                .as_str()
-                .is_some_and(|cat| allowed.iter().any(|k| k == cat)),
+            Some(allowed) => obj
+                .get("type")
+                .and_then(Value::as_str)
+                .is_some_and(|t| allowed.iter().any(|k| k == t)),
+        };
+        let matches_payload_type = match &query.payload_types {
+            None => true,
+            Some(allowed) => obj
+                .get("payload")
+                .and_then(Value::as_object)
+                .and_then(|p| p.get("type"))
+                .and_then(Value::as_str)
+                .is_some_and(|t| allowed.iter().any(|k| k == t)),
         };
 
-        if line_index >= query.start_line && matches_turn && matches_kind {
+        if line_index >= query.start_line && matches_turn && matches_type && matches_payload_type {
             if records.len() >= query.limit {
                 truncated = true;
                 truncation_reason = Some("limit");
@@ -774,16 +715,16 @@ fn read_rollout_file_with_bounds(
                 break;
             }
             tally_exclusions(
-                &projected,
+                &entry,
                 &mut excluded_record_count,
                 &mut redacted_field_record_count,
                 &mut by_reason,
             );
-            records.push(projected.clone());
+            records.push(entry.clone());
         }
 
         tally_exclusions(
-            &projected,
+            &entry,
             &mut scanned_excluded_record_count,
             &mut scanned_redacted_field_record_count,
             &mut scanned_by_reason,
@@ -796,8 +737,31 @@ fn read_rollout_file_with_bounds(
         return Err("rollout file is empty; expected session_meta header".into());
     }
 
-    let meta_ref = session_meta_payload.as_ref();
-    let thread_summary = build_thread_summary(thread_obj, meta_ref);
+    let mut thread_omitted = Vec::new();
+    let mut thread_reasons = Vec::new();
+    let sanitized_thread = sanitize_value_with_path(
+        &Value::Object(thread_obj.clone()),
+        "",
+        false,
+        &mut thread_omitted,
+        &mut thread_reasons,
+    );
+    let parent_thread_id = query
+        .parent_id
+        .clone()
+        .or_else(|| {
+            sanitized_thread
+                .get("parentThreadId")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .or_else(|| {
+            session_meta_payload
+                .as_ref()
+                .and_then(|m| m.get("parent_thread_id"))
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        });
     let project_str = query
         .project
         .to_str()
@@ -810,16 +774,13 @@ fn read_rollout_file_with_bounds(
         "source": "rollout",
         "project": project_str,
         "thread_id": query.thread_id,
-        "parent_thread_id": query.parent_id.clone().or_else(|| {
-            thread_summary["parent_thread_id"]
-                .as_str()
-                .map(str::to_owned)
-        }),
+        "parent_thread_id": parent_thread_id,
         "rollout_path": rollout_path_str,
-        "thread": thread_summary,
+        "thread": sanitized_thread,
         "filters": {
             "turn_id": query.turn_id,
-            "kinds": query.kinds,
+            "types": query.types,
+            "payload_types": query.payload_types,
         },
         "bounds": {
             "limit": query.limit,
@@ -832,13 +793,14 @@ fn read_rollout_file_with_bounds(
                 "internal_prompt",
                 "environment_snapshot",
                 "raw_reasoning",
+                "internal_snapshot",
                 "sensitive_key",
-                "unrecognized_record",
                 "internal_wrapper",
             ],
             "stripped_internal_wrappers": [
                 "internal_chat_message_metadata_passthrough",
             ],
+            "thread_omitted_fields": thread_omitted,
             "excluded_record_count": excluded_record_count,
             "redacted_field_record_count": redacted_field_record_count,
             "by_reason": by_reason,
@@ -874,7 +836,7 @@ fn verify_session_meta_header(
         return Err("rollout session_meta thread ID does not match verified thread".into());
     }
     if let Some(cwd) = payload.get("cwd").and_then(Value::as_str)
-        && !same_project(&query.project, cwd)
+        && !super::same_project(&query.project, cwd)
     {
         return Err("rollout session_meta cwd does not match requested project".into());
     }
@@ -906,184 +868,127 @@ fn verify_session_meta_header(
     Ok(payload.clone())
 }
 
-fn build_thread_summary(
-    thread_obj: &Map<String, Value>,
-    session_meta: Option<&Map<String, Value>>,
-) -> Value {
-    let str_opt = |m: &Map<String, Value>, key: &str| -> Value {
-        m.get(key)
-            .and_then(Value::as_str)
-            .map(|s| Value::String(s.to_owned()))
-            .unwrap_or(Value::Null)
-    };
-    let meta_str = |key: &str| -> Value {
-        session_meta
-            .and_then(|m| m.get(key))
-            .and_then(Value::as_str)
-            .map(|s| Value::String(s.to_owned()))
-            .unwrap_or(Value::Null)
-    };
-    let spawn_agent_path = thread_obj
-        .get("source")
-        .and_then(Value::as_object)
-        .and_then(|s| s.get("subAgent"))
-        .and_then(Value::as_object)
-        .and_then(|s| s.get("thread_spawn"))
-        .and_then(Value::as_object)
-        .and_then(|ts| ts.get("agent_path"))
-        .and_then(Value::as_str)
-        .map(|s| Value::String(s.to_owned()));
-
-    let parent_thread_id = match thread_obj.get("parentThreadId") {
-        Some(Value::String(s)) => Value::String(s.clone()),
-        _ => meta_str("parent_thread_id"),
-    };
-    let agent_path = match meta_str("agent_path") {
-        Value::String(s) => Value::String(s),
-        _ => spawn_agent_path.unwrap_or(Value::Null),
-    };
-
-    json!({
-        "id": str_opt(thread_obj, "id"),
-        "parent_thread_id": parent_thread_id,
-        "session_id": meta_str("session_id"),
-        "cwd": str_opt(thread_obj, "cwd"),
-        "source": thread_obj.get("source").cloned().unwrap_or(Value::Null),
-        "agent_nickname": match thread_obj.get("agentNickname") {
-            Some(Value::String(s)) => Value::String(s.clone()),
-            _ => meta_str("agent_nickname"),
-        },
-        "agent_role": match thread_obj.get("agentRole") {
-            Some(Value::String(s)) => Value::String(s.clone()),
-            _ => meta_str("agent_role"),
-        },
-        "agent_path": agent_path,
-        "multi_agent_version": meta_str("multi_agent_version"),
-        "cli_version": match thread_obj.get("cliVersion") {
-            Some(Value::String(s)) => Value::String(s.clone()),
-            _ => meta_str("cli_version"),
-        },
-        "model_provider": match thread_obj.get("modelProvider") {
-            Some(Value::String(s)) => Value::String(s.clone()),
-            _ => meta_str("model_provider"),
-        },
-        "history_mode": match thread_obj.get("historyMode") {
-            Some(Value::String(s)) => Value::String(s.clone()),
-            _ => meta_str("history_mode"),
-        },
-        "status": thread_obj.get("status").cloned().unwrap_or(Value::Null),
-    })
-}
-
 fn push_unique(vec: &mut Vec<String>, item: &str) {
     if !vec.iter().any(|existing| existing == item) {
         vec.push(item.to_owned());
     }
 }
 
-fn is_sensitive_key(key: &str) -> bool {
-    matches!(
-        key.to_ascii_lowercase().as_str(),
-        "base_instructions"
-            | "baseinstructions"
-            | "developer_instructions"
-            | "developerinstructions"
-            | "user_instructions"
-            | "userinstructions"
-            | "system_prompt"
-            | "systemprompt"
-            | "raw_content"
-            | "rawcontent"
-            | "encrypted_content"
-            | "encryptedcontent"
-            | "thinking"
-            | "thought_signature"
-            | "thoughtsignature"
-            | "authorization"
-            | "api_key"
-            | "apikey"
-            | "x-api-key"
-            | "x_api_key"
-            | "access_token"
-            | "accesstoken"
-            | "refresh_token"
-            | "refreshtoken"
-            | "id_token"
-            | "idtoken"
-            | "auth_token"
-            | "authtoken"
-            | "bearer_token"
-            | "bearertoken"
-            | "client_secret"
-            | "clientsecret"
-            | "credentials"
-            | "secret"
-            | "password"
-            | "private_key"
-            | "privatekey"
-            | "cookie"
-            | "set_cookie"
-            | "set-cookie"
-    )
-}
-
-fn sensitive_reason(key: &str) -> &'static str {
-    match key.to_ascii_lowercase().as_str() {
-        "base_instructions"
-        | "baseinstructions"
-        | "developer_instructions"
-        | "developerinstructions"
-        | "user_instructions"
-        | "userinstructions"
-        | "system_prompt"
-        | "systemprompt" => "internal_prompt",
-        "raw_content"
-        | "rawcontent"
-        | "encrypted_content"
-        | "encryptedcontent"
-        | "thinking"
-        | "thought_signature"
-        | "thoughtsignature" => "raw_reasoning",
-        _ => "sensitive_key",
+fn field_path(parent: &str, key: &str) -> String {
+    if parent.is_empty() {
+        key.to_owned()
+    } else {
+        format!("{parent}.{key}")
     }
 }
 
-fn sanitize_value_inner(
+fn rollout_reason(cat: SensitiveCategory) -> &'static str {
+    match cat {
+        SensitiveCategory::InternalPrompt => "internal_prompt",
+        SensitiveCategory::HiddenReasoning => "raw_reasoning",
+        SensitiveCategory::InternalSnapshot => "internal_snapshot",
+        SensitiveCategory::Credentials => "sensitive_key",
+    }
+}
+
+fn sanitize_value_with_path(
     value: &Value,
+    path: &str,
     allow_agent_content_encrypted: bool,
     omitted_fields: &mut Vec<String>,
     exclusion_reasons: &mut Vec<String>,
 ) -> Value {
     match value {
         Value::Object(map) => {
-            let is_agent_encrypted_part = allow_agent_content_encrypted
-                && map.get("type").and_then(Value::as_str) == Some("encrypted_content");
+            let item_type = map.get("type").and_then(Value::as_str);
+            let role = map.get("role").and_then(Value::as_str);
+            let is_agent_message = item_type == Some("agent_message");
+            let is_reasoning = matches!(item_type, Some("reasoning" | "Reasoning"));
+            let is_dev_or_sys =
+                item_type == Some("message") && matches!(role, Some("developer" | "system"));
+            let is_env_msg = item_type == Some("message")
+                && role == Some("user")
+                && is_environment_snapshot_message(map);
+            let is_agent_encrypted_part =
+                allow_agent_content_encrypted && item_type == Some("encrypted_content");
+
             let mut out = Map::new();
             for (k, v) in map {
+                let child_path = field_path(path, k);
                 if k == "internal_chat_message_metadata_passthrough" {
-                    push_unique(omitted_fields, k);
+                    push_unique(omitted_fields, &child_path);
                     push_unique(exclusion_reasons, "internal_wrapper");
                     continue;
                 }
-                if k == "encrypted_content" && is_agent_encrypted_part {
-                    out.insert(
-                        k.clone(),
-                        sanitize_value_inner(v, false, omitted_fields, exclusion_reasons),
-                    );
-                    continue;
-                }
-                if is_sensitive_key(k) {
+                if (is_dev_or_sys && (k == "content" || k == "text"))
+                    || (is_env_msg && k == "content")
+                {
                     if !v.is_null() {
-                        push_unique(omitted_fields, k);
-                        push_unique(exclusion_reasons, sensitive_reason(k));
+                        push_unique(omitted_fields, &child_path);
+                        push_unique(
+                            exclusion_reasons,
+                            if is_env_msg {
+                                "environment_snapshot"
+                            } else {
+                                "internal_prompt"
+                            },
+                        );
                     } else {
                         out.insert(k.clone(), Value::Null);
                     }
                     continue;
                 }
+                if is_reasoning
+                    && matches!(k.as_str(), "content" | "raw_content" | "encrypted_content")
+                {
+                    if !v.is_null() {
+                        push_unique(omitted_fields, &child_path);
+                        push_unique(exclusion_reasons, "raw_reasoning");
+                    } else {
+                        out.insert(k.clone(), Value::Null);
+                    }
+                    continue;
+                }
+                if k == "encrypted_content" && is_agent_encrypted_part {
+                    out.insert(
+                        k.clone(),
+                        sanitize_value_with_path(
+                            v,
+                            &child_path,
+                            false,
+                            omitted_fields,
+                            exclusion_reasons,
+                        ),
+                    );
+                    continue;
+                }
+                if matches!(k.as_str(), "originUrl" | "origin_url")
+                    && let Some(redacted) = v.as_str().and_then(super::redact_url_userinfo)
+                {
+                    out.insert(k.clone(), Value::String(redacted));
+                    push_unique(omitted_fields, &child_path);
+                    push_unique(exclusion_reasons, "sensitive_key");
+                    continue;
+                }
+                if let Some(cat) = super::classify_sensitive_key(k) {
+                    if !v.is_null() {
+                        push_unique(omitted_fields, &child_path);
+                        push_unique(exclusion_reasons, rollout_reason(cat));
+                    } else {
+                        out.insert(k.clone(), Value::Null);
+                    }
+                    continue;
+                }
+                let next_allow = is_agent_message && k == "content";
                 out.insert(
                     k.clone(),
-                    sanitize_value_inner(v, false, omitted_fields, exclusion_reasons),
+                    sanitize_value_with_path(
+                        v,
+                        &child_path,
+                        next_allow,
+                        omitted_fields,
+                        exclusion_reasons,
+                    ),
                 );
             }
             Value::Object(out)
@@ -1091,9 +996,11 @@ fn sanitize_value_inner(
         Value::Array(items) => Value::Array(
             items
                 .iter()
-                .map(|v| {
-                    sanitize_value_inner(
+                .enumerate()
+                .map(|(idx, v)| {
+                    sanitize_value_with_path(
                         v,
+                        &format!("{path}[{idx}]"),
                         allow_agent_content_encrypted,
                         omitted_fields,
                         exclusion_reasons,
@@ -1105,42 +1012,11 @@ fn sanitize_value_inner(
     }
 }
 
-fn sanitize_value(
-    value: &Value,
-    omitted_fields: &mut Vec<String>,
-    exclusion_reasons: &mut Vec<String>,
-) -> Value {
-    sanitize_value_inner(value, false, omitted_fields, exclusion_reasons)
-}
-
-fn sanitize_agent_message_payload(
-    payload: &Map<String, Value>,
-    omitted_fields: &mut Vec<String>,
-    exclusion_reasons: &mut Vec<String>,
-) -> Map<String, Value> {
-    let mut out = Map::new();
-    for (k, v) in payload {
-        if k == "internal_chat_message_metadata_passthrough" {
-            push_unique(omitted_fields, k);
-            push_unique(exclusion_reasons, "internal_wrapper");
-            continue;
-        }
-        if is_sensitive_key(k) {
-            if !v.is_null() {
-                push_unique(omitted_fields, k);
-                push_unique(exclusion_reasons, sensitive_reason(k));
-            } else {
-                out.insert(k.clone(), Value::Null);
-            }
-            continue;
-        }
-        let sanitized = sanitize_value_inner(v, k == "content", omitted_fields, exclusion_reasons);
-        out.insert(k.clone(), sanitized);
+fn extract_turn_id(obj: &Map<String, Value>) -> Option<String> {
+    if let Some(tid) = obj.get("turn_id").and_then(Value::as_str) {
+        return Some(tid.to_owned());
     }
-    out
-}
-
-fn extract_turn_id(payload: &Map<String, Value>) -> Option<String> {
+    let payload = obj.get("payload").and_then(Value::as_object)?;
     if let Some(tid) = payload.get("turn_id").and_then(Value::as_str) {
         return Some(tid.to_owned());
     }
@@ -1152,15 +1028,12 @@ fn extract_turn_id(payload: &Map<String, Value>) -> Option<String> {
     {
         return Some(tid.to_owned());
     }
-    if let Some(tid) = payload
+    payload
         .get("internal_chat_message_metadata_passthrough")
         .and_then(Value::as_object)
         .and_then(|pt| pt.get("turn_id"))
         .and_then(Value::as_str)
-    {
-        return Some(tid.to_owned());
-    }
-    None
+        .map(str::to_owned)
 }
 
 fn is_environment_snapshot_message(payload: &Map<String, Value>) -> bool {
@@ -1196,543 +1069,90 @@ fn is_environment_snapshot_message(payload: &Map<String, Value>) -> bool {
     })
 }
 
-fn build_agent_message_data(
-    sanitized_payload: Map<String, Value>,
-    trigger_turn: Option<bool>,
-) -> Value {
-    let mut message_type: Option<String> = None;
-    let mut task_name: Option<String> = None;
-    let mut sender: Option<String> = None;
-    let mut body_parts: Vec<String> = Vec::new();
-    let has_content_array = sanitized_payload
-        .get("content")
-        .and_then(Value::as_array)
-        .is_some();
-
-    if let Some(content) = sanitized_payload.get("content").and_then(Value::as_array) {
-        for part in content {
-            let Some(obj) = part.as_object() else {
-                continue;
-            };
-            match obj.get("type").and_then(Value::as_str) {
-                Some("input_text" | "output_text" | "text") => {
-                    if let Some(text) = obj.get("text").and_then(Value::as_str) {
-                        if let Some((header, rest)) = text.split_once("Payload:\n") {
-                            for line in header.lines() {
-                                if let Some(v) = line.strip_prefix("Message Type:") {
-                                    message_type = Some(v.trim().to_owned());
-                                } else if let Some(v) = line.strip_prefix("Task name:") {
-                                    task_name = Some(v.trim().to_owned());
-                                } else if let Some(v) = line.strip_prefix("Sender:") {
-                                    sender = Some(v.trim().to_owned());
-                                }
-                            }
-                            if !rest.is_empty() {
-                                body_parts.push(rest.to_owned());
-                            }
-                        } else if !text.is_empty() {
-                            body_parts.push(text.to_owned());
-                        }
-                    }
-                }
-                Some("encrypted_content") => {
-                    if let Some(enc) = obj.get("encrypted_content").and_then(Value::as_str)
-                        && !enc.is_empty()
-                    {
-                        body_parts.push(enc.to_owned());
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-
-    let mut data = sanitized_payload;
-    if let Some(mt) = message_type {
-        data.entry("message_type").or_insert(Value::String(mt));
-    }
-    if let Some(tn) = task_name {
-        data.entry("task_name").or_insert(Value::String(tn));
-    }
-    if let Some(s) = sender {
-        data.entry("sender").or_insert(Value::String(s));
-    }
-    if has_content_array || !body_parts.is_empty() {
-        data.entry("body")
-            .or_insert_with(|| Value::String(body_parts.join("")));
-    }
-    if let Some(tt) = trigger_turn {
-        data.entry("trigger_turn").or_insert(Value::Bool(tt));
-    }
-    Value::Object(data)
-}
-
-fn extract_message_text(content: Option<&Value>) -> Option<String> {
-    let parts = content.and_then(Value::as_array)?;
-    let mut out = String::new();
-    for part in parts {
-        if let Some(text) = part
-            .as_object()
-            .and_then(|o| o.get("text"))
-            .and_then(Value::as_str)
-        {
-            out.push_str(text);
-        }
-    }
-    Some(out)
-}
-
-fn extract_top_level_extras(
-    obj: &Map<String, Value>,
-    ordinal_ok: bool,
-    timestamp_ok: bool,
-    omitted_fields: &mut Vec<String>,
-    exclusion_reasons: &mut Vec<String>,
-) -> Value {
-    let mut raw_extra = Map::new();
-    for (k, v) in obj {
-        let is_handled = match k.as_str() {
-            "type" | "payload" => true,
-            "ordinal" => ordinal_ok,
-            "timestamp" => timestamp_ok,
-            _ => false,
-        };
-        if !is_handled {
-            raw_extra.insert(k.clone(), v.clone());
-        }
-    }
-    if raw_extra.is_empty() {
-        return Value::Null;
-    }
-    match sanitize_value(&Value::Object(raw_extra), omitted_fields, exclusion_reasons) {
-        Value::Object(sanitized) if !sanitized.is_empty() => Value::Object(sanitized),
-        _ => Value::Null,
-    }
-}
-
-fn project_rollout_record(
-    line_index: usize,
-    obj: &Map<String, Value>,
-    pending_trigger_turn: &mut Option<bool>,
-) -> Result<Value> {
+fn sanitize_rollout_record(line_index: usize, obj: &Map<String, Value>) -> Result<Value> {
     let record_type = obj
         .get("type")
         .and_then(Value::as_str)
         .ok_or("rollout record missing string `type`")?;
-    let ordinal = obj.get("ordinal").and_then(Value::as_i64);
-    let ordinal_ok = !obj.contains_key("ordinal")
-        || obj.get("ordinal").is_some_and(Value::is_null)
-        || ordinal.is_some();
-    let timestamp = obj.get("timestamp").and_then(Value::as_str).map(str::to_owned);
-    let timestamp_ok = !obj.contains_key("timestamp")
-        || obj.get("timestamp").is_some_and(Value::is_null)
-        || timestamp.is_some();
-    let payload_val = obj.get("payload").unwrap_or(&Value::Null);
-    let payload_obj = payload_val.as_object();
+    if matches!(record_type, "response_item" | "event_msg") {
+        let payload = obj
+            .get("payload")
+            .and_then(Value::as_object)
+            .ok_or_else(|| format!("{record_type} missing payload object"))?;
+        payload
+            .get("type")
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("{record_type} payload missing string `type`"))?;
+    }
 
     let mut omitted_fields: Vec<String> = Vec::new();
     let mut exclusion_reasons: Vec<String> = Vec::new();
-    let extra_fields = extract_top_level_extras(
-        obj,
-        ordinal_ok,
-        timestamp_ok,
+
+    if record_type == "world_state" {
+        push_unique(&mut exclusion_reasons, "environment_snapshot");
+        let mut sanitized = Map::new();
+        for (k, v) in obj {
+            if k == "payload" {
+                if !v.is_null() {
+                    push_unique(&mut omitted_fields, "payload");
+                } else {
+                    sanitized.insert(k.clone(), Value::Null);
+                }
+            } else {
+                sanitized.insert(
+                    k.clone(),
+                    sanitize_value_with_path(
+                        v,
+                        k,
+                        false,
+                        &mut omitted_fields,
+                        &mut exclusion_reasons,
+                    ),
+                );
+            }
+        }
+        return Ok(json!({
+            "line_index": line_index,
+            "excluded": true,
+            "exclusion_reasons": exclusion_reasons,
+            "omitted_fields": omitted_fields,
+            "record": Value::Object(sanitized),
+        }));
+    }
+
+    let excluded = if record_type == "response_item"
+        && let Some(payload) = obj.get("payload").and_then(Value::as_object)
+        && payload.get("type").and_then(Value::as_str) == Some("message")
+    {
+        let role = payload.get("role").and_then(Value::as_str);
+        if matches!(role, Some("developer" | "system")) {
+            push_unique(&mut exclusion_reasons, "internal_prompt");
+            true
+        } else if role == Some("user") && is_environment_snapshot_message(payload) {
+            push_unique(&mut exclusion_reasons, "environment_snapshot");
+            true
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+
+    let record = sanitize_value_with_path(
+        &Value::Object(obj.clone()),
+        "",
+        false,
         &mut omitted_fields,
         &mut exclusion_reasons,
     );
 
-    if record_type == "inter_agent_communication_metadata" {
-        let trigger = payload_obj
-            .and_then(|p| p.get("trigger_turn"))
-            .and_then(Value::as_bool);
-        *pending_trigger_turn = trigger;
-        let data = sanitize_value(payload_val, &mut omitted_fields, &mut exclusion_reasons);
-        return Ok(json!({
-            "line_index": line_index,
-            "ordinal": ordinal,
-            "timestamp": timestamp,
-            "record_type": record_type,
-            "event_kind": "inter_agent_communication_metadata",
-            "category": "inter_agent_metadata",
-            "turn_id": obj.get("turn_id").and_then(Value::as_str),
-            "item_id": Value::Null,
-            "role": Value::Null,
-            "excluded": false,
-            "exclusion_reasons": exclusion_reasons,
-            "omitted_fields": omitted_fields,
-            "extra_fields": extra_fields,
-            "data": data,
-        }));
-    }
-
-    let trigger_for_this = if record_type == "response_item"
-        && payload_obj.and_then(|p| p.get("type")).and_then(Value::as_str) == Some("agent_message")
-    {
-        pending_trigger_turn.take()
-    } else {
-        *pending_trigger_turn = None;
-        None
-    };
-
-    let turn_id = payload_obj
-        .and_then(extract_turn_id)
-        .or_else(|| obj.get("turn_id").and_then(Value::as_str).map(str::to_owned));
-
-    match record_type {
-        "session_meta" => {
-            let data = sanitize_value(payload_val, &mut omitted_fields, &mut exclusion_reasons);
-            let item_id = payload_obj
-                .and_then(|p| p.get("id"))
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            Ok(json!({
-                "line_index": line_index,
-                "ordinal": ordinal,
-                "timestamp": timestamp,
-                "record_type": record_type,
-                "event_kind": "session_meta",
-                "category": "session_meta",
-                "turn_id": turn_id,
-                "item_id": item_id,
-                "role": Value::Null,
-                "excluded": false,
-                "exclusion_reasons": exclusion_reasons,
-                "omitted_fields": omitted_fields,
-                "extra_fields": extra_fields,
-                "data": data,
-            }))
-        }
-        "world_state" => {
-            push_unique(&mut omitted_fields, "payload");
-            push_unique(&mut exclusion_reasons, "environment_snapshot");
-            Ok(json!({
-                "line_index": line_index,
-                "ordinal": ordinal,
-                "timestamp": timestamp,
-                "record_type": record_type,
-                "event_kind": "world_state",
-                "category": "excluded",
-                "turn_id": turn_id,
-                "item_id": Value::Null,
-                "role": Value::Null,
-                "excluded": true,
-                "exclusion_reasons": exclusion_reasons,
-                "omitted_fields": omitted_fields,
-                "extra_fields": extra_fields,
-                "data": Value::Null,
-            }))
-        }
-        "turn_context" => {
-            let data = sanitize_value(payload_val, &mut omitted_fields, &mut exclusion_reasons);
-            Ok(json!({
-                "line_index": line_index,
-                "ordinal": ordinal,
-                "timestamp": timestamp,
-                "record_type": record_type,
-                "event_kind": "turn_context",
-                "category": "context",
-                "turn_id": turn_id,
-                "item_id": Value::Null,
-                "role": Value::Null,
-                "excluded": false,
-                "exclusion_reasons": exclusion_reasons,
-                "omitted_fields": omitted_fields,
-                "extra_fields": extra_fields,
-                "data": data,
-            }))
-        }
-        "token_usage_record" => {
-            let data = sanitize_value(payload_val, &mut omitted_fields, &mut exclusion_reasons);
-            Ok(json!({
-                "line_index": line_index,
-                "ordinal": ordinal,
-                "timestamp": timestamp,
-                "record_type": record_type,
-                "event_kind": "token_usage_record",
-                "category": "usage",
-                "turn_id": turn_id,
-                "item_id": Value::Null,
-                "role": Value::Null,
-                "excluded": false,
-                "exclusion_reasons": exclusion_reasons,
-                "omitted_fields": omitted_fields,
-                "extra_fields": extra_fields,
-                "data": data,
-            }))
-        }
-        "response_item" => {
-            let payload = payload_obj.ok_or("response_item missing payload object")?;
-            let sub_type = payload
-                .get("type")
-                .and_then(Value::as_str)
-                .ok_or("response_item payload missing string `type`")?;
-            let item_id = payload
-                .get("id")
-                .or_else(|| payload.get("call_id"))
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            let role = payload
-                .get("role")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-
-            match sub_type {
-                "agent_message" => {
-                    let sanitized = sanitize_agent_message_payload(
-                        payload,
-                        &mut omitted_fields,
-                        &mut exclusion_reasons,
-                    );
-                    let data = build_agent_message_data(sanitized, trigger_for_this);
-                    Ok(json!({
-                        "line_index": line_index,
-                        "ordinal": ordinal,
-                        "timestamp": timestamp,
-                        "record_type": record_type,
-                        "event_kind": sub_type,
-                        "category": "agent_message",
-                        "turn_id": turn_id,
-                        "item_id": item_id,
-                        "role": role,
-                        "excluded": false,
-                        "exclusion_reasons": exclusion_reasons,
-                        "omitted_fields": omitted_fields,
-                        "extra_fields": extra_fields,
-                        "data": data,
-                    }))
-                }
-                "message" => {
-                    if matches!(role.as_deref(), Some("developer" | "system")) {
-                        push_unique(&mut omitted_fields, "content");
-                        push_unique(&mut exclusion_reasons, "internal_prompt");
-                        return Ok(json!({
-                            "line_index": line_index,
-                            "ordinal": ordinal,
-                            "timestamp": timestamp,
-                            "record_type": record_type,
-                            "event_kind": sub_type,
-                            "category": "excluded",
-                            "turn_id": turn_id,
-                            "item_id": item_id,
-                            "role": role,
-                            "excluded": true,
-                            "exclusion_reasons": exclusion_reasons,
-                            "omitted_fields": omitted_fields,
-                            "extra_fields": extra_fields,
-                            "data": Value::Null,
-                        }));
-                    }
-                    if role.as_deref() == Some("user") && is_environment_snapshot_message(payload) {
-                        push_unique(&mut omitted_fields, "content");
-                        push_unique(&mut exclusion_reasons, "environment_snapshot");
-                        return Ok(json!({
-                            "line_index": line_index,
-                            "ordinal": ordinal,
-                            "timestamp": timestamp,
-                            "record_type": record_type,
-                            "event_kind": sub_type,
-                            "category": "excluded",
-                            "turn_id": turn_id,
-                            "item_id": item_id,
-                            "role": role,
-                            "excluded": true,
-                            "exclusion_reasons": exclusion_reasons,
-                            "omitted_fields": omitted_fields,
-                            "extra_fields": extra_fields,
-                            "data": Value::Null,
-                        }));
-                    }
-                    let mut data =
-                        sanitize_value(payload_val, &mut omitted_fields, &mut exclusion_reasons);
-                    if let Some(map) = data.as_object_mut()
-                        && let Some(text) = extract_message_text(map.get("content"))
-                    {
-                        map.insert("text".into(), Value::String(text));
-                    }
-                    Ok(json!({
-                        "line_index": line_index,
-                        "ordinal": ordinal,
-                        "timestamp": timestamp,
-                        "record_type": record_type,
-                        "event_kind": sub_type,
-                        "category": "message",
-                        "turn_id": turn_id,
-                        "item_id": item_id,
-                        "role": role,
-                        "excluded": false,
-                        "exclusion_reasons": exclusion_reasons,
-                        "omitted_fields": omitted_fields,
-                        "extra_fields": extra_fields,
-                        "data": data,
-                    }))
-                }
-                "reasoning" => {
-                    let mut data =
-                        sanitize_value(payload_val, &mut omitted_fields, &mut exclusion_reasons);
-                    if let Some(map) = data.as_object_mut() {
-                        for key in ["content", "raw_content", "encrypted_content"] {
-                            if payload.get(key).is_some_and(|v| !v.is_null()) {
-                                map.remove(key);
-                                push_unique(&mut omitted_fields, key);
-                                push_unique(&mut exclusion_reasons, "raw_reasoning");
-                            }
-                        }
-                    }
-                    Ok(json!({
-                        "line_index": line_index,
-                        "ordinal": ordinal,
-                        "timestamp": timestamp,
-                        "record_type": record_type,
-                        "event_kind": sub_type,
-                        "category": "reasoning",
-                        "turn_id": turn_id,
-                        "item_id": item_id,
-                        "role": role,
-                        "excluded": false,
-                        "exclusion_reasons": exclusion_reasons,
-                        "omitted_fields": omitted_fields,
-                        "extra_fields": extra_fields,
-                        "data": data,
-                    }))
-                }
-                "function_call"
-                | "function_call_output"
-                | "custom_tool_call"
-                | "custom_tool_call_output"
-                | "local_shell_call"
-                | "web_search_call"
-                | "mcp_tool_call"
-                | "mcp_call"
-                | "mcp_list_tools"
-                | "mcp_approval_request"
-                | "mcp_approval_response" => {
-                    let data =
-                        sanitize_value(payload_val, &mut omitted_fields, &mut exclusion_reasons);
-                    Ok(json!({
-                        "line_index": line_index,
-                        "ordinal": ordinal,
-                        "timestamp": timestamp,
-                        "record_type": record_type,
-                        "event_kind": sub_type,
-                        "category": "tool",
-                        "turn_id": turn_id,
-                        "item_id": item_id,
-                        "role": role,
-                        "excluded": false,
-                        "exclusion_reasons": exclusion_reasons,
-                        "omitted_fields": omitted_fields,
-                        "extra_fields": extra_fields,
-                        "data": data,
-                    }))
-                }
-                _ => {
-                    let data =
-                        sanitize_value(payload_val, &mut omitted_fields, &mut exclusion_reasons);
-                    Ok(json!({
-                        "line_index": line_index,
-                        "ordinal": ordinal,
-                        "timestamp": timestamp,
-                        "record_type": record_type,
-                        "event_kind": sub_type,
-                        "category": "response_item",
-                        "turn_id": turn_id,
-                        "item_id": item_id,
-                        "role": role,
-                        "excluded": false,
-                        "exclusion_reasons": exclusion_reasons,
-                        "omitted_fields": omitted_fields,
-                        "extra_fields": extra_fields,
-                        "data": data,
-                    }))
-                }
-            }
-        }
-        "event_msg" => {
-            let payload = payload_obj.ok_or("event_msg missing payload object")?;
-            let sub_type = payload
-                .get("type")
-                .and_then(Value::as_str)
-                .ok_or("event_msg payload missing string `type`")?;
-            let item_obj = payload.get("item").and_then(Value::as_object);
-            let item_type = item_obj.and_then(|i| i.get("type")).and_then(Value::as_str);
-            let item_id = item_obj
-                .and_then(|i| i.get("id"))
-                .or_else(|| payload.get("call_id"))
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            let category = match sub_type {
-                "token_count" => "usage",
-                "item_completed" | "item_started"
-                    if matches!(
-                        item_type,
-                        Some(
-                            "CommandExecution"
-                                | "McpToolCall"
-                                | "FileChange"
-                                | "DynamicToolCall"
-                                | "WebSearch"
-                                | "CollabAgentToolCall"
-                        )
-                    ) =>
-                {
-                    "tool"
-                }
-                _ => "lifecycle",
-            };
-            let mut data =
-                sanitize_value(payload_val, &mut omitted_fields, &mut exclusion_reasons);
-            if item_type == Some("Reasoning")
-                && let Some(raw_item) = item_obj
-                && let Some(item_map) = data
-                    .as_object_mut()
-                    .and_then(|m| m.get_mut("item"))
-                    .and_then(Value::as_object_mut)
-            {
-                for key in ["content", "raw_content", "encrypted_content"] {
-                    if raw_item.get(key).is_some_and(|v| !v.is_null()) {
-                        item_map.remove(key);
-                        push_unique(&mut omitted_fields, key);
-                        push_unique(&mut exclusion_reasons, "raw_reasoning");
-                    }
-                }
-            }
-            Ok(json!({
-                "line_index": line_index,
-                "ordinal": ordinal,
-                "timestamp": timestamp,
-                "record_type": record_type,
-                "event_kind": sub_type,
-                "category": category,
-                "turn_id": turn_id,
-                "item_id": item_id,
-                "role": Value::Null,
-                "excluded": false,
-                "exclusion_reasons": exclusion_reasons,
-                "omitted_fields": omitted_fields,
-                "extra_fields": extra_fields,
-                "data": data,
-            }))
-        }
-        _ => {
-            push_unique(&mut omitted_fields, "payload");
-            push_unique(&mut exclusion_reasons, "unrecognized_record");
-            Ok(json!({
-                "line_index": line_index,
-                "ordinal": ordinal,
-                "timestamp": timestamp,
-                "record_type": record_type,
-                "event_kind": Value::Null,
-                "category": "excluded",
-                "turn_id": turn_id,
-                "item_id": Value::Null,
-                "role": Value::Null,
-                "excluded": true,
-                "exclusion_reasons": exclusion_reasons,
-                "omitted_fields": omitted_fields,
-                "extra_fields": extra_fields,
-                "data": Value::Null,
-            }))
-        }
-    }
+    Ok(json!({
+        "line_index": line_index,
+        "excluded": excluded,
+        "exclusion_reasons": exclusion_reasons,
+        "omitted_fields": omitted_fields,
+        "record": record,
+    }))
 }
 
 #[cfg(test)]
@@ -1845,10 +1265,12 @@ mod tests {
                 ROOT_TID,
                 "--turn",
                 "turn-1",
-                "--kind",
+                "--type",
+                "response_item",
+                "--payload-type",
                 "agent_message",
-                "--kind",
-                "tool",
+                "--payload-type",
+                "function_call",
                 "--cursor",
                 "line:12",
                 "--limit",
@@ -1859,9 +1281,10 @@ mod tests {
         let q = parse_events_query(&full).unwrap();
         assert_eq!(q.parent_id.as_deref(), Some(ROOT_TID));
         assert_eq!(q.turn_id.as_deref(), Some("turn-1"));
+        assert_eq!(q.types, Some(vec!["response_item".to_owned()]));
         assert_eq!(
-            q.kinds,
-            Some(vec!["agent_message".to_owned(), "tool".to_owned()])
+            q.payload_types,
+            Some(vec!["agent_message".to_owned(), "function_call".to_owned()])
         );
         assert_eq!(q.start_line, 12);
         assert_eq!(q.limit, 25);
@@ -1875,6 +1298,8 @@ mod tests {
             vec!["--project", proj, "--limit", "0", ROOT_TID],
             vec!["--project", proj, "--limit", "2001", ROOT_TID],
             vec!["--project", proj, "--turn", "   ", ROOT_TID],
+            vec!["--project", proj, "--type", "  ", ROOT_TID],
+            vec!["--project", proj, "--payload-type", "", ROOT_TID],
         ] {
             let mut argv = vec!["rollout session events"];
             argv.extend(bad.iter().copied());
@@ -2183,7 +1608,8 @@ for line in sys.stdin:
             thread_id: CHILD_TID.to_owned(),
             parent_id: Some(ROOT_TID.to_owned()),
             turn_id: None,
-            kinds: None,
+            types: None,
+            payload_types: None,
             start_line: 0,
             limit: DEFAULT_EVENTS_LIMIT,
         };
@@ -2200,6 +1626,10 @@ for line in sys.stdin:
         let recs = res["records"].as_array().unwrap();
         assert_eq!(recs.len(), 10);
         assert_eq!(
+            res["thread"]["source"]["subAgent"]["thread_spawn"]["agent_path"],
+            "/root/w1"
+        );
+        assert_eq!(
             res["exclusions"]["stripped_internal_wrappers"],
             json!(["internal_chat_message_metadata_passthrough"])
         );
@@ -2212,25 +1642,35 @@ for line in sys.stdin:
             json!({
                 "environment_snapshot": 2,
                 "internal_prompt": 2,
-                "internal_wrapper": 4,
+                "internal_wrapper": 6,
                 "raw_reasoning": 2,
             })
         );
-        assert_eq!(recs[5]["category"], "agent_message");
-        assert_eq!(recs[5]["data"]["message_type"], "NEW_TASK");
-        assert_eq!(recs[5]["data"]["body"], "CHILD_ASSIGNMENT_TEXT");
-        assert_eq!(recs[5]["data"]["trigger_turn"], true);
+        assert_eq!(recs[4]["record"]["type"], "inter_agent_communication_metadata");
+        assert_eq!(recs[4]["record"]["payload"]["trigger_turn"], true);
+        assert_eq!(recs[5]["record"]["payload"]["type"], "agent_message");
+        assert_eq!(
+            recs[5]["record"]["payload"]["content"][1]["encrypted_content"],
+            "CHILD_ASSIGNMENT_TEXT"
+        );
+        assert!(recs[5]["record"]["payload"].get("message_type").is_none());
+        assert!(recs[5]["record"]["payload"].get("body").is_none());
+        assert!(recs[5]["record"]["payload"].get("trigger_turn").is_none());
         assert_eq!(
             recs[5]["omitted_fields"],
-            json!(["internal_chat_message_metadata_passthrough"])
+            json!(["payload.internal_chat_message_metadata_passthrough"])
         );
         assert_eq!(recs[5]["exclusion_reasons"], json!(["internal_wrapper"]));
-        assert_eq!(recs[9]["category"], "message");
-        assert_eq!(recs[9]["role"], "assistant");
-        assert_eq!(recs[9]["data"]["phase"], "final_answer");
-        assert_eq!(recs[9]["data"]["text"], "CHILD_FINAL_OUT");
+        assert_eq!(recs[9]["record"]["payload"]["type"], "message");
+        assert_eq!(recs[9]["record"]["payload"]["role"], "assistant");
+        assert_eq!(recs[9]["record"]["payload"]["phase"], "final_answer");
+        assert_eq!(
+            recs[9]["record"]["payload"]["content"][0]["text"],
+            "CHILD_FINAL_OUT"
+        );
+        assert!(recs[9]["record"]["payload"].get("text").is_none());
 
-        // Pagination preserves trigger_turn across page boundary and stops cleanly at EOF.
+        // Pagination stops cleanly at page boundary and resumes without loss.
         let p1_q = EventsQuery {
             limit: 5,
             ..full_q.clone()
@@ -2248,8 +1688,10 @@ for line in sys.stdin:
         let p2 = read_events_with_command(mock_server(&script), fast_config(), &p2_q).unwrap();
         assert_eq!(p2["truncated"], false);
         assert_eq!(p2["next_cursor"], Value::Null);
-        assert_eq!(p2["records"][0]["data"]["trigger_turn"], true);
-        assert_eq!(p2["records"][0]["data"]["body"], "CHILD_ASSIGNMENT_TEXT");
+        assert_eq!(
+            p2["records"][0]["record"]["payload"]["content"][1]["encrypted_content"],
+            "CHILD_ASSIGNMENT_TEXT"
+        );
         assert_eq!(p2["exclusions"]["excluded_record_count"], 0);
         assert_eq!(p2["exclusions"]["scanned_excluded_record_count"], 3);
         assert_eq!(p2["exclusions"]["redacted_field_record_count"], 5);
@@ -2269,18 +1711,27 @@ for line in sys.stdin:
         };
         assert!(read_events_with_command(mock_server(&script), fast_config(), &cross_proj).is_err());
 
-        // Caller-selected filtering by --kind and --turn distinguishes page vs scanned counts.
+        // Caller-selected filtering by --type / --payload-type and --turn distinguishes page vs scanned counts.
         let filtered_q = EventsQuery {
             turn_id: Some("turn-1".to_owned()),
-            kinds: Some(vec!["agent_message".to_owned(), "message".to_owned()]),
+            types: Some(vec!["response_item".to_owned()]),
+            payload_types: Some(vec!["agent_message".to_owned(), "message".to_owned()]),
             ..full_q.clone()
         };
         let filtered =
             read_events_with_command(mock_server(&script), fast_config(), &filtered_q).unwrap();
-        assert_eq!(filtered["record_count"], 2);
-        assert_eq!(filtered["records"][0]["category"], "agent_message");
-        assert_eq!(filtered["records"][1]["category"], "message");
-        assert_eq!(filtered["exclusions"]["excluded_record_count"], 0);
+        assert_eq!(filtered["record_count"], 4);
+        assert_eq!(filtered["records"][0]["excluded"], true);
+        assert_eq!(filtered["records"][1]["excluded"], true);
+        assert_eq!(
+            filtered["records"][2]["record"]["payload"]["type"],
+            "agent_message"
+        );
+        assert_eq!(
+            filtered["records"][3]["record"]["payload"]["type"],
+            "message"
+        );
+        assert_eq!(filtered["exclusions"]["excluded_record_count"], 2);
         assert_eq!(filtered["exclusions"]["scanned_excluded_record_count"], 3);
 
         // Negative: malformed JSONL line fails closed (no silent skip).
@@ -2291,7 +1742,7 @@ for line in sys.stdin:
     }
 
     #[test]
-    fn agent_message_sanitizes_secrets_and_preserves_unknown_and_top_level_fields() {
+    fn agent_message_and_unknown_records_preserve_safe_fields_and_sanitize_secrets() {
         let dir = TempDir::new("rollout-agent-sanitize");
         let rollout = dir
             .path()
@@ -2335,6 +1786,19 @@ for line in sys.stdin:
                     "internal_chat_message_metadata_passthrough": {"turn_id": "turn-s1"}
                 }
             }),
+            json!({
+                "timestamp": "2026-12-20T22:00:00.002Z",
+                "ordinal": 2,
+                "type": "compacted",
+                "payload": {
+                    "message": "SAFE_COMPACTED_SUMMARY",
+                    "replacement_history": [
+                        {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": "COMPACT_DEV_SECRET"}]},
+                        {"type": "reasoning", "summary": [{"type": "summary_text", "text": "COMPACT_SAFE"}], "encrypted_content": "COMPACT_ENC_REASON"},
+                        {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "COMPACT_USER_VISIBLE"}]}
+                    ]
+                }
+            }),
         ];
         fs::write(
             &rollout,
@@ -2359,7 +1823,8 @@ for line in sys.stdin:
             thread_id: CHILD_TID.to_owned(),
             parent_id: None,
             turn_id: None,
-            kinds: None,
+            types: None,
+            payload_types: None,
             start_line: 0,
             limit: DEFAULT_EVENTS_LIMIT,
         };
@@ -2382,35 +1847,39 @@ for line in sys.stdin:
             "top-level-hidden-enc",
             "pw-hidden",
             "part-secret",
+            "COMPACT_DEV_SECRET",
+            "COMPACT_ENC_REASON",
         ] {
             assert!(!dump.contains(leaked), "leaked {leaked} in {dump}");
         }
 
         let rec = &res["records"][1];
-        assert_eq!(rec["turn_id"], "turn-s1");
-        assert_eq!(rec["extra_fields"], json!({"rollout_tag": "top-kept"}));
-        assert_eq!(rec["data"]["role"], "assistant");
-        assert_eq!(rec["data"]["status"], "delivered");
-        assert_eq!(rec["data"]["nested_meta"], json!({"ok": 42}));
-        assert_eq!(rec["data"]["message_type"], "MESSAGE");
-        assert_eq!(rec["data"]["body"], "VISIBLE_V2_BODY");
+        assert_eq!(rec["excluded"], false);
+        assert_eq!(rec["record"]["rollout_tag"], "top-kept");
+        assert_eq!(rec["record"]["payload"]["role"], "assistant");
+        assert_eq!(rec["record"]["payload"]["status"], "delivered");
+        assert_eq!(rec["record"]["payload"]["nested_meta"], json!({"ok": 42}));
+        assert_eq!(rec["record"]["payload"]["nullable_secret"], Value::Null);
         assert_eq!(
-            rec["data"]["content"][1]["encrypted_content"],
+            rec["record"]["payload"]["content"][1]["encrypted_content"],
             "VISIBLE_V2_BODY"
         );
-        // Absent optional fields are not coerced to null.
-        assert!(rec["data"].get("author").is_none());
-        assert!(rec["data"].get("recipient").is_none());
-        assert!(rec["data"].get("trigger_turn").is_none());
+        // No derived parsing or absent-field null coercion.
+        assert!(rec["record"]["payload"].get("message_type").is_none());
+        assert!(rec["record"]["payload"].get("body").is_none());
+        assert!(rec["record"]["payload"].get("author").is_none());
+        assert!(rec["record"]["payload"].get("recipient").is_none());
 
         let omitted = rec["omitted_fields"].as_array().unwrap();
         for expected in [
             "api_key",
-            "secret",
-            "raw_content",
-            "encrypted_content",
-            "password",
-            "internal_chat_message_metadata_passthrough",
+            "payload.api_key",
+            "payload.secret",
+            "payload.raw_content",
+            "payload.encrypted_content",
+            "payload.nested_meta.password",
+            "payload.content[1].secret",
+            "payload.internal_chat_message_metadata_passthrough",
         ] {
             assert!(
                 omitted.iter().any(|v| v == expected),
@@ -2424,6 +1893,30 @@ for line in sys.stdin:
                 "missing {expected} in {reasons:?}"
             );
         }
+
+        // Unrecognized/new record types (e.g. `compacted`) pass through safely sanitized rather than excluded.
+        let compact_rec = &res["records"][2];
+        assert_eq!(compact_rec["excluded"], false);
+        assert_eq!(compact_rec["record"]["type"], "compacted");
+        assert_eq!(
+            compact_rec["record"]["payload"]["message"],
+            "SAFE_COMPACTED_SUMMARY"
+        );
+        assert_eq!(
+            compact_rec["record"]["payload"]["replacement_history"][2]["content"][0]["text"],
+            "COMPACT_USER_VISIBLE"
+        );
+        assert_eq!(
+            compact_rec["omitted_fields"],
+            json!([
+                "payload.replacement_history[0].content",
+                "payload.replacement_history[1].encrypted_content"
+            ])
+        );
+        assert_eq!(
+            compact_rec["exclusion_reasons"],
+            json!(["internal_prompt", "raw_reasoning"])
+        );
     }
 
     #[test]
@@ -2472,7 +1965,8 @@ for line in sys.stdin:
             thread_id: ROOT_TID.to_owned(),
             parent_id: None,
             turn_id: None,
-            kinds: None,
+            types: None,
+            payload_types: None,
             start_line: 0,
             limit: 3,
         };

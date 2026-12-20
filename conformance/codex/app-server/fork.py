@@ -430,17 +430,8 @@ def next_rid():
 
 
 RECEIPT_KEYS = {
-    "thread_id",
-    "forked_from_id",
-    "parent_thread_id",
-    "can_accept_direct_input",
-    "ephemeral",
-    "exclude_turns",
-    "turn_count",
     "project",
-    "path",
-    "model_provider",
-    "thread_status",
+    "exclude_turns",
     "exclusions",
     "daemon",
 }
@@ -715,17 +706,27 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
             outcome="confirmed",
         ), fork_root_json["meta"]
         fr = fork_root_json["result"]
-        fork_root_tid = fr["thread_id"]
+        for redundant in (
+            "thread_id",
+            "forked_from_id",
+            "parent_thread_id",
+            "can_accept_direct_input",
+            "turn_count",
+            "model_provider",
+            "thread_status",
+        ):
+            assert redundant not in fr, (redundant, fr)
+        fork_root_tid = fr["thread"]["id"]
         assert fork_root_tid != root_tid
-        assert fr["forked_from_id"] == root_tid
-        assert fr["parent_thread_id"] is None
-        assert fr["can_accept_direct_input"] is True
-        assert fr["ephemeral"] is False
+        assert fr["thread"]["forkedFromId"] == root_tid
+        assert fr["thread"].get("parentThreadId") is None
+        assert fr["thread"]["canAcceptDirectInput"] is True
+        assert fr["thread"]["ephemeral"] is False
         assert fr["exclude_turns"] is False
-        assert fr["turn_count"] == 3
+        assert len(fr["thread"]["turns"]) == 3
         assert Path(fr["project"]).resolve() == proj_a
-        assert fr["path"] and Path(fr["path"]).is_file()
-        assert fr["thread_status"] == "idle"
+        assert fr["thread"]["path"] and Path(fr["thread"]["path"]).is_file()
+        assert fr["thread"]["status"]["type"] == "idle"
         assert fr["daemon"]["version"] == REVISION
         assert fr["model"] == fx_mod.DEFAULT_MODEL
 
@@ -815,12 +816,12 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         )
         assert excl_fork_res.returncode == 0, excl_fork_res.stderr
         exf = json.loads(excl_fork_res.stdout)["result"]
-        assert exf["ephemeral"] is False
+        assert exf["thread"]["ephemeral"] is False
         assert exf["exclude_turns"] is True
-        assert exf["turn_count"] == 0 and exf["thread"]["turns"] == []
+        assert exf["thread"]["turns"] == []
         assert exf["exclusions"] == []
-        assert exf["path"] and Path(exf["path"]).is_file()
-        assert exf["forked_from_id"] == root_tid
+        assert exf["thread"]["path"] and Path(exf["thread"]["path"]).is_file()
+        assert exf["thread"]["forkedFromId"] == root_tid
 
         # Ephemeral fork works (auto-sets excludeTurns: true) and accepts direct input.
         ephem_fork_res = run_cli(
@@ -830,20 +831,20 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         )
         assert ephem_fork_res.returncode == 0, ephem_fork_res.stderr
         ef = json.loads(ephem_fork_res.stdout)["result"]
-        assert ef["ephemeral"] is True
+        assert ef["thread"]["ephemeral"] is True
         assert ef["exclude_turns"] is True
-        assert ef["turn_count"] == 0 and ef["thread"]["turns"] == []
+        assert ef["thread"]["turns"] == []
         assert ef["exclusions"] == []
-        assert ef["path"] is None
-        assert ef["can_accept_direct_input"] is True
+        assert ef["thread"].get("path") is None
+        assert ef["thread"]["canAcceptDirectInput"] is True
         server.clear_requests()
         ephem_turn = run_cli(
-            ["codex", "app-server", "turn", "start", "--socket", str(sock_v1), "--thread", ef["thread_id"], "FORK_EPHEM_334"],
+            ["codex", "app-server", "turn", "start", "--socket", str(sock_v1), "--thread", ef["thread"]["id"], "FORK_EPHEM_334"],
             env=env_v1,
             cwd=proj_a,
         )
         assert ephem_turn.returncode == 0, (ephem_turn.stderr, ephem_turn.stdout)
-        wait_idle_ephemeral_turn(sock_v1, ef["thread_id"], server, 1, env_v1, proj_a)
+        wait_idle_ephemeral_turn(sock_v1, ef["thread"]["id"], server, 1, env_v1, proj_a)
         assert "FORK_ROOT_SEED_111" in json.dumps(server.requests[-1].body["input"])
         assert "FORK_EPHEM_334" in json.dumps(server.requests[-1].body["input"])
 
@@ -871,21 +872,21 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         )
         assert v1_fork_res.returncode == 0, v1_fork_res.stderr
         v1f = json.loads(v1_fork_res.stdout)["result"]
-        assert v1f["forked_from_id"] == v1_child
-        assert v1f["parent_thread_id"] is None
-        assert v1f["can_accept_direct_input"] is True
+        assert v1f["thread"]["forkedFromId"] == v1_child
+        assert v1f["thread"].get("parentThreadId") is None
+        assert v1f["thread"]["canAcceptDirectInput"] is True
         assert "V1_CHILD_WORK_444" in json.dumps(v1f["thread"]["turns"])
         assert "v1-child-reply-444" in json.dumps(v1f["thread"]["turns"])
 
         ws = LocalDaemonWs(sock_v1)
         try:
-            v1_oracle = ws.call("thread/read", {"threadId": v1f["thread_id"], "includeTurns": True})["thread"]
+            v1_oracle = ws.call("thread/read", {"threadId": v1f["thread"]["id"], "includeTurns": True})["thread"]
             assert_thread_matches_oracle(v1f["thread"], v1_oracle, v1f["exclusions"])
         finally:
             ws.close()
 
         server.clear_requests()
-        start_turn_and_wait(sock_v1, v1f["thread_id"], "V1_FORK_FOLLOWUP_445", env_v1, proj_a, previous_turn_id=v1_child_turn)
+        start_turn_and_wait(sock_v1, v1f["thread"]["id"], "V1_FORK_FOLLOWUP_445", env_v1, proj_a, previous_turn_id=v1_child_turn)
         v1_fork_blob = json.dumps(server.requests[-1].body["input"])
         assert "V1_CHILD_WORK_444" in v1_fork_blob and "V1_FORK_FOLLOWUP_445" in v1_fork_blob
 
@@ -940,17 +941,16 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         )
         assert v2_running_fork.returncode == 0, v2_running_fork.stderr
         v2rf = json.loads(v2_running_fork.stdout)["result"]
-        assert v2rf["thread_id"] != v2_child
-        assert v2rf["forked_from_id"] == v2_child
-        assert v2rf["parent_thread_id"] is None
-        assert v2rf["can_accept_direct_input"] is True
-        assert v2rf["thread_status"] == "idle"
-        assert v2rf["thread"]["sessionId"] == v2rf["thread_id"]
+        assert v2rf["thread"]["id"] != v2_child
         assert v2rf["thread"]["forkedFromId"] == v2_child
+        assert v2rf["thread"].get("parentThreadId") is None
+        assert v2rf["thread"]["canAcceptDirectInput"] is True
+        assert v2rf["thread"]["status"]["type"] == "idle"
+        assert v2rf["thread"]["sessionId"] == v2rf["thread"]["id"]
 
         # Direct input on the running child's fork succeeds immediately, even while original V2 child is gated!
         server.clear_requests()
-        start_turn_and_wait(sock_v2_live, v2rf["thread_id"], "V2_RUNNING_FORK_INPUT_666", env_v2, proj_a)
+        start_turn_and_wait(sock_v2_live, v2rf["thread"]["id"], "V2_RUNNING_FORK_INPUT_666", env_v2, proj_a)
         v2_rf_blob = json.dumps(server.requests[-1].body["input"])
         assert "V2_RUNNING_CHILD_555" in v2_rf_blob and "V2_RUNNING_FORK_INPUT_666" in v2_rf_blob
 
@@ -991,17 +991,17 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         )
         assert v2_cold_fork.returncode == 0, v2_cold_fork.stderr
         v2cf = json.loads(v2_cold_fork.stdout)["result"]
-        assert v2cf["thread_id"] != v2_child
-        assert v2cf["forked_from_id"] == v2_child
-        assert v2cf["parent_thread_id"] is None
-        assert v2cf["can_accept_direct_input"] is True
-        assert v2cf["thread_status"] == "idle"
-        assert v2cf["turn_count"] >= 1
+        assert v2cf["thread"]["id"] != v2_child
+        assert v2cf["thread"]["forkedFromId"] == v2_child
+        assert v2cf["thread"].get("parentThreadId") is None
+        assert v2cf["thread"]["canAcceptDirectInput"] is True
+        assert v2cf["thread"]["status"]["type"] == "idle"
+        assert len(v2cf["thread"]["turns"]) >= 1
         assert "v2-running-child-reply-555" in json.dumps(v2cf["thread"]["turns"]), v2cf["thread"]["turns"]
 
         ws = LocalDaemonWs(sock_v2_cold)
         try:
-            v2_oracle = ws.call("thread/read", {"threadId": v2cf["thread_id"], "includeTurns": True})["thread"]
+            v2_oracle = ws.call("thread/read", {"threadId": v2cf["thread"]["id"], "includeTurns": True})["thread"]
             assert_thread_matches_oracle(v2cf["thread"], v2_oracle, v2cf["exclusions"])
         finally:
             ws.close()
@@ -1010,7 +1010,7 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         server.clear_requests()
         start_turn_and_wait(
             sock_v2_cold,
-            v2cf["thread_id"],
+            v2cf["thread"]["id"],
             "V2_COLD_FORK_INPUT_777",
             env_v2,
             proj_a,

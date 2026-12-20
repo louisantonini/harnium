@@ -316,18 +316,19 @@ def load_native_rollout(path: Path):
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-SENSITIVE_KEYS_LOWER = {
-    "base_instructions", "baseinstructions", "developer_instructions", "developerinstructions",
-    "user_instructions", "userinstructions", "system_prompt", "systemprompt",
-    "raw_content", "rawcontent", "encrypted_content", "encryptedcontent",
-    "thinking", "thought_signature", "thoughtsignature",
-    "authorization", "api_key", "apikey", "x-api-key", "x_api_key",
-    "access_token", "accesstoken", "refresh_token", "refreshtoken",
-    "id_token", "idtoken", "auth_token", "authtoken",
-    "bearer_token", "bearertoken", "client_secret", "clientsecret",
-    "credentials", "secret", "password", "private_key", "privatekey",
-    "cookie", "set_cookie", "set-cookie",
+SENSITIVE_KEYS_NORM = {
+    "baseinstructions", "developerinstructions", "userinstructions", "systemprompt", "developerprompt",
+    "rawcontent", "encryptedcontent", "hiddenreasoning", "rawreasoning", "thinking", "thoughtsignature",
+    "envsnapshot", "environmentvariables", "configsnapshot", "rawrequest", "debugdump",
+    "authorization", "apikey", "xapikey", "accesstoken", "refreshtoken", "idtoken",
+    "authtoken", "bearertoken", "oauthtoken", "sessiontoken", "clientsecret",
+    "credentials", "secret", "secretkey", "password", "privatekey", "cookie", "setcookie",
+    "authheader", "authheaders",
 }
+
+
+def normalize_key(key: str) -> str:
+    return key.replace("_", "").replace("-", "").lower()
 
 
 def oracle_is_env_snapshot(payload: dict) -> bool:
@@ -361,37 +362,72 @@ def oracle_should_exclude(native_line: dict) -> bool:
             return True
         if role == "user" and oracle_is_env_snapshot(payload):
             return True
-    known = {
-        "session_meta", "world_state", "turn_context", "token_usage_record",
-        "response_item", "event_msg", "inter_agent_communication_metadata",
-    }
-    return rtype not in known
+    return False
 
 
-def assert_sanitized_oracle(native_val, actual_val, omitted_set: set, *, allow_agent_encrypted=False, raw_reasoning_keys=()):
+def assert_sanitized_oracle(native_val, actual_val, expected_omitted: set, path: str = "", *, allow_agent_encrypted=False):
     if isinstance(native_val, dict):
-        assert isinstance(actual_val, dict), (native_val, actual_val)
-        is_agent_enc = allow_agent_encrypted and native_val.get("type") == "encrypted_content"
+        assert isinstance(actual_val, dict), (path, native_val, actual_val)
+        item_type = native_val.get("type")
+        role = native_val.get("role")
+        is_world_state = path == "" and item_type == "world_state"
+        is_agent_msg = item_type == "agent_message"
+        is_reasoning = item_type in ("reasoning", "Reasoning")
+        is_dev_or_sys = item_type == "message" and role in ("developer", "system")
+        is_env_msg = item_type == "message" and role == "user" and oracle_is_env_snapshot(native_val)
+        is_agent_enc = allow_agent_encrypted and item_type == "encrypted_content"
+        expected_keys = set()
+
         for k, v in native_val.items():
+            child_path = f"{path}.{k}" if path else k
+            if is_world_state and k == "payload":
+                if v is not None:
+                    expected_omitted.add(child_path)
+                else:
+                    expected_keys.add(k)
+                    assert actual_val.get(k) is None, (child_path, actual_val)
+                continue
             if k == "internal_chat_message_metadata_passthrough":
-                assert k not in actual_val and k in omitted_set, (k, omitted_set)
+                expected_omitted.add(child_path)
+                continue
+            if (is_dev_or_sys and k in ("content", "text")) or (is_env_msg and k == "content"):
+                if v is not None:
+                    expected_omitted.add(child_path)
+                else:
+                    expected_keys.add(k)
+                    assert actual_val.get(k) is None, (child_path, actual_val)
+                continue
+            if is_reasoning and k in ("content", "raw_content", "encrypted_content"):
+                if v is not None:
+                    expected_omitted.add(child_path)
+                else:
+                    expected_keys.add(k)
+                    assert actual_val.get(k) is None, (child_path, actual_val)
                 continue
             if k == "encrypted_content" and is_agent_enc:
-                assert k in actual_val, (k, actual_val)
-                assert_sanitized_oracle(v, actual_val[k], omitted_set)
+                expected_keys.add(k)
+                assert k in actual_val, (child_path, actual_val)
+                assert_sanitized_oracle(v, actual_val[k], expected_omitted, child_path)
                 continue
-            if (k.lower() in SENSITIVE_KEYS_LOWER or k in raw_reasoning_keys) and v is not None:
-                assert k not in actual_val and k in omitted_set, (k, omitted_set)
+            if normalize_key(k) in SENSITIVE_KEYS_NORM:
+                if v is not None:
+                    expected_omitted.add(child_path)
+                else:
+                    expected_keys.add(k)
+                    assert actual_val.get(k) is None, (child_path, actual_val)
                 continue
-            assert k in actual_val, (k, actual_val.keys())
-            next_agent_enc = allow_agent_encrypted and k == "content"
-            assert_sanitized_oracle(v, actual_val[k], omitted_set, allow_agent_encrypted=next_agent_enc)
+            expected_keys.add(k)
+            assert k in actual_val, (child_path, actual_val.keys())
+            next_agent_enc = is_agent_msg and k == "content"
+            assert_sanitized_oracle(v, actual_val[k], expected_omitted, child_path, allow_agent_encrypted=next_agent_enc)
+
+        assert set(actual_val.keys()) == expected_keys, (path, set(actual_val.keys()) ^ expected_keys)
     elif isinstance(native_val, list):
-        assert isinstance(actual_val, list) and len(native_val) == len(actual_val), (native_val, actual_val)
-        for nv, av in zip(native_val, actual_val):
-            assert_sanitized_oracle(nv, av, omitted_set, allow_agent_encrypted=allow_agent_encrypted)
+        assert isinstance(actual_val, list) and len(native_val) == len(actual_val), (path, native_val, actual_val)
+        for idx, (nv, av) in enumerate(zip(native_val, actual_val)):
+            assert_sanitized_oracle(nv, av, expected_omitted, f"{path}[{idx}]", allow_agent_encrypted=allow_agent_encrypted)
     else:
-        assert actual_val == native_val, (native_val, actual_val)
+        assert actual_val == native_val, (path, native_val, actual_val)
 
 
 def assert_matches_native_rollout(result: dict, native_lines: list[dict]):
@@ -403,49 +439,17 @@ def assert_matches_native_rollout(result: dict, native_lines: list[dict]):
 
     for idx, (rec, raw) in enumerate(zip(recs, native_lines)):
         assert rec["line_index"] == idx
-        assert rec["ordinal"] == raw.get("ordinal")
-        assert rec["timestamp"] == raw.get("timestamp")
-        assert rec["record_type"] == raw["type"]
-        omitted_set = set(rec["omitted_fields"])
-
-        # Top-level unknown RolloutLine keys must be preserved (sanitized) in extra_fields.
-        raw_extras = {k: v for k, v in raw.items() if k not in {"type", "ordinal", "timestamp", "payload"}}
-        if raw_extras:
-            assert_sanitized_oracle(raw_extras, rec["extra_fields"] or {}, omitted_set)
-        else:
-            assert rec["extra_fields"] is None
+        expected_omitted: set[str] = set()
+        assert_sanitized_oracle(raw, rec["record"], expected_omitted)
+        assert set(rec["omitted_fields"]) == expected_omitted, (idx, rec["omitted_fields"], expected_omitted)
 
         should_excl = oracle_should_exclude(raw)
         assert rec["excluded"] is should_excl, (idx, raw["type"], rec)
         if should_excl:
             expected_excluded += 1
-            assert rec["data"] is None
-            assert rec["omitted_fields"] and rec["exclusion_reasons"], rec
-        else:
-            if rec["omitted_fields"]:
-                expected_redacted += 1
-            payload = raw.get("payload")
-            rtype = raw["type"]
-            is_agent_msg = rtype == "response_item" and isinstance(payload, dict) and payload.get("type") == "agent_message"
-            is_reasoning_item = rtype == "response_item" and isinstance(payload, dict) and payload.get("type") == "reasoning"
-            is_reasoning_evt = (
-                rtype == "event_msg" and isinstance(payload, dict)
-                and isinstance(payload.get("item"), dict) and payload["item"].get("type") == "Reasoning"
-            )
-            if is_reasoning_item:
-                assert_sanitized_oracle(payload, rec["data"], omitted_set, raw_reasoning_keys=("content", "raw_content", "encrypted_content"))
-            elif is_reasoning_evt:
-                # Check top-level payload keys and nested Reasoning item with raw_reasoning_keys.
-                assert_sanitized_oracle(
-                    {k: v for k, v in payload.items() if k != "item"},
-                    {k: v for k, v in rec["data"].items() if k != "item"},
-                    omitted_set,
-                )
-                assert_sanitized_oracle(payload["item"], rec["data"]["item"], omitted_set, raw_reasoning_keys=("content", "raw_content", "encrypted_content"))
-            elif is_agent_msg:
-                assert_sanitized_oracle(payload, rec["data"], omitted_set, allow_agent_encrypted=True)
-            else:
-                assert_sanitized_oracle(payload, rec["data"], omitted_set)
+            assert rec["exclusion_reasons"], rec
+        elif rec["omitted_fields"]:
+            expected_redacted += 1
 
         for reason in rec["exclusion_reasons"]:
             expected_reasons[reason] = expected_reasons.get(reason, 0) + 1
@@ -513,7 +517,7 @@ with codex_fixture.CodexFixture(responder=make_responder()) as fx:
     # Discovery & --help checks (no trace emitted on --help).
     help_res = run_cli(["codex", "--trace", "rollout", "session", "events", "--help"], env=fx.env, cwd=proj_a)
     assert help_res.returncode == 0 and not help_res.stderr, help_res.stderr
-    for tok in ("--project <DIR>", "--parent <PARENT_THREAD_ID>", "--turn <TURN_ID>", "--kind <KIND>", "--cursor <CURSOR>", "--limit <COUNT>", "<THREAD_ID>"):
+    for tok in ("--project <DIR>", "--parent <PARENT_THREAD_ID>", "--turn <TURN_ID>", "--type <TYPE>", "--payload-type <TYPE>", "--cursor <CURSOR>", "--limit <COUNT>", "<THREAD_ID>"):
         assert tok in help_res.stdout, (tok, help_res.stdout)
 
     caps = json.loads(run_cli(["codex", "bindings"], env=fx.env, cwd=proj_a).stdout)["result"]
@@ -558,50 +562,69 @@ with codex_fixture.CodexFixture(responder=make_responder()) as fx:
     assert rv2["source"] == "rollout"
     assert rv2["thread_id"] == c_v2
     assert rv2["parent_thread_id"] == p_v2
-    assert rv2["thread"]["agent_path"] == "/root/worker_v2"
-    assert rv2["thread"]["multi_agent_version"] == "v2"
+    assert rv2["thread"]["source"]["subAgent"]["thread_spawn"]["agent_path"] == "/root/worker_v2"
     assert rv2["record_count"] == len(native_v2_lines)
     assert rv2["truncated"] is False and rv2["next_cursor"] is None
 
     recs = rv2["records"]
+    assert recs[0]["record"]["payload"]["multi_agent_version"] == "v2"
     assert [r["line_index"] for r in recs] == list(range(len(native_v2_lines)))
-    assert [r["ordinal"] for r in recs] == [line.get("ordinal") for line in native_v2_lines]
+    assert [r["record"].get("ordinal") for r in recs] == [line.get("ordinal") for line in native_v2_lines]
 
-    # Verify all 3 V2 inter-agent inputs (spawn, queued send_message, followup_task) with roles, IDs, ordering & trigger_turn.
-    agent_msgs = [r for r in recs if r["category"] == "agent_message"]
-    assert len(agent_msgs) == 3, agent_msgs
-    assert [(m["data"]["message_type"], m["data"]["body"], m["data"]["trigger_turn"], m["data"]["author"], m["data"]["recipient"]) for m in agent_msgs] == [
+    # Verify all 3 V2 inter-agent inputs (spawn, queued send_message, followup_task) with roles, IDs, ordering & trigger_turn metadata.
+    agent_msg_indices = [
+        i for i, r in enumerate(recs)
+        if r["record"]["type"] == "response_item" and r["record"]["payload"].get("type") == "agent_message"
+    ]
+    assert len(agent_msg_indices) == 3, agent_msg_indices
+    agent_summary = []
+    for i in agent_msg_indices:
+        assert i > 0 and recs[i - 1]["record"]["type"] == "inter_agent_communication_metadata", recs[i - 1]
+        p = recs[i]["record"]["payload"]
+        assert p.get("id"), p
+        assert "message_type" not in p and "body" not in p and "trigger_turn" not in p, p
+        header_text = p["content"][0]["text"]
+        body_text = p["content"][1]["encrypted_content"]
+        msg_type = next(ln.split(":", 1)[1].strip() for ln in header_text.splitlines() if ln.startswith("Message Type:"))
+        agent_summary.append((msg_type, body_text, recs[i - 1]["record"]["payload"]["trigger_turn"], p["author"], p["recipient"]))
+    assert agent_summary == [
         ("NEW_TASK", "V2_TASK_ASSIGN_1", True, "/root", "/root/worker_v2"),
         ("MESSAGE", "V2_QUEUED_MAIL", False, "/root", "/root/worker_v2"),
         ("NEW_TASK", "V2_TASK_FOLLOWUP_2", True, "/root", "/root/worker_v2"),
     ]
-    assert all(m["turn_id"] and m["item_id"] for m in agent_msgs)
 
     # Verify assistant outputs, phases, tool calls, and lifecycle events omitted by App Server.
-    assistant_msgs = [r for r in recs if r["category"] == "message" and r["role"] == "assistant"]
-    assert [(m["data"]["phase"], m["data"]["text"]) for m in assistant_msgs] == [
+    assistant_msgs = [
+        r["record"]["payload"] for r in recs
+        if r["record"]["type"] == "response_item"
+        and r["record"]["payload"].get("type") == "message"
+        and r["record"]["payload"].get("role") == "assistant"
+    ]
+    assert [(m["phase"], m["content"][0]["text"]) for m in assistant_msgs] == [
         ("commentary", "V2_COMM_1"),
         ("final_answer", "V2_CHILD_FINAL_1"),
         ("commentary", "V2_COMM_2"),
         ("final_answer", "V2_CHILD_FINAL_2"),
     ]
-    fn_calls = [r for r in recs if r["category"] == "tool" and r["event_kind"] == "function_call"]
-    fn_outputs = [r for r in recs if r["category"] == "tool" and r["event_kind"] == "function_call_output"]
+    fn_calls = [r["record"]["payload"] for r in recs if r["record"]["type"] == "response_item" and r["record"]["payload"].get("type") == "function_call"]
+    fn_outputs = [r["record"]["payload"] for r in recs if r["record"]["type"] == "response_item" and r["record"]["payload"].get("type") == "function_call_output"]
     cmd_completed = [
-        r for r in recs
-        if r["category"] == "tool" and r["event_kind"] == "item_completed" and r["data"]["item"]["type"] == "CommandExecution"
+        r["record"]["payload"] for r in recs
+        if r["record"]["type"] == "event_msg"
+        and r["record"]["payload"].get("type") == "item_completed"
+        and (r["record"]["payload"].get("item") or {}).get("type") == "CommandExecution"
     ]
-    assert [c["data"]["call_id"] for c in fn_calls] == ["cmd_v2_1", "cmd_v2_2"]
-    assert [o["data"]["call_id"] for o in fn_outputs] == ["cmd_v2_1", "cmd_v2_2"]
-    assert [c["data"]["item"]["aggregated_output"].strip() for c in cmd_completed] == ["V2_TOOL_1", "V2_TOOL_2"]
-    lifecycle_kinds = [r["event_kind"] for r in recs if r["category"] == "lifecycle"]
+    assert [c["call_id"] for c in fn_calls] == ["cmd_v2_1", "cmd_v2_2"]
+    assert [o["call_id"] for o in fn_outputs] == ["cmd_v2_1", "cmd_v2_2"]
+    assert [c["item"]["aggregated_output"].strip() for c in cmd_completed] == ["V2_TOOL_1", "V2_TOOL_2"]
+    lifecycle_kinds = [r["record"]["payload"]["type"] for r in recs if r["record"]["type"] == "event_msg"]
     assert lifecycle_kinds.count("task_started") == 2 and lifecycle_kinds.count("task_complete") == 2
 
     # Verify protected-content exclusions & zero leakage of raw hidden reasoning / prompts / env snapshots.
     dump_v2 = json.dumps(rv2)
     for forbidden in ("You are a coding agent", "<skills_instructions>", "<permissions instructions>", "<environment_context>", "RAW_HIDDEN_V2_REASON_1", "ENC_HIDDEN_V2_REASON_1", "RAW_HIDDEN_V2_REASON_2"):
         assert forbidden not in dump_v2, forbidden
-    assert "base_instructions" in recs[0]["omitted_fields"]
+    assert "payload.base_instructions" in recs[0]["omitted_fields"]
     excluded_recs = [r for r in recs if r["excluded"]]
     assert rv2["exclusions"]["excluded_record_count"] == len(excluded_recs)
     assert any("internal_prompt" in r["exclusion_reasons"] for r in excluded_recs)
@@ -613,12 +636,26 @@ with codex_fixture.CodexFixture(responder=make_responder()) as fx:
     rv2_root = json.loads(root_v2_res.stdout)["result"]
     native_p_v2_lines = load_native_rollout(p_v2_path)
     assert_matches_native_rollout(rv2_root, native_p_v2_lines)
-    root_agent_deliveries = [r for r in rv2_root["records"] if r["category"] == "agent_message"]
-    assert [(m["data"]["message_type"], m["data"]["body"], m["data"]["author"], m["data"]["recipient"]) for m in root_agent_deliveries] == [
+    root_agent_deliveries = [
+        r["record"]["payload"] for r in rv2_root["records"]
+        if r["record"]["type"] == "response_item" and r["record"]["payload"].get("type") == "agent_message"
+    ]
+    def extract_agent_delivery(p):
+        header_text = p["content"][0]["text"]
+        msg_type = next(ln.split(":", 1)[1].strip() for ln in header_text.splitlines() if ln.startswith("Message Type:"))
+        if len(p["content"]) > 1 and "encrypted_content" in p["content"][1]:
+            body = p["content"][1]["encrypted_content"]
+        else:
+            body = header_text.split("Payload:\n", 1)[1]
+        return (msg_type, body, p["author"], p["recipient"])
+    assert [extract_agent_delivery(p) for p in root_agent_deliveries] == [
         ("FINAL_ANSWER", "V2_CHILD_FINAL_1", "/root/worker_v2", "/root"),
         ("FINAL_ANSWER", "V2_CHILD_FINAL_2", "/root/worker_v2", "/root"),
     ]
-    root_collab_calls = [r["data"]["name"] for r in rv2_root["records"] if r["category"] == "tool" and r["event_kind"] == "function_call"]
+    root_collab_calls = [
+        r["record"]["payload"]["name"] for r in rv2_root["records"]
+        if r["record"]["type"] == "response_item" and r["record"]["payload"].get("type") == "function_call"
+    ]
     assert root_collab_calls == ["spawn_agent", "wait_agent", "send_message", "followup_task", "wait_agent"]
 
     # 5. Archived root rollout resolution.
@@ -631,10 +668,17 @@ with codex_fixture.CodexFixture(responder=make_responder()) as fx:
         run_cli(["codex", "rollout", "session", "events", "--project", str(proj_a), "--parent", p_v1, c_v1], env=fx.env, cwd=proj_b).stdout
     )["result"]
     assert_matches_native_rollout(rv1, load_native_rollout(c_v1_path))
-    assert rv1["thread"]["agent_role"] == "worker"
-    assert rv1["thread"]["agent_path"] is None
-    assert [r for r in rv1["records"] if r["category"] == "agent_message"] == []
-    v1_user_inputs = [r["data"]["text"] for r in rv1["records"] if r["category"] == "message" and r["role"] == "user"]
+    assert rv1["thread"]["agentRole"] == "worker"
+    assert rv1["thread"].get("agent_path") is None
+    assert [r for r in rv1["records"] if r["record"]["type"] == "response_item" and r["record"]["payload"].get("type") == "agent_message"] == []
+    v1_user_inputs = [
+        r["record"]["payload"]["content"][0]["text"]
+        for r in rv1["records"]
+        if r["record"]["type"] == "response_item"
+        and r["record"]["payload"].get("type") == "message"
+        and r["record"]["payload"].get("role") == "user"
+        and not r["excluded"]
+    ]
     assert v1_user_inputs == ["V1_TASK_ASSIGN_1", "V1_FOLLOWUP_2", "V1_DIRECT_3"]
 
     # 7. Pagination & caller-selected filtering preserve exact union and boundary metadata.
@@ -653,21 +697,29 @@ with codex_fixture.CodexFixture(responder=make_responder()) as fx:
         assert page["truncated"] is True and page["truncation_reason"] == "limit"
     assert paged_records == recs
 
-    first_turn_id = agent_msgs[0]["turn_id"]
+    first_turn_id = next(
+        line["payload"]["turn_id"]
+        for line in native_v2_lines
+        if line["type"] == "event_msg" and isinstance(line.get("payload"), dict) and line["payload"].get("turn_id")
+    )
     filtered = json.loads(
         run_cli(
-            ["codex", "rollout", "session", "events", "--project", str(proj_a), "--parent", p_v2, c_v2, "--turn", first_turn_id, "--kind", "agent_message"],
+            [
+                "codex", "rollout", "session", "events",
+                "--project", str(proj_a), "--parent", p_v2, c_v2,
+                "--turn", first_turn_id, "--type", "response_item", "--payload-type", "agent_message",
+            ],
             env=fx.env,
             cwd=proj_b,
         ).stdout
     )["result"]
     assert filtered["record_count"] == 1
-    assert filtered["records"][0]["data"]["body"] == "V2_TASK_ASSIGN_1"
+    assert filtered["records"][0]["record"]["payload"]["content"][1]["encrypted_content"] == "V2_TASK_ASSIGN_1"
     assert filtered["exclusions"]["excluded_record_count"] == 0
     assert filtered["exclusions"]["scanned_excluded_record_count"] == rv2["exclusions"]["excluded_record_count"]
     assert filtered["exclusions"]["scanned_by_reason"] == rv2["exclusions"]["by_reason"]
 
-    # 7b. Privacy negative & unknown field fidelity inside agent_message + RolloutLine top-level extras.
+    # 7b. Privacy negative & unknown field/record fidelity inside agent_message, unknown record type, and RolloutLine top-level extras.
     orig_c_v2_text = c_v2_path.read_text(encoding="utf-8")
     injected_agent_line = {
         "timestamp": "2026-12-20T22:59:59.000Z",
@@ -689,23 +741,47 @@ with codex_fixture.CodexFixture(responder=make_responder()) as fx:
             "internal_chat_message_metadata_passthrough": {"turn_id": first_turn_id},
         },
     }
-    c_v2_path.write_text(orig_c_v2_text + json.dumps(injected_agent_line) + "\n", encoding="utf-8")
+    injected_unknown_line = {
+        "timestamp": "2026-12-20T22:59:59.500Z",
+        "ordinal": len(native_v2_lines) + 1,
+        "type": "future_rollout_event",
+        "payload": {
+            "note": "safe-future-field",
+            "nested": {"api_key": "future-secret-guard", "ok": True},
+        },
+    }
+    c_v2_path.write_text(
+        orig_c_v2_text + json.dumps(injected_agent_line) + "\n" + json.dumps(injected_unknown_line) + "\n",
+        encoding="utf-8",
+    )
     priv_res = run_cli(
         ["codex", "rollout", "session", "events", "--project", str(proj_a), "--parent", p_v2, c_v2],
         env=fx.env,
         cwd=proj_b,
     )
     assert priv_res.returncode == 0, priv_res.stderr
-    for leaked in ("tok-leak-guard", "sk-agent-leak-guard", "secret-leak-guard", "raw-agent-leak-guard", "pw-leak-guard"):
+    for leaked in ("tok-leak-guard", "sk-agent-leak-guard", "secret-leak-guard", "raw-agent-leak-guard", "pw-leak-guard", "future-secret-guard"):
         assert leaked not in priv_res.stdout and leaked not in priv_res.stderr, leaked
     priv_json = json.loads(priv_res.stdout)["result"]
-    assert_matches_native_rollout(priv_json, native_v2_lines + [injected_agent_line])
-    last_rec = priv_json["records"][-1]
-    assert last_rec["extra_fields"] == {"custom_rollout_meta": {"trace": "keep-top"}}
-    assert last_rec["data"]["role"] == "assistant"
-    assert last_rec["data"]["custom_agent_attr"] == {"nested": "kept-nested"}
-    assert last_rec["data"]["body"] == "SAFE_V2_PAYLOAD_TEXT"
-    assert {"api_key", "secret", "raw_content", "password", "access_token", "internal_chat_message_metadata_passthrough"} <= set(last_rec["omitted_fields"])
+    assert_matches_native_rollout(priv_json, native_v2_lines + [injected_agent_line, injected_unknown_line])
+    agent_rec = priv_json["records"][-2]
+    assert agent_rec["record"]["custom_rollout_meta"] == {"trace": "keep-top"}
+    assert agent_rec["record"]["payload"]["role"] == "assistant"
+    assert agent_rec["record"]["payload"]["custom_agent_attr"] == {"nested": "kept-nested"}
+    assert agent_rec["record"]["payload"]["content"][1]["encrypted_content"] == "SAFE_V2_PAYLOAD_TEXT"
+    assert {
+        "payload.api_key",
+        "payload.secret",
+        "payload.raw_content",
+        "payload.custom_agent_attr.password",
+        "custom_rollout_meta.access_token",
+        "payload.internal_chat_message_metadata_passthrough",
+    } <= set(agent_rec["omitted_fields"])
+    future_rec = priv_json["records"][-1]
+    assert future_rec["excluded"] is False
+    assert future_rec["record"]["type"] == "future_rollout_event"
+    assert future_rec["record"]["payload"] == {"note": "safe-future-field", "nested": {"ok": True}}
+    assert future_rec["omitted_fields"] == ["payload.nested.api_key"]
     c_v2_path.write_text(orig_c_v2_text, encoding="utf-8")
 
     # 8. Negative cases: cross-project, wrong parent, root with --parent, symlinked rollout, malformed JSONL, bad inputs.

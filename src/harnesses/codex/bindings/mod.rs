@@ -44,6 +44,120 @@ pub(super) fn is_uuid(s: &str) -> bool {
         })
 }
 
+pub(super) fn is_lowercase_uuid(id: &str) -> bool {
+    let bytes = id.as_bytes();
+    bytes.len() == 36
+        && bytes.iter().enumerate().all(|(idx, &b)| {
+            if matches!(idx, 8 | 13 | 18 | 23) {
+                b == b'-'
+            } else {
+                b.is_ascii_digit() || matches!(b, b'a'..=b'f')
+            }
+        })
+}
+
+pub(super) fn parse_project_dir(raw: &str) -> crate::core::Result<std::path::PathBuf> {
+    if raw.trim().is_empty() || raw.chars().any(char::is_control) {
+        return Err("expected valid --project directory".into());
+    }
+    let canonical = std::path::Path::new(raw)
+        .canonicalize()
+        .map_err(|_| format!("--project directory `{raw}` does not exist or cannot be resolved"))?;
+    if !canonical.is_dir() {
+        return Err("expected --project to be a directory".into());
+    }
+    if canonical.to_str().is_none() {
+        return Err("expected UTF-8 --project path".into());
+    }
+    Ok(canonical)
+}
+
+pub(super) fn same_project(expected_canonical: &std::path::Path, recorded_cwd: &str) -> bool {
+    if recorded_cwd.is_empty() {
+        return false;
+    }
+    let recorded = std::path::Path::new(recorded_cwd);
+    if !recorded.is_absolute() {
+        return false;
+    }
+    let resolved = recorded
+        .canonicalize()
+        .unwrap_or_else(|_| recorded.to_path_buf());
+    resolved == expected_canonical
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SensitiveCategory {
+    InternalPrompt,
+    HiddenReasoning,
+    InternalSnapshot,
+    Credentials,
+}
+
+pub(super) fn classify_sensitive_key(key: &str) -> Option<SensitiveCategory> {
+    let normalized: String = key
+        .chars()
+        .filter(|&c| c != '_' && c != '-')
+        .flat_map(char::to_lowercase)
+        .collect();
+    match normalized.as_str() {
+        "baseinstructions"
+        | "developerinstructions"
+        | "userinstructions"
+        | "systemprompt"
+        | "developerprompt" => Some(SensitiveCategory::InternalPrompt),
+        "rawcontent"
+        | "encryptedcontent"
+        | "hiddenreasoning"
+        | "rawreasoning"
+        | "thinking"
+        | "thoughtsignature" => Some(SensitiveCategory::HiddenReasoning),
+        "envsnapshot"
+        | "environmentvariables"
+        | "configsnapshot"
+        | "rawrequest"
+        | "debugdump" => Some(SensitiveCategory::InternalSnapshot),
+        "authorization"
+        | "apikey"
+        | "xapikey"
+        | "accesstoken"
+        | "refreshtoken"
+        | "idtoken"
+        | "authtoken"
+        | "bearertoken"
+        | "oauthtoken"
+        | "sessiontoken"
+        | "clientsecret"
+        | "credentials"
+        | "secret"
+        | "secretkey"
+        | "password"
+        | "privatekey"
+        | "cookie"
+        | "setcookie"
+        | "authheader"
+        | "authheaders" => Some(SensitiveCategory::Credentials),
+        _ => None,
+    }
+}
+
+pub(super) fn redact_url_userinfo(raw: &str) -> Option<String> {
+    let scheme_idx = raw.find("://")?;
+    let after_scheme = scheme_idx + 3;
+    let rest = &raw[after_scheme..];
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..authority_end];
+    let at_idx = authority.rfind('@')?;
+    if at_idx == 0 {
+        return None;
+    }
+    Some(format!(
+        "{}<redacted>@{}",
+        &raw[..after_scheme],
+        &rest[at_idx + 1..]
+    ))
+}
+
 fn frame_limit_arg() -> clap::Arg {
     crate::core::contract::option("max-frame-bytes", "BYTES")
         .help("Maximum bytes per App Server response line (default 4 MiB)")

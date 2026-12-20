@@ -46,16 +46,16 @@ with CodexFixture() as fx:
 
         # 1. Ephemeral fork + turn on ephemeral fork creates zero new rollout files and leaves source/peer untouched.
         ephem_res = daemon.cli("session fork", "--thread", src_tid, "--ephemeral")
-        assert ephem_res["ephemeral"] is True
-        assert ephem_res["forked_from_id"] == src_tid
+        assert ephem_res["thread"]["ephemeral"] is True
+        assert ephem_res["thread"]["forkedFromId"] == src_tid
         assert rollout_bytes(fx.codex_home) == before_rollouts
-        assert seed_marker in daemon.turn(ephem_res["thread_id"], ephem_fork_marker)
+        assert seed_marker in daemon.turn(ephem_res["thread"]["id"], ephem_fork_marker)
         assert rollout_bytes(fx.codex_home) == before_rollouts
 
         # 2. Persisted fork + direct turn creates only its own rollout file; source and peer rollouts stay byte-identical.
         fork_res = daemon.cli("session fork", "--project", str(fx.project), "--thread", src_tid)
-        fork_tid = fork_res["thread_id"]
-        assert fork_tid != src_tid and fork_res["forked_from_id"] == src_tid
+        fork_tid = fork_res["thread"]["id"]
+        assert fork_tid != src_tid and fork_res["thread"]["forkedFromId"] == src_tid
         assert seed_marker in daemon.turn(fork_tid, persisted_fork_marker)
 
         after_rollouts = rollout_bytes(fx.codex_home)
