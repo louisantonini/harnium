@@ -773,6 +773,65 @@ impl AcpForkWrapper {
         })
     }
 
+    fn verify_session_in_workspace(
+        &mut self,
+        workspace: &WorkspaceFilter,
+        target_session_id: &str,
+    ) -> Result<(), ForkError> {
+        let mut seen_cursors = HashSet::new();
+        let mut cursor = None;
+        for _ in 0..32 {
+            let mut list_req = SessionListRequest::for_workspace(workspace.path());
+            if let Some(c) = cursor {
+                list_req = list_req.with_cursor(c);
+            }
+            let list_params = list_req.to_params()?;
+            let list_raw = self
+                .client
+                .request(SessionListRequest::METHOD, Some(list_params))?;
+            let dropped = self.client.take_dropped_notifications();
+            if dropped > 0 {
+                return Err(ForkError::DroppedNotifications {
+                    operation: SessionListRequest::METHOD,
+                    dropped,
+                });
+            }
+            let list_response = SessionListResponse::from_json(list_raw)?;
+            let filtered = list_response.filter_workspace(workspace);
+
+            let mut found = false;
+            for session in &filtered.sessions {
+                self.lineage
+                    .register_session(session.session_id.clone(), Some(&session.cwd))?;
+                if session.session_id == target_session_id {
+                    found = true;
+                }
+            }
+
+            if found {
+                return Ok(());
+            }
+
+            match filtered.next_cursor {
+                None => {
+                    return Err(ForkError::ParentNotFoundInWorkspace {
+                        parent_session_id: target_session_id.to_string(),
+                        workspace: workspace.path().to_string(),
+                    });
+                }
+                Some(next) if seen_cursors.insert(next.clone()) => cursor = Some(next),
+                _ => {
+                    return Err(ForkError::InvalidMessage(
+                        "repeated ACP session/list cursor".into(),
+                    ));
+                }
+            }
+        }
+        Err(ForkError::InvalidMessage(
+            "ACP session/list search exceeded page limit".into(),
+        ))
+    }
+
     /// Verify that `request.session_id` exists in `workspace` via workspace-filtered
     /// `session/list` before executing `session/fork`.
     ///
@@ -797,37 +856,39 @@ impl AcpForkWrapper {
             });
         }
 
-        let list_req = SessionListRequest::for_workspace(workspace.path());
-        let list_params = list_req.to_params()?;
-        let list_raw = self
-            .client
-            .request(SessionListRequest::METHOD, Some(list_params))?;
-        let dropped = self.client.take_dropped_notifications();
-        if dropped > 0 {
-            return Err(ForkError::DroppedNotifications {
-                operation: SessionListRequest::METHOD,
-                dropped,
+        self.verify_session_in_workspace(workspace, &request.session_id)?;
+        self.fork(request)
+    }
+
+    /// Verify that `root_session_id` exists in `workspace` via workspace-filtered `session/list`
+    /// before executing `session/fork` on a caller-verified completed child `request.session_id`.
+    pub fn fork_verified_child_in_workspace(
+        &mut self,
+        request: &SessionForkRequest,
+        workspace: &WorkspaceFilter,
+        root_session_id: &str,
+    ) -> Result<ForkedSession, ForkError> {
+        self.expectation.validate(&self.capabilities)?;
+        request.check_capabilities(&self.capabilities)?;
+        self.capabilities.require(SessionCapability::List)?;
+        validate_non_empty_input(root_session_id, "rootSessionId")?;
+
+        let normalized_cwd = request.normalized_cwd()?;
+        if !workspace.matches(&normalized_cwd) {
+            return Err(ForkError::WorkspaceMismatch {
+                expected: workspace.path().to_string(),
+                actual: normalized_cwd,
             });
         }
-        let list_response = SessionListResponse::from_json(list_raw)?;
-        let filtered = list_response.filter_workspace(workspace);
-
-        let mut parent_found = false;
-        for session in &filtered.sessions {
-            self.lineage
-                .register_session(session.session_id.clone(), Some(&session.cwd))?;
-            if session.session_id == request.session_id {
-                parent_found = true;
-            }
+        if request.session_id == root_session_id {
+            return Err(ForkError::InvalidInput(
+                "child sessionId cannot equal root sessionId".into(),
+            ));
         }
 
-        if !parent_found {
-            return Err(ForkError::ParentNotFoundInWorkspace {
-                parent_session_id: request.session_id.clone(),
-                workspace: workspace.path().to_string(),
-            });
-        }
-
+        self.verify_session_in_workspace(workspace, root_session_id)?;
+        self.lineage
+            .register_session(request.session_id.clone(), Some(workspace.path()))?;
         self.fork(request)
     }
 

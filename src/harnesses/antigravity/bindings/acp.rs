@@ -1,3 +1,5 @@
+#[path = "acp_child.rs"]
+mod acp_child;
 #[path = "commands.rs"]
 mod commands;
 mod questions;
@@ -39,6 +41,7 @@ const TURN_START: Binding = Binding::new(
                 flag("include-context"),
                 option("cancel-grace-ms", "MS"),
             ]);
+            a.extend(child_target_args());
             a
         },
         effect: Effect::Submit,
@@ -125,7 +128,7 @@ pub const BINDINGS: &[Binding] = &[
     )
     .bind(Contract {
         path: "acp session load",
-        args: session_args,
+        args: child_session_args,
         effect: Effect::Attach,
         response: Response::Json(Shape::Object(&[
             ("session_id", Shape::String),
@@ -164,7 +167,7 @@ pub const BINDINGS: &[Binding] = &[
     )
     .bind(Contract {
         path: "acp session fork",
-        args: session_args,
+        args: child_session_args,
         effect: Effect::Edit,
         response: Response::Json(Shape::Object(&[
             ("session_id", Shape::String),
@@ -330,6 +333,15 @@ fn session_args() -> Vec<Arg> {
     a.push(option("session", "ID").required(true));
     a
 }
+fn child_target_args() -> Vec<Arg> {
+    vec![option("parent", "ID")
+        .help("Direct parent conversation UUID when targeting a completed child")]
+}
+fn child_session_args() -> Vec<Arg> {
+    let mut a = session_args();
+    a.extend(child_target_args());
+    a
+}
 fn arg<'a>(m: &'a ArgMatches, k: &str) -> Result<&'a str> {
     m.get_one::<String>(k)
         .map(String::as_str)
@@ -343,8 +355,20 @@ fn workspace(m: &ArgMatches) -> Result<(WorkspaceFilter, Command)> {
 // AGY substitutes its process cwd for sessions whose stored workspace is missing.
 // Use an empty, system-owned directory that cannot match the caller's project.
 pub(super) fn workspace_command(project: &str) -> Result<(WorkspaceFilter, Command)> {
+    let (ws, _, command) = workspace_command_with_neutral(project, false)?;
+    Ok((ws, command))
+}
+
+fn workspace_command_with_neutral(
+    project: &str,
+    strict_path: bool,
+) -> Result<(WorkspaceFilter, WorkspaceFilter, Command)> {
     use std::os::unix::fs::MetadataExt;
-    let path = Path::new(project).canonicalize()?;
+    let path = if strict_path {
+        acp_child::validate_safe_dir_arg(project, "project")?
+    } else {
+        Path::new(project).canonicalize()?
+    };
     let project_meta = path.metadata()?;
     if !project_meta.is_dir() {
         return Err("project is not a directory".into());
@@ -358,11 +382,35 @@ pub(super) fn workspace_command(project: &str) -> Result<(WorkspaceFilter, Comma
         return Err("the ACP fallback directory cannot be a project".into());
     }
     let mut command = agy_acp_command("agy");
-    command.current_dir(neutral);
+    command.current_dir(&neutral);
     Ok((
         WorkspaceFilter::exact(path.to_str().ok_or("non-UTF8 project")?)?,
+        WorkspaceFilter::exact(neutral.to_str().ok_or("non-UTF8 neutral")?)?,
         command,
     ))
+}
+
+fn verify_acp_target(
+    m: &ArgMatches,
+    session_id: Option<&str>,
+) -> Result<(WorkspaceFilter, Command, Option<String>)> {
+    let target = acp_child::parse_child_target(m)?;
+    let (ws, neutral, mut cmd) =
+        workspace_command_with_neutral(arg(m, "project")?, target.is_some())?;
+    let verified_root = match target.as_ref() {
+        Some(child_target) => {
+            let id = session_id.ok_or("--parent requires --session")?;
+            cmd.env("HOME", &child_target.home);
+            Some(acp_child::verify_child_target(
+                &ws,
+                id,
+                child_target,
+                &neutral,
+            )?)
+        }
+        None => None,
+    };
+    Ok((ws, cmd, verified_root))
 }
 
 struct Connection {
@@ -380,6 +428,9 @@ impl Connection {
     }
     fn open_with_timeout(m: &ArgMatches, timeout: Duration) -> Result<Self> {
         let (ws, cmd) = workspace(m)?;
+        Self::open_with(ws, cmd, timeout)
+    }
+    fn open_with(ws: WorkspaceFilter, cmd: Command, timeout: Duration) -> Result<Self> {
         let config = Config {
             timeout,
             ..Config::default()
@@ -388,6 +439,14 @@ impl Connection {
             ws,
             runtime: AcpSessionRuntime::connect(cmd, config)?,
         })
+    }
+    fn open_for_target(
+        m: &ArgMatches,
+        session_id: Option<&str>,
+        timeout: Duration,
+    ) -> Result<(Self, Option<String>)> {
+        let (ws, cmd, verified_root) = verify_acp_target(m, session_id)?;
+        Ok((Self::open_with(ws, cmd, timeout)?, verified_root))
     }
     fn require_session(&mut self, id: &str) -> Result<()> {
         let mut seen = HashSet::new();
@@ -442,8 +501,9 @@ fn tool_event(raw: &serde_json::Value, id: &str) -> serde_json::Value {
 
 fn load(m: &ArgMatches) -> Result<Output> {
     let id = arg(m, "session")?;
-    let mut c = Connection::open(m)?;
-    c.require_session(id)?;
+    let (mut c, verified_root) =
+        Connection::open_for_target(m, Some(id), Duration::from_secs(15))?;
+    c.require_session(verified_root.as_deref().unwrap_or(id))?;
     let loaded = c
         .runtime
         .session_load(&SessionLoadRequest::new(id, c.ws.path()))?;
@@ -478,9 +538,16 @@ fn load(m: &ArgMatches) -> Result<Output> {
 }
 fn fork(m: &ArgMatches) -> Result<Output> {
     let id = arg(m, "session")?;
-    let (ws, cmd) = workspace(m)?;
+    let (ws, cmd, verified_root) = verify_acp_target(m, Some(id))?;
     let mut server = AcpForkWrapper::connect(cmd, Config::default())?;
-    let child = server.fork_verified_in_workspace(&SessionForkRequest::new(id, ws.path()), &ws)?;
+    let child = match verified_root.as_deref() {
+        Some(root_id) => server.fork_verified_child_in_workspace(
+            &SessionForkRequest::new(id, ws.path()),
+            &ws,
+            root_id,
+        )?,
+        None => server.fork_verified_in_workspace(&SessionForkRequest::new(id, ws.path()), &ws)?,
+    };
     Ok(Output::Json(
         json!({"session_id":child.child_session_id(),"parent_id":child.parent_session_id(),"project":ws.path()}),
     ))
@@ -558,7 +625,13 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
         resource.validate_for_prompt()?;
         blocks.push(resource);
     }
-    let mut c = Connection::open(m)?;
+    let session_id = if m.contains_id("session") {
+        Some(arg(m, "session")?)
+    } else {
+        None
+    };
+    let (mut c, verified_root) =
+        Connection::open_for_target(m, session_id, Duration::from_secs(120))?;
     if !blocks.is_empty()
         && c.runtime
             .initialize_result()
@@ -570,9 +643,8 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
         return Err("server does not support embedded context in prompts".into());
     }
     blocks.push(ContentBlock::text(text));
-    let (id, options) = if m.contains_id("session") {
-        let id = arg(m, "session")?;
-        c.require_session(id)?;
+    let (id, options) = if let Some(id) = session_id {
+        c.require_session(verified_root.as_deref().unwrap_or(id))?;
         let resumed = c
             .runtime
             .session_resume(&SessionResumeRequest::new(id, c.ws.path()))?;
@@ -944,5 +1016,103 @@ mod tests {
                 .is_err(),
             "--model must be required"
         );
+    }
+
+    #[test]
+    fn only_load_prompt_and_fork_accept_parent_and_reject_brain() {
+        let parent_id = "11111111-1111-4111-8111-111111111111";
+        let child_id = "22222222-2222-4222-8222-222222222222";
+        for (name, extra) in [
+            ("acp.session.load", vec![]),
+            ("acp.session.fork", vec![]),
+            ("acp.turn.prompt", vec!["--text", "hi"]),
+        ] {
+            let parser = BINDINGS
+                .iter()
+                .find(|op| op.name == name)
+                .unwrap()
+                .contract
+                .unwrap()
+                .parser();
+            parser.clone().debug_assert();
+            let mut argv = vec![
+                name,
+                "--project",
+                "/tmp/proj",
+                "--session",
+                child_id,
+                "--parent",
+                parent_id,
+            ];
+            argv.extend(extra.iter().copied());
+            assert!(
+                parser.clone().try_get_matches_from(argv).is_ok(),
+                "{name} must accept --parent"
+            );
+
+            let mut with_brain = vec![
+                name,
+                "--project",
+                "/tmp/proj",
+                "--session",
+                child_id,
+                "--parent",
+                parent_id,
+                "--brain",
+                "/tmp/brain",
+            ];
+            with_brain.extend(extra);
+            assert!(
+                parser.try_get_matches_from(with_brain).is_err(),
+                "{name} must reject --brain override"
+            );
+        }
+
+        for (name, extra) in [
+            ("acp.session.mode", vec!["--expect", "default", "--mode", "plan"]),
+            ("acp.session.model", vec!["--model", "gemini-4-hydrogen"]),
+            ("acp.session.set-model", vec!["--model", "gemini-4-hydrogen-low"]),
+            ("acp.turn.events", vec!["--text", "hi"]),
+            ("acp.turn.text", vec!["--text", "hi"]),
+            ("acp.turn.steer", vec!["--text", "hi", "--steer", "now"]),
+            ("acp.elicitation.question", vec!["--text", "hi", "--timeout-ms", "1000"]),
+        ] {
+            let parser = BINDINGS
+                .iter()
+                .find(|op| op.name == name)
+                .unwrap()
+                .contract
+                .unwrap()
+                .parser();
+            let mut argv = vec![
+                name,
+                "--project",
+                "/tmp/proj",
+                "--session",
+                child_id,
+                "--parent",
+                parent_id,
+            ];
+            argv.extend(extra.iter().copied());
+            assert!(
+                parser.clone().try_get_matches_from(argv).is_err(),
+                "{name} must not accept --parent"
+            );
+
+            let mut with_brain = vec![
+                name,
+                "--project",
+                "/tmp/proj",
+                "--session",
+                child_id,
+                "--brain",
+                "/tmp/brain",
+            ];
+            with_brain.extend(extra);
+            assert!(
+                parser.try_get_matches_from(with_brain).is_err(),
+                "{name} must not accept --brain"
+            );
+        }
     }
 }

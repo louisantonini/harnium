@@ -1,5 +1,6 @@
 mod acp;
 mod acp_cancel;
+mod acp_child;
 mod acp_fork;
 mod acp_model;
 mod acp_options;
