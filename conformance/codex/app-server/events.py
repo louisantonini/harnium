@@ -17,7 +17,7 @@ import threading
 import time
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture as fx_mod
 
 binary = Path(sys.argv[1]).resolve(strict=True)
@@ -352,7 +352,6 @@ trust_level = "trusted"
     caps = json.loads(caps_res.stdout)["result"]
     entry = caps["reference"]["protocol.turn.events"]
     assert entry["implemented"] is True, entry
-    assert entry["verified"] is True, entry
     assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
     assert entry["command"] == "app-server turn events", entry

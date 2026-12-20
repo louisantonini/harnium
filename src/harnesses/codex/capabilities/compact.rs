@@ -55,7 +55,7 @@ pub const COMPACT_START: Binding = Binding::new(
         custom: false,
         target: Target::Socket(SELECTOR),
         tested: None,
-    }.tested_on("0.179.0", "tests/codex_compact.py", "dispatch to an idle loaded thread on an isolated daemon, without completion confirmation"),
+    },
 )
 .bind(Contract {
     path: "app-server session compact",

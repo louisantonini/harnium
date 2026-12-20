@@ -46,12 +46,7 @@ pub(super) const APP_SERVER_LIST: &Implementation = &Implementation {
     custom: false,
     target: Target::Library(list),
     tested: None,
-}
-.tested_on(
-    "0.179.0",
-    "tests/codex_subagents.py",
-    "disposable stdio App Server against isolated local Codex subagent threads",
-);
+};
 
 pub(super) fn args() -> Vec<Arg> {
     vec![

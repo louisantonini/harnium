@@ -9,12 +9,7 @@ const APP_SERVER_PRE_TOOL_USE: &Implementation = &Implementation {
     custom: false,
     target: Target::Library(register_pre_tool_use),
     tested: None,
-}
-.tested_on(
-    "0.179.0",
-    "tests/codex_hook_control.py",
-    "disposable stdio App Server hook registration/approval and isolated Codex 0.179.0 PreToolUse veto vs allow enforcement against local mock Responses endpoint",
-);
+};
 
 const APP_SERVER_SESSION_END: &Implementation = &Implementation {
     id: "app-server",
@@ -22,12 +17,7 @@ const APP_SERVER_SESSION_END: &Implementation = &Implementation {
     custom: false,
     target: Target::Library(register_session_end),
     tested: None,
-}
-.tested_on(
-    "0.179.0",
-    "tests/codex_hook_control.py",
-    "disposable stdio App Server hook registration/approval and isolated Codex 0.179.0 SessionEnd teardown observation against local mock Responses endpoint",
-);
+};
 
 pub const PRE_TOOL_USE_VETO: Binding = Binding::new(
     "hooks.pre_tool_use.veto",

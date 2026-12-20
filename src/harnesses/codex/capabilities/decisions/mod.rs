@@ -18,12 +18,7 @@ pub const PENDING: Binding = Binding::new(
         custom: false,
         target: Target::Socket(daemon::PENDING_SELECTOR),
         tested: None,
-    }
-    .tested_on(
-        "0.179.0",
-        "tests/codex_decisions_daemon.py",
-        "owned temporary isolated local daemon socket with fake local Responses",
-    ),
+    },
 )
 .bind(Contract::read(
     "app-server approval pending",
@@ -41,12 +36,7 @@ pub const COMMAND: Binding = Binding::new(
         custom: false,
         target: Target::Socket(daemon::COMMAND_SELECTOR),
         tested: None,
-    }
-    .tested_on(
-        "0.179.0",
-        "tests/codex_decisions_daemon.py",
-        "owned temporary isolated local daemon socket with fake local Responses",
-    ),
+    },
 )
 .bind(Contract {
     path: "app-server approval command",
@@ -65,12 +55,7 @@ pub const FILE_CHANGE: Binding = Binding::new(
         custom: false,
         target: Target::Socket(daemon::FILE_CHANGE_SELECTOR),
         tested: None,
-    }
-    .tested_on(
-        "0.179.0",
-        "tests/codex_decisions_daemon.py",
-        "owned temporary isolated local daemon socket with fake local Responses",
-    ),
+    },
 )
 .bind(Contract {
     path: "app-server approval file-change",

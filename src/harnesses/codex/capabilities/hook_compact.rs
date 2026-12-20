@@ -21,12 +21,7 @@ pub const APP_SERVER_PRE_COMPACT: &Implementation = &Implementation {
     custom: false,
     target: Target::Library(register_pre_compact),
     tested: None,
-}
-.tested_on(
-    "0.179.0",
-    "tests/codex_hook_compact.py",
-    "disposable stdio App Server PreCompact registration/approval and isolated Codex 0.179.0 manual compaction observation and continue=false veto against local mock Responses endpoint",
-);
+};
 
 pub fn pre_compact_args() -> Vec<Arg> {
     hook_registration_args(true)

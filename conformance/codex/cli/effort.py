@@ -17,7 +17,7 @@ import termios
 import time
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from codex_fixture import CodexFixture, DEFAULT_MODEL  # noqa: E402
 
 binary = Path(sys.argv[1]).resolve(strict=True)
@@ -124,7 +124,6 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
     assert caps["version_match"] is True
     effort_ref = caps["reference"]["launch.control.effort"]
     assert effort_ref["implemented"] is True, effort_ref
-    assert effort_ref["verified"] is True, effort_ref
     assert effort_ref["available"] is True, effort_ref
     assert effort_ref["command"] == "cli launch", effort_ref
     assert effort_ref["parameter"] == "effort", effort_ref

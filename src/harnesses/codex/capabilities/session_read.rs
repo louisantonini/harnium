@@ -51,11 +51,6 @@ const fn app_server_impl(handle: fn(&ArgMatches) -> Result<Output>) -> Implement
         target: Target::Library(handle),
         tested: None,
     }
-    .tested_on(
-        "0.179.0",
-        "tests/codex_session_read.py",
-        "disposable stdio App Server against isolated local Codex sessions",
-    )
 }
 
 const APP_SERVER_LIST: &Implementation = &app_server_impl(list);

@@ -18,12 +18,7 @@ pub const STEER: Binding = Binding::new(
         custom: false,
         target: Target::Socket(daemon::STEER_SELECTOR),
         tested: None,
-    }
-    .tested_on(
-        "0.179.0",
-        "tests/codex_turn_daemon.py",
-        "owned temporary isolated local daemon socket with fake local Responses",
-    ),
+    },
 )
 .bind(Contract {
     path: "app-server turn steer",
@@ -42,12 +37,7 @@ pub const INTERRUPT: Binding = Binding::new(
         custom: false,
         target: Target::Socket(daemon::INTERRUPT_SELECTOR),
         tested: None,
-    }
-    .tested_on(
-        "0.179.0",
-        "tests/codex_turn_daemon.py",
-        "owned temporary isolated local daemon socket with fake local Responses",
-    ),
+    },
 )
 .bind(Contract {
     path: "app-server turn interrupt",

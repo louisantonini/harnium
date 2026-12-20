@@ -180,7 +180,6 @@ trust_level = "trusted"
     caps = json.loads(caps_res.stdout)["result"]
     loaded_cap = caps["reference"]["session.thread.loaded.list"]
     assert loaded_cap["implemented"] is True
-    assert loaded_cap["verified"] is True
     assert loaded_cap["available"] is None
     assert loaded_cap["requires_instance"] is True
     assert loaded_cap["command"] == "app-server session loaded"

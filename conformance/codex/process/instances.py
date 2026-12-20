@@ -117,7 +117,6 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
     caps = json.loads(caps_res.stdout)["result"]
     inst_cap = caps["reference"]["instance.process.list"]
     assert inst_cap["implemented"] is True, inst_cap
-    assert inst_cap["verified"] is True, inst_cap
     assert inst_cap["available"] is True, inst_cap
     assert inst_cap["requires_instance"] is False, inst_cap
     assert inst_cap["command"] == "process instance list", inst_cap

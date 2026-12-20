@@ -50,12 +50,7 @@ const APP_SERVER_READ: &Implementation = &Implementation {
     custom: false,
     target: Target::Library(read),
     tested: None,
-}
-.tested_on(
-    "0.179.0",
-    "tests/codex_account.py",
-    "disposable stdio App Server against isolated local Codex account fixtures (refreshToken=false, sanitised status only)",
-);
+};
 
 pub const INVENTORY: &[Binding] = &[Binding::new(
     "protocol.account.read",

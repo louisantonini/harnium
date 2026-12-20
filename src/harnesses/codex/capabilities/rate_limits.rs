@@ -81,12 +81,7 @@ const APP_SERVER_READ: &Implementation = &Implementation {
     custom: false,
     target: Target::Library(read),
     tested: None,
-}
-.tested_on(
-    "0.179.0",
-    "tests/codex_rate_limits.py",
-    "disposable stdio App Server against isolated local mock ChatGPT usage backend and fake credentials",
-);
+};
 
 fn read_args() -> Vec<Arg> {
     vec![

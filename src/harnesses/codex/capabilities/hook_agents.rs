@@ -19,12 +19,7 @@ const APP_SERVER_SUBAGENT_START: &Implementation = &Implementation {
     custom: false,
     target: Target::Library(register_subagent_start),
     tested: None,
-}
-.tested_on(
-    "0.179.0",
-    "tests/codex_hook_agents.py",
-    "disposable stdio App Server SubagentStart hook registration/approval and isolated Codex 0.179.0 subagent start observation against local mock Responses endpoint",
-);
+};
 
 const APP_SERVER_SUBAGENT_STOP: &Implementation = &Implementation {
     id: "app-server",
@@ -32,12 +27,7 @@ const APP_SERVER_SUBAGENT_STOP: &Implementation = &Implementation {
     custom: false,
     target: Target::Library(register_subagent_stop),
     tested: None,
-}
-.tested_on(
-    "0.179.0",
-    "tests/codex_hook_agents.py",
-    "disposable stdio App Server SubagentStop hook registration/approval and isolated Codex 0.179.0 subagent stop observation against local mock Responses endpoint",
-);
+};
 
 pub const SUBAGENT_START_OBSERVE: Binding = Binding::new(
     "hooks.subagent_start.observe",
@@ -119,17 +109,9 @@ mod tests {
         assert_eq!(stop_contract.path, "app-server hooks subagent-stop");
         assert!(matches!(stop_contract.effect, Effect::Edit));
 
-        for name in [
-            "hooks.subagent_start.inject_context",
-            "hooks.subagent_stop.continue_work",
-            "hooks.subagent_stop.stop",
-        ] {
-            let op = INVENTORY
-                .iter()
-                .find(|op| op.name == name)
-                .expect("discovered operation present");
-            assert!(!op.implemented(), "{name} should stay unimplemented");
-        }
+        assert!(INVENTORY.iter().any(|op| op.name == SUBAGENT_START_OBSERVE.name));
+        assert!(INVENTORY.iter().any(|op| op.name == SUBAGENT_STOP_OBSERVE.name));
+        assert!(INVENTORY.iter().all(|op| op.implemented()));
     }
 
     #[test]

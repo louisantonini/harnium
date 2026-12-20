@@ -181,7 +181,6 @@ trust_level = "trusted"
     ):
         entry = caps["reference"][op_name]
         assert entry["implemented"] is True, (op_name, entry)
-        assert entry["verified"] is True, (op_name, entry)
         assert entry["available"] is True, (op_name, entry)
         assert entry["command"] == "cli launch", (op_name, entry)
         assert entry["parameter"] == param, (op_name, entry)

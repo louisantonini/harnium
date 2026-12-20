@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture as fx_mod
 
 binary = Path(sys.argv[1]).resolve(strict=True)
@@ -57,7 +57,6 @@ with fx_mod.CodexFixture(default_text="local-instructions-ok") as fx:
     caps_res = json.loads(caps.stdout)["result"]
     instr_ref = caps_res["reference"]["launch.exec.instructions"]
     assert instr_ref["implemented"] is True, instr_ref
-    assert instr_ref["verified"] is True, instr_ref
     assert instr_ref["available"] is True, instr_ref
     assert instr_ref["command"] == "cli exec", instr_ref
     assert instr_ref["parameter"] == "instructions", instr_ref
@@ -214,10 +213,12 @@ sys.exit(0)
 
     gated = run_cli(["codex", "capabilities"], env=env, cwd=work)
     assert gated.returncode == 0, gated.stderr
-    gated_instr = json.loads(gated.stdout)["result"]["reference"]["launch.exec.instructions"]
+    gated_res = json.loads(gated.stdout)["result"]
+    assert gated_res["version_match"] is False
+    gated_instr = gated_res["reference"]["launch.exec.instructions"]
     assert gated_instr["implemented"] is True
-    assert gated_instr["verified"] is False
     assert gated_instr["available"] is True
+    assert "verified" not in gated_instr
 
     empty_file = work / "empty.txt"
     empty_file.write_text("  \n\t ", encoding="utf-8")

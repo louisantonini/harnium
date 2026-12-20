@@ -66,12 +66,7 @@ pub const SWITCH_MODEL: Binding = Binding::new(
         custom: false,
         target: Target::Socket(SELECTOR),
         tested: None,
-    }
-    .tested_on(
-        "0.179.0",
-        "tests/codex_switch_model.py",
-        "idle and active loaded thread model switch via thread/settings/update with thread/read readback and subsequent-turn verification on an isolated daemon with fake local Responses",
-    ),
+    },
 )
 .bind(Contract {
     path: "app-server session model",

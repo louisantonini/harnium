@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture
 
 binary = Path(sys.argv[1]).resolve(strict=True)
@@ -191,7 +191,6 @@ with codex_fixture.CodexFixture() as fixture:
     for op_name in ("session.thread.list", "session.thread.read"):
         entry = caps_res["reference"][op_name]
         assert entry["implemented"] is True, op_name
-        assert entry["verified"] is True, op_name
         assert entry["available"] is True, op_name
         assert entry["requires_instance"] is False, op_name
         assert entry["interface"] == "App Server (stdio)", op_name

@@ -17,7 +17,7 @@ import threading
 import time
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture as fx_mod
 
 binary = Path(sys.argv[1]).resolve(strict=True)
@@ -412,7 +412,6 @@ trust_level = "trusted"
     assert cap["requires_instance"] is True
     assert cap["command"] == "app-server session model"
     assert caps["commands"]["app-server session model"] == "session.thread.model.set"
-    assert caps["reference"]["session.thread.settings.update"]["implemented"] is False
 
     # 2. Invalid arguments and missing socket must fail closed without auto-starting a daemon.
     missing_sock = sock_dir / "missing.sock"

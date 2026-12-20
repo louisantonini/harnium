@@ -60,12 +60,7 @@ pub const TURN_STATUS: Binding = Binding::new(
         custom: false,
         target: Target::Socket(SELECTOR),
         tested: None,
-    }
-    .tested_on(
-        "0.179.0",
-        "tests/codex_status.py",
-        "owned temporary isolated local daemon socket with fake local Responses",
-    ),
+    },
 )
 .bind(Contract::read("app-server turn status", arguments, RESPONSE_SHAPE));
 

@@ -204,9 +204,8 @@ trust_level = "trusted"
     assert res["installed_version"] == "0.179.0"
     assert res["reference_version"] == "0.179.0"
     assert res["version_match"] is True
-    assert res["counts"]["commands"] == 41
-    assert res["counts"]["implemented"] == 48
-    assert res["counts"]["verified"] == 48
+    assert res["counts"] == {"commands": 41, "implemented": 48}, res["counts"]
+    assert len(res["reference"]) == 48
     assert res["commands"] == {
         "app-server mcp status": "protocol.mcp_server.status.list",
         "app-server session compact": "session.thread.compact.start",
@@ -251,26 +250,20 @@ trust_level = "trusted"
         "app-server hooks subagent-stop": "hooks.subagent_stop.observe",
     }
     assert res["reference"]["capabilities"]["implemented"] is True
-    assert res["reference"]["capabilities"]["verified"] is True
     assert res["reference"]["capabilities"]["available"] is True
     assert res["reference"]["launch.interactive"]["implemented"] is True
-    assert res["reference"]["launch.interactive"]["verified"] is True
     assert res["reference"]["launch.interactive"]["available"] is True
     assert res["reference"]["launch.interactive"]["command"] == "cli launch"
     assert res["reference"]["launch.interactive"]["contract"]["output"]["mode"] == "handoff"
     assert res["reference"]["launch.control.model"]["implemented"] is True
-    assert res["reference"]["launch.control.model"]["verified"] is True
     assert res["reference"]["launch.control.model"]["available"] is True
     assert res["reference"]["launch.control.model"]["command"] == "cli launch"
     assert res["reference"]["launch.control.model"]["parameter"] == "model"
     assert res["reference"]["launch.control.resume"]["implemented"] is True
-    assert res["reference"]["launch.control.resume"]["verified"] is True
     assert res["reference"]["launch.control.resume"]["available"] is True
     assert res["reference"]["launch.control.fork"]["implemented"] is True
-    assert res["reference"]["launch.control.fork"]["verified"] is True
     assert res["reference"]["launch.control.fork"]["available"] is True
     assert res["reference"]["launch.exec"]["implemented"] is True
-    assert res["reference"]["launch.exec"]["verified"] is True
     assert res["reference"]["launch.exec"]["available"] is True
     for op_name in (
         "session.thread.list",
@@ -283,7 +276,6 @@ trust_level = "trusted"
         "protocol.skills.list",
     ):
         assert res["reference"][op_name]["implemented"] is True, op_name
-        assert res["reference"][op_name]["verified"] is True, op_name
         assert res["reference"][op_name]["available"] is True, op_name
     for op_name in (
         "session.thread.loaded.list",
@@ -299,10 +291,7 @@ trust_level = "trusted"
         "protocol.turn.status",
     ):
         assert res["reference"][op_name]["implemented"] is True, op_name
-        assert res["reference"][op_name]["verified"] is True, op_name
         assert res["reference"][op_name]["available"] is None, op_name
-    assert res["reference"]["session.thread.resume"]["implemented"] is False
-    assert res["reference"]["session.thread.fork"]["implemented"] is False
     assert set(res["groups"].keys()) == {
         "adapter",
         "launch",
@@ -310,7 +299,6 @@ trust_level = "trusted"
         "hooks",
         "session",
         "instance",
-        "interactive",
         "subagents",
     }
 
@@ -404,12 +392,11 @@ sys.exit(42)
     gated_res = gated_payload["result"]
     assert gated_res["installed_version"] == "0.178.0"
     assert gated_res["version_match"] is False
-    assert gated_res["counts"]["verified"] == 0
-    assert gated_res["reference"]["capabilities"]["verified"] is False
-    assert gated_res["reference"]["launch.interactive"]["verified"] is False
+    assert gated_res["counts"] == {"commands": 41, "implemented": 48}
+    assert "verified" not in gated_res["reference"]["capabilities"]
     assert gated_res["reference"]["launch.interactive"]["available"] is True
-    assert gated_res["reference"]["launch.control.model"]["verified"] is False
     assert gated_res["reference"]["launch.control.model"]["available"] is True
+    assert gated_res["reference"]["session.thread.list"]["available"] is False
 
     # Guarded failures must reject before launching codex.
     for bad in (

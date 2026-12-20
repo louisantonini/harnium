@@ -199,11 +199,6 @@ trust_level = "trusted"
         caps["commands"]["app-server session background-terminals list"]
         == "session.thread.background_terminals.list"
     )
-    assert caps["reference"]["session.thread.background_terminals.clean"]["implemented"] is False
-    assert (
-        caps["reference"]["session.thread.background_terminals.terminate"]["implemented"]
-        is False
-    )
 
     # 3. Non-existent socket must fail cleanly and NEVER auto-start a daemon.
     missing_sock = sock_dir / "missing.sock"

@@ -69,12 +69,7 @@ pub const DAEMON_ACTIVITY: &Implementation = &Implementation {
     custom: false,
     target: Target::Socket(SELECTOR),
     tested: None,
-}
-.tested_on(
-    "0.179.0",
-    "tests/codex_subagents_activity.py",
-    "owned temporary isolated local daemon socket with fake local Responses and multi_agent_v2",
-);
+};
 
 pub fn args() -> Vec<Arg> {
     let mut args = events::base_arguments();

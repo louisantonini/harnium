@@ -39,12 +39,7 @@ const APP_SERVER_LIST: &Implementation = &Implementation {
     custom: false,
     target: Target::Library(list),
     tested: None,
-}
-.tested_on(
-    "0.179.0",
-    "tests/codex_models.py",
-    "disposable stdio App Server against isolated local-only Codex provider fixtures",
-);
+};
 
 fn list_args() -> Vec<Arg> {
     vec![

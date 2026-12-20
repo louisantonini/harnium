@@ -57,12 +57,7 @@ pub const LOADED_LIST: Binding = Binding::new(
         custom: false,
         target: Target::Socket("thread/loaded/list"),
         tested: None,
-    }
-    .tested_on(
-        "0.179.0",
-        "tests/codex_daemon.py",
-        "owned temporary isolated local daemon socket without auto-start",
-    ),
+    },
 )
 .bind(Contract::read("app-server session loaded", arguments, RESPONSE_SHAPE));
 

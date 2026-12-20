@@ -12,7 +12,7 @@ import tempfile
 import threading
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture
 
 EXPECTED_VERSION = "codex-cli 0.179.0"
@@ -223,8 +223,7 @@ timeout = 5
             assert "--trust" in help_res.stdout
             assert not help_res.stderr
 
-        # 2. Capabilities discovery advertises observation-only subagent hook operations
-        #    and leaves injection/continuation/stop operations unimplemented.
+        # 2. Capabilities discovery advertises observation-only subagent hook operations.
         caps_res = run_cli(binary, ["codex", "capabilities"], env=fx.env, cwd=fx.project)
         assert caps_res.returncode == 0, caps_res.stderr
         caps = json.loads(caps_res.stdout)["result"]
@@ -233,15 +232,8 @@ timeout = 5
         for op_name in ("hooks.subagent_start.observe", "hooks.subagent_stop.observe"):
             entry = caps["reference"][op_name]
             assert entry["implemented"] is True, (op_name, entry)
-            assert entry["verified"] is True, (op_name, entry)
             assert entry["available"] is True, (op_name, entry)
             assert entry["interface"] == "App Server (stdio)", (op_name, entry)
-        for unimpl in (
-            "hooks.subagent_start.inject_context",
-            "hooks.subagent_stop.continue_work",
-            "hooks.subagent_stop.stop",
-        ):
-            assert caps["reference"][unimpl]["implemented"] is False, unimpl
 
         # 3. Rejected inputs fail closed before modifying config.toml.
         config_path = (fx.codex_home / "config.toml").resolve()

@@ -104,12 +104,7 @@ pub const LIST: Binding = Binding::new(
         custom: true,
         target: Target::Library(discover),
         tested: None,
-    }
-    .tested_on(
-        "0.179.0",
-        "tests/codex_instances.py",
-        "isolated same-user Codex CLI and daemon process discovery with safe metadata and attachability checks",
-    ),
+    },
 )
 .bind(Contract::read("process instance list", arguments, RESPONSE_SHAPE));
 

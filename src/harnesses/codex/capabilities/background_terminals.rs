@@ -65,7 +65,7 @@ pub const BACKGROUND_TERMINALS_LIST: Binding = Binding::new(
         custom: false,
         target: Target::Socket(SELECTOR),
         tested: None,
-    }.tested_on("0.179.0", "tests/codex_background_terminals.py", "empty terminal listing on a loaded thread in an isolated daemon"),
+    },
 )
 .bind(Contract::read(
     "app-server session background-terminals list",

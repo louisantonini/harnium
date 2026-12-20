@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture
 
 binary = Path(sys.argv[1]).resolve(strict=True)
@@ -88,7 +88,6 @@ with codex_fixture.CodexFixture(extra_config=extra_provider) as fixture:
     assert caps_res["commands"]["app-server model list"] == "protocol.model.list"
     entry = caps_res["reference"]["protocol.model.list"]
     assert entry["implemented"] is True
-    assert entry["verified"] is True
     assert entry["available"] is True
     assert entry["requires_instance"] is False
     assert entry["interface"] == "App Server (stdio)"

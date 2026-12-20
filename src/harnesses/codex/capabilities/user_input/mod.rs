@@ -18,12 +18,7 @@ pub const PENDING: Binding = Binding::new(
         custom: false,
         target: Target::Socket(daemon::PENDING_SELECTOR),
         tested: None,
-    }
-    .tested_on(
-        "0.179.0",
-        "tests/codex_user_input_daemon.py",
-        "owned temporary isolated local daemon socket with fake local Responses",
-    ),
+    },
 )
 .bind(Contract::read(
     "app-server user-input pending",
@@ -41,12 +36,7 @@ pub const REPLY: Binding = Binding::new(
         custom: false,
         target: Target::Socket(daemon::REPLY_SELECTOR),
         tested: None,
-    }
-    .tested_on(
-        "0.179.0",
-        "tests/codex_user_input_daemon.py",
-        "owned temporary isolated local daemon socket with fake local Responses",
-    ),
+    },
 )
 .bind(Contract {
     path: "app-server user-input reply",

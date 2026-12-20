@@ -61,12 +61,7 @@ pub const TURN_START: Binding = Binding::new(
         custom: false,
         target: Target::Socket(SELECTOR),
         tested: None,
-    }
-    .tested_on(
-        "0.179.0",
-        "tests/codex_turn_start.py",
-        "owned temporary isolated local daemon socket with fake local Responses",
-    ),
+    },
 )
 .bind(Contract {
     path: "app-server turn start",

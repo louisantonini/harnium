@@ -58,12 +58,7 @@ const APP_SERVER_LIST: &Implementation = &Implementation {
     custom: false,
     target: Target::Library(list),
     tested: None,
-}
-.tested_on(
-    "0.179.0",
-    "tests/codex_mcp.py",
-    "isolated App Server MCP status, pagination and redaction",
-);
+};
 
 fn list_args() -> Vec<Arg> {
     vec![

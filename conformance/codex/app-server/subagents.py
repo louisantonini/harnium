@@ -9,7 +9,7 @@ import sys
 import tempfile
 import threading
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture
 
 binary = Path(sys.argv[1]).resolve(strict=True)
@@ -296,7 +296,6 @@ with codex_fixture.CodexFixture(
     assert caps_res["commands"]["app-server subagents list"] == "subagents.protocol.list"
     entry = caps_res["reference"]["subagents.protocol.list"]
     assert entry["implemented"] is True
-    assert entry["verified"] is True
     assert entry["available"] is True
     assert entry["requires_instance"] is False
     assert entry["interface"] == "App Server (stdio)"

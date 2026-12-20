@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture as fx_mod
 
 binary = Path(sys.argv[1]).resolve(strict=True)
@@ -64,7 +64,6 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     assert caps_res["commands"]["cli exec"] == "launch.exec"
     exec_ref = caps_res["reference"]["launch.exec"]
     assert exec_ref["implemented"] is True
-    assert exec_ref["verified"] is True
     assert exec_ref["available"] is True
     assert exec_ref["command"] == "cli exec"
     assert exec_ref["contract"]["effect"] == "submit"
@@ -286,13 +285,15 @@ sys.exit(0)
     fake.chmod(0o700)
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
 
-    # Mismatched version reports launch.exec implemented/available but unverified.
+    # Mismatched version reports version_match=False while global launch.exec stays available.
     gated = run_cli(["codex", "capabilities"], env=env, cwd=work)
     assert gated.returncode == 0, gated.stderr
-    gated_exec = json.loads(gated.stdout)["result"]["reference"]["launch.exec"]
+    gated_res = json.loads(gated.stdout)["result"]
+    assert gated_res["version_match"] is False
+    gated_exec = gated_res["reference"]["launch.exec"]
     assert gated_exec["implemented"] is True
-    assert gated_exec["verified"] is False
     assert gated_exec["available"] is True
+    assert "verified" not in gated_exec
 
     # Invalid arguments must fail before spawning codex.
     bad_schema = work / "bad-schema.json"

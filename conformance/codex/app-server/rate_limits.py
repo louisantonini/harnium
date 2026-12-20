@@ -313,7 +313,6 @@ try:
         assert caps_res["commands"]["app-server account rate-limits"] == "protocol.account.rate_limits.read"
         entry = caps_res["reference"]["protocol.account.rate_limits.read"]
         assert entry["implemented"] is True
-        assert entry["verified"] is True
         assert entry["available"] is True
         assert entry["requires_instance"] is False
         assert entry["interface"] == "App Server (stdio)"

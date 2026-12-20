@@ -4,17 +4,14 @@ use crate::core::inventory;
 use crate::core::{Binding, Implementation, Output, Target};
 use serde_json::{Value, json};
 
-// Evidence is pinned independently of the rolling target. Changing TARGET cannot renew it.
-const TESTED: &str = "0.179.0";
 pub const CAPABILITIES: Binding = Binding::new(
     "capabilities",
-    "Report version, coverage and session availability as JSON",
+    "Report version, implemented bindings and session availability as JSON",
     "codex --version and adapter registry",
     &Implementation::native(Target::Global(|_args| {
         let installed = super::installed()?;
         Ok(Output::Json(report(&installed)))
-    }))
-    .tested_on("0.179.0", "tests/codex.py", "native CLI"),
+    })),
 )
 .bind(Contract::read("capabilities", Vec::new, Shape::Object(&[])));
 
@@ -39,11 +36,10 @@ pub(crate) fn report(installed: &str) -> Value {
         }
     });
     let Value::Object(details) = json!({
-        "tested_version": TESTED,
         "limits": [
             "Discovery can list same-user processes. Live thread control requires a compatible App Server socket and a loaded thread.",
-            "Verification covers the version, platform and fixture recorded on each route. Launch hooks apply to the child process.",
-            "Sources describe the reference revision (rust-v0.179.0). Discovery is incomplete."
+            "Launch hooks apply to the child process.",
+            "Sources describe the reference revision (rust-v0.179.0)."
         ]
     }) else {
         unreachable!()
@@ -57,232 +53,106 @@ mod tests {
     use super::super::{parse_version, require_target_version};
     use super::*;
 
-    #[test]
-    fn another_version_does_not_inherit_verification() {
-        let r = report("0.178.0");
-        assert_eq!(r["version_match"], false);
-        assert_eq!(r["counts"]["verified"], 0);
-        assert_eq!(r["counts"]["implemented"], 48);
-        assert_eq!(r["reference"]["capabilities"]["verified"], false);
-        assert_eq!(r["reference"]["launch.interactive"]["implemented"], true);
-        assert_eq!(r["reference"]["launch.interactive"]["verified"], false);
-        assert_eq!(r["reference"]["launch.interactive"]["available"], true);
-        assert_eq!(r["reference"]["launch.control.model"]["implemented"], true);
-        assert_eq!(r["reference"]["launch.control.model"]["verified"], false);
-        assert_eq!(r["reference"]["launch.control.model"]["available"], true);
-        assert_eq!(r["reference"]["launch.control.effort"]["implemented"], true);
-        assert_eq!(r["reference"]["launch.control.effort"]["verified"], false);
-        assert_eq!(r["reference"]["launch.control.effort"]["available"], true);
-        assert_eq!(r["reference"]["launch.control.resume"]["implemented"], true);
-        assert_eq!(r["reference"]["launch.control.resume"]["verified"], false);
-        assert_eq!(r["reference"]["launch.control.resume"]["available"], true);
-        assert_eq!(r["reference"]["launch.control.fork"]["implemented"], true);
-        assert_eq!(r["reference"]["launch.control.fork"]["verified"], false);
-        assert_eq!(r["reference"]["launch.control.fork"]["available"], true);
-        assert_eq!(
-            r["reference"]["launch.control.sandbox"]["implemented"],
-            true
-        );
-        assert_eq!(r["reference"]["launch.control.sandbox"]["verified"], false);
-        assert_eq!(r["reference"]["launch.control.sandbox"]["available"], true);
-        assert_eq!(
-            r["reference"]["launch.control.approval_policy"]["implemented"],
-            true
-        );
-        assert_eq!(
-            r["reference"]["launch.control.approval_policy"]["verified"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["launch.control.approval_policy"]["available"],
-            true
-        );
-        assert_eq!(r["reference"]["session.thread.list"]["implemented"], true);
-        assert_eq!(r["reference"]["session.thread.list"]["verified"], false);
-        assert_eq!(r["reference"]["session.thread.list"]["available"], false);
-        assert_eq!(r["reference"]["session.thread.read"]["implemented"], true);
-        assert_eq!(r["reference"]["session.thread.read"]["verified"], false);
-        assert_eq!(r["reference"]["session.thread.read"]["available"], false);
-        for op_name in [
-            "session.thread.turns.list",
-            "session.thread.items.list",
-            "session.thread.items.read",
+    fn assert_no_evidence_fields(r: &Value) {
+        let obj = r.as_object().unwrap();
+        for key in [
+            "tested_version",
+            "hook_checks",
+            "checked_hooks",
+            "counts_provisional",
+            "verification_by_access",
+            "coverage",
+            "tested_platform",
         ] {
-            assert_eq!(r["reference"][op_name]["implemented"], true);
-            assert_eq!(r["reference"][op_name]["verified"], false);
-            assert_eq!(r["reference"][op_name]["available"], false);
+            assert!(!obj.contains_key(key), "unexpected legacy key {key}");
         }
-        assert_eq!(
-            r["reference"]["session.thread.loaded.list"]["implemented"],
-            true
-        );
-        assert_eq!(
-            r["reference"]["session.thread.loaded.list"]["verified"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["session.thread.loaded.list"]["available"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["session.thread.compact.start"]["implemented"],
-            true
-        );
-        assert_eq!(
-            r["reference"]["session.thread.compact.start"]["verified"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["session.thread.compact.start"]["available"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["session.thread.background_terminals.list"]["implemented"],
-            true
-        );
-        assert_eq!(
-            r["reference"]["session.thread.background_terminals.list"]["verified"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["session.thread.background_terminals.list"]["available"],
-            false
-        );
-        assert_eq!(r["reference"]["protocol.turn.steer"]["implemented"], true);
-        assert_eq!(r["reference"]["protocol.turn.steer"]["verified"], false);
-        assert_eq!(r["reference"]["protocol.turn.steer"]["available"], false);
-        assert_eq!(
-            r["reference"]["protocol.turn.interrupt"]["implemented"],
-            true
-        );
-        assert_eq!(r["reference"]["protocol.turn.interrupt"]["verified"], false);
-        assert_eq!(
-            r["reference"]["protocol.turn.interrupt"]["available"],
-            false
-        );
-        assert_eq!(r["reference"]["protocol.turn.status"]["implemented"], true);
-        assert_eq!(r["reference"]["protocol.turn.status"]["verified"], false);
-        assert_eq!(r["reference"]["protocol.turn.status"]["available"], false);
-        assert_eq!(r["reference"]["protocol.turn.start"]["implemented"], true);
-        assert_eq!(r["reference"]["protocol.turn.start"]["verified"], false);
-        assert_eq!(r["reference"]["protocol.turn.start"]["available"], false);
-        assert_eq!(r["reference"]["protocol.turn.events"]["implemented"], true);
-        assert_eq!(r["reference"]["protocol.turn.events"]["verified"], false);
-        assert_eq!(r["reference"]["protocol.turn.events"]["available"], false);
-        assert_eq!(
-            r["reference"]["session.event.thread.token_usage.updated"]["implemented"],
-            true
-        );
-        assert_eq!(
-            r["reference"]["session.event.thread.token_usage.updated"]["verified"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["session.event.thread.token_usage.updated"]["available"],
-            false
-        );
-        assert_eq!(r["reference"]["launch.exec"]["implemented"], true);
-        assert_eq!(r["reference"]["launch.exec"]["verified"], false);
-        assert_eq!(r["reference"]["launch.exec"]["available"], true);
-        assert_eq!(
-            r["reference"]["subagents.protocol.list"]["implemented"],
-            true
-        );
-        assert_eq!(r["reference"]["subagents.protocol.list"]["verified"], false);
-        assert_eq!(
-            r["reference"]["subagents.protocol.list"]["available"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["subagents.protocol.observe-activity"]["implemented"],
-            true
-        );
-        assert_eq!(
-            r["reference"]["subagents.protocol.observe-activity"]["verified"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["subagents.protocol.observe-activity"]["available"],
-            false
-        );
-        assert_eq!(r["reference"]["protocol.account.read"]["implemented"], true);
-        assert_eq!(r["reference"]["protocol.account.read"]["verified"], false);
-        assert_eq!(r["reference"]["protocol.account.read"]["available"], false);
-        assert_eq!(r["reference"]["protocol.model.list"]["implemented"], true);
-        assert_eq!(r["reference"]["protocol.model.list"]["verified"], false);
-        assert_eq!(r["reference"]["protocol.model.list"]["available"], false);
-        assert_eq!(
-            r["reference"]["protocol.collaboration_mode.list"]["implemented"],
-            true
-        );
-        assert_eq!(
-            r["reference"]["protocol.collaboration_mode.list"]["verified"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["protocol.collaboration_mode.list"]["available"],
-            false
-        );
-        assert_eq!(r["reference"]["protocol.skills.list"]["implemented"], true);
-        assert_eq!(r["reference"]["protocol.skills.list"]["verified"], false);
-        assert_eq!(r["reference"]["protocol.skills.list"]["available"], false);
-        assert_eq!(
-            r["reference"]["protocol.account.rate_limits.read"]["implemented"],
-            true
-        );
-        assert_eq!(
-            r["reference"]["protocol.account.rate_limits.read"]["verified"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["protocol.account.rate_limits.read"]["available"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["hooks.session_start.inject_context"]["implemented"],
-            true
-        );
-        assert_eq!(
-            r["reference"]["hooks.session_start.inject_context"]["verified"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["hooks.session_start.inject_context"]["available"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["hooks.user_prompt_submit.inject_context"]["implemented"],
-            true
-        );
-        assert_eq!(
-            r["reference"]["hooks.user_prompt_submit.inject_context"]["verified"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["hooks.user_prompt_submit.inject_context"]["available"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["protocol.mcp_server.status.list"]["implemented"],
-            true
-        );
-        assert_eq!(
-            r["reference"]["protocol.mcp_server.status.list"]["verified"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["protocol.mcp_server.status.list"]["available"],
-            false
-        );
+        let counts = r["counts"].as_object().unwrap();
+        assert_eq!(counts.len(), 2, "unexpected counts keys: {counts:?}");
+        assert!(counts.contains_key("commands") && counts.contains_key("implemented"));
+        for (op_name, entry) in r["reference"].as_object().unwrap() {
+            assert_eq!(entry["implemented"], true, "{op_name}");
+            let entry_obj = entry.as_object().unwrap();
+            assert!(!entry_obj.contains_key("verified"), "{op_name}");
+            let imp = entry["implementation"].as_object().unwrap();
+            for key in ["verified", "tested_version", "test", "scope"] {
+                assert!(!imp.contains_key(key), "{op_name}.{key}");
+            }
+        }
     }
 
     #[test]
-    fn target_version_reports_matching_evidence() {
+    fn mismatched_version_gates_library_and_socket_availability() {
+        let r = report("0.178.0");
+        assert_eq!(r["version_match"], false);
+        assert_eq!(r["counts"], json!({"commands": 41, "implemented": 48}));
+        assert_no_evidence_fields(&r);
+        for op_name in [
+            "capabilities",
+            "launch.interactive",
+            "launch.control.model",
+            "launch.control.effort",
+            "launch.control.resume",
+            "launch.control.fork",
+            "launch.control.sandbox",
+            "launch.control.approval_policy",
+            "launch.exec",
+            "launch.exec.instructions",
+        ] {
+            assert_eq!(r["reference"][op_name]["implemented"], true, "{op_name}");
+            assert_eq!(r["reference"][op_name]["available"], true, "{op_name}");
+        }
+        for op_name in [
+            "instance.process.list",
+            "session.thread.list",
+            "session.thread.read",
+            "session.thread.turns.list",
+            "session.thread.items.list",
+            "session.thread.items.read",
+            "session.thread.loaded.list",
+            "session.thread.compact.start",
+            "session.thread.background_terminals.list",
+            "session.thread.model.set",
+            "protocol.turn.steer",
+            "protocol.turn.interrupt",
+            "protocol.turn.status",
+            "protocol.turn.start",
+            "protocol.turn.events",
+            "protocol.turn.events.stream",
+            "session.event.thread.token_usage.updated",
+            "protocol.tool.request_user_input.pending",
+            "protocol.tool.request_user_input",
+            "protocol.approval.pending",
+            "protocol.approval.command",
+            "protocol.approval.file_change",
+            "protocol.approval.permissions",
+            "subagents.protocol.list",
+            "subagents.protocol.observe-activity",
+            "protocol.account.read",
+            "protocol.model.list",
+            "protocol.collaboration_mode.list",
+            "protocol.skills.list",
+            "protocol.account.rate_limits.read",
+            "protocol.mcp_server.status.list",
+            "hooks.session_start.inject_context",
+            "hooks.user_prompt_submit.inject_context",
+            "hooks.pre_tool_use.veto",
+            "hooks.session_end.observe",
+            "hooks.pre_compact.veto",
+            "hooks.subagent_start.observe",
+            "hooks.subagent_stop.observe",
+        ] {
+            assert_eq!(r["reference"][op_name]["implemented"], true, "{op_name}");
+            assert_eq!(r["reference"][op_name]["available"], false, "{op_name}");
+        }
+    }
+
+    #[test]
+    fn target_version_reports_implemented_commands_and_availability() {
         let r = report(TARGET);
         assert_eq!(r["version_match"], true);
         assert_eq!(r["harness"], "codex");
-        assert_eq!(r["counts"]["commands"], 41);
-        assert_eq!(r["counts"]["implemented"], 48);
+        assert_eq!(r["counts"], json!({"commands": 41, "implemented": 48}));
+        assert_no_evidence_fields(&r);
         assert_eq!(r["commands"]["capabilities"], "capabilities");
         assert_eq!(r["commands"]["cli launch"], "launch.interactive");
         assert_eq!(r["commands"]["cli exec"], "launch.exec");
@@ -551,14 +421,6 @@ mod tests {
             true
         );
         assert_eq!(
-            r["reference"]["session.thread.background_terminals.clean"]["implemented"],
-            false
-        );
-        assert_eq!(
-            r["reference"]["session.thread.background_terminals.terminate"]["implemented"],
-            false
-        );
-        assert_eq!(
             r["reference"]["protocol.turn.steer"]["available"],
             Value::Null
         );
@@ -614,124 +476,6 @@ mod tests {
             r["reference"]["subagents.protocol.observe-activity"]["requires_instance"],
             true
         );
-        if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            assert_eq!(r["counts"]["verified"], 48);
-            assert_eq!(r["reference"]["capabilities"]["verified"], true);
-            assert_eq!(r["reference"]["launch.interactive"]["verified"], true);
-            assert_eq!(r["reference"]["launch.control.model"]["verified"], true);
-            assert_eq!(r["reference"]["launch.control.effort"]["verified"], true);
-            assert_eq!(r["reference"]["launch.control.resume"]["verified"], true);
-            assert_eq!(r["reference"]["launch.control.fork"]["verified"], true);
-            assert_eq!(r["reference"]["launch.control.sandbox"]["verified"], true);
-            assert_eq!(
-                r["reference"]["launch.control.approval_policy"]["verified"],
-                true
-            );
-            assert_eq!(r["reference"]["launch.exec"]["verified"], true);
-            assert_eq!(r["reference"]["session.thread.list"]["verified"], true);
-            assert_eq!(r["reference"]["session.thread.read"]["verified"], true);
-            assert_eq!(
-                r["reference"]["session.thread.turns.list"]["verified"],
-                true
-            );
-            assert_eq!(
-                r["reference"]["session.thread.items.list"]["verified"],
-                true
-            );
-            assert_eq!(
-                r["reference"]["session.thread.items.read"]["verified"],
-                true
-            );
-            assert_eq!(
-                r["reference"]["session.thread.loaded.list"]["verified"],
-                true
-            );
-            assert_eq!(
-                r["reference"]["session.thread.compact.start"]["verified"],
-                true
-            );
-            assert_eq!(
-                r["reference"]["session.thread.background_terminals.list"]["verified"],
-                true
-            );
-            assert_eq!(r["reference"]["protocol.turn.steer"]["verified"], true);
-            assert_eq!(r["reference"]["protocol.turn.interrupt"]["verified"], true);
-            assert_eq!(r["reference"]["protocol.turn.status"]["verified"], true);
-            assert_eq!(r["reference"]["protocol.turn.start"]["verified"], true);
-            assert_eq!(r["reference"]["protocol.turn.events"]["verified"], true);
-            assert_eq!(
-                r["reference"]["session.event.thread.token_usage.updated"]["verified"],
-                true
-            );
-            assert_eq!(
-                r["reference"]["protocol.tool.request_user_input.pending"]["verified"],
-                true
-            );
-            assert_eq!(
-                r["reference"]["protocol.tool.request_user_input"]["verified"],
-                true
-            );
-            assert_eq!(
-                r["reference"]["protocol.approval.pending"]["verified"],
-                true
-            );
-            assert_eq!(
-                r["reference"]["protocol.approval.command"]["verified"],
-                true
-            );
-            assert_eq!(
-                r["reference"]["protocol.approval.file_change"]["verified"],
-                true
-            );
-            assert_eq!(
-                r["reference"]["protocol.approval.permissions"]["verified"],
-                true
-            );
-            assert_eq!(r["reference"]["subagents.protocol.list"]["verified"], true);
-            assert_eq!(
-                r["reference"]["subagents.protocol.observe-activity"]["verified"],
-                true
-            );
-            assert_eq!(r["reference"]["protocol.account.read"]["verified"], true);
-            assert_eq!(r["reference"]["protocol.model.list"]["verified"], true);
-            assert_eq!(
-                r["reference"]["protocol.collaboration_mode.list"]["verified"],
-                true
-            );
-            assert_eq!(
-                r["reference"]["protocol.account.rate_limits.read"]["verified"],
-                true
-            );
-            assert_eq!(
-                r["reference"]["protocol.mcp_server.status.list"]["verified"],
-                true
-            );
-            assert_eq!(r["reference"]["protocol.skills.list"]["verified"], true);
-            assert_eq!(
-                r["reference"]["hooks.session_start.inject_context"]["verified"],
-                true
-            );
-            assert_eq!(
-                r["reference"]["hooks.user_prompt_submit.inject_context"]["verified"],
-                true
-            );
-            for op_name in [
-                "launch.exec.instructions",
-                "instance.process.list",
-                "session.thread.model.set",
-                "protocol.turn.events.stream",
-                "hooks.pre_tool_use.veto",
-                "hooks.session_end.observe",
-                "hooks.pre_compact.veto",
-                "hooks.subagent_start.observe",
-                "hooks.subagent_stop.observe",
-            ] {
-                assert_eq!(r["reference"][op_name]["implemented"], true, "{op_name}");
-                assert_eq!(r["reference"][op_name]["verified"], true, "{op_name}");
-            }
-        } else {
-            assert_eq!(r["counts"]["verified"], 0);
-        }
     }
 
     #[test]
@@ -748,11 +492,15 @@ mod tests {
     }
 
     #[test]
-    fn inventory_has_unique_names_and_checked_handlers() {
+    fn registry_has_unique_implemented_bindings_and_valid_contracts() {
         let mut names = std::collections::BTreeSet::new();
         let mut commands = std::collections::BTreeSet::new();
         let mut contracts_by_path = std::collections::BTreeMap::new();
+        for &(group, ops) in GROUPS {
+            assert!(!ops.is_empty(), "empty group `{group}`");
+        }
         for op in GROUPS.iter().flat_map(|(_, ops)| ops.iter()) {
+            assert!(op.implemented(), "unimplemented entry {}", op.name);
             if let Some(contract) = op.contract {
                 assert!(
                     contract.path == "capabilities"
@@ -766,8 +514,7 @@ mod tests {
                 contracts_by_path.insert(contract.path, contract);
                 contract.parser().debug_assert();
             }
-            assert_eq!(
-                op.implemented(),
+            assert!(
                 op.parameter.is_some() ^ op.contract.is_some(),
                 "{}",
                 op.name
@@ -775,16 +522,6 @@ mod tests {
             let mut ids = std::collections::BTreeSet::new();
             for route in op.implementation.iter().copied() {
                 assert!(ids.insert(route.id));
-                if let Some(e) = &route.tested {
-                    assert!(!e.scope.is_empty());
-                    assert!(
-                        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                            .join(e.test)
-                            .is_file(),
-                        "{}",
-                        e.test
-                    );
-                }
             }
             assert!(names.insert(op.name), "duplicate operation {}", op.name);
             assert!(!op.name.is_empty() && !op.name.contains(char::is_whitespace));
@@ -808,6 +545,10 @@ mod tests {
         }
         let r = report(TARGET);
         assert_eq!(r["reference"].as_object().unwrap().len(), names.len());
+        assert_eq!(
+            r["counts"],
+            json!({"commands": commands.len(), "implemented": names.len()})
+        );
     }
 
     #[test]

@@ -17,7 +17,7 @@ import termios
 import time
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from codex_fixture import CodexFixture  # noqa: E402
 
 binary = Path(sys.argv[1]).resolve(strict=True)
@@ -122,7 +122,6 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
     ):
         entry = caps["reference"][op_name]
         assert entry["implemented"] is True, (op_name, entry)
-        assert entry["verified"] is True, (op_name, entry)
         assert entry["available"] is True, (op_name, entry)
         assert entry["command"] == "cli launch", (op_name, entry)
         assert entry["parameter"] == param, (op_name, entry)

@@ -137,12 +137,7 @@ pub const TURN_EVENTS: Binding = Binding::new(
         custom: false,
         target: Target::Socket(SELECTOR),
         tested: None,
-    }
-    .tested_on(
-        "0.179.0",
-        "tests/codex_events.py",
-        "owned temporary isolated local daemon socket with fake local Responses",
-    ),
+    },
 )
 .bind(Contract {
     path: "app-server turn events",
@@ -161,12 +156,7 @@ pub const TURN_EVENTS_STREAM: Binding = Binding::new(
         custom: false,
         target: Target::Socket(STREAM_SELECTOR),
         tested: None,
-    }
-    .tested_on(
-        "0.179.0",
-        "tests/codex_events_stream.py",
-        "owned temporary isolated local daemon socket with fake local Responses",
-    ),
+    },
 )
 .bind(Contract {
     path: "app-server turn events stream",
