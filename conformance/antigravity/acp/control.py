@@ -31,7 +31,7 @@ else:
 """)
     handler.chmod(0o700)
     env = dict(os.environ, BROWSER="/usr/bin/false")
-    subprocess.run([*cli, "hooks", "create", "--project", project, "--pre-tool-use", handler, "--pre-invocation", handler],
+    subprocess.run([*cli, "hook-config", "create", "--project", project, "--pre-tool-use", handler, "--pre-invocation", handler],
                    capture_output=True, timeout=15, cwd=root, env=env, check=True)
     with subprocess.Popen([*cli, "acp", "turn", "start", "--project", project, "--cancel-grace-ms", "10000",
                            "--model", "gemini-4-hydrogen", "--effort", "low", "--text", "Write 100 lines about apples. No tools."],

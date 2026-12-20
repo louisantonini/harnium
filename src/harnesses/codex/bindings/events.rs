@@ -133,7 +133,7 @@ pub const TURN_EVENTS: Binding = Binding::new(
     "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe + ServerNotification · app-server-protocol/src/protocol/common.rs#ServerNotification · app-server/src/request_processors/thread_lifecycle.rs#handle_pending_thread_resume_request",
     &Implementation {
         id: "daemon",
-        interface: "App Server daemon socket",
+        mechanism: crate::core::Mechanism::UnixSocket,
         custom: false,
         target: Target::Socket(SELECTOR),
     },
@@ -151,7 +151,7 @@ pub const TURN_EVENTS_STREAM: Binding = Binding::new(
     "app-server thread/read + thread/turns/list + thread/resume(excludeTurns) + thread/unsubscribe + ServerNotification · app-server-protocol/src/protocol/common.rs#ServerNotification · app-server/src/request_processors/thread_lifecycle.rs#handle_pending_thread_resume_request",
     &Implementation {
         id: "daemon",
-        interface: "App Server daemon socket",
+        mechanism: crate::core::Mechanism::UnixSocket,
         custom: false,
         target: Target::Socket(STREAM_SELECTOR),
     },

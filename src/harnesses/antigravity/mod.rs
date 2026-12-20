@@ -71,10 +71,15 @@ pub const INTERFACES: &[Interface] = &[
     Interface::new(
         "hooks",
         Revision::ExactCli(TARGET),
-        &[bindings::hooks::BINDINGS, bindings::subagents::HOOKS],
+        &[bindings::subagents::HOOKS],
     ),
     Interface::new(
-        "files",
+        "hook-config",
+        Revision::ExactCli(TARGET),
+        &[bindings::hooks::BINDINGS],
+    ),
+    Interface::new(
+        "conversation",
         Revision::ExactCli(TARGET),
         &[bindings::subagents::BINDINGS],
     ),

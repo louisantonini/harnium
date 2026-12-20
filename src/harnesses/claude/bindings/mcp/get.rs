@@ -23,12 +23,12 @@ const MCP_GET_SHAPE: Shape = Shape::Object(&[
 ]);
 
 pub(super) const BINDING: Binding = Binding::new(
-    "cli.mcp.get",
+    "mcp.get",
     "<NAME> [--project DIR] [--scope local|project|user]  Read redacted local configuration for a named MCP server without connecting or executing commands",
     "claude mcp get --help · <CLAUDE_CONFIG_DIR>/.claude.json · .mcp.json",
     &Implementation {
         id: "local-config",
-        interface: "Claude local MCP config (<CLAUDE_CONFIG_DIR>/.claude.json and .mcp.json; read-only, redacted, no health-check)",
+        mechanism: crate::core::Mechanism::Filesystem,
         custom: false,
         target: Target::Global(handle),
     },

@@ -4,7 +4,7 @@ pub(super) const LAUNCH: Binding = Binding::new(
     "launch.interactive",
     "Launch the native interactive interface",
     "agy --help",
-    &Implementation::native(Target::Library(launch)),
+    &Implementation::cli(Target::Library(launch)),
 )
 .bind(Contract {
     path: "cli launch",
@@ -31,7 +31,7 @@ pub const BINDINGS: &[Binding] = &[
         "launch.acp",
         "Hand off stdin and stdout to the native ACP server",
         "agy --help · acp",
-        &Implementation::native(Target::Global(|_| {
+        &Implementation::cli(Target::Global(|_| {
             Ok(Output::Exec(
                 super::super::interfaces::acp::agy_acp_command("agy"),
             ))
@@ -48,7 +48,7 @@ pub const BINDINGS: &[Binding] = &[
         "account.usage",
         "Read account quota windows and reset times",
         "agy usage",
-        &Implementation::native(Target::Global(usage)),
+        &Implementation::cli(Target::Global(usage)),
     )
     .bind(Contract::read(
         "cli usage",

@@ -77,7 +77,7 @@ const ACCOUNT_RATE_LIMITS_RESPONSE: Shape = Shape::Object(&[
 
 const APP_SERVER_READ: &Implementation = &Implementation {
     id: "app-server",
-    interface: "App Server (stdio)",
+    mechanism: crate::core::Mechanism::Stdio,
     custom: false,
     target: Target::Library(read),
 };

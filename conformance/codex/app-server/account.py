@@ -209,7 +209,7 @@ with NoTrafficSpy() as spy, tempfile.TemporaryDirectory() as tmp:
     assert entry["implemented"] is True
     assert entry["available"] is True
     assert entry["requires_instance"] is False
-    assert entry["interface"] == "App Server (stdio)"
+    assert entry["implementation"]["mechanism"] == "stdio"
 
     # Case A: Signed-out local provider (requires_openai_auth = false) with trace receipt.
     res_local = run_cli(

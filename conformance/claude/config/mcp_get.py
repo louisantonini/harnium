@@ -1,6 +1,6 @@
-"""Isolated Claude verification for safe read-only cli.mcp.get."""
+"""Isolated Claude verification for safe read-only mcp.get."""
 
-MEMBERS = ['cli.mcp.get']
+MEMBERS = ['mcp.get']
 
 import json
 import os
@@ -67,7 +67,7 @@ def run_test(home: Path) -> None:
             assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr)
             caps = json.loads(caps_proc.stdout)["result"]
             assert caps["version_match"], caps["installed_version"]
-            ref = caps["interfaces"]["config"]["cli.mcp.get"]
+            ref = caps["interfaces"]["config"]["mcp.get"]
             assert ref["implemented"] is True, ref
             assert ref["available"] is True, ref
             assert ref["command"] == "config mcp get", ref
@@ -76,7 +76,7 @@ def run_test(home: Path) -> None:
             help_proc = invoke(binary, "claude", "--trace", "config", "mcp", "get", "--help")
             assert help_proc.returncode == 0 and "Usage:" in help_proc.stdout and not help_proc.stderr
 
-            # Canary stdio command that must NEVER be executed by cli.mcp.get.
+            # Canary stdio command that must NEVER be executed by mcp.get.
             marker = home / "canary.ran"
             canary = home / "canary-mcp.py"
             canary.write_text(
@@ -144,7 +144,7 @@ def run_test(home: Path) -> None:
             local_doc = json.loads(got_local.stdout)
             assert local_doc["meta"] == {
                 "harness": "claude",
-                "namespace": "config", "binding": "cli.mcp.get",
+                "namespace": "config", "binding": "mcp.get",
                 "implementation": "local-config",
                 "outcome": "observed",
             }
@@ -194,12 +194,12 @@ def run_test(home: Path) -> None:
                 assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stdout, res.stderr)
 
             # Confirm zero command executions, zero HTTP requests, and read-only config files.
-            assert not marker.exists(), "cli.mcp.get executed MCP stdio command"
-            assert hits == [], f"cli.mcp.get contacted HTTP endpoint: {hits}"
+            assert not marker.exists(), "mcp.get executed MCP stdio command"
+            assert hits == [], f"mcp.get contacted HTTP endpoint: {hits}"
             assert (config / ".claude.json").read_text() == claude_json_before
             assert (project / ".mcp.json").read_text() == mcp_json_before
 
-            print("cli.mcp.get isolated read-only redaction and no-execution checks passed.")
+            print("mcp.get isolated read-only redaction and no-execution checks passed.")
         finally:
             srv.shutdown()
 

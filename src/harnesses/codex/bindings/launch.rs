@@ -70,7 +70,7 @@ pub const LAUNCH: Binding = Binding::new(
     "launch.interactive",
     "Launch the interactive Codex TUI session with an optional initial prompt",
     "cli/src/main.rs#MultitoolCli::interactive, tui/src/cli.rs#Cli",
-    &Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?)))),
+    &Implementation::cli(Target::Global(|args| Ok(Output::Exec(launch(args)?)))),
 )
 .bind(Contract {
     path: "cli launch",

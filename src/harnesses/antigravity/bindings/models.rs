@@ -8,7 +8,7 @@ pub const BINDINGS: &[Binding] = &[Binding::new(
     "models.list",
     "List available models",
     "agy 1.5.31 · agy models",
-    &Implementation::native(Target::Global(list_models)),
+    &Implementation::cli(Target::Global(list_models)),
 )
 .bind(Contract {
     path: "cli model list",

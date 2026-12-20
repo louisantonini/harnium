@@ -53,7 +53,7 @@ pub const LOADED_LIST: Binding = Binding::new(
     "app-server client->server thread/loaded/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadLoadedList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
     &Implementation {
         id: "daemon",
-        interface: "App Server daemon socket",
+        mechanism: crate::core::Mechanism::UnixSocket,
         custom: false,
         target: Target::Socket("thread/loaded/list"),
     },
@@ -76,7 +76,7 @@ const QUEUE_LIST: Binding = Binding::new(
     "app-server client->server thread/queue/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadQueueList",
     &Implementation {
         id: "daemon",
-        interface: "App Server daemon socket",
+        mechanism: crate::core::Mechanism::UnixSocket,
         custom: false,
         target: Target::Socket(QUEUE),
     },

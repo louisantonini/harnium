@@ -100,7 +100,7 @@ pub const LIST: Binding = Binding::new(
     "local same-user lsof/ps process inspection + App Server daemon control socket handshake · cli/src/main.rs#MultitoolCli · app-server-transport/src/transport/mod.rs#app_server_control_socket_path",
     &Implementation {
         id: "local-process",
-        interface: "same-user process and control socket inspection",
+        mechanism: crate::core::Mechanism::ProcessInspection,
         custom: true,
         target: Target::Library(discover),
     },

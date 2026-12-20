@@ -9,7 +9,7 @@ use std::{
 
 const ROUTE: Implementation = Implementation {
     id: "hooks-json",
-    interface: "workspace .agents/hooks.json",
+    mechanism: crate::core::Mechanism::Filesystem,
     custom: false,
     target: Target::Library(create),
 };
@@ -35,7 +35,7 @@ const CREATE: Binding = Binding::new(
     &ROUTE,
 )
 .bind(Contract {
-    path: "hooks create",
+    path: "hook-config create",
     effect: Effect::Edit,
     args,
     response: Response::Json(Shape::Object(&[

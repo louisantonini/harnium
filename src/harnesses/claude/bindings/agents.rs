@@ -6,7 +6,7 @@ pub(crate) const BINDING: Binding = Binding::new(
     "cli.agents",
     "[--all] [--cwd DIR]  List native agent sessions as JSON",
     "claude agents --help · --json",
-    &Implementation::native(Target::Global(handle)),
+    &Implementation::cli(Target::Global(handle)),
 )
 .bind(Contract::read(
     "cli agents",

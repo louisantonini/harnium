@@ -21,7 +21,7 @@ pub const DISCOVER: Binding = Binding::new(
     "macOS ps uid/tty/comm and lsof cwd plus open antigravity-cli/presence/<UUID>.lock files",
     &Implementation {
         id: "terminal-process",
-        interface: "lsof and ps",
+        mechanism: crate::core::Mechanism::ProcessInspection,
         custom: true,
         target: Target::Library(discover),
     },

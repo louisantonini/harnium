@@ -16,7 +16,7 @@ pub const REPLY: Binding = Binding::new(
     "Claude TUI · transcript.getSnapshot, turn.getSnapshot and turn.stream.previewStore",
     &Implementation {
         id: "inspector",
-        interface: "Bun inspector over private Unix socket",
+        mechanism: crate::core::Mechanism::UnixSocket,
         custom: true,
         target: Target::Socket(include_str!("reply.js")),
     },

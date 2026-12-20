@@ -29,7 +29,7 @@ pub const BINDINGS: &[Binding] = &[
         "session.conversations.list",
         "List account-wide saved conversations via native CLI (read-only)",
         "agy conversations list --help · --limit",
-        &Implementation::native(Target::Library(list_conversations)),
+        &Implementation::cli(Target::Library(list_conversations)),
     )
     .bind(Contract::read(
         "cli conversations list",

@@ -55,7 +55,7 @@ pub const PERMISSIONS: Binding = Binding::new(
     "server->client item/permissions/requestApproval + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::PermissionsRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
     &Implementation {
         id: "daemon",
-        interface: "App Server daemon socket",
+        mechanism: crate::core::Mechanism::UnixSocket,
         custom: false,
         target: Target::Socket(SELECTOR),
     },

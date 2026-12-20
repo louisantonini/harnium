@@ -8,7 +8,7 @@ pub const DISCOVERY: Binding = Binding::new(
     "bindings",
     "Report version, bindings and session availability as JSON",
     "claude --version and adapter registry",
-    &Implementation::native(Target::Global(|args| {
+    &Implementation::adapter(Target::Global(|args| {
         let installed = super::installed()?;
         let (args, sdk) = match args {
             [rest @ .., flag, dir] if flag == "--sdk" => {
@@ -50,14 +50,7 @@ fn report(
             sdk,
         }
         .eligible(route);
-        let target = match route.target {
-            Target::Global(_) => "global",
-            Target::Library(_) => "sdk_package",
-            Target::Session { .. } => "listed_instance",
-            Target::Socket(_) => "interactive_socket",
-        };
-        discovery::Access {
-            kind: target,
+        discovery::Availability {
             available: eligible,
             reason,
         }

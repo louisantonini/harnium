@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 const IMPLEMENTATION: &Implementation = &Implementation {
     id: "inspector",
-    interface: "Bun inspector over private Unix socket",
+    mechanism: crate::core::Mechanism::UnixSocket,
     custom: true,
     target: Target::Socket(include_str!("model.js")),
 };

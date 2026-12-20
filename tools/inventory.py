@@ -57,7 +57,9 @@ def validate_interface(namespace, members, bindings):
             raise ValueError(f"undeclared binding {namespace}/{key}")
         path = binding["command"]
         prefix = "adapter" if path == "bindings" else path.partition(" ")[0]
-        if prefix != namespace or not binding["implementation"]:
+        route = binding["implementation"]
+        if (prefix != namespace or not route or not route.get("id") or not route.get("mechanism")
+                or "interface" in binding or "interface" in route):
             raise ValueError(f"invalid interface for {namespace}/{key}")
         if binding["parameter"] is None:
             if path in commands or binding["contract"]["command"] != path:
@@ -71,7 +73,7 @@ def validate_interface(namespace, members, bindings):
         path = binding["command"]
         owner = bindings.get(commands.get(path))
         if (not owner or binding["contract"] is not None or (path, param) in inputs
-                or owner["implementation"]["id"] != binding["implementation"]["id"]
+                or owner["implementation"] != binding["implementation"]
                 or not any(i["name"] == param for i in owner["contract"]["inputs"])):
             raise ValueError(f"invalid parameter {namespace}/{key}")
         inputs.add((path, param))

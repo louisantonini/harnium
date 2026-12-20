@@ -53,7 +53,7 @@ print("{}")
 """)
     hook.chmod(0o700)
     options = dict(cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=60)
-    subprocess.run([*cli, "hooks", "create", "--project", project, "--pre-invocation", hook], **options)
+    subprocess.run([*cli, "hook-config", "create", "--project", project, "--pre-invocation", hook], **options)
     turn = [*cli, "acp", "turn", "start", "--project", project, "--model", "gemini-4-hydrogen", "--effort", "low"]
     seed = subprocess.run([*turn, "--text", "Reply only READY. No tools."], **options)
     sid = json.loads(seed.stdout)["result"]["session_id"]

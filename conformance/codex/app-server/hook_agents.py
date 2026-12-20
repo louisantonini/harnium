@@ -235,7 +235,7 @@ timeout = 5
             entry = caps["interfaces"]["app-server"][op_name]
             assert entry["implemented"] is True, (op_name, entry)
             assert entry["available"] is True, (op_name, entry)
-            assert entry["interface"] == "App Server (stdio)", (op_name, entry)
+            assert entry["implementation"]["mechanism"] == "stdio", (op_name, entry)
 
         # 3. Rejected inputs fail closed before modifying config.toml.
         config_path = (fx.codex_home / "config.toml").resolve()

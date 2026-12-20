@@ -8,7 +8,7 @@ pub const LIST: Binding = Binding::new(
     "list",
     "[--all]  Print native session records as JSON",
     "claude agents --help · --json",
-    &Implementation::native(Target::Global(|args| {
+    &Implementation::cli(Target::Global(|args| {
         let all = match args {
             [] => false,
             [flag] if flag == "--all" => true,
@@ -27,7 +27,7 @@ pub const INSPECT: Binding = Binding::new(
     "inspect",
     "ID  Print one listed session as JSON",
     "claude agents --help · --json --all",
-    &Implementation::native(Target::Session {
+    &Implementation::cli(Target::Session {
         include_stopped: true,
         accepts: |_| true,
         handle: |_, row| Ok(Output::Json(row)),
@@ -43,7 +43,7 @@ pub const LOGS: Binding = Binding::new(
     "logs",
     "ID  Print recent background session output",
     "claude logs --help",
-    &Implementation::native(Target::Session {
+    &Implementation::cli(Target::Session {
         include_stopped: true,
         accepts: background,
         handle: |args, _| native_session("logs", args),
@@ -59,7 +59,7 @@ pub const ATTACH: Binding = Binding::new(
     "attach",
     "ID  Open a background session in this terminal",
     "claude attach --help",
-    &Implementation::native(Target::Session {
+    &Implementation::cli(Target::Session {
         include_stopped: true,
         accepts: background,
         handle: |args, _| native_session("attach", args),
@@ -75,7 +75,7 @@ pub const STOP: Binding = Binding::new(
     "stop",
     "ID  Stop a background session",
     "claude stop --help · /stop",
-    &Implementation::native(Target::Session {
+    &Implementation::cli(Target::Session {
         include_stopped: false,
         accepts: running,
         handle: |args, _| native_session("stop", args),
@@ -154,7 +154,7 @@ const SESSION_MESSAGE: Shape = Shape::Object(&[
 const fn sdk_impl(handle: fn(&clap::ArgMatches) -> Result<Output>) -> Implementation {
     Implementation {
         id: "sdk",
-        interface: concat!("Claude Agent SDK ", env!("CLAUDE_SDK_REVISION"), " via Node"),
+        mechanism: crate::core::Mechanism::Library,
         custom: false,
         target: Target::Library(handle),
     }

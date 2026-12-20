@@ -10,5 +10,9 @@
   "extensions.subagent.manage": {
     "source": "cortex/tools/subagent/manage.go",
     "description": "List or kill running subagents via the manage_subagents tool"
+  },
+  "extensions.workflow.run": {
+    "source": "cortex/core/tools/runworkflow",
+    "description": "Execute Python multi-agent workflow orchestration scripts via the run_workflow tool"
   }
 }

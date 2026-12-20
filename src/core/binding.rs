@@ -21,18 +21,54 @@ pub enum Target {
     Socket(&'static str),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Mechanism {
+    Internal,
+    Command,
+    Stdio,
+    Stdin,
+    UnixSocket,
+    Filesystem,
+    ProcessInspection,
+    Library,
+}
+
+impl Mechanism {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Internal => "internal",
+            Self::Command => "command",
+            Self::Stdio => "stdio",
+            Self::Stdin => "stdin",
+            Self::UnixSocket => "unix-socket",
+            Self::Filesystem => "filesystem",
+            Self::ProcessInspection => "process-inspection",
+            Self::Library => "library",
+        }
+    }
+}
+
 pub struct Implementation {
     pub id: &'static str,
-    pub interface: &'static str,
+    pub mechanism: Mechanism,
     pub custom: bool,
     pub target: Target,
 }
 
 impl Implementation {
-    pub const fn native(target: Target) -> Self {
+    pub const fn adapter(target: Target) -> Self {
+        Self {
+            id: "adapter",
+            mechanism: Mechanism::Internal,
+            custom: false,
+            target,
+        }
+    }
+
+    pub const fn cli(target: Target) -> Self {
         Self {
             id: "cli",
-            interface: "native CLI",
+            mechanism: Mechanism::Command,
             custom: false,
             target,
         }

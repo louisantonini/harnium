@@ -57,7 +57,7 @@ pub const EXEC: Binding = Binding::new(
     "launch.exec",
     "Run a non-interactive Codex prompt via native exec JSON and return a structured assistant result",
     "cli/src/main.rs#Subcommand::Exec, exec/src/cli.rs#Cli, exec/src/exec_events.rs#ThreadEvent",
-    &Implementation::native(Target::Global(run)),
+    &Implementation::cli(Target::Global(run)),
 )
 .bind(Contract {
     path: "cli exec",

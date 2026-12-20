@@ -73,6 +73,21 @@ class Correspondence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_trace([json.dumps(row | change)], "sample", "cli", ref, ["model"])
 
+    def test_access_belongs_to_the_command_implementation(self):
+        target = dict(revision="1")
+        route = dict(id="local", mechanism="stdio")
+        command = dict(namespace="rpc", command="rpc send", parameter=None, implementation=route,
+                       contract={"command": "rpc send", "inputs": [{"name": "text"}]})
+        text = dict(command, parameter="text", contract=None)
+        members = {"rpc": {"send": {}, "send.text": {}}}
+        caps = dict(reference_version="1", commands={"rpc send": "send"}, compatibility={"rpc": {"check": "none"}},
+                    interfaces={"rpc": {"send": command, "send.text": text}})
+        validate(target, members, caps)
+        for invalid in [dict(id="local"), dict(route, interface="RPC over stdio"), dict(route, mechanism="unix-socket")]:
+            text["implementation"] = invalid
+            with self.assertRaises(ValueError):
+                validate(target, members, caps)
+
     def test_equal_ids_across_interfaces_stay_independent(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
@@ -82,7 +97,7 @@ class Correspondence(unittest.TestCase):
             target, interfaces = load(".", root)
             self.assertEqual(set(interfaces), {"sdk", "cli"})
             entry = dict(namespace="cli", command="cli list", contract={"command": "cli list"},
-                         parameter=None, implementation={"id": "shared"})
+                         parameter=None, implementation={"id": "shared", "mechanism": "command"})
             caps = dict(reference_version="1", compatibility={"cli": {"check": "none"}},
                         interfaces={"cli": {"list": entry}}, commands={"cli list": "list"})
             validate(target, interfaces, caps)

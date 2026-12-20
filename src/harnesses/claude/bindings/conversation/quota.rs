@@ -51,8 +51,8 @@ pub const SHAPE: Shape = Shape::Object(&[
 ]);
 
 const IMPLEMENTATION: &Implementation = &Implementation {
-    id: "cli",
-    interface: "Claude CLI stream-json control request (get_usage)",
+    id: "stream-json",
+    mechanism: crate::core::Mechanism::Stdio,
     custom: false,
     target: Target::Global(handle),
 };
@@ -67,7 +67,7 @@ pub const BINDING: Binding = Binding::new(
     "claude -p --input-format stream-json --output-format stream-json (get_usage)",
     IMPLEMENTATION,
 )
-.bind(Contract::read("cli account usage", quota_args, SHAPE));
+.bind(Contract::read("stream-json account usage", quota_args, SHAPE));
 
 fn parse_args(args: &[String]) -> Result<Option<PathBuf>> {
     let mut project: Option<String> = None;
@@ -532,18 +532,18 @@ mod tests {
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["cli account usage"])
+                .try_get_matches_from(["stream-json account usage"])
                 .is_ok()
         );
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["cli account usage", "--project", "/tmp"])
+                .try_get_matches_from(["stream-json account usage", "--project", "/tmp"])
                 .is_ok()
         );
         assert!(
             parser
-                .try_get_matches_from(["cli account usage", "extra"])
+                .try_get_matches_from(["stream-json account usage", "extra"])
                 .is_err()
         );
 

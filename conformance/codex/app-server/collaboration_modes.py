@@ -128,7 +128,7 @@ with codex_fixture.CodexFixture() as fixture:
     assert entry["implemented"] is True
     assert entry["available"] is True
     assert entry["requires_instance"] is False
-    assert entry["interface"] == "App Server (stdio)"
+    assert entry["implementation"]["mechanism"] == "stdio"
 
     # Positive: default collaboration mode preset listing with trace receipt.
     default_run = run_cli(

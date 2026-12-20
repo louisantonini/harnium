@@ -17,7 +17,7 @@ pub const ACTIVE: Binding = Binding::new(
     "Claude TUI · turn.guard and turn.getSnapshot",
     &Implementation {
         id: "inspector",
-        interface: "Bun inspector over private Unix socket",
+        mechanism: crate::core::Mechanism::UnixSocket,
         custom: true,
         target: Target::Socket(include_str!("turn_active.js")),
     },
@@ -40,7 +40,7 @@ pub const CANCEL: Binding = Binding::new(
     "Claude TUI · turn.cancel and turn.guard",
     &Implementation {
         id: "inspector",
-        interface: "Bun inspector over private Unix socket",
+        mechanism: crate::core::Mechanism::UnixSocket,
         custom: true,
         target: Target::Socket(include_str!("interrupt.js")),
     },

@@ -10,20 +10,12 @@ pub const DISCOVERY: Binding = Binding::new(
     "bindings",
     "Report installed revision, commands and availability",
     "agy --version and adapter registry",
-    &Implementation::native(Target::Global(|_| Ok(Output::Json(report(&installed()?))))),
+    &Implementation::adapter(Target::Global(|_| Ok(Output::Json(report(&installed()?))))),
 )
 .bind(Contract::read("bindings", Vec::new, Shape::Object(&[])));
 
 fn report(version: &str) -> Value {
     let mut result = discovery::report(NAME, version, TARGET, super::INTERFACES, |op, route| {
-        let kind = match route.id {
-            "acp" => "acp_stdio",
-            "terminal-process" => "process",
-            "hooks-json" => "workspace",
-            "agy-files" => "conversation_files",
-            "agy-hook-input" => "hook_input",
-            _ => "global",
-        };
         let available = match (op.command(), route.id) {
             (_, "hooks-json" | "agy-files" | "agy-hook-input") => None,
             (_, "terminal-process") => Some(cfg!(target_os = "macos")),
@@ -35,11 +27,7 @@ fn report(version: &str) -> Value {
             Some(false) => Some("unsupported platform"),
             _ => None,
         };
-        discovery::Access {
-            kind,
-            available,
-            reason,
-        }
+        discovery::Availability { available, reason }
     });
     result["limits"] = json!([
         super::HELP,
@@ -118,8 +106,8 @@ mod tests {
             cfg!(target_os = "macos")
         );
         assert!(r["interfaces"]["acp"]["acp.session.list"]["available"].is_null());
-        assert!(r["interfaces"]["hooks"]["hooks.register.config"]["available"].is_null());
-        assert!(r["interfaces"]["files"]["subagents.list"]["available"].is_null());
+        assert!(r["interfaces"]["hook-config"]["hooks.register.config"]["available"].is_null());
+        assert!(r["interfaces"]["conversation"]["subagents.list"]["available"].is_null());
         assert!(r["interfaces"]["hooks"]["subagents.events"]["available"].is_null());
         assert!(r["interfaces"]["cli"]["account.usage"]["available"].is_null());
         assert!(r["interfaces"]["cli"]["session.conversations.list"]["available"].is_null());

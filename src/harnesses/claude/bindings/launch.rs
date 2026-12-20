@@ -79,7 +79,7 @@ pub const LAUNCH: Binding = Binding::new(
     "launch",
     "Launch Claude with composable session controls",
     "claude --help · --settings and --bg",
-    &Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?)))),
+    &Implementation::cli(Target::Global(|args| Ok(Output::Exec(launch(args)?)))),
 )
 .bind(Contract {
     path: "cli launch",

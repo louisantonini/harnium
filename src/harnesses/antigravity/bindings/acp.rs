@@ -5,7 +5,7 @@ use crate::core::Binding;
 const fn stdio(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
     Implementation {
         id: "acp",
-        interface: "ACP stdio",
+        mechanism: crate::core::Mechanism::Stdio,
         custom: false,
         target: Target::Library(handler),
     }

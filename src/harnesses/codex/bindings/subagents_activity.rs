@@ -65,7 +65,7 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
 
 pub const DAEMON_ACTIVITY: &Implementation = &Implementation {
     id: "daemon",
-    interface: "App Server daemon socket",
+    mechanism: crate::core::Mechanism::UnixSocket,
     custom: false,
     target: Target::Socket(SELECTOR),
 };

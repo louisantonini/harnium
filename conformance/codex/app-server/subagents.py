@@ -298,7 +298,7 @@ with codex_fixture.CodexFixture(
     assert entry["implemented"] is True
     assert entry["available"] is True
     assert entry["requires_instance"] is False
-    assert entry["interface"] == "App Server (stdio)"
+    assert entry["implementation"]["mechanism"] == "stdio"
 
     # Positive: direct children of parent_a1 in proj_a (intentionally different cwd=proj_b).
     direct_a1 = run_cli(

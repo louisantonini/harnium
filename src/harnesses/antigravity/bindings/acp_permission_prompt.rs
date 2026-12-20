@@ -55,7 +55,7 @@ const STREAM_SHAPE: Shape =
 const fn acp_stdio(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
     Implementation {
         id: "acp",
-        interface: "ACP stdio",
+        mechanism: crate::core::Mechanism::Stdio,
         custom: false,
         target: Target::Library(handler),
     }

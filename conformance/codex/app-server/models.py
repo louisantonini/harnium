@@ -90,7 +90,7 @@ with codex_fixture.CodexFixture(extra_config=extra_provider) as fixture:
     assert entry["implemented"] is True
     assert entry["available"] is True
     assert entry["requires_instance"] is False
-    assert entry["interface"] == "App Server (stdio)"
+    assert entry["implementation"]["mechanism"] == "stdio"
 
     # Positive: default model list with trace receipt.
     default_run = run_cli(

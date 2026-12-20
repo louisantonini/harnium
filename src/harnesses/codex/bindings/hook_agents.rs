@@ -15,14 +15,14 @@ use clap::ArgMatches;
 
 const APP_SERVER_SUBAGENT_START: &Implementation = &Implementation {
     id: "app-server",
-    interface: "App Server (stdio)",
+    mechanism: crate::core::Mechanism::Stdio,
     custom: false,
     target: Target::Library(register_subagent_start),
 };
 
 const APP_SERVER_SUBAGENT_STOP: &Implementation = &Implementation {
     id: "app-server",
-    interface: "App Server (stdio)",
+    mechanism: crate::core::Mechanism::Stdio,
     custom: false,
     target: Target::Library(register_subagent_stop),
 };

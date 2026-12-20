@@ -22,7 +22,7 @@ macro_rules! live {
             $source,
             &Implementation {
                 id: "inspector",
-                interface: "Bun inspector over private Unix socket",
+                mechanism: crate::core::Mechanism::UnixSocket,
                 custom: true,
                 target: Target::Socket(include_str!($file)),
             },

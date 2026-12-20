@@ -15,7 +15,7 @@ const AUTH_STATUS: Binding = Binding::new(
     "cli.auth.status",
     "Report read-only authentication status without identifying data",
     "claude auth status --help",
-    &Implementation::native(Target::Global(auth_status)),
+    &Implementation::cli(Target::Global(auth_status)),
 )
 .bind(Contract::read(
     "cli auth status",

@@ -1,5 +1,5 @@
 {
-  "cli.mcp.get": {
+  "mcp.get": {
     "source": "claude mcp get --help · <CLAUDE_CONFIG_DIR>/.claude.json · .mcp.json",
     "description": "<NAME> [--project DIR] [--scope local|project|user]  Read redacted local configuration for a named MCP server without connecting or executing commands"
   }

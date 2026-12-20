@@ -5,7 +5,7 @@ pub(super) const BINDING: Binding = Binding::new(
     "cli.plugin.configure",
     "<PLUGIN>  Inspect plugin options and unset values",
     "claude plugin configure --help",
-    &Implementation::native(Target::Global(handle)),
+    &Implementation::cli(Target::Global(handle)),
 )
 .bind(Contract::read(
     "cli plugin configure",

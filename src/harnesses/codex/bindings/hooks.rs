@@ -33,14 +33,14 @@ pub(super) const HOOK_REGISTRATION_RESPONSE: Shape = Shape::Object(&[
 
 const APP_SERVER_SESSION_START: &Implementation = &Implementation {
     id: "app-server",
-    interface: "App Server (stdio)",
+    mechanism: crate::core::Mechanism::Stdio,
     custom: false,
     target: Target::Library(register_session_start),
 };
 
 const APP_SERVER_USER_PROMPT_SUBMIT: &Implementation = &Implementation {
     id: "app-server",
-    interface: "App Server (stdio)",
+    mechanism: crate::core::Mechanism::Stdio,
     custom: false,
     target: Target::Library(register_user_prompt_submit),
 };

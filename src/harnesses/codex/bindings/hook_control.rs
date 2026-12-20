@@ -5,14 +5,14 @@ use clap::ArgMatches;
 
 const APP_SERVER_PRE_TOOL_USE: &Implementation = &Implementation {
     id: "app-server",
-    interface: "App Server (stdio)",
+    mechanism: crate::core::Mechanism::Stdio,
     custom: false,
     target: Target::Library(register_pre_tool_use),
 };
 
 const APP_SERVER_SESSION_END: &Implementation = &Implementation {
     id: "app-server",
-    interface: "App Server (stdio)",
+    mechanism: crate::core::Mechanism::Stdio,
     custom: false,
     target: Target::Library(register_session_end),
 };

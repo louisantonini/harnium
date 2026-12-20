@@ -51,7 +51,7 @@ pub const DISCOVER: Binding = Binding::new(
     "<CLAUDE_CONFIG_DIR>/sessions/*.json · opt-in inspector socket",
     &Implementation {
         id: "sessions-registry",
-        interface: "Claude sessions registry (<CLAUDE_CONFIG_DIR>/sessions/*.json)",
+        mechanism: crate::core::Mechanism::Filesystem,
         custom: false,
         target: Target::Global(handle),
     },

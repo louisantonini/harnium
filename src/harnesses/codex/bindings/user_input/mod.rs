@@ -14,7 +14,7 @@ pub const PENDING: Binding = Binding::new(
     "server->client item/tool/requestUserInput + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::ToolRequestUserInput · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
     &Implementation {
         id: "daemon",
-        interface: "App Server daemon socket",
+        mechanism: crate::core::Mechanism::UnixSocket,
         custom: false,
         target: Target::Socket(daemon::PENDING_SELECTOR),
     },
@@ -31,7 +31,7 @@ pub const REPLY: Binding = Binding::new(
     "server->client item/tool/requestUserInput · app-server-protocol/src/protocol/common.rs#ServerRequest::ToolRequestUserInput · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
     &Implementation {
         id: "daemon",
-        interface: "App Server daemon socket",
+        mechanism: crate::core::Mechanism::UnixSocket,
         custom: false,
         target: Target::Socket(daemon::REPLY_SELECTOR),
     },

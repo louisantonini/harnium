@@ -173,7 +173,7 @@ with codex_fixture.CodexFixture() as fixture:
         assert entry["implemented"] is True, op_name
         assert entry["available"] is True, op_name
         assert entry["requires_instance"] is False, op_name
-        assert entry["interface"] == "App Server (stdio)", op_name
+        assert entry["implementation"]["mechanism"] == "stdio", op_name
 
     # Positive: paged turns recovery (default desc, limit 1 -> page 1 then cursor -> page 2).
     turns_p1 = run_cli(

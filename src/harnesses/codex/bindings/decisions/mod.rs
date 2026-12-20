@@ -14,7 +14,7 @@ pub const PENDING: Binding = Binding::new(
     "server->client item/commandExecution/requestApproval + item/fileChange/requestApproval + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::CommandExecutionRequestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
     &Implementation {
         id: "daemon",
-        interface: "App Server daemon socket",
+        mechanism: crate::core::Mechanism::UnixSocket,
         custom: false,
         target: Target::Socket(daemon::PENDING_SELECTOR),
     },
@@ -31,7 +31,7 @@ pub const COMMAND: Binding = Binding::new(
     "server->client item/commandExecution/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::CommandExecutionRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
     &Implementation {
         id: "daemon",
-        interface: "App Server daemon socket",
+        mechanism: crate::core::Mechanism::UnixSocket,
         custom: false,
         target: Target::Socket(daemon::COMMAND_SELECTOR),
     },
@@ -49,7 +49,7 @@ pub const FILE_CHANGE: Binding = Binding::new(
     "server->client item/fileChange/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
     &Implementation {
         id: "daemon",
-        interface: "App Server daemon socket",
+        mechanism: crate::core::Mechanism::UnixSocket,
         custom: false,
         target: Target::Socket(daemon::FILE_CHANGE_SELECTOR),
     },

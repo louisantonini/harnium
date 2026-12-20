@@ -1,0 +1,10 @@
+{
+  "subagents.activity": {
+    "source": "AGY 1.5.31 · <child>/.system_generated/logs/transcript.jsonl",
+    "description": "Read the latest recorded steps of a registered child without message content"
+  },
+  "subagents.list": {
+    "source": "AGY 1.5.31 · <parent>/.system_generated/subagents/<child>.json",
+    "description": "List direct children recorded by a parent, including idle agents"
+  }
+}

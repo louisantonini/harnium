@@ -18,7 +18,6 @@ Expose each harness’s native interfaces as completely and faithfully as possib
 - Ship one Rust executable with statically compiled adapters.
 - Preserve native interface structure, semantics and guarantees.
 - Expose overlapping interfaces separately. Callers choose the interface.
-- Scope binding IDs to one harness and interface. Each parameter belongs to one command.
 - Identify the harness, interface and binding in execution receipts.
 - Use custom instrumentation only where provider interfaces leave gaps.
 - Keep invocations stateless. Identify inputs, targets and persistent state explicitly.
@@ -26,6 +25,14 @@ Expose each harness’s native interfaces as completely and faithfully as possib
 - Run persistent processes only when the interface requires them.
 - Keep inspection read-only and changes explicit and verifiable.
 - Provide machine-readable discovery, inputs and outputs.
+
+## Interfaces and bindings
+
+An interface groups operations defined by one contract. The harness and interface name scope each binding. The `adapter` interface belongs to harnctl and `process` describes host OS inspection.
+
+A binding exposes an operation or a parameter of its parent command. Its implementation declares the primary access mechanism in `implementation.mechanism`. Parameters inherit the command’s implementation.
+
+The same interface can support multiple access mechanisms. A shared mechanism does not imply a shared contract.
 
 ## Inventory
 

@@ -8,7 +8,7 @@ pub const DISCOVERY: Binding = Binding::new(
     "bindings",
     "Report version, implemented bindings and session availability as JSON",
     "codex --version and adapter registry",
-    &Implementation::native(Target::Global(|_args| {
+    &Implementation::adapter(Target::Global(|_args| {
         let installed = super::installed()?;
         Ok(Output::Json(report(&installed)))
     })),
@@ -25,15 +25,7 @@ pub(crate) fn report(installed: &str) -> Value {
             ),
             Target::Session { .. } => (None, Some("requires an implemented Codex runtime target")),
         };
-        let target = match route.target {
-            Target::Global(_) => "global",
-            Target::Library(_) if route.id == "local-process" => "process",
-            Target::Library(_) => "app_server_stdio",
-            Target::Session { .. } => "listed_instance",
-            Target::Socket(_) => "app_server",
-        };
-        discovery::Access {
-            kind: target,
+        discovery::Availability {
             available: eligible,
             reason,
         }

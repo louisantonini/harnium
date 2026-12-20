@@ -278,7 +278,7 @@ fn bindings_distinguishes_native_account_wide_list_from_acp_project_list() {
     assert_eq!(conv["implemented"], true);
     assert!(conv.get("verified").is_none());
     assert!(conv["available"].is_null());
-    assert_eq!(conv["interface"], "native CLI");
+    assert_eq!(conv["implementation"]["mechanism"], "command");
     assert_eq!(conv["contract"]["effect"], "read");
     assert_eq!(conv["contract"]["command"], "cli conversations list");
     assert_eq!(

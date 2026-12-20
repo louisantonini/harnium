@@ -22,7 +22,7 @@ const COLLABORATION_MODE_LIST_RESPONSE: Shape =
 
 const APP_SERVER_LIST: &Implementation = &Implementation {
     id: "app-server",
-    interface: "App Server (stdio)",
+    mechanism: crate::core::Mechanism::Stdio,
     custom: false,
     target: Target::Library(list),
 };

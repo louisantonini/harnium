@@ -17,7 +17,7 @@ use clap::{Arg, ArgMatches};
 
 pub const APP_SERVER_PRE_COMPACT: &Implementation = &Implementation {
     id: "app-server",
-    interface: "App Server (stdio)",
+    mechanism: crate::core::Mechanism::Stdio,
     custom: false,
     target: Target::Library(register_pre_compact),
 };

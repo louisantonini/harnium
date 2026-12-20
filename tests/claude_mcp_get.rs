@@ -218,7 +218,7 @@ fn reads_redacted_local_project_and_user_servers_without_execution_or_network() 
         body["meta"],
         json!({
             "harness": "claude",
-            "namespace": "config", "binding": "cli.mcp.get",
+            "namespace": "config", "binding": "mcp.get",
             "implementation": "local-config",
             "outcome": "observed"
         })

@@ -108,7 +108,7 @@ args = ["-c", {json.dumps(f"open({str(untrusted_sentinel)!r}, 'w').write('ran')"
     assert entry["implemented"] is True
     assert entry["available"] is True
     assert entry["requires_instance"] is False
-    assert entry["interface"] == "App Server (stdio)"
+    assert entry["implementation"]["mechanism"] == "stdio"
 
     # Positive: empty config with untrusted project config must return empty list and never start untrusted server.
     empty_run = run_cli(

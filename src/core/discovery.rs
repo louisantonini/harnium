@@ -1,8 +1,7 @@
 use super::{Binding, Implementation, Interface, Revision, Target, contract::Effect};
 use serde_json::{Value, json};
 
-pub struct Access {
-    pub kind: &'static str,
+pub struct Availability {
     pub available: Option<bool>,
     pub reason: Option<&'static str>,
 }
@@ -12,7 +11,7 @@ pub fn report(
     installed: &str,
     target: &str,
     interfaces: &[Interface],
-    access: impl Fn(&Binding, &Implementation) -> Access,
+    availability: impl Fn(&Binding, &Implementation) -> Availability,
 ) -> Value {
     let mut report = json!({
         "harness": harness,
@@ -34,10 +33,10 @@ pub fn report(
                 report["commands"][contract.path] = json!(op.name);
             }
             let binding = op.implementation;
-            let mut access = access(op, binding);
+            let mut availability = availability(op, binding);
             if !interface.revision.allows_cli(installed) {
-                access.available = Some(false);
-                access.reason = Some("unsupported CLI revision");
+                availability.available = Some(false);
+                availability.reason = Some("unsupported CLI revision");
             }
             let observation = match op.contract.map(|c| c.effect) {
                 Some(Effect::Read) if matches!(binding.target, Target::Socket(_)) => {
@@ -49,19 +48,19 @@ pub fn report(
             let requires_instance =
                 matches!(binding.target, Target::Session { .. } | Target::Socket(_));
             let implementation = json!({
-                    "id": binding.id, "interface": binding.interface, "custom": binding.custom,
-                    "access": access.kind, "observation": observation,
+                    "id": binding.id, "mechanism": binding.mechanism.name(), "custom": binding.custom,
+                    "observation": observation,
                     "requires_instance": requires_instance,
-                    "available": access.available, "reason": access.reason,
+                    "available": availability.available, "reason": availability.reason,
             });
             let namespace = interface.name;
             report["interfaces"][namespace][op.name] = json!({
                 "namespace": namespace,
                 "source": op.source, "usage": op.usage,
                 "contract": op.contract.map(|s| s.describe()), "parameter": op.parameter,
-                "command": op.command(), "interface": binding.interface,
+                "command": op.command(),
                 "implemented": true,
-                "available": access.available,
+                "available": availability.available,
                 "requires_instance": requires_instance, "implementation": implementation
             });
         }
@@ -79,7 +78,7 @@ mod tests {
     use crate::core::contract::{Contract, Shape};
 
     const fn list(path: &'static str) -> Binding {
-        const IMPL: Implementation = Implementation::native(Target::Global(|_| unreachable!()));
+        const IMPL: Implementation = Implementation::cli(Target::Global(|_| unreachable!()));
         Binding::new("list", "List items", "fixture", &IMPL).bind(Contract::read(
             path,
             Vec::new,
@@ -94,8 +93,7 @@ mod tests {
             Interface::new("two", Revision::Unchecked, &[&[list("two list")]]),
             Interface::new("three", Revision::Package("7"), &[&[list("three list")]]),
         ];
-        let result = report("test", "2", "1", INTERFACES, |_, _| Access {
-            kind: "global",
+        let result = report("test", "2", "1", INTERFACES, |_, _| Availability {
             available: Some(true),
             reason: None,
         });
@@ -132,8 +130,7 @@ mod tests {
             Interface::new("one", Revision::Unchecked, &[&[list("one list")]]),
             Interface::new("two", Revision::Unchecked, &[&[list("two list")]]),
         ];
-        let result = report("test", "1", "1", INTERFACES, |_, _| Access {
-            kind: "global",
+        let result = report("test", "1", "1", INTERFACES, |_, _| Availability {
             available: Some(true),
             reason: None,
         });

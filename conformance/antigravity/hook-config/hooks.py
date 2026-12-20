@@ -64,7 +64,7 @@ print(json.dumps(r))
         (project / "example.txt").write_text(file_token)
         if veto:
             (root / "veto").touch()
-        create = ["hooks", "create", "--project", project]
+        create = ["hook-config", "create", "--project", project]
         run(*create, fail=True)
         run(*create, "--stop", project, fail=True)
         result = run(*create, *args)

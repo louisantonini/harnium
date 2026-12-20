@@ -25,7 +25,6 @@ pub const INTERFACES: &[Interface] = &[
                 session::ATTACH,
                 session::STOP,
                 launch::LAUNCH,
-                bindings::conversation::quota::BINDING,
             ],
             launch::CONTROLS,
             bindings::print::BINDINGS,
@@ -33,6 +32,11 @@ pub const INTERFACES: &[Interface] = &[
             bindings::settings::BINDINGS,
             bindings::administration::BINDINGS,
         ],
+    ),
+    Interface::new(
+        "stream-json",
+        Revision::ExactCli(TARGET),
+        &[&[bindings::conversation::quota::BINDING]],
     ),
     Interface::new(
         "runtime",

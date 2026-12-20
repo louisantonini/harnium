@@ -6,7 +6,7 @@ pub(super) const BINDING: Binding = Binding::new(
     "cli.plugin.tag.preview",
     "[PATH] [--force] [--message MSG] [--remote NAME]  Preview a plugin release tag",
     "claude plugin tag --help · --dry-run",
-    &Implementation::native(Target::Global(handle)),
+    &Implementation::cli(Target::Global(handle)),
 )
 .bind(Contract::read(
     "cli plugin tag preview",

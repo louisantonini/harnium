@@ -5,7 +5,7 @@ pub(super) const BINDING: Binding = Binding::new(
     "cli.auto-mode.config",
     "Read effective auto mode rules as JSON",
     "claude auto-mode config --help",
-    &Implementation::native(Target::Global(handle)),
+    &Implementation::cli(Target::Global(handle)),
 )
 .bind(Contract::read(
     "cli auto-mode config",

@@ -191,7 +191,7 @@ def verify_real_cli(root: Path) -> None:
             "CLAUDE_CODE_SUBSCRIPTION_TYPE": "max",
         }
         proxy.requests.clear()
-        plan_res = run_sandboxed(["cli", "account", "usage", "--project", str(project)], cwd=root, env=plan_env)
+        plan_res = run_sandboxed(["stream-json", "account", "usage", "--project", str(project)], cwd=root, env=plan_env)
         assert plan_res.returncode == 0, (plan_res.returncode, plan_res.stderr, plan_res.stdout)
         assert plan_res.stderr == "", plan_res.stderr
         assert ("GET", "/api/oauth/usage") in proxy.requests, proxy.requests
@@ -200,8 +200,8 @@ def verify_real_cli(root: Path) -> None:
         plan_body = json.loads(plan_res.stdout)
         assert plan_body["meta"] == {
             "harness": "claude",
-            "namespace": "cli", "binding": "usage",
-            "implementation": "cli",
+            "namespace": "stream-json", "binding": "usage",
+            "implementation": "stream-json",
             "outcome": "observed",
         }, plan_body
         assert plan_body["result"] == {
@@ -236,7 +236,7 @@ def verify_real_cli(root: Path) -> None:
         }
         proxy.requests.clear()
         no_plan_res = run_sandboxed(
-            ["cli", "account", "usage", "--project", str(project)], cwd=root, env=no_plan_env
+            ["stream-json", "account", "usage", "--project", str(project)], cwd=root, env=no_plan_env
         )
         assert no_plan_res.returncode == 0, (no_plan_res.returncode, no_plan_res.stderr, no_plan_res.stdout)
         assert no_plan_res.stderr == "", no_plan_res.stderr
@@ -244,8 +244,8 @@ def verify_real_cli(root: Path) -> None:
         no_plan_body = json.loads(no_plan_res.stdout)
         assert no_plan_body["meta"] == {
             "harness": "claude",
-            "namespace": "cli", "binding": "usage",
-            "implementation": "cli",
+            "namespace": "stream-json", "binding": "usage",
+            "implementation": "stream-json",
             "outcome": "observed",
         }, no_plan_body
         assert no_plan_body["result"] == {
@@ -255,7 +255,7 @@ def verify_real_cli(root: Path) -> None:
         }, no_plan_body
 
         # Also verify without --project and confirm no session transcripts persisted.
-        cwd_res = run_sandboxed(["cli", "account", "usage"], cwd=project, env=no_plan_env)
+        cwd_res = run_sandboxed(["stream-json", "account", "usage"], cwd=project, env=no_plan_env)
         assert cwd_res.returncode == 0, (cwd_res.returncode, cwd_res.stderr)
         assert json.loads(cwd_res.stdout)["result"] == no_plan_body["result"]
         assert not (config / "projects").exists() or list((config / "projects").rglob("*.jsonl")) == []
@@ -265,16 +265,16 @@ def verify_real_cli(root: Path) -> None:
         assert caps_res.returncode == 0, (caps_res.returncode, caps_res.stderr)
         caps = json.loads(caps_res.stdout)["result"]
         assert caps["version_match"], caps["installed_version"]
-        assert caps["commands"]["cli account usage"] == "usage", caps["commands"]
-        usage_cap = caps["interfaces"]["cli"]["usage"]
+        assert caps["commands"]["stream-json account usage"] == "usage", caps["commands"]
+        usage_cap = caps["interfaces"]["stream-json"]["usage"]
         assert usage_cap["implemented"] is True, usage_cap
         assert usage_cap["available"] is True, usage_cap
-        assert usage_cap["command"] == "cli account usage", usage_cap
-        assert usage_cap["implementation"]["id"] == "cli", usage_cap
+        assert usage_cap["command"] == "stream-json account usage", usage_cap
+        assert usage_cap["implementation"]["id"] == "stream-json", usage_cap
 
         # 4. Help and strict input/scope safeguards fail closed.
-        help_res = run_sandboxed(["cli", "account", "usage", "--help"], cwd=project, env=no_plan_env)
-        assert help_res.returncode == 0 and "cli account usage" in help_res.stdout, help_res.stdout
+        help_res = run_sandboxed(["stream-json", "account", "usage", "--help"], cwd=project, env=no_plan_env)
+        assert help_res.returncode == 0 and "stream-json account usage" in help_res.stdout, help_res.stdout
         for bad_args in (
             ("--bogus",),
             ("extra-positional",),
@@ -283,7 +283,7 @@ def verify_real_cli(root: Path) -> None:
             ("--project", str(regular_file)),
             ("--project", str(project), "--project", str(project)),
         ):
-            bad = run_sandboxed(["cli", "account", "usage", *bad_args], cwd=project, env=no_plan_env)
+            bad = run_sandboxed(["stream-json", "account", "usage", *bad_args], cwd=project, env=no_plan_env)
             assert bad.returncode != 0 and not bad.stdout, (bad_args, bad.returncode, bad.stdout, bad.stderr)
     finally:
         proxy.close()
@@ -335,7 +335,7 @@ elif mode == "error":
     }
     for mode in ("inconsistent", "error", "missing"):
         bad = subprocess.run(
-            ["sandbox-exec", "-p", SANDBOX_PROFILE, str(binary), "claude", "cli", "account", "usage"],
+            ["sandbox-exec", "-p", SANDBOX_PROFILE, str(binary), "claude", "stream-json", "account", "usage"],
             cwd=mock_dir,
             env={**mock_env, "MOCK_QUOTA_MODE": mode},
             stdin=subprocess.DEVNULL,

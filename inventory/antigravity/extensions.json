@@ -19,20 +19,8 @@
     "source": "agy-customizations/SKILL.md; agy-customizations/docs/skills.md; language_server/backend/skills.go",
     "description": "Discover skills (SKILL.md, .agents/skills, ~/.gemini/config/skills, ~/.agents/skills, skills.json, plugin skills/) for progressive-disclosure model injection"
   },
-  "extensions.workflow.run": {
-    "source": "cortex/core/tools/runworkflow",
-    "description": "Execute Python multi-agent workflow orchestration scripts via the run_workflow tool"
-  },
   "extensions.workflows.register": {
     "source": "cortex/slashcommands/slash_commands.go#GetWorkflowSlashCommands",
     "description": "Discover legacy Markdown workflows from .agents/workflows/*.md, ~/.gemini/config/workflows/*.md, and workflows.json"
-  },
-  "subagents.activity": {
-    "source": "AGY 1.5.31 · <child>/.system_generated/logs/transcript.jsonl",
-    "description": "Read the latest recorded steps of a registered child without message content"
-  },
-  "subagents.list": {
-    "source": "AGY 1.5.31 · <parent>/.system_generated/subagents/<child>.json",
-    "description": "List direct children recorded by a parent, including idle agents"
   }
 }

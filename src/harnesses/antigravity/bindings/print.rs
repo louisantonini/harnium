@@ -8,7 +8,7 @@ pub const BINDINGS: &[Binding] = &[Binding::new(
     "launch.print",
     "Run a single prompt non-interactively and print the response",
     "agy --help · --print, --output-format, --print-timeout",
-    &Implementation::native(Target::Library(print)),
+    &Implementation::cli(Target::Library(print)),
 )
 .bind(Contract {
     path: "cli print",

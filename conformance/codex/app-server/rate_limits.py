@@ -315,7 +315,7 @@ try:
         assert entry["implemented"] is True
         assert entry["available"] is True
         assert entry["requires_instance"] is False
-        assert entry["interface"] == "App Server (stdio)"
+        assert entry["implementation"]["mechanism"] == "stdio"
 
         # Positive: default rate-limits read with trace receipt.
         server.clear_requests()

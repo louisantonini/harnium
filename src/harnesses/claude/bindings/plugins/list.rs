@@ -5,7 +5,7 @@ pub(super) const BINDING: Binding = Binding::new(
     "cli.plugin.list",
     "[--data-size [PLUGIN]]  List installed plugins as JSON",
     "claude plugin list --help",
-    &Implementation::native(Target::Global(list)),
+    &Implementation::cli(Target::Global(list)),
 )
 .bind(Contract::read(
     "cli plugin list",

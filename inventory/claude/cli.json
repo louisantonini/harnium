@@ -526,9 +526,5 @@
   "stop": {
     "source": "claude stop --help · /stop",
     "description": "ID  Stop a background session"
-  },
-  "usage": {
-    "source": "claude -p --input-format stream-json --output-format stream-json (get_usage)",
-    "description": "[--project DIR]  Read account plan quota and rate-limit utilization via non-UI get_usage control request without running a model turn"
   }
 }

@@ -6,7 +6,7 @@ pub(super) const BINDING: Binding = Binding::new(
     "cli.plugin.prune.preview",
     "[--scope user|project|local]  Preview unneeded automatic dependencies",
     "claude plugin prune --help · --dry-run",
-    &Implementation::native(Target::Global(handle)),
+    &Implementation::cli(Target::Global(handle)),
 )
 .bind(Contract::read(
     "cli plugin prune preview",

@@ -6,7 +6,7 @@ pub(super) const BINDING: Binding = Binding::new(
     "cli.plugin.validate",
     "PATH [--strict] [--profile NAME]  Validate manifests or a directory of plugin components as JSON",
     "claude plugin validate --help",
-    &Implementation::native(Target::Global(handle)),
+    &Implementation::cli(Target::Global(handle)),
 ).bind(Contract{path:"cli plugin validate",args:||vec![positional("PATH"),flag("strict"),option("profile","NAME")],effect:Effect::Read,response:Response::Native("JSON and validation exit status")});
 
 fn handle(args: &[String]) -> Result<Output> {

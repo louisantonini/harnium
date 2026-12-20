@@ -72,7 +72,7 @@ if name == "PreInvocation":
 print("{}")
 """)
     hook.chmod(0o700)
-    run("hooks", "create", "--project", project, "--session-start", hook,
+    run("hook-config", "create", "--project", project, "--session-start", hook,
         "--pre-invocation", hook, "--post-invocation", hook, "--stop", hook)
 
     def events():

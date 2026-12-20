@@ -466,9 +466,9 @@ fn bindings_help_and_invalid_paths_cover_all_interface_prefixes() {
         &["cli", "launch", "--help"],
         &["acp", "turn", "start", "--help"],
         &["acp", "turn", "events", "--help"],
-        &["hooks", "create", "--help"],
+        &["hook-config", "create", "--help"],
         &["hooks", "subagent", "events", "--help"],
-        &["files", "subagent", "list", "--help"],
+        &["conversation", "subagent", "list", "--help"],
         &["process", "instance", "list", "--help"],
     ] {
         let mut args = vec!["antigravity"];

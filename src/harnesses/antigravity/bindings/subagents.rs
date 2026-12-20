@@ -42,7 +42,7 @@ fn parent_args() -> Vec<Arg> {
 const fn local(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
     Implementation {
         id: "agy-files",
-        interface: "AGY conversation metadata on disk",
+        mechanism: crate::core::Mechanism::Filesystem,
         custom: true,
         target: Target::Library(handler),
     }
@@ -65,7 +65,7 @@ pub const BINDINGS: &[Binding] = &[
         &local(list),
     )
     .bind(Contract::read(
-        "files subagent list",
+        "conversation subagent list",
         parent_args,
         Shape::Object(&[
             ("parent", Shape::String),
@@ -79,7 +79,7 @@ pub const BINDINGS: &[Binding] = &[
         &local(activity),
     )
     .bind(Contract::read(
-        "files subagent activity",
+        "conversation subagent activity",
         activity_args,
         Shape::Object(&[
             ("parent", Shape::String),
@@ -88,25 +88,23 @@ pub const BINDINGS: &[Binding] = &[
         ]),
     )),
 ];
-pub const HOOKS: &[Binding] = &[
-    Binding::new(
-        "subagents.events",
-        "Filter AGY hook payloads on stdin by root and emit descendant lifecycle events as NDJSON",
-        "AGY 1.5.31 · hooks.json · conversationId, rootConversationId, hookEventName, fullyIdle",
-        &Implementation {
-            id: "agy-hook-input",
-            interface: "Native AGY hook JSON on stdin",
-            custom: false,
-            target: Target::Library(events),
-        },
-    )
-    .bind(Contract {
-        path: "hooks subagent events",
-        args: || vec![option("root", "ID").required(true)],
-        effect: Effect::Observe,
-        response: Response::Stream(EVENT),
-    }),
-];
+pub const HOOKS: &[Binding] = &[Binding::new(
+    "subagents.events",
+    "Filter AGY hook payloads on stdin by root and emit descendant lifecycle events as NDJSON",
+    "AGY 1.5.31 · hooks.json · conversationId, rootConversationId, hookEventName, fullyIdle",
+    &Implementation {
+        id: "agy-hook-input",
+        mechanism: crate::core::Mechanism::Stdin,
+        custom: false,
+        target: Target::Library(events),
+    },
+)
+.bind(Contract {
+    path: "hooks subagent events",
+    args: || vec![option("root", "ID").required(true)],
+    effect: Effect::Observe,
+    response: Response::Stream(EVENT),
+})];
 
 fn id<'a>(m: &'a ArgMatches, k: &str) -> Result<&'a str> {
     m.get_one::<String>(k)

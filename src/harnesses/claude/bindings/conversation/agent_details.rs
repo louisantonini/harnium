@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 const IMPLEMENTATION: &Implementation = &Implementation {
     id: "inspector",
-    interface: "Bun inspector over private Unix socket",
+    mechanism: crate::core::Mechanism::UnixSocket,
     custom: true,
     target: Target::Socket(include_str!("agent_details.js")),
 };

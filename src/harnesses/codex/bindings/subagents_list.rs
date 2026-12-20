@@ -42,7 +42,7 @@ pub(super) const RESPONSE_SHAPE: Shape = Shape::Object(&[
 
 pub(super) const APP_SERVER_LIST: &Implementation = &Implementation {
     id: "app-server",
-    interface: "App Server (stdio)",
+    mechanism: crate::core::Mechanism::Stdio,
     custom: false,
     target: Target::Library(list),
 };

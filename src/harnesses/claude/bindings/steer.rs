@@ -21,7 +21,7 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
 
 const STEER_IMPLEMENTATION: &Implementation = &Implementation {
     id: "inspector",
-    interface: "Bun inspector over private Unix socket",
+    mechanism: crate::core::Mechanism::UnixSocket,
     custom: true,
     target: Target::Socket(include_str!("steer.js")),
 };

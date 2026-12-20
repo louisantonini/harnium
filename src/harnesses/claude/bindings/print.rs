@@ -90,7 +90,7 @@ pub const PRINT: Binding = Binding::new(
     "cli.print",
     "Run a prompt noninteractively and return the formatted result",
     "claude --help · --print --output-format --json-schema --max-budget-usd --no-session-persistence",
-    &Implementation::native(Target::Global(run_print)),
+    &Implementation::cli(Target::Global(run_print)),
 )
 .bind(Contract {
     path: "cli print",
@@ -103,7 +103,7 @@ pub const PRINT_STREAM: Binding = Binding::new(
     "cli.print.stream",
     "Stream prompt events and partial responses noninteractively as NDJSON",
     "claude --help · --print --output-format=stream-json --verbose --include-partial-messages --include-hook-events --forward-subagent-text",
-    &Implementation::native(Target::Global(run_stream)),
+    &Implementation::cli(Target::Global(run_stream)),
 )
 .bind(Contract {
     path: "cli print stream",

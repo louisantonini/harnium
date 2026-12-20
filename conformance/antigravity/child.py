@@ -63,7 +63,7 @@ print(json.dumps(r))
     handler.chmod(0o700)
     args = [v for k in ("session-start", "pre-invocation", "post-invocation", "stop", "pre-tool-use")
             for v in ("--" + k, handler)]
-    subprocess.run([*cli, "hooks", "create", "--project", project, *args], cwd=root,
+    subprocess.run([*cli, "hook-config", "create", "--project", project, *args], cwd=root,
                    capture_output=True, timeout=15, check=True)
     token = "SAIL" + uuid.uuid4().hex[:8]
     prompt = ("Use invoke_subagent once to start exactly one Gemini Hydrogen (Low) child in the inherited workspace. "

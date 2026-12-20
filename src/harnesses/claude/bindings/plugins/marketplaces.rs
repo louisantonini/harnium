@@ -5,7 +5,7 @@ pub(super) const BINDING: Binding = Binding::new(
     "cli.plugin.marketplace.list",
     "List registered marketplaces as JSON",
     "claude plugin marketplace list --help",
-    &Implementation::native(Target::Global(handle)),
+    &Implementation::cli(Target::Global(handle)),
 )
 .bind(Contract::read(
     "cli plugin marketplace list",

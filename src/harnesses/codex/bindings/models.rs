@@ -35,7 +35,7 @@ const MODEL_LIST_RESPONSE: Shape = Shape::Object(&[
 
 const APP_SERVER_LIST: &Implementation = &Implementation {
     id: "app-server",
-    interface: "App Server (stdio)",
+    mechanism: crate::core::Mechanism::Stdio,
     custom: false,
     target: Target::Library(list),
 };

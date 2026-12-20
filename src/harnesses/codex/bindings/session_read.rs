@@ -46,7 +46,7 @@ const THREAD_READ_RESPONSE: Shape = Shape::Object(&[("thread", THREAD)]);
 const fn app_server_impl(handle: fn(&ArgMatches) -> Result<Output>) -> Implementation {
     Implementation {
         id: "app-server",
-        interface: "App Server (stdio)",
+        mechanism: crate::core::Mechanism::Stdio,
         custom: false,
         target: Target::Library(handle),
     }

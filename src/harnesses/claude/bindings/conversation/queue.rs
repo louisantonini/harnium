@@ -7,7 +7,7 @@ use serde_json::json;
 
 const QUEUE_SUBMIT_IMPLEMENTATION: &Implementation = &Implementation {
     id: "inspector",
-    interface: "Bun inspector over private Unix socket",
+    mechanism: crate::core::Mechanism::UnixSocket,
     custom: true,
     target: Target::Socket(include_str!("queue_submit.js")),
 };

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 pub(super) const IMPLEMENTATION: &Implementation = &Implementation {
     id: "inspector",
-    interface: "Bun inspector over private Unix socket",
+    mechanism: crate::core::Mechanism::UnixSocket,
     custom: true,
     target: Target::Socket(include_str!("control.js")),
 };
@@ -82,7 +82,7 @@ pub const OBSERVE: Binding = Binding::new(
 
 const QUEUE_OBSERVE_IMPLEMENTATION: &Implementation = &Implementation {
     id: "inspector",
-    interface: "Bun inspector over private Unix socket",
+    mechanism: crate::core::Mechanism::UnixSocket,
     custom: true,
     target: Target::Socket(include_str!("queue_observe.js")),
 };
@@ -115,7 +115,7 @@ pub const QUEUE_OBSERVE: Binding = Binding::new(
 
 const SUBAGENTS_OBSERVE_IMPLEMENTATION: &Implementation = &Implementation {
     id: "inspector",
-    interface: "Bun inspector over private Unix socket",
+    mechanism: crate::core::Mechanism::UnixSocket,
     custom: true,
     target: Target::Socket(include_str!("subagents_observe.js")),
 };
