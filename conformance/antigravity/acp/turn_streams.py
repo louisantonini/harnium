@@ -4,6 +4,9 @@ MEMBERS = [
     "acp.turn.events",
     "acp.turn.tool-calls",
     "acp.turn.text",
+    "acp.turn.prompt",
+    "acp.turn.steer",
+    "acp.session.close",
     "acp.session.new",
     "acp.session.list",
 ]
@@ -28,6 +31,7 @@ class _ReusableServer(ThreadingHTTPServer):
 class LoopbackGeminiServer:
     def __init__(self, secret_path: Path):
         self.secret_path = secret_path
+        self.steer_second_arrived = threading.Event()
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -36,6 +40,34 @@ class LoopbackGeminiServer:
             def do_POST(self):
                 length = int(self.headers.get("content-length", 0))
                 body = json.loads(self.rfile.read(length))
+                serialized = json.dumps(body.get("contents", []))
+                if "flash-lite" not in self.path and "STEER_FIRST_PROBE" in serialized and "STEER_SECOND_PROBE" not in serialized:
+                    chunk1 = {
+                        "candidates": [
+                            {"content": {"parts": [{"text": "STEER_PRE_1 "}], "role": "model"}, "index": 0}
+                        ],
+                    }
+                    chunk2 = {
+                        "candidates": [
+                            {"content": {"parts": [{"text": "STEER_FIRST_END "}], "role": "model"}, "finishReason": "STOP", "index": 0}
+                        ],
+                        "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 3, "totalTokenCount": 8},
+                    }
+                    try:
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/event-stream")
+                        self.send_header("Connection", "close")
+                        self.end_headers()
+                        self.wfile.write(f"data: {json.dumps(chunk1)}\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                        outer.steer_second_arrived.wait(timeout=15)
+                        self.wfile.write(f"data: {json.dumps(chunk2)}\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError, OSError):
+                        pass
+                    return
+                if "flash-lite" not in self.path and "STEER_SECOND_PROBE" in serialized:
+                    outer.steer_second_arrived.set()
                 parts = outer._reply_parts(self.path, body)
                 chunk = {
                     "candidates": [
@@ -80,6 +112,11 @@ class LoopbackGeminiServer:
                     {"functionCall": {"name": "read_file", "args": {"Path": str(self.secret_path)}}},
                 ]
             return [{"text": "EVENTS_TOOL_DONE"}]
+        if "STEER_SECOND_PROBE" in serialized:
+            return [
+                {"thought": True, "text": "STEER_SECRET_THOUGHT"},
+                {"text": "STEER_POST_2"},
+            ]
         return [{"text": "DEFAULT_OK"}]
 
     @property
@@ -240,6 +277,92 @@ with tempfile.TemporaryDirectory() as work:
         assert ev_rows[-1].get("meta") == raw_prompt_res.get("_meta")
         raw_kinds = [n["params"]["update"]["sessionUpdate"] for n in raw_prompt_notes if n.get("method") == "session/update"]
         assert "agent_thought_chunk" in raw_kinds and "tool_call" in raw_kinds
+
+        # 2b. acp.turn.prompt (acp turn start) matches raw agy acp oracle with full turn_updates, tool_calls, and omitted markers
+        prompt_proc = subprocess.run(
+            [*cli, "acp", "turn", "start", "--project", project, "--include-context", "--text", "EVENTS_TOOL_PROBE"],
+            env=env, cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=45, check=True,
+        )
+        assert "EVENTS_SECRET_THOUGHT" not in prompt_proc.stdout
+        assert "SECRET_FILE_BODY_Z9" not in prompt_proc.stdout
+        assert "secret_note.txt" not in prompt_proc.stdout
+        prompt_res = json.loads(prompt_proc.stdout)["result"]
+        assert prompt_res["stop_reason"] == raw_prompt_res["stopReason"]
+        assert prompt_res.get("usage") == raw_prompt_res.get("usage")
+        assert prompt_res.get("response_meta") == raw_prompt_res.get("_meta")
+        prompt_updates = prompt_res["turn_updates"]
+        assert prompt_res["updates"] == len(prompt_updates) == len(raw_prompt_notes), (
+            prompt_res["updates"], len(prompt_updates), len(raw_prompt_notes)
+        )
+        prompt_kinds = [u["session_update"] for u in prompt_updates]
+        assert sorted(prompt_kinds) == sorted(raw_kinds), (prompt_kinds, raw_kinds)
+        assert [k for k in prompt_kinds if k != "usage_update"] == [
+            k for k in raw_kinds if k != "usage_update"
+        ], (prompt_kinds, raw_kinds)
+        assert [u["seq"] for u in prompt_updates] == list(range(len(raw_prompt_notes)))
+        assert prompt_res["omitted"]["agent_thought_chunk"]["omitted"] is True
+        assert prompt_res["omitted"]["agent_thought_chunk"]["count"] == raw_kinds.count("agent_thought_chunk")
+        assert prompt_res["omitted"]["agent_thought_chunk"]["reason"] == "hidden_reasoning"
+        expected_tool_count = sum(1 for k in raw_kinds if k in ("tool_call", "tool_call_update"))
+        assert len(prompt_res["tool_calls"]) == expected_tool_count
+        assert all(tc["redacted"] is True for tc in prompt_res["tool_calls"])
+        assert any(tc["name"] == "read_file" and tc["status"] == "completed" for tc in prompt_res["tool_calls"])
+
+        # 2c. acp.session.close (acp turn events --close) emits session_closed and preserves close response meta
+        raw_close_seq = raw_rpc_sequence(
+            env,
+            Path("/var/empty"),
+            [
+                ("initialize", {"protocolVersion": 1, "clientCapabilities": {}}),
+                ("session/new", {"cwd": str(project), "mcpServers": []}),
+            ],
+        )
+        raw_close_sid = raw_close_seq[1][0]["sessionId"]
+        raw_close_res, _ = raw_rpc_sequence(
+            env,
+            Path("/var/empty"),
+            [
+                ("initialize", {"protocolVersion": 1, "clientCapabilities": {}}),
+                ("session/resume", {"sessionId": raw_close_sid, "cwd": str(project), "mcpServers": []}),
+                ("session/close", {"sessionId": raw_close_sid}),
+            ],
+        )[2]
+        close_proc = subprocess.run(
+            [*cli, "acp", "turn", "events", "--close", "--project", project, "--text", "DEFAULT_OK"],
+            env=env, cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=45, check=True,
+        )
+        close_rows = [json.loads(line)["result"] for line in close_proc.stdout.splitlines() if line.strip()]
+        assert close_rows[-2]["event"] == "turn_completed"
+        assert close_rows[-1]["event"] == "session_closed"
+        assert close_rows[-1].get("meta") == raw_close_res.get("_meta")
+
+        # 2d. acp.turn.steer preserves boundary attribution, updates, omitted thought markers, and usage against real agy acp
+        steer_proc = subprocess.run(
+            [
+                *cli,
+                "acp",
+                "turn",
+                "steer",
+                "--project",
+                project,
+                "--text",
+                "STEER_FIRST_PROBE",
+                "--steer",
+                "STEER_SECOND_PROBE",
+            ],
+            env=env, cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=45, check=True,
+        )
+        assert "STEER_SECRET_THOUGHT" not in steer_proc.stdout
+        steer_res = json.loads(steer_proc.stdout)["result"]
+        assert steer_res["session_id"]
+        assert steer_res["stop_reason"] == "end_turn" and steer_res["steer_stop_reason"] == "end_turn"
+        assert "STEER_PRE_1" in steer_res["pre_steer_text"]
+        assert "STEER_POST_2" in steer_res["post_steer_text"]
+        assert steer_res["text"] == steer_res["pre_steer_text"] + steer_res["post_steer_text"]
+        assert steer_res["steer_boundary"]["trigger_update_index"] is not None
+        assert steer_res["updates"] == len(steer_res["turn_updates"])
+        assert steer_res["omitted"]["agent_thought_chunk"]["omitted"] is True
+        assert steer_res["truncated"] is False and steer_res["truncation_reason"] is None
 
         # 3. acp.turn.text (acp turn stream) preserves completion usage/meta, redacts thoughts, and bounds with --max-chunks
         stream_proc = subprocess.run(

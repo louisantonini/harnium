@@ -738,7 +738,14 @@ impl SessionUpdate {
                 let content = obj.get("content").ok_or_else(|| {
                     TurnError::MalformedFrame("agent_message_chunk missing `content`".into())
                 })?;
-                Ok(Self::AgentMessageChunk(ContentBlock::from_json(content)?))
+                let block = ContentBlock::from_json(content)?;
+                if obj.get("thought") == Some(&Value::Bool(true))
+                    || content.get("thought") == Some(&Value::Bool(true))
+                {
+                    Ok(Self::AgentThoughtChunk(block))
+                } else {
+                    Ok(Self::AgentMessageChunk(block))
+                }
             }
             "agent_thought_chunk" => {
                 let content = obj.get("content").ok_or_else(|| {

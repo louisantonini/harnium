@@ -1,13 +1,16 @@
-use super::super::super::interfaces::acp::StreamControl;
+use super::super::super::interfaces::acp::{SteerPhase, StreamControl};
 use super::super::acp_turn::{PromptResponse, SessionUpdate};
 use super::redact;
 use super::{
-    Connection, PromptRequest, SessionNewRequest, SessionResumeRequest, arg, configure,
-    project_args, stdio,
+    Connection, LiveTurnUpdateCollector, PromptRequest, SessionNewRequest, SessionResumeRequest,
+    arg, configure, project_args, stdio,
 };
 use crate::core::{Binding, Output, Result, contract::*};
 use clap::ArgMatches;
 use serde_json::json;
+
+const MAX_STEER_TEXT_BYTES: usize = 4 * 1024 * 1024;
+const MAX_STEER_UPDATES: usize = 65_536;
 
 pub(super) const BINDING: Binding = Binding::new(
     "acp.turn.steer",
@@ -35,6 +38,21 @@ pub(super) const BINDING: Binding = Binding::new(
         ("stop_reason", Shape::String),
         ("steer_stop_reason", Shape::String),
         ("text", Shape::String),
+        ("pre_steer_text", Shape::String),
+        ("post_steer_text", Shape::String),
+        ("concurrent_text", Shape::String),
+        ("post_initial_reply_text", Shape::String),
+        (
+            "steer_boundary",
+            Shape::Object(&[
+                ("trigger_update_index", Shape::Nullable(&Shape::Integer)),
+                ("post_steer_start_index", Shape::Nullable(&Shape::Integer)),
+                (
+                    "post_initial_reply_start_index",
+                    Shape::Nullable(&Shape::Integer),
+                ),
+            ]),
+        ),
         ("usage", Shape::Nullable(&Shape::Any)),
         ("steer_usage", Shape::Nullable(&Shape::Any)),
         ("response_meta", Shape::Nullable(&Shape::Any)),
@@ -51,8 +69,43 @@ pub(super) const BINDING: Binding = Binding::new(
         ),
         ("usage_updates", Shape::Array(&Shape::Any)),
         ("updates", Shape::Integer),
+        ("turn_updates", Shape::Array(&Shape::Any)),
+        ("tool_calls", Shape::Array(&Shape::Any)),
+        ("omitted", Shape::Object(&[])),
+        ("truncated", Shape::Boolean),
+        ("truncation_reason", Shape::Nullable(&Shape::String)),
     ])),
 });
+
+fn truncate_utf8(s: &str, max: usize) -> &str {
+    if s.len() <= max {
+        return s;
+    }
+    let mut end = max;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
+fn push_bounded_text(
+    output: &mut String,
+    phase_buf: &mut String,
+    post_steer_buf: Option<&mut String>,
+    chunk: &str,
+) -> bool {
+    let remaining = MAX_STEER_TEXT_BYTES.saturating_sub(output.len());
+    if remaining == 0 {
+        return true;
+    }
+    let slice = truncate_utf8(chunk, remaining);
+    output.push_str(slice);
+    phase_buf.push_str(slice);
+    if let Some(post) = post_steer_buf {
+        post.push_str(slice);
+    }
+    slice.len() < chunk.len()
+}
 
 fn run(m: &ArgMatches) -> Result<Output> {
     let text = arg(m, "text")?;
@@ -85,32 +138,98 @@ fn run(m: &ArgMatches) -> Result<Output> {
     };
     let settings = configure(&mut c, &id, options.unwrap_or_default(), m)?;
     let mut output = String::new();
+    let mut pre_steer_text = String::new();
+    let mut post_steer_text = String::new();
+    let mut concurrent_text = String::new();
+    let mut post_initial_reply_text = String::new();
     let mut updates = 0usize;
     let mut usage_updates = Vec::new();
-    let (first, second) = c.runtime.client_mut().steered_prompt(
+    let mut collector = LiveTurnUpdateCollector::new(Some(MAX_STEER_UPDATES));
+    let mut trigger_update_index: Option<usize> = None;
+    let mut post_steer_start_index: Option<usize> = None;
+    let mut post_initial_reply_start_index: Option<usize> = None;
+    let mut truncation_reason: Option<&'static str> = None;
+    let mut parse_error: Option<String> = None;
+
+    let (first, second) = c.runtime.client_mut().steered_prompt_with_phase(
         PromptRequest::text(&id, text)?.to_params_json(),
         PromptRequest::text(&id, steer)?.to_params_json(),
-        |note| {
+        |note, phase| {
             if let Some(u) = note.as_session_update()
                 && u.session_id.as_deref() == Some(&id)
             {
+                let seq = updates;
                 updates += 1;
-                if let Ok(SessionUpdate::UsageUpdate(usage)) = SessionUpdate::from_json(&u.update) {
-                    usage_updates.push(redact::sanitize_json(&usage.raw).0);
-                }
-                if let Some(chunk) = u.text_chunk()
-                    && u.update.get("thought") != Some(&serde_json::Value::Bool(true))
-                    && u.update.pointer("/content/thought") != Some(&serde_json::Value::Bool(true))
+                if phase == SteerPhase::PreSteer
+                    && matches!(
+                        u.kind.as_deref(),
+                        Some("agent_message_chunk" | "agent_thought_chunk")
+                    )
+                    && trigger_update_index.is_none()
                 {
-                    if output.len() + chunk.len() > 4 * 1024 * 1024 {
+                    trigger_update_index = Some(seq);
+                }
+                if phase != SteerPhase::PreSteer && post_steer_start_index.is_none() {
+                    post_steer_start_index = Some(seq);
+                }
+                if phase == SteerPhase::PostInitialReply && post_initial_reply_start_index.is_none()
+                {
+                    post_initial_reply_start_index = Some(seq);
+                }
+                match SessionUpdate::from_json(&u.update) {
+                    Ok(parsed) => {
+                        if let SessionUpdate::UsageUpdate(usage) = &parsed {
+                            usage_updates.push(redact::sanitize_json(&usage.raw).0);
+                        }
+                        if let SessionUpdate::AgentMessageChunk(block) = &parsed
+                            && let Some(chunk) = block.as_text()
+                        {
+                            let hit_cap = match phase {
+                                SteerPhase::PreSteer => {
+                                    push_bounded_text(&mut output, &mut pre_steer_text, None, chunk)
+                                }
+                                SteerPhase::Concurrent => push_bounded_text(
+                                    &mut output,
+                                    &mut concurrent_text,
+                                    Some(&mut post_steer_text),
+                                    chunk,
+                                ),
+                                SteerPhase::PostInitialReply => push_bounded_text(
+                                    &mut output,
+                                    &mut post_initial_reply_text,
+                                    Some(&mut post_steer_text),
+                                    chunk,
+                                ),
+                                SteerPhase::PostSteerReply => push_bounded_text(
+                                    &mut output,
+                                    &mut post_steer_text,
+                                    None,
+                                    chunk,
+                                ),
+                            };
+                            if hit_cap && truncation_reason.is_none() {
+                                truncation_reason = Some("max_text_bytes");
+                            }
+                        }
+                        collector.push(seq, &parsed, Some(phase.as_str()));
+                        if collector.updates_truncated && truncation_reason.is_none() {
+                            truncation_reason = Some("max_updates");
+                        }
+                    }
+                    Err(err) => {
+                        if parse_error.is_none() {
+                            parse_error = Some(err.to_string());
+                        }
                         return StreamControl::Stop;
                     }
-                    output.push_str(chunk);
                 }
             }
             StreamControl::Continue
         },
     )?;
+    if let Some(err) = parse_error {
+        return Err(err.into());
+    }
     for reply in [&first, &second] {
         if reply.get("sessionId").is_some_and(|sid| sid != &id) {
             return Err("unexpected ACP session".into());
@@ -118,9 +237,19 @@ fn run(m: &ArgMatches) -> Result<Output> {
     }
     let first_resp = PromptResponse::from_json(&first)?;
     let second_resp = PromptResponse::from_json(&second)?;
+    let truncated = truncation_reason.is_some();
     Ok(Output::Json(json!({
         "session_id": id,
         "text": output,
+        "pre_steer_text": pre_steer_text,
+        "post_steer_text": post_steer_text,
+        "concurrent_text": concurrent_text,
+        "post_initial_reply_text": post_initial_reply_text,
+        "steer_boundary": {
+            "trigger_update_index": trigger_update_index,
+            "post_steer_start_index": post_steer_start_index,
+            "post_initial_reply_start_index": post_initial_reply_start_index,
+        },
         "stop_reason": first_resp.stop_reason.as_str(),
         "steer_stop_reason": second_resp.stop_reason.as_str(),
         "usage": first_resp.usage.as_ref().map(|u| redact::sanitize_json(&u.raw).0),
@@ -131,5 +260,10 @@ fn run(m: &ArgMatches) -> Result<Output> {
         "session_state": redact::sanitize_json(&session_state).0,
         "usage_updates": usage_updates,
         "updates": updates,
+        "turn_updates": collector.turn_updates,
+        "tool_calls": collector.tool_calls,
+        "omitted": collector.omitted_json(),
+        "truncated": truncated,
+        "truncation_reason": truncation_reason,
     })))
 }

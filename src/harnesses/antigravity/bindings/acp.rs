@@ -115,6 +115,9 @@ const TURN_START: Binding = Binding::new(
                 ]),
             ),
             ("updates", Shape::Integer),
+            ("turn_updates", Shape::Array(&Shape::Any)),
+            ("tool_calls", Shape::Array(&Shape::Any)),
+            ("omitted", Shape::Object(&[])),
             ("resume", Shape::Nullable(&RESUME_STATE_SHAPE)),
         ])),
     });
@@ -676,6 +679,143 @@ fn create(m: &ArgMatches) -> Result<Output> {
     );
     Ok(Output::Json(redact::sanitize_json(&serde_json::Value::Object(out)).0))
 }
+fn content_block_type(block: &super::acp_turn::ContentBlock) -> &str {
+    match block {
+        super::acp_turn::ContentBlock::Text { .. } => "text",
+        super::acp_turn::ContentBlock::Image { .. } => "image",
+        super::acp_turn::ContentBlock::ResourceLink { .. } => "resource_link",
+        super::acp_turn::ContentBlock::Resource { .. } => "resource",
+        super::acp_turn::ContentBlock::Other { block_type, .. } => block_type.as_str(),
+    }
+}
+
+pub(self) struct LiveTurnUpdateCollector {
+    pub(self) turn_updates: Vec<serde_json::Value>,
+    pub(self) tool_calls: Vec<serde_json::Value>,
+    pub(self) thought_chunks_omitted: usize,
+    pub(self) thought_bytes_omitted: usize,
+    pub(self) max_updates: Option<usize>,
+    pub(self) updates_truncated: bool,
+}
+
+impl LiveTurnUpdateCollector {
+    pub(self) fn new(max_updates: Option<usize>) -> Self {
+        Self {
+            turn_updates: Vec::new(),
+            tool_calls: Vec::new(),
+            thought_chunks_omitted: 0,
+            thought_bytes_omitted: 0,
+            max_updates,
+            updates_truncated: false,
+        }
+    }
+
+    pub(self) fn push(
+        &mut self,
+        seq: usize,
+        update: &super::acp_turn::SessionUpdate,
+        phase: Option<&str>,
+    ) {
+        use super::acp_turn::SessionUpdate;
+        let thought_bytes = match update {
+            SessionUpdate::AgentThoughtChunk(block) => {
+                let bytes = block.as_text().map_or(0, str::len);
+                self.thought_chunks_omitted += 1;
+                self.thought_bytes_omitted = self.thought_bytes_omitted.saturating_add(bytes);
+                Some(bytes)
+            }
+            _ => None,
+        };
+        if self
+            .max_updates
+            .is_some_and(|max| self.turn_updates.len() >= max)
+        {
+            self.updates_truncated = true;
+            return;
+        }
+        let mut entry = match update {
+            SessionUpdate::AgentMessageChunk(block) => json!({
+                "seq": seq,
+                "session_update": "agent_message_chunk",
+                "content": redact::sanitize_json(&block.to_json()).0,
+            }),
+            SessionUpdate::UserMessageChunk(block) => json!({
+                "seq": seq,
+                "session_update": "user_message_chunk",
+                "content": redact::sanitize_json(&block.to_json()).0,
+            }),
+            SessionUpdate::AgentThoughtChunk(block) => json!({
+                "seq": seq,
+                "session_update": "agent_thought_chunk",
+                "redacted": true,
+                "redacted_reason": "hidden_reasoning",
+                "redacted_fields": ["content"],
+                "content_type": content_block_type(block),
+                "text_bytes": thought_bytes.unwrap_or(0),
+            }),
+            SessionUpdate::CurrentModeUpdate { current_mode_id } => json!({
+                "seq": seq,
+                "session_update": "current_mode_update",
+                "current_mode_id": current_mode_id,
+            }),
+            SessionUpdate::UsageUpdate(u) => {
+                let (safe, redacted_fields) = redact::sanitize_json(&u.raw);
+                json!({
+                    "seq": seq,
+                    "session_update": "usage_update",
+                    "used": u.used,
+                    "size": u.size,
+                    "cost": safe.get("cost").cloned().unwrap_or(serde_json::Value::Null),
+                    "meta": safe.get("_meta").cloned().unwrap_or(serde_json::Value::Null),
+                    "redacted": !redacted_fields.is_empty(),
+                    "redacted_fields": redacted_fields,
+                    "update": safe,
+                })
+            }
+            SessionUpdate::ToolCall {
+                tool_call_id, raw, ..
+            }
+            | SessionUpdate::ToolCallUpdate {
+                tool_call_id, raw, ..
+            } => {
+                let mut tc = tool_event(raw, tool_call_id, Some(seq));
+                tc["session_update"] = tc["event"].clone();
+                if let Some(p) = phase {
+                    tc["phase"] = json!(p);
+                }
+                self.tool_calls.push(tc.clone());
+                self.turn_updates.push(tc);
+                return;
+            }
+            SessionUpdate::Other { kind, raw } => {
+                let (safe, redacted_fields) = redact::sanitize_update(raw, kind);
+                json!({
+                    "seq": seq,
+                    "session_update": kind,
+                    "redacted": !redacted_fields.is_empty(),
+                    "redacted_fields": redacted_fields,
+                    "update": safe,
+                })
+            }
+        };
+        if let Some(p) = phase {
+            entry["phase"] = json!(p);
+        }
+        self.turn_updates.push(entry);
+    }
+
+    pub(self) fn omitted_json(&self) -> serde_json::Value {
+        json!({
+            "agent_thought_chunk": {
+                "omitted": self.thought_chunks_omitted > 0,
+                "count": self.thought_chunks_omitted,
+                "bytes": self.thought_bytes_omitted,
+                "reason": "hidden_reasoning",
+            }
+        })
+    }
+}
+
 fn tool_event(raw: &serde_json::Value, id: &str, seq: Option<usize>) -> serde_json::Value {
     // Keep tool identity and state. Arguments, titles, output and file locations can contain private text.
     let (_, redacted_fields) = redact::redact_tool_fields(raw);
@@ -1127,6 +1267,10 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
             .map(|u| redact::sanitize_json(&u.raw).0)
             .collect::<Vec<_>>()
     });
+    let mut collector = LiveTurnUpdateCollector::new(None);
+    for (seq, update) in report.turn.live.updates.iter().enumerate() {
+        collector.push(seq, update, None);
+    }
     Ok(Output::Json(json!({
         "session_id": id,
         "text": report.turn.live.agent_text,
@@ -1139,6 +1283,9 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
         "settings": settings,
         "session_state": redact::sanitize_json(&session_state).0,
         "updates": report.turn.live.updates.len(),
+        "turn_updates": collector.turn_updates,
+        "tool_calls": collector.tool_calls,
+        "omitted": collector.omitted_json(),
         "cancel_sent": report.cancel_sent,
         "cancel_confirmed": report.cancel_confirmed,
         "client_cancel_requested": report.turn.cancel_requested,
@@ -1346,8 +1493,12 @@ fn events(m: &ArgMatches) -> Result<Output> {
     }
     emit(completed)?;
     if close {
-        c.runtime.session_close(&SessionCloseRequest::new(&id))?;
-        emit(json!({"event":"session_closed"}))?;
+        let closed = c.runtime.session_close(&SessionCloseRequest::new(&id))?;
+        let mut ev = json!({"event":"session_closed"});
+        if let Some(meta) = closed.meta {
+            ev["meta"] = redact::sanitize_json(&serde_json::Value::Object(meta)).0;
+        }
+        emit(ev)?;
     }
     Ok(Output::Streamed)
 }
@@ -1724,7 +1875,7 @@ mod tests {
         };
 
         let prompt_keys = shape_keys("acp.turn.prompt");
-        for k in ["usage_updates", "settings", "session_state", "usage", "response_meta", "rpc_error", "updates", "resume"] {
+        for k in ["usage_updates", "settings", "session_state", "usage", "response_meta", "rpc_error", "updates", "turn_updates", "tool_calls", "omitted", "resume"] {
             assert!(prompt_keys.contains(&k), "acp.turn.prompt missing {k}");
         }
         let new_keys = shape_keys("acp.session.new");
@@ -1740,7 +1891,7 @@ mod tests {
             assert!(fork_keys.contains(&k), "acp.session.fork missing {k}");
         }
         let steer_keys = shape_keys("acp.turn.steer");
-        for k in ["usage", "steer_usage", "response_meta", "steer_response_meta", "settings", "session_state", "usage_updates", "updates"] {
+        for k in ["usage", "steer_usage", "response_meta", "steer_response_meta", "settings", "session_state", "usage_updates", "updates", "pre_steer_text", "post_steer_text", "concurrent_text", "post_initial_reply_text", "steer_boundary", "turn_updates", "tool_calls", "omitted", "truncated", "truncation_reason"] {
             assert!(steer_keys.contains(&k), "acp.turn.steer missing {k}");
         }
         let mode_keys = shape_keys("acp.session.mode");

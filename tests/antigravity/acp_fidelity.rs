@@ -254,10 +254,18 @@ for line in sys.stdin:
                 "extraField": "preserved"
             }
         })
+    elif m == "session/close":
+        send({"jsonrpc": "2.0", "id": req_id, "result": {"_meta": {"closedBy": "mock"}}})
     elif m == "session/prompt":
         sid = p["sessionId"]
         if mode == "prompt_rpc_err":
             send({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32005, "message": "quota exhausted", "data": {"retryAfter": 5}}})
+            continue
+        if mode == "nontext_and_thought_flag":
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "thought": True, "content": {"type": "text", "text": "FLAGGED_THOUGHT_SECRET"}}}})
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "resource_link", "uri": "file:///proj/artifact.png", "name": "artifact.png", "mimeType": "image/png"}}}})
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "VISIBLE_TEXT"}}}})
+            send({"jsonrpc": "2.0", "id": req_id, "result": {"stopReason": "end_turn"}})
             continue
         send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "available_commands_update", "availableCommands": [{"name": "goal", "description": "Goal"}]}}})
         send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "current_mode_update", "currentModeId": "plan"}}})
@@ -581,12 +589,73 @@ fn turn_events_prompt_list_new_fork_and_stream_preserve_native_fields_and_errors
     let turn_txt = String::from_utf8_lossy(&turn_out.stdout);
     assert!(!turn_txt.contains("SECRET_LIVE_THOUGHT"));
     assert!(!turn_txt.contains("SECRET_LIVE_TOOL"));
+    assert!(!turn_txt.contains("/secret/live.txt"));
+    assert!(!turn_txt.contains("PLAN_SIG_SECRET"));
     let turn_res: Value = serde_json::from_slice(&turn_out.stdout).unwrap();
     assert_eq!(turn_res["result"]["usage"]["totalTokens"], 15);
     assert_eq!(turn_res["result"]["response_meta"]["promptSource"], "mock");
     assert_eq!(turn_res["result"]["session_state"]["meta"]["resumed"], true);
     assert_eq!(turn_res["result"]["context"]["cost"]["amount"], 0.02);
     assert_eq!(turn_res["result"]["usage_updates"].as_array().unwrap().len(), 2);
+    assert_eq!(turn_res["result"]["updates"], 8);
+    let turn_updates = turn_res["result"]["turn_updates"].as_array().unwrap();
+    assert_eq!(turn_updates.len(), 8);
+    assert_eq!(turn_updates[0]["session_update"], "available_commands_update");
+    assert_eq!(turn_updates[1]["session_update"], "current_mode_update");
+    assert_eq!(turn_updates[1]["current_mode_id"], "plan");
+    assert_eq!(turn_updates[4]["session_update"], "agent_thought_chunk");
+    assert_eq!(turn_updates[4]["redacted"], true);
+    assert_eq!(turn_updates[4]["redacted_reason"], "hidden_reasoning");
+    assert_eq!(turn_updates[5]["session_update"], "tool_call");
+    assert_eq!(turn_updates[5]["tool_call_id"], "tc-live");
+    assert_eq!(turn_updates[5]["redacted"], true);
+    assert_eq!(turn_updates[5]["redacted_fields"], json!(["rawOutput", "title"]));
+    assert_eq!(turn_updates[6]["session_update"], "plan");
+    assert_eq!(turn_updates[6]["redacted"], true);
+    assert_eq!(turn_updates[6]["redacted_fields"], json!(["thoughtSignature"]));
+    assert_eq!(turn_updates[7]["session_update"], "agent_message_chunk");
+    assert_eq!(turn_updates[7]["content"]["text"], "LIVE_REPLY");
+    let turn_tools = turn_res["result"]["tool_calls"].as_array().unwrap();
+    assert_eq!(turn_tools.len(), 1);
+    assert_eq!(turn_tools[0]["tool_call_id"], "tc-live");
+    assert_eq!(
+        turn_res["result"]["omitted"]["agent_thought_chunk"],
+        json!({
+            "omitted": true,
+            "count": 1,
+            "bytes": "SECRET_LIVE_THOUGHT".len(),
+            "reason": "hidden_reasoning"
+        })
+    );
+
+    // 3b. acp turn start preserves non-text reply blocks and suppresses thought=true agent_message_chunk.
+    let mut nt_extra = extra.to_vec();
+    nt_extra.push(("TEST_MODE", "nontext_and_thought_flag"));
+    let nt_out = env.run(
+        &["antigravity", "acp", "turn", "start", "--project", proj, "--text", "nontext"],
+        &nt_extra,
+    );
+    assert!(nt_out.status.success(), "{}", String::from_utf8_lossy(&nt_out.stderr));
+    let nt_txt = String::from_utf8_lossy(&nt_out.stdout);
+    assert!(!nt_txt.contains("FLAGGED_THOUGHT_SECRET"));
+    let nt_res: Value = serde_json::from_slice(&nt_out.stdout).unwrap();
+    assert_eq!(nt_res["result"]["text"], "VISIBLE_TEXT");
+    assert_eq!(nt_res["result"]["omitted"]["agent_thought_chunk"]["count"], 1);
+    assert_eq!(nt_res["result"]["turn_updates"][1]["content"]["type"], "resource_link");
+    assert_eq!(nt_res["result"]["turn_updates"][1]["content"]["uri"], "file:///proj/artifact.png");
+
+    // 3c. acp turn events --close preserves SessionCloseResponse.meta.
+    let close_out = env.run(
+        &["antigravity", "acp", "turn", "events", "--close", "--project", proj, "--text", "close"],
+        &extra,
+    );
+    assert!(close_out.status.success(), "{}", String::from_utf8_lossy(&close_out.stderr));
+    let close_rows: Vec<Value> = String::from_utf8_lossy(&close_out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap()["result"].clone())
+        .collect();
+    assert_eq!(close_rows.last().unwrap()["event"], "session_closed");
+    assert_eq!(close_rows.last().unwrap()["meta"]["closedBy"], "mock");
 
     // 4. acp turn start surfaces RPC failure details instead of generic message.
     let mut err_extra = extra.to_vec();
@@ -856,6 +925,7 @@ fn steer_preserves_usage_meta_settings_and_session_state_and_matches_contracts()
     let steer_peer = r#"
 root_id = os.environ["TEST_ROOT_ID"]
 project = os.environ["TEST_PROJECT"]
+mode = os.environ.get("TEST_MODE", "normal")
 for line in sys.stdin:
     msg = json.loads(line)
     m = msg.get("method")
@@ -868,14 +938,31 @@ for line in sys.stdin:
     elif m == "session/prompt":
         sid = p["sessionId"]
         prompt_text = p["prompt"][0]["text"]
+        if mode == "truncate":
+            if prompt_text == "first":
+                big = "A" * (1024 * 1024)
+                send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": big}}}})
+                import time
+                time.sleep(0.05)
+                send({"jsonrpc": "2.0", "id": req_id, "result": {"sessionId": sid, "stopReason": "end_turn", "usage": {"totalTokens": 11}}})
+            else:
+                big = "B" * (1024 * 1024)
+                for _ in range(4):
+                    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": big}}}})
+                send({"jsonrpc": "2.0", "id": req_id, "result": {"sessionId": sid, "stopReason": "end_turn", "usage": {"totalTokens": 22}}})
+            continue
         if prompt_text == "first":
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "PART1 "}}}})
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "usage_update", "used": 10, "size": 100}}})
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "STEER_SECRET_THOUGHT"}}}})
             # Wait briefly so steer arrives, then reply to first
             import time
             time.sleep(0.05)
             send({"jsonrpc": "2.0", "id": req_id, "result": {"sessionId": sid, "stopReason": "end_turn", "usage": {"totalTokens": 11}, "_meta": {"turn": 1}}})
         else:
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "tool_call", "toolCallId": "tc-steer", "name": "read_file", "kind": "read", "status": "completed", "title": "/secret/steer.txt", "rawOutput": "STEER_TOOL_SECRET"}}})
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "plan", "entries": [{"content": "Steered", "status": "completed"}], "thoughtSignature": "STEER_SIG_SECRET"}}})
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "resource_link", "uri": "file:///proj/steer.txt", "name": "steer.txt"}}}})
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "PART2"}}}})
             send({"jsonrpc": "2.0", "id": req_id, "result": {"sessionId": sid, "stopReason": "end_turn", "usage": {"totalTokens": 22}, "_meta": {"turn": 2}}})
 "#;
@@ -898,9 +985,24 @@ for line in sys.stdin:
         &extra,
     );
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let out_txt = String::from_utf8_lossy(&out.stdout);
+    for secret in [
+        "STEER_SECRET_THOUGHT",
+        "STEER_TOOL_SECRET",
+        "/secret/steer.txt",
+        "STEER_SIG_SECRET",
+    ] {
+        assert!(!out_txt.contains(secret), "leaked {secret}");
+    }
     let res: Value = serde_json::from_slice::<Value>(&out.stdout).unwrap()["result"].clone();
     assert_eq!(res["session_id"], ROOT_ID);
     assert_eq!(res["text"], "PART1 PART2");
+    assert_eq!(res["pre_steer_text"], "PART1 ");
+    assert_eq!(res["post_steer_text"], "PART2");
+    assert_eq!(res["post_initial_reply_text"], "PART2");
+    assert_eq!(res["steer_boundary"]["trigger_update_index"], 0);
+    assert_eq!(res["steer_boundary"]["post_steer_start_index"], 1);
+    assert_eq!(res["steer_boundary"]["post_initial_reply_start_index"], 3);
     assert_eq!(res["stop_reason"], "end_turn");
     assert_eq!(res["steer_stop_reason"], "end_turn");
     assert_eq!(res["usage"]["totalTokens"], 11);
@@ -908,8 +1010,54 @@ for line in sys.stdin:
     assert_eq!(res["response_meta"]["turn"], 1);
     assert_eq!(res["steer_response_meta"]["turn"], 2);
     assert_eq!(res["session_state"]["meta"]["created"], true);
-    assert_eq!(res["updates"], 3);
+    assert_eq!(res["updates"], 7);
     assert_eq!(res["usage_updates"].as_array().unwrap().len(), 1);
+    assert_eq!(res["truncated"], false);
+    assert!(res["truncation_reason"].is_null());
+    let tu = res["turn_updates"].as_array().unwrap();
+    assert_eq!(tu.len(), 7);
+    assert_eq!(tu[0]["phase"], "pre_steer");
+    assert_eq!(tu[1]["phase"], "concurrent");
+    assert_eq!(tu[2]["session_update"], "agent_thought_chunk");
+    assert_eq!(tu[2]["redacted"], true);
+    assert_eq!(tu[3]["phase"], "post_initial_reply");
+    assert_eq!(tu[3]["session_update"], "tool_call");
+    assert_eq!(tu[3]["redacted_fields"], json!(["rawOutput", "title"]));
+    assert_eq!(tu[4]["session_update"], "plan");
+    assert_eq!(tu[4]["redacted_fields"], json!(["thoughtSignature"]));
+    assert_eq!(tu[5]["content"]["type"], "resource_link");
+    assert_eq!(res["tool_calls"].as_array().unwrap().len(), 1);
+    assert_eq!(res["omitted"]["agent_thought_chunk"]["count"], 1);
+
+    // Explicit truncation at 4 MiB instead of StreamControl::Stop abort.
+    let mut trunc_extra = extra.to_vec();
+    trunc_extra.push(("TEST_MODE", "truncate"));
+    let trunc_out = env.run(
+        &[
+            "antigravity",
+            "acp",
+            "turn",
+            "steer",
+            "--project",
+            proj,
+            "--text",
+            "first",
+            "--steer",
+            "second",
+        ],
+        &trunc_extra,
+    );
+    assert!(trunc_out.status.success(), "{}", String::from_utf8_lossy(&trunc_out.stderr));
+    let trunc_res: Value = serde_json::from_slice::<Value>(&trunc_out.stdout).unwrap()["result"].clone();
+    assert_eq!(trunc_res["truncated"], true);
+    assert_eq!(trunc_res["truncation_reason"], "max_text_bytes");
+    assert_eq!(trunc_res["text"].as_str().unwrap().len(), 4 * 1024 * 1024);
+    assert_eq!(trunc_res["pre_steer_text"].as_str().unwrap().len(), 1024 * 1024);
+    assert_eq!(trunc_res["post_steer_text"].as_str().unwrap().len(), 3 * 1024 * 1024);
+    assert_eq!(trunc_res["stop_reason"], "end_turn");
+    assert_eq!(trunc_res["steer_stop_reason"], "end_turn");
+    assert_eq!(trunc_res["usage"]["totalTokens"], 11);
+    assert_eq!(trunc_res["steer_usage"]["totalTokens"], 22);
 }
 
 #[test]

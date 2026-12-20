@@ -415,12 +415,18 @@ pub struct SessionUpdate {
 }
 
 impl SessionUpdate {
-    /// Extract assistant text when this update is an `agent_message_chunk` with text content.
+    /// Extract assistant text when this update is a non-thought `agent_message_chunk` with text content.
     pub fn text_chunk(&self) -> Option<&str> {
         if self.kind.as_deref() != Some("agent_message_chunk") {
             return None;
         }
+        if self.update.get("thought") == Some(&Value::Bool(true)) {
+            return None;
+        }
         let content = self.update.get("content")?;
+        if content.get("thought") == Some(&Value::Bool(true)) {
+            return None;
+        }
         if content.get("type").and_then(Value::as_str) != Some("text") {
             return None;
         }
@@ -548,6 +554,30 @@ impl From<std::io::Error> for Error {
 impl From<serde_json::Error> for Error {
     fn from(err: serde_json::Error) -> Self {
         Self::Json(err)
+    }
+}
+
+/// Causal arrival phase for notifications observed during [`AcpClient::steered_prompt_with_phase`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SteerPhase {
+    /// Emitted before the steering prompt was dispatched (includes the trigger chunk).
+    PreSteer,
+    /// Emitted after the steering prompt was dispatched while both prompts remained in flight.
+    Concurrent,
+    /// Emitted after the initial prompt completed while waiting for the steering prompt.
+    PostInitialReply,
+    /// Emitted after the steering prompt completed while waiting for the initial prompt.
+    PostSteerReply,
+}
+
+impl SteerPhase {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::PreSteer => "pre_steer",
+            Self::Concurrent => "concurrent",
+            Self::PostInitialReply => "post_initial_reply",
+            Self::PostSteerReply => "post_steer_reply",
+        }
     }
 }
 
@@ -734,7 +764,7 @@ impl AcpClient {
             method,
             params,
             timeout,
-            None::<fn(Notification) -> StreamControl>,
+            None::<fn(Notification, SteerPhase) -> StreamControl>,
             on_client_request,
             None,
         )? {
@@ -759,7 +789,7 @@ impl AcpClient {
         method: &str,
         params: Option<Value>,
         timeout: Duration,
-        on_notification: F,
+        mut on_notification: F,
     ) -> Result<StreamRequestOutcome, Error>
     where
         F: FnMut(Notification) -> StreamControl,
@@ -768,21 +798,35 @@ impl AcpClient {
             method,
             params,
             timeout,
-            Some(on_notification),
+            Some(move |note, _phase| on_notification(note)),
             |_| ClientRequestAction::Refuse,
             None,
         )
     }
 
     /// The two requests share a deadline. Notifications are session-scoped, not request-scoped.
+    #[allow(dead_code)]
     pub fn steered_prompt<F>(
+        &mut self,
+        prompt: Value,
+        steer: Value,
+        mut handler: F,
+    ) -> Result<(Value, Value), Error>
+    where
+        F: FnMut(Notification) -> StreamControl,
+    {
+        self.steered_prompt_with_phase(prompt, steer, move |note, _phase| handler(note))
+    }
+
+    /// Execute a steered prompt pair while tagging each notification with its [`SteerPhase`].
+    pub fn steered_prompt_with_phase<F>(
         &mut self,
         prompt: Value,
         steer: Value,
         handler: F,
     ) -> Result<(Value, Value), Error>
     where
-        F: FnMut(Notification) -> StreamControl,
+        F: FnMut(Notification, SteerPhase) -> StreamControl,
     {
         let mut steering = Steering {
             params: steer,
@@ -817,7 +861,7 @@ impl AcpClient {
         mut steering: Option<&mut Steering>,
     ) -> Result<StreamRequestOutcome, Error>
     where
-        N: FnMut(Notification) -> StreamControl,
+        N: FnMut(Notification, SteerPhase) -> StreamControl,
         C: FnMut(ClientRequest) -> ClientRequestAction,
     {
         if self.closed || self.poisoned {
@@ -886,6 +930,15 @@ impl AcpClient {
                     interleaved += 1;
                 }
                 IncomingMessage::Notification(notification) => {
+                    let phase = if initial_reply.is_some() {
+                        SteerPhase::PostInitialReply
+                    } else if steering.as_ref().is_some_and(|s| s.reply.is_some()) {
+                        SteerPhase::PostSteerReply
+                    } else if steer_id.is_some() {
+                        SteerPhase::Concurrent
+                    } else {
+                        SteerPhase::PreSteer
+                    };
                     if steer_id.is_none()
                         && let Some(s) = steering.as_ref()
                         && let Some(update) = notification.as_session_update()
@@ -912,7 +965,7 @@ impl AcpClient {
                         steer_id = Some(RequestId::Integer(next));
                     }
                     if let Some(handler) = on_notification.as_mut() {
-                        if handler(notification) == StreamControl::Stop {
+                        if handler(notification, phase) == StreamControl::Stop {
                             self.poison_transport();
                             return Ok(StreamRequestOutcome::StoppedEarly);
                         }
