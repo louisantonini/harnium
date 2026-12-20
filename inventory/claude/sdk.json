@@ -11,6 +11,26 @@
     "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.getContextUsage · /context",
     "description": "Read context usage by category"
   },
+  "event.background_tasks_changed": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#SDKBackgroundTasksChangedMessage",
+    "description": "Observe the current set of background tasks with optional run and parent task IDs"
+  },
+  "event.task_notification": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#SDKTaskNotificationMessage",
+    "description": "Observe task completion, failure or termination with a summary and output file"
+  },
+  "event.task_progress": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#SDKTaskProgressMessage",
+    "description": "Observe task progress, usage and optional tool activity"
+  },
+  "event.task_started": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#SDKTaskStartedMessage",
+    "description": "Observe task identity, description and optional run ID, parent task ID and spawn depth"
+  },
+  "event.task_updated": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#SDKTaskUpdatedMessage",
+    "description": "Observe changes to task state as a partial update"
+  },
   "files.rewind": {
     "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.rewindFiles",
     "description": "Preview or restore tracked files at a user message checkpoint"

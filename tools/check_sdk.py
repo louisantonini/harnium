@@ -118,6 +118,23 @@ def parse_exported_functions(dts):
     return funcs
 
 
+def task_events(dts, revision):
+    union = re.search(r"\btype\s+SDKMessage\s*=\s*([^;]+);", dts)
+    if not union:
+        raise SystemExit("error: SDKMessage union missing from package/sdk.d.ts")
+    messages = set(re.findall(r"\bSDK\w*Task\w*Message\b", union.group(1)))
+    if not messages:
+        raise SystemExit("error: no task messages in SDKMessage")
+    for name in messages:
+        match = re.search(
+            rf"""\btype\s+{name}\s*=\s*\{{\s*type:\s*['"]system['"];\s*subtype:\s*['"](\w+)['"]""",
+            dts,
+        )
+        if not match:
+            raise SystemExit(f"error: missing system message subtype for {name}")
+        yield f"event.{match.group(1)} @anthropic-ai/claude-agent-sdk@{revision}/sdk.d.ts#{name}"
+
+
 def report_diff(label, expected, actual, note=None, stale_excluded=()):
     missing = sorted(expected - actual)
     extra = sorted(actual - expected)
@@ -166,7 +183,8 @@ def main():
     }
     ref_functions = {
         f
-        for entry in interfaces["sdk"].values()
+        for key, entry in interfaces["sdk"].items()
+        if not key.startswith("event.")
         for f in re.findall(r"sdk\.d\.ts#([A-Za-z_$][\w$]*)(?![\w$.])", entry.get("source", ""))
     }
 
@@ -176,6 +194,11 @@ def main():
     stale_excluded = sorted(excluded - sdk_functions)
 
     ok &= report_diff("HOOK_EVENTS", parse_hook_events(dts), ref_hooks)
+    ref_task_events = {
+        f"{key} {entry['source']}" for key, entry in interfaces["sdk"].items()
+        if key.startswith(("event.task_", "event.background_tasks_"))
+    }
+    ok &= report_diff("SDK task events", set(task_events(dts, package["version"])), ref_task_events)
     ok &= report_diff("Query methods", parse_query_methods(dts), ref_methods)
     ok &= report_diff(
         "exported functions",
