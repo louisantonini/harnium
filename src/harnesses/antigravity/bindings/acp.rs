@@ -274,7 +274,7 @@ pub const BINDINGS: &[Binding] = &[
     TURN_START.input(
         "acp.turn.prompt.embedded-context",
         "context",
-        "Attach text resources to this prompt when the server advertises embeddedContext. Persistence across resume is unverified.",
+        "Attach text resources to this prompt when the server advertises embeddedContext. Resource content can remain available after resume.",
         "agy acp · initialize.agentCapabilities.promptCapabilities.embeddedContext · session/prompt",
     ),
     TURN_EVENTS.input(
