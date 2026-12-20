@@ -71,7 +71,7 @@ fn resolve_authoritative_profile_from(raw_home: Option<&OsStr>) -> Result<(PathB
     Ok((home, canonical_brain))
 }
 
-pub(super) fn resolve_authoritative_profile() -> Result<(PathBuf, PathBuf)> {
+pub(in super::super) fn resolve_authoritative_profile() -> Result<(PathBuf, PathBuf)> {
     let raw_home = std::env::var_os("HOME");
     resolve_authoritative_profile_from(raw_home.as_deref())
 }
@@ -227,7 +227,7 @@ fn verify_child_descriptor(
     Ok(v)
 }
 
-fn find_parents_of(brain: &Path, child: &str) -> Result<Vec<String>> {
+pub(in super::super) fn find_parents_of(brain: &Path, child: &str) -> Result<Vec<String>> {
     let mut parents = Vec::new();
     let filename = format!("{child}.json");
     for (count, entry) in fs::read_dir(brain)?.enumerate() {

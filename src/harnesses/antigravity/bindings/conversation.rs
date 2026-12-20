@@ -60,6 +60,7 @@ pub const BINDINGS: &[Binding] = &[
             ("model", Shape::Nullable(&Shape::String)),
         ]),
     )),
+    super::subagents::ROOT_TRANSCRIPT,
 ];
 
 fn activity(m: &ArgMatches) -> Result<Output> {

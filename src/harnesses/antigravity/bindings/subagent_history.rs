@@ -1,6 +1,8 @@
 use super::super::acp::acp_child::{
-    ChildTarget, resolve_brain_profile, verify_child_ancestry, verify_project_and_neutral,
+    ChildTarget, find_parents_of, resolve_authoritative_profile, resolve_brain_profile,
+    verify_child_ancestry, verify_project_and_neutral,
 };
+use super::super::acp::verify_root_session_in_project;
 use super::{
     LIMIT, directory, id, local, parse_u64_arg, reader, validate_opt_str,
 };
@@ -99,6 +101,44 @@ fn scoped_child_args() -> Vec<Arg> {
     ]
 }
 
+fn scoped_root_args() -> Vec<Arg> {
+    vec![
+        option("project", "DIR")
+            .required(true)
+            .help("Canonical project directory verified via local ACP session/list membership"),
+        option("session", "ID")
+            .required(true)
+            .help("Root conversation UUID"),
+        option("offset", "COUNT").help("0-based record offset for pagination (default 0)"),
+        option("limit", "COUNT").help("Maximum records per page, 1 to 1024 (default 256)"),
+    ]
+}
+
+pub(in super::super) const ROOT_TRANSCRIPT: Binding = Binding::new(
+    "session.transcript",
+    "Read scoped full transcript steps for a verified root conversation, including running snapshots, ordered planner outputs, tool calls/results and lifecycle",
+    "AGY 1.5.31 · <root>/.system_generated/logs/transcript_full.jsonl",
+    &local(root_transcript),
+)
+.bind(Contract::read(
+    "conversation transcript",
+    scoped_root_args,
+    Shape::Object(&[
+        ("project", Shape::String),
+        ("session", Shape::String),
+        ("lifecycle", LIFECYCLE),
+        ("offset", Shape::Integer),
+        ("limit", Shape::Integer),
+        ("total_steps", Shape::Nullable(&Shape::Integer)),
+        ("scanned_steps", Shape::Integer),
+        ("has_more", Shape::Boolean),
+        ("next_offset", Shape::Nullable(&Shape::Integer)),
+        ("truncated", Shape::Boolean),
+        ("truncation_reason", Shape::Nullable(&Shape::String)),
+        ("steps", Shape::Array(&TRANSCRIPT_STEP)),
+    ]),
+));
+
 pub(super) const TRANSCRIPT: Binding = Binding::new(
     "subagents.transcript",
     "Read scoped full transcript steps for a verified child conversation, including running snapshots, ordered planner outputs, tool calls/results, lifecycle and verifiable coordinator messages",
@@ -195,6 +235,16 @@ struct ScopedTarget<'a> {
     limit: usize,
 }
 
+fn parse_page_args(m: &ArgMatches) -> Result<(usize, usize)> {
+    let offset_u64 = parse_u64_arg(m, "offset", 0)?;
+    let offset = usize::try_from(offset_u64).map_err(|_| "--offset out of range")?;
+    let limit_u64 = parse_u64_arg(m, "limit", DEFAULT_PAGE_LIMIT as u64)?;
+    if !(1..=MAX_PAGE_LIMIT as u64).contains(&limit_u64) {
+        return Err("--limit must be 1 to 1024".into());
+    }
+    Ok((offset, limit_u64 as usize))
+}
+
 fn verify_scoped_target(m: &ArgMatches) -> Result<ScopedTarget<'_>> {
     let child = id(m, "child")?;
     let parent = id(m, "parent")?;
@@ -206,13 +256,7 @@ fn verify_scoped_target(m: &ArgMatches) -> Result<ScopedTarget<'_>> {
         .get_one::<String>("project")
         .ok_or("missing --project directory")?;
     let (project, ws, neutral) = verify_project_and_neutral(raw_project)?;
-    let offset_u64 = parse_u64_arg(m, "offset", 0)?;
-    let offset = usize::try_from(offset_u64).map_err(|_| "--offset out of range")?;
-    let limit_u64 = parse_u64_arg(m, "limit", DEFAULT_PAGE_LIMIT as u64)?;
-    if !(1..=MAX_PAGE_LIMIT as u64).contains(&limit_u64) {
-        return Err("--limit must be 1 to 1024".into());
-    }
-    let limit = limit_u64 as usize;
+    let (offset, limit) = parse_page_args(m)?;
 
     let target = ChildTarget {
         parent,
@@ -909,6 +953,48 @@ fn read_transcript_page(
         truncation_reason: has_more.then_some("page"),
         lifecycle,
     })
+}
+
+fn root_transcript(m: &ArgMatches) -> Result<Output> {
+    let session = id(m, "session")?;
+    let (offset, limit) = parse_page_args(m)?;
+    let raw_project = m
+        .get_one::<String>("project")
+        .ok_or("missing --project directory")?;
+    let (project, _, _) = verify_project_and_neutral(raw_project)?;
+    let (home, brain) = resolve_authoritative_profile()?;
+    if !find_parents_of(&brain, session)?.is_empty() {
+        return Err(
+            "session is a spawned child conversation; use conversation subagent transcript with --parent"
+                .into(),
+        );
+    }
+    verify_root_session_in_project(&project, &home, session)?;
+    let logs = directory(&brain, &[session, ".system_generated", "logs"])?;
+    let file_reader = reader(&logs.join("transcript_full.jsonl"))?;
+    let res = read_transcript_page(
+        file_reader,
+        &[],
+        offset,
+        limit,
+        MAX_TRANSCRIPT_LINES,
+        MAX_TRANSCRIPT_BYTES,
+    )?;
+
+    Ok(Output::Json(json!({
+        "project": project,
+        "session": session,
+        "lifecycle": res.lifecycle,
+        "offset": offset,
+        "limit": limit,
+        "total_steps": res.total_steps,
+        "scanned_steps": res.scanned_steps,
+        "has_more": res.has_more,
+        "next_offset": res.next_offset,
+        "truncated": res.truncated,
+        "truncation_reason": res.truncation_reason,
+        "steps": res.page,
+    })))
 }
 
 fn transcript(m: &ArgMatches) -> Result<Output> {

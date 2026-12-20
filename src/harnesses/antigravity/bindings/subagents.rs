@@ -1,5 +1,6 @@
 #[path = "subagent_history.rs"]
 mod subagent_history;
+pub(super) use subagent_history::ROOT_TRANSCRIPT;
 
 use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use clap::{Arg, ArgMatches};

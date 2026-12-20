@@ -611,6 +611,29 @@ impl Connection {
         Err(format!("session search exceeded {MAX_SESSION_LIST_PAGES}-page limit").into())
     }
 }
+
+/// Authorize a root conversation ID against an exact project directory using local ACP
+/// `session/list` membership under the authoritative `home` profile without loading or resuming.
+pub(super) fn verify_root_session_in_project(
+    project: &str,
+    home: &Path,
+    session_id: &str,
+) -> Result<String> {
+    let (ws, _, mut cmd) = workspace_command_with_neutral(project, true)?;
+    let canonical_project = ws.path().to_owned();
+    cmd.env("HOME", home);
+    let mut conn = Connection::open_with(
+        ws,
+        cmd,
+        Config {
+            timeout: Duration::from_secs(15),
+            ..Config::default()
+        },
+    )?;
+    conn.require_session(session_id)?;
+    let _ = conn.runtime.shutdown();
+    Ok(canonical_project)
+}
 fn list(m: &ArgMatches) -> Result<Output> {
     let mut c = Connection::open(m)?;
     let page = c

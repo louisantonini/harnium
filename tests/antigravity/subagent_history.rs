@@ -756,3 +756,349 @@ fn nested_grandchild_running_snapshot_explicit_profile_and_negative_cases() {
         GRANDCHILD_ID,
     ]);
 }
+
+#[test]
+fn root_transcript_scopes_via_session_list_and_rejects_children_symlinks_and_foreign_homes() {
+    let env = TestEnv::new("root_transcript");
+    let other_home = env.dir.join("other_home");
+    let other_brain = other_home.join(".gemini").join("antigravity-cli").join("brain");
+    fs::create_dir_all(&other_brain).unwrap();
+    let rpc_log = env.dir.join("acp_rpc.jsonl");
+
+    let listed_sessions = json!([
+        {"sessionId": ROOT_ID, "cwd": env.project.to_str().unwrap()},
+        {"sessionId": OTHER_ID, "cwd": env.other_project.to_str().unwrap()},
+    ])
+    .to_string();
+    let fake_agy = env.bin_dir.join("agy");
+    let script = format!(
+        r#"#!/usr/bin/python3 -u
+import json, os, sys
+if len(sys.argv) >= 2 and sys.argv[1] == "--version":
+    print("{TARGET_VERSION}")
+    sys.exit(0)
+if len(sys.argv) < 2 or sys.argv[1] != "acp":
+    sys.exit(2)
+home = os.environ.get("HOME")
+expected_home = {expected_home:?}
+log_path = {log_path:?}
+listed = {listed}
+for line in sys.stdin:
+    msg = json.loads(line)
+    method = msg.get("method")
+    with open(log_path, "a") as f:
+        f.write(json.dumps({{"method": method, "home": home}}) + "\n")
+    if method == "initialize":
+        resp = {{
+            "protocolVersion": 1,
+            "agentInfo": {{"name": "Antigravity ACP Server", "version": "{TARGET_VERSION}"}},
+            "agentCapabilities": {{"sessionCapabilities": {{"list": {{}}, "load": {{}}, "resume": {{}}}}}},
+        }}
+    elif method == "session/list":
+        sessions = listed if home == expected_home else []
+        resp = {{"sessions": sessions}}
+    else:
+        sys.stdout.write(json.dumps({{"jsonrpc": "2.0", "id": msg["id"], "error": {{"code": -32601, "message": "unexpected method"}}}}) + "\n")
+        sys.stdout.flush()
+        continue
+    sys.stdout.write(json.dumps({{"jsonrpc": "2.0", "id": msg["id"], "result": resp}}) + "\n")
+    sys.stdout.flush()
+"#,
+        expected_home = env.home.to_str().unwrap(),
+        log_path = rpc_log.to_str().unwrap(),
+        listed = listed_sessions,
+    );
+    fs::write(&fake_agy, script).unwrap();
+    let mut perms = fs::metadata(&fake_agy).unwrap().permissions();
+    perms.set_mode(0o700);
+    fs::set_permissions(&fake_agy, perms).unwrap();
+
+    env.write_transcript_full_in(
+        &env.brain,
+        ROOT_ID,
+        &[
+            json!({
+                "step_index": 0,
+                "type": "USER_INPUT",
+                "status": "DONE",
+                "source": "USER_EXPLICIT",
+                "created_at": "2026-12-20T00:00:00Z",
+                "content": "<USER_REQUEST>\nROOT_PROMPT\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nCTX_SECRET\n</ADDITIONAL_METADATA>",
+            }),
+            json!({
+                "step_index": 1,
+                "type": "PLANNER_RESPONSE",
+                "status": "DONE",
+                "source": "MODEL",
+                "created_at": "2026-12-20T00:00:01Z",
+                "model": "gemini-4-hydrogen",
+                "thinking": "ROOT_HIDDEN_THOUGHT",
+                "content": "ROOT_STEP_1",
+                "tool_calls": [{"id": "tc-1", "name": "read_file", "args": {"Path": "/tmp/a"}}],
+            }),
+            json!({
+                "step_index": 2,
+                "type": "GENERIC",
+                "status": "DONE",
+                "source": "MODEL",
+                "created_at": "2026-12-20T00:00:02Z",
+                "content": "ROOT_FILE_BODY",
+            }),
+            json!({
+                "step_index": 3,
+                "type": "SYSTEM_MESSAGE",
+                "status": "DONE",
+                "source": "SYSTEM",
+                "created_at": "2026-12-20T00:00:03Z",
+                "content": wrapped_sys_msg("2026-12-20T00:00:03Z", "system", "ROOT_SYS_HIDDEN"),
+            }),
+            json!({
+                "step_index": 4,
+                "type": "PLANNER_RESPONSE",
+                "status": "DONE",
+                "source": "MODEL",
+                "created_at": "2026-12-20T00:00:04Z",
+                "model": "gemini-4-hydrogen",
+                "content": "ROOT_FINAL",
+            }),
+        ],
+    );
+    env.write_descriptor_in(
+        &env.brain,
+        ROOT_ID,
+        CHILD_ID,
+        json!([format!("file://{}", env.project.display())]),
+    );
+    env.write_transcript_full_in(
+        &env.brain,
+        CHILD_ID,
+        &[json!({
+            "step_index": 0,
+            "type": "PLANNER_RESPONSE",
+            "status": "DONE",
+            "source": "MODEL",
+            "created_at": "2026-12-20T00:00:04Z",
+            "content": "CHILD_SECRET_BODY",
+        })],
+    );
+    env.write_transcript_full_in(
+        &env.brain,
+        OTHER_ID,
+        &[json!({
+            "step_index": 0,
+            "type": "USER_INPUT",
+            "status": "DONE",
+            "source": "USER_EXPLICIT",
+            "created_at": "2026-12-20T00:00:00Z",
+            "content": "OTHER_PROJECT_SECRET",
+        })],
+    );
+    env.write_transcript_full_in(
+        &other_brain,
+        ROOT_ID,
+        &[json!({
+            "step_index": 0,
+            "type": "USER_INPUT",
+            "status": "DONE",
+            "source": "USER_EXPLICIT",
+            "created_at": "2026-12-20T00:00:00Z",
+            "content": "OTHER_HOME_SECRET",
+        })],
+    );
+
+    let full = env.run_ok(&[
+        "antigravity",
+        "conversation",
+        "transcript",
+        "--project",
+        env.project.to_str().unwrap(),
+        "--session",
+        ROOT_ID,
+    ]);
+    assert_eq!(full["meta"]["binding"], "session.transcript");
+    assert_eq!(full["meta"]["implementation"], "agy-files");
+    let raw_full = serde_json::to_string(&full).unwrap();
+    for secret in ["CTX_SECRET", "ROOT_HIDDEN_THOUGHT", "ROOT_SYS_HIDDEN", "CHILD_SECRET_BODY"] {
+        assert!(!raw_full.contains(secret), "leaked {secret}");
+    }
+    let res = &full["result"];
+    assert_eq!(res["project"], env.project.to_str().unwrap());
+    assert_eq!(res["session"], ROOT_ID);
+    assert_eq!(res["lifecycle"]["state"], "completed");
+    assert_eq!(res["total_steps"], 5);
+    assert_eq!(res["steps"][0]["content"], "ROOT_PROMPT");
+    assert_eq!(res["steps"][0]["excluded_fields"], json!(["additional_metadata"]));
+    assert_eq!(res["steps"][1]["has_thinking"], true);
+    assert_eq!(res["steps"][1]["excluded_fields"], json!(["thinking"]));
+    assert_eq!(res["steps"][2]["content"], "ROOT_FILE_BODY");
+    assert_eq!(res["steps"][3]["verified_coordinator"], false);
+    assert_eq!(res["steps"][3]["sender"], "system");
+    assert!(res["steps"][3]["content"].is_null());
+    assert_eq!(res["steps"][3]["excluded_fields"], json!(["content"]));
+
+    // Only initialize + session/list were invoked on ACP (no session/load or session/resume).
+    let methods: Vec<String> = fs::read_to_string(&rpc_log)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap()["method"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(methods, vec!["initialize", "session/list"]);
+
+    // Pagination reassembly.
+    let mut combined = Vec::new();
+    let mut offset = 0usize;
+    loop {
+        let offset_s = offset.to_string();
+        let page = env.run_ok(&[
+            "antigravity",
+            "conversation",
+            "transcript",
+            "--project",
+            env.project.to_str().unwrap(),
+            "--session",
+            ROOT_ID,
+            "--offset",
+            &offset_s,
+            "--limit",
+            "2",
+        ])["result"]
+            .clone();
+        combined.extend(page["steps"].as_array().unwrap().clone());
+        if !page["has_more"].as_bool().unwrap() {
+            break;
+        }
+        offset = page["next_offset"].as_u64().unwrap() as usize;
+    }
+    assert_eq!(json!(combined), res["steps"]);
+
+    // Negative: wrong project, foreign session, spawned child, unsupported flags, invalid limit.
+    env.run_err(&[
+        "antigravity",
+        "conversation",
+        "transcript",
+        "--project",
+        env.other_project.to_str().unwrap(),
+        "--session",
+        ROOT_ID,
+    ]);
+    env.run_err(&[
+        "antigravity",
+        "conversation",
+        "transcript",
+        "--project",
+        env.project.to_str().unwrap(),
+        "--session",
+        OTHER_ID,
+    ]);
+    env.run_err(&[
+        "antigravity",
+        "conversation",
+        "transcript",
+        "--project",
+        env.project.to_str().unwrap(),
+        "--session",
+        CHILD_ID,
+    ]);
+    env.run_err(&[
+        "antigravity",
+        "conversation",
+        "transcript",
+        "--brain",
+        env.brain.to_str().unwrap(),
+        "--project",
+        env.project.to_str().unwrap(),
+        "--session",
+        ROOT_ID,
+    ]);
+    env.run_err(&[
+        "antigravity",
+        "conversation",
+        "transcript",
+        "--project",
+        env.project.to_str().unwrap(),
+        "--session",
+        ROOT_ID,
+        "--limit",
+        "0",
+    ]);
+
+    // Negative: unrelated HOME fails closed even when brain/ROOT_ID exists under it.
+    let foreign_out = Command::new(env!("CARGO_BIN_EXE_harnctl"))
+        .args([
+            "antigravity",
+            "conversation",
+            "transcript",
+            "--project",
+            env.project.to_str().unwrap(),
+            "--session",
+            ROOT_ID,
+        ])
+        .env("PATH", &env.bin_dir)
+        .env("HOME", &other_home)
+        .output()
+        .unwrap();
+    assert!(!foreign_out.status.success());
+    assert!(foreign_out.stdout.is_empty());
+
+    // Negative: symlinked HOME, symlinked --project, symlinked transcript_full.jsonl.
+    let home_link = env.dir.join("home_link");
+    symlink(&env.home, &home_link).unwrap();
+    let home_link_out = Command::new(env!("CARGO_BIN_EXE_harnctl"))
+        .args([
+            "antigravity",
+            "conversation",
+            "transcript",
+            "--project",
+            env.project.to_str().unwrap(),
+            "--session",
+            ROOT_ID,
+        ])
+        .env("PATH", &env.bin_dir)
+        .env("HOME", &home_link)
+        .output()
+        .unwrap();
+    assert!(!home_link_out.status.success());
+    assert!(home_link_out.stdout.is_empty());
+
+    let proj_link = env.dir.join("proj_link");
+    symlink(&env.project, &proj_link).unwrap();
+    env.run_err(&[
+        "antigravity",
+        "conversation",
+        "transcript",
+        "--project",
+        proj_link.to_str().unwrap(),
+        "--session",
+        ROOT_ID,
+    ]);
+
+    let root_tf = env
+        .brain
+        .join(ROOT_ID)
+        .join(".system_generated")
+        .join("logs")
+        .join("transcript_full.jsonl");
+    let root_tf_real = env.dir.join("root_tf_real.jsonl");
+    fs::rename(&root_tf, &root_tf_real).unwrap();
+    symlink(&root_tf_real, &root_tf).unwrap();
+    env.run_err(&[
+        "antigravity",
+        "conversation",
+        "transcript",
+        "--project",
+        env.project.to_str().unwrap(),
+        "--session",
+        ROOT_ID,
+    ]);
+    fs::remove_file(&root_tf).unwrap();
+    fs::write(&root_tf, "{bad json\n").unwrap();
+    env.run_err(&[
+        "antigravity",
+        "conversation",
+        "transcript",
+        "--project",
+        env.project.to_str().unwrap(),
+        "--session",
+        ROOT_ID,
+    ]);
+}
