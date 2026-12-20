@@ -11,6 +11,9 @@ const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_META_BYTES: u64 = 64 * 1024;
 const MAX_LINES: usize = 50_000;
 const MAX_LINE_BYTES: usize = 4 * 1024 * 1024;
+const DEFAULT_MESSAGES_LIMIT: usize = 500;
+const MAX_MESSAGES_LIMIT: usize = 2000;
+const MAX_EXCLUDED_ITEMS: usize = 2000;
 
 const LINEAGE_MESSAGE_SHAPE: Shape = Shape::Object(&[
     ("uuid", Shape::String),
@@ -70,6 +73,7 @@ const TRANSCRIPT_RECORD_SHAPE: Shape = Shape::Object(&[
     ("is_meta", Shape::Nullable(&Shape::Boolean)),
     ("origin", Shape::Any),
     ("message", Shape::Any),
+    ("extra", Shape::Any),
     ("redacted", Shape::Boolean),
     ("omitted_fields", Shape::Array(&Shape::String)),
 ]);
@@ -81,10 +85,15 @@ const SESSION_MESSAGES_SHAPE: Shape = Shape::Object(&[
     ("total_lines", Shape::Integer),
     ("total_records", Shape::Integer),
     ("offset", Shape::Integer),
-    ("limit", Shape::Nullable(&Shape::Integer)),
+    ("limit", Shape::Integer),
+    ("max_limit", Shape::Integer),
+    ("next_offset", Shape::Nullable(&Shape::Integer)),
     ("truncated", Shape::Boolean),
+    ("truncation_reason", Shape::Nullable(&Shape::String)),
     ("type_filter", Shape::Nullable(&Shape::Array(&Shape::String))),
     ("branches", Shape::Array(&LINEAGE_BRANCH_SHAPE)),
+    ("total_excluded", Shape::Integer),
+    ("excluded_truncated", Shape::Boolean),
     ("excluded", Shape::Array(&TRANSCRIPT_EXCLUDED_SHAPE)),
     ("records", Shape::Array(&TRANSCRIPT_RECORD_SHAPE)),
 ]);
@@ -100,8 +109,8 @@ const SUBAGENT_METADATA_ENTRY_SHAPE: Shape = Shape::Object(&[
     ("request_non_interactive", Shape::Nullable(&Shape::Boolean)),
     ("model", Shape::Nullable(&Shape::String)),
     ("picked_effort_model", Shape::Nullable(&Shape::String)),
-    ("finished", Shape::Boolean),
-    ("stopped_by_user", Shape::Boolean),
+    ("finished", Shape::Nullable(&Shape::Boolean)),
+    ("stopped_by_user", Shape::Nullable(&Shape::Boolean)),
 ]);
 
 const SUBAGENT_METADATA_SHAPE: Shape = Shape::Object(&[
@@ -254,7 +263,7 @@ fn open_regular_nofollow(
     path: &Path,
     expected_uid: Option<u32>,
     missing_err: &str,
-    max_bytes: u64,
+    max_bytes: Option<u64>,
 ) -> Result<(File, u64)> {
     let meta = match fs::symlink_metadata(path) {
         Ok(meta) => meta,
@@ -272,7 +281,9 @@ fn open_regular_nofollow(
     {
         return Err("transcript file must be owned by current user".into());
     }
-    if meta.len() > max_bytes {
+    if let Some(limit) = max_bytes
+        && meta.len() > limit
+    {
         return Err("transcript file exceeded size limit".into());
     }
     let file = OpenOptions::new()
@@ -291,7 +302,9 @@ fn open_regular_nofollow(
     {
         return Err("transcript file must be owned by current user".into());
     }
-    if fmeta.len() > max_bytes {
+    if let Some(limit) = max_bytes
+        && fmeta.len() > limit
+    {
         return Err("transcript file exceeded size limit".into());
     }
     Ok((file, fmeta.len()))
@@ -306,7 +319,8 @@ fn stream_jsonl_lines<F>(
 where
     F: FnMut(usize, &serde_json::Map<String, Value>) -> Result<()>,
 {
-    let (file, file_len) = open_regular_nofollow(path, expected_uid, missing_err, MAX_FILE_BYTES)?;
+    let (file, file_len) =
+        open_regular_nofollow(path, expected_uid, missing_err, Some(MAX_FILE_BYTES))?;
     let mut reader = BufReader::new(file.take(file_len));
     let mut buf = Vec::new();
     let mut physical_line = 0usize;
@@ -475,12 +489,17 @@ fn sanitize_origin(
     let mut out = serde_json::Map::new();
     let mut body_omitted = false;
     for (k, v) in obj {
+        let child_path = format!("{prefix}.{k}");
         if k == "body" {
             body_omitted = true;
-            omitted.push(format!("{prefix}.body"));
+            omitted.push(child_path);
             continue;
         }
-        out.insert(k.clone(), v.clone());
+        if is_sensitive_key(k) {
+            omitted.push(child_path);
+            continue;
+        }
+        out.insert(k.clone(), sanitize_value(v, &child_path, omitted));
     }
     (Value::Object(out), body_omitted)
 }
@@ -624,25 +643,27 @@ fn ensure_owned_dir(path: &Path, expected_uid: u32, missing_err: &str) -> Result
     Ok(())
 }
 
-fn ensure_owned_file(path: &Path, expected_uid: u32, missing_err: &str, max_bytes: u64) -> Result<u64> {
-    let meta = match fs::symlink_metadata(path) {
-        Ok(meta) => meta,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Err(missing_err.into()),
-        Err(_) => return Err("cannot inspect transcript file".into()),
-    };
-    if meta.file_type().is_symlink() {
-        return Err("refusing symlinked transcript file".into());
+fn resolve_session_store(project_raw: &str, session_id: &str) -> Result<(u32, PathBuf, PathBuf)> {
+    let project = validate_project_dir(project_raw)?;
+    let project_str = project.to_str().ok_or("expected UTF-8 project path")?;
+    if !super::launch::uuid(session_id) {
+        return Err("expected session UUID".into());
     }
-    if !meta.file_type().is_file() {
-        return Err("transcript path is not a regular file".into());
-    }
-    if meta.uid() != expected_uid {
-        return Err("transcript file must be owned by current user".into());
-    }
-    if meta.len() > max_bytes {
-        return Err("transcript file exceeded size limit".into());
-    }
-    Ok(meta.len())
+    let uid = current_uid();
+    let config_dir = resolve_config_dir()?;
+    ensure_owned_dir(&config_dir, uid, "no matching persisted session")?;
+    let projects_dir = config_dir.join("projects");
+    ensure_owned_dir(&projects_dir, uid, "no matching persisted session")?;
+    let project_store = projects_dir.join(encode_project_dir(project_str));
+    ensure_owned_dir(&project_store, uid, "no matching persisted session")?;
+    let parent_transcript = project_store.join(format!("{session_id}.jsonl"));
+    open_regular_nofollow(
+        &parent_transcript,
+        Some(uid),
+        "no matching persisted session",
+        None,
+    )?;
+    Ok((uid, project_store, parent_transcript))
 }
 
 fn optional_safe_string(
@@ -692,7 +713,7 @@ fn read_subagent_meta(path: &Path, agent_id: &str, expected_uid: u32) -> Result<
         path,
         Some(expected_uid),
         "no matching persisted subagent metadata",
-        MAX_META_BYTES,
+        Some(MAX_META_BYTES),
     )?;
     let mut raw = Vec::new();
     file.take(MAX_META_BYTES + 1)
@@ -725,8 +746,8 @@ fn read_subagent_meta(path: &Path, agent_id: &str, expected_uid: u32) -> Result<
     let request_non_interactive = optional_bool(obj, "requestNonInteractive")?;
     let model = optional_safe_string(obj, "model", false)?;
     let picked_effort_model = optional_safe_string(obj, "pickedEffortModel", false)?;
-    let finished = optional_bool(obj, "finished")?.unwrap_or(false);
-    let stopped_by_user = optional_bool(obj, "stoppedByUser")?.unwrap_or(false);
+    let finished = optional_bool(obj, "finished")?;
+    let stopped_by_user = optional_bool(obj, "stoppedByUser")?;
 
     // Project strictly allowlisted fields; never expose description, prompt, or paths.
     Ok(json!({
@@ -743,29 +764,6 @@ fn read_subagent_meta(path: &Path, agent_id: &str, expected_uid: u32) -> Result<
         "finished": finished,
         "stopped_by_user": stopped_by_user,
     }))
-}
-
-fn resolve_session_store(project_raw: &str, session_id: &str) -> Result<(u32, PathBuf, PathBuf)> {
-    let project = validate_project_dir(project_raw)?;
-    let project_str = project.to_str().ok_or("expected UTF-8 project path")?;
-    if !super::launch::uuid(session_id) {
-        return Err("expected session UUID".into());
-    }
-    let uid = current_uid();
-    let config_dir = resolve_config_dir()?;
-    ensure_owned_dir(&config_dir, uid, "no matching persisted session")?;
-    let projects_dir = config_dir.join("projects");
-    ensure_owned_dir(&projects_dir, uid, "no matching persisted session")?;
-    let project_store = projects_dir.join(encode_project_dir(project_str));
-    ensure_owned_dir(&project_store, uid, "no matching persisted session")?;
-    let parent_transcript = project_store.join(format!("{session_id}.jsonl"));
-    ensure_owned_file(
-        &parent_transcript,
-        uid,
-        "no matching persisted session",
-        MAX_FILE_BYTES,
-    )?;
-    Ok((uid, project_store, parent_transcript))
 }
 
 fn handle_subagent_metadata(args: &[String]) -> Result<Output> {
@@ -847,18 +845,21 @@ fn handle_subagent_metadata(args: &[String]) -> Result<Output> {
     })))
 }
 
-fn parse_messages_pagination(matches: &clap::ArgMatches) -> Result<(Option<usize>, usize)> {
+fn parse_messages_pagination(matches: &clap::ArgMatches) -> Result<(usize, usize)> {
     let limit = match matches.get_one::<String>("limit") {
         Some(raw) => {
             let n: usize = raw
                 .parse()
-                .map_err(|_| "expected positive integer for --limit")?;
-            if n == 0 {
-                return Err("expected positive integer for --limit".into());
+                .map_err(|_| format!("expected integer between 1 and {MAX_MESSAGES_LIMIT} for --limit"))?;
+            if n == 0 || n > MAX_MESSAGES_LIMIT {
+                return Err(
+                    format!("expected integer between 1 and {MAX_MESSAGES_LIMIT} for --limit")
+                        .into(),
+                );
             }
-            Some(n)
+            n
         }
-        None => None,
+        None => DEFAULT_MESSAGES_LIMIT,
     };
     let offset = match matches.get_one::<String>("offset") {
         Some(raw) => raw
@@ -888,65 +889,177 @@ fn parse_type_filter(matches: &clap::ArgMatches) -> Result<Option<Vec<String>>> 
     Ok(Some(types))
 }
 
-fn sanitize_content_block(idx: usize, blk: &Value, omitted: &mut Vec<String>) -> Value {
-    let Some(obj) = blk.as_object() else {
-        return blk.clone();
-    };
-    match obj.get("type").and_then(Value::as_str).unwrap_or("") {
-        "thinking" => {
-            omitted.push(format!("message.content[{idx}].thinking"));
-            json!({ "type": "thinking", "redacted": true })
+fn split_key_tokens(name: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut prev_lower = false;
+    for ch in name.chars() {
+        if !ch.is_ascii_alphanumeric() {
+            if !current.is_empty() {
+                tokens.push(std::mem::take(&mut current));
+            }
+            prev_lower = false;
+            continue;
         }
-        "redacted_thinking" => {
-            omitted.push(format!("message.content[{idx}].data"));
-            json!({ "type": "redacted_thinking", "redacted": true })
+        if ch.is_ascii_uppercase() && prev_lower && !current.is_empty() {
+            tokens.push(std::mem::take(&mut current));
         }
-        _ => {
-            let mut copy = obj.clone();
-            let mut redacted = false;
-            for key in ["thinking", "signature", "systemPrompt"] {
-                if copy.remove(key).is_some() {
-                    omitted.push(format!("message.content[{idx}].{key}"));
-                    redacted = true;
+        current.push(ch.to_ascii_lowercase());
+        prev_lower = ch.is_ascii_lowercase() || ch.is_ascii_digit();
+    }
+    if !current.is_empty() {
+        tokens.push(current);
+    }
+    tokens
+}
+
+fn is_sensitive_key(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    if matches!(
+        lower.as_str(),
+        "thinking"
+            | "signature"
+            | "systemprompt"
+            | "system_prompt"
+            | "encryptedcontent"
+            | "encrypted_content"
+            | "x-api-key"
+            | "x_api_key"
+    ) {
+        return true;
+    }
+    let tokens = split_key_tokens(name);
+    if tokens.iter().any(|t| {
+        matches!(
+            t.as_str(),
+            "secret"
+                | "secrets"
+                | "password"
+                | "passwd"
+                | "pwd"
+                | "credential"
+                | "credentials"
+                | "authorization"
+                | "bearer"
+                | "jwt"
+                | "cookie"
+                | "cookies"
+                | "apikey"
+                | "accesstoken"
+                | "refreshtoken"
+                | "authtoken"
+                | "privatekey"
+                | "token"
+        )
+    }) {
+        return true;
+    }
+    tokens.windows(2).any(|w| {
+        matches!(
+            (w[0].as_str(), w[1].as_str()),
+            ("system", "prompt")
+                | ("encrypted", "content")
+                | ("api", "key")
+                | ("secret", "key")
+                | ("private", "key")
+                | ("access", "key")
+                | ("signing", "key")
+                | ("encryption", "key")
+                | ("set", "cookie")
+                | ("auth", "header")
+                | ("api", "secret")
+                | ("client", "secret")
+        )
+    })
+}
+
+fn sanitize_value(val: &Value, path: &str, omitted: &mut Vec<String>) -> Value {
+    match val {
+        Value::Object(obj) => {
+            if let Some(block_type) = obj.get("type").and_then(Value::as_str) {
+                if block_type == "thinking" {
+                    omitted.push(format!("{path}.thinking"));
+                    if obj.contains_key("signature") {
+                        omitted.push(format!("{path}.signature"));
+                    }
+                    return json!({ "type": "thinking", "redacted": true });
+                }
+                if block_type == "redacted_thinking" {
+                    omitted.push(format!("{path}.data"));
+                    if obj.contains_key("signature") {
+                        omitted.push(format!("{path}.signature"));
+                    }
+                    return json!({ "type": "redacted_thinking", "redacted": true });
                 }
             }
-            if redacted {
-                copy.insert("redacted".into(), Value::Bool(true));
+            let mut out = serde_json::Map::new();
+            let mut had_redaction = false;
+            for (k, v) in obj {
+                let child_path = format!("{path}.{k}");
+                if is_sensitive_key(k) {
+                    omitted.push(child_path);
+                    had_redaction = true;
+                    continue;
+                }
+                out.insert(k.clone(), sanitize_value(v, &child_path, omitted));
             }
-            Value::Object(copy)
+            if had_redaction && obj.contains_key("type") && !out.contains_key("redacted") {
+                out.insert("redacted".into(), Value::Bool(true));
+            }
+            Value::Object(out)
         }
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .enumerate()
+                .map(|(idx, item)| sanitize_value(item, &format!("{path}[{idx}]"), omitted))
+                .collect(),
+        ),
+        _ => val.clone(),
     }
 }
 
 fn sanitize_message_value(msg: Option<&Value>, omitted: &mut Vec<String>) -> Value {
-    let Some(val) = msg else {
-        return Value::Null;
-    };
-    let Some(obj) = val.as_object() else {
-        return val.clone();
-    };
-    let mut out = obj.clone();
-    if let Some(Value::Array(blocks)) = obj.get("content") {
-        let sanitized: Vec<Value> = blocks
-            .iter()
-            .enumerate()
-            .map(|(idx, blk)| sanitize_content_block(idx, blk, omitted))
-            .collect();
-        out.insert("content".into(), Value::Array(sanitized));
+    match msg {
+        None => Value::Null,
+        Some(val) => sanitize_value(val, "message", omitted),
     }
-    Value::Object(out)
 }
 
-fn copy_aliased_fields(
+fn copy_sanitized_aliased_fields(
     src: &serde_json::Map<String, Value>,
     dst: &mut serde_json::Map<String, Value>,
+    omitted: &mut Vec<String>,
+    handled: &mut std::collections::BTreeSet<String>,
     fields: &[(&str, &str)],
 ) {
     for &(src_key, dst_key) in fields {
         if let Some(val) = src.get(src_key) {
-            dst.insert(dst_key.to_owned(), val.clone());
+            handled.insert(src_key.to_owned());
+            if is_sensitive_key(src_key) {
+                omitted.push(src_key.to_owned());
+            } else {
+                dst.insert(dst_key.to_owned(), sanitize_value(val, src_key, omitted));
+            }
         }
     }
+}
+
+fn is_included_record_type(record_type: &str) -> bool {
+    matches!(
+        record_type,
+        "user"
+            | "assistant"
+            | "system"
+            | "attachment"
+            | "permission-mode"
+            | "queue-operation"
+            | "progress"
+            | "custom-title"
+            | "agent-name"
+            | "tag"
+            | "mode"
+    )
 }
 
 fn exclusion_reason(record_type: &str) -> &'static str {
@@ -960,51 +1073,79 @@ fn exclusion_reason(record_type: &str) -> &'static str {
     }
 }
 
-enum ProjectedRecord {
-    Included(serde_json::Map<String, Value>),
-    Excluded(Value),
-}
-
-fn project_transcript_record(
+fn project_included_record(
     line_num: usize,
     record_type: &str,
     obj: &serde_json::Map<String, Value>,
-) -> ProjectedRecord {
-    let uuid = obj.get("uuid").and_then(Value::as_str);
-    let parent_uuid = obj.get("parentUuid").and_then(Value::as_str);
+) -> Value {
+    let mut omitted = Vec::new();
+    let mut handled = std::collections::BTreeSet::new();
+    handled.insert("type".to_owned());
 
-    if !matches!(
-        record_type,
-        "user"
-            | "assistant"
-            | "system"
-            | "attachment"
-            | "permission-mode"
-            | "queue-operation"
-            | "progress"
-            | "custom-title"
-            | "agent-name"
-            | "tag"
-            | "mode"
-    ) {
-        return ProjectedRecord::Excluded(json!({
-            "line": line_num,
-            "type": record_type,
-            "uuid": uuid,
-            "parent_uuid": parent_uuid,
-            "reason": exclusion_reason(record_type),
-        }));
+    let mut rec = serde_json::Map::new();
+    rec.insert("line".into(), json!(line_num));
+    rec.insert("type".into(), json!(record_type));
+
+    let mut subtype = obj.get("subtype").and_then(Value::as_str);
+    if matches!(obj.get("subtype"), None | Some(Value::Null) | Some(Value::String(_))) {
+        if obj.contains_key("subtype") {
+            handled.insert("subtype".to_owned());
+        }
     }
 
-    let mut omitted = Vec::new();
-    let mut subtype: Option<&str> = obj.get("subtype").and_then(Value::as_str);
-    let (origin_val, _) = match record_type {
+    let uuid = obj.get("uuid").and_then(Value::as_str);
+    if matches!(obj.get("uuid"), None | Some(Value::Null) | Some(Value::String(_))) && obj.contains_key("uuid") {
+        handled.insert("uuid".to_owned());
+    }
+    let parent_uuid = obj.get("parentUuid").and_then(Value::as_str);
+    if matches!(obj.get("parentUuid"), None | Some(Value::Null) | Some(Value::String(_))) && obj.contains_key("parentUuid") {
+        handled.insert("parentUuid".to_owned());
+    }
+    let session_id = obj.get("sessionId").and_then(Value::as_str);
+    if matches!(obj.get("sessionId"), None | Some(Value::Null) | Some(Value::String(_))) && obj.contains_key("sessionId") {
+        handled.insert("sessionId".to_owned());
+    }
+    let timestamp = obj.get("timestamp").and_then(Value::as_str);
+    if matches!(obj.get("timestamp"), None | Some(Value::Null) | Some(Value::String(_))) && obj.contains_key("timestamp") {
+        handled.insert("timestamp".to_owned());
+    }
+    let agent_id = obj.get("agentId").and_then(Value::as_str);
+    if matches!(obj.get("agentId"), None | Some(Value::Null) | Some(Value::String(_))) && obj.contains_key("agentId") {
+        handled.insert("agentId".to_owned());
+    }
+    let is_sidechain = obj.get("isSidechain").and_then(Value::as_bool);
+    if matches!(obj.get("isSidechain"), None | Some(Value::Null) | Some(Value::Bool(_))) && obj.contains_key("isSidechain") {
+        handled.insert("isSidechain".to_owned());
+    }
+    let mut is_meta = obj.get("isMeta").and_then(Value::as_bool);
+    if matches!(obj.get("isMeta"), None | Some(Value::Null) | Some(Value::Bool(_))) && obj.contains_key("isMeta") {
+        handled.insert("isMeta".to_owned());
+    }
+
+    let origin_val = match record_type {
         "attachment" => {
             let att = obj.get("attachment").and_then(Value::as_object);
-            subtype = att.and_then(|a| a.get("type")).and_then(Value::as_str);
-            sanitize_origin(att.and_then(|a| a.get("origin")), &mut omitted, "attachment.origin")
+            if subtype.is_none() {
+                subtype = att.and_then(|a| a.get("type")).and_then(Value::as_str);
+            }
+            sanitize_origin(
+                att.and_then(|a| a.get("origin")),
+                &mut omitted,
+                "attachment.origin",
+            )
+            .0
         }
-        _ => sanitize_origin(obj.get("origin"), &mut omitted, "origin"),
+        _ => match obj.get("origin") {
+            Some(Value::Object(_)) => {
+                handled.insert("origin".to_owned());
+                sanitize_origin(obj.get("origin"), &mut omitted, "origin").0
+            }
+            Some(Value::Null) => {
+                handled.insert("origin".to_owned());
+                Value::Null
+            }
+            _ => Value::Null,
+        },
     };
 
     if record_type == "progress" && subtype.is_none() {
@@ -1016,43 +1157,31 @@ fn project_transcript_record(
     }
 
     let message_val = match record_type {
-        "user" | "assistant" => sanitize_message_value(obj.get("message"), &mut omitted),
+        "user" | "assistant" => {
+            if obj.contains_key("message") {
+                handled.insert("message".to_owned());
+            }
+            sanitize_message_value(obj.get("message"), &mut omitted)
+        }
         _ => Value::Null,
     };
 
-    let mut rec = serde_json::Map::new();
-    rec.insert("line".into(), json!(line_num));
-    rec.insert("type".into(), json!(record_type));
     rec.insert("subtype".into(), json!(subtype));
     rec.insert("uuid".into(), json!(uuid));
     rec.insert("parent_uuid".into(), json!(parent_uuid));
-    rec.insert(
-        "session_id".into(),
-        json!(obj.get("sessionId").and_then(Value::as_str)),
-    );
-    rec.insert(
-        "timestamp".into(),
-        json!(obj.get("timestamp").and_then(Value::as_str)),
-    );
-    rec.insert(
-        "agent_id".into(),
-        json!(obj.get("agentId").and_then(Value::as_str)),
-    );
-    rec.insert(
-        "is_sidechain".into(),
-        json!(obj.get("isSidechain").and_then(Value::as_bool)),
-    );
-    rec.insert(
-        "is_meta".into(),
-        json!(obj.get("isMeta").and_then(Value::as_bool)),
-    );
+    rec.insert("session_id".into(), json!(session_id));
+    rec.insert("timestamp".into(), json!(timestamp));
+    rec.insert("agent_id".into(), json!(agent_id));
+    rec.insert("is_sidechain".into(), json!(is_sidechain));
     rec.insert("origin".into(), origin_val);
     rec.insert("message".into(), message_val);
 
     match record_type {
-        "user" => copy_aliased_fields(
+        "user" => copy_sanitized_aliased_fields(
             obj,
             &mut rec,
+            &mut omitted,
+            &mut handled,
             &[
                 ("isCompactSummary", "is_compact_summary"),
                 ("isVisibleInTranscriptOnly", "is_visible_in_transcript_only"),
@@ -1070,9 +1199,11 @@ fn project_transcript_record(
                 ("toolCallEnded", "tool_call_ended"),
             ],
         ),
-        "assistant" => copy_aliased_fields(
+        "assistant" => copy_sanitized_aliased_fields(
             obj,
             &mut rec,
+            &mut omitted,
+            &mut handled,
             &[
                 ("effort", "effort"),
                 ("perTurnEffort", "per_turn_effort"),
@@ -1087,11 +1218,14 @@ fn project_transcript_record(
         ),
         "system" => {
             if obj.contains_key("systemPrompt") {
+                handled.insert("systemPrompt".to_owned());
                 omitted.push("systemPrompt".into());
             }
-            copy_aliased_fields(
+            copy_sanitized_aliased_fields(
                 obj,
                 &mut rec,
+                &mut omitted,
+                &mut handled,
                 &[
                     ("level", "level"),
                     ("compactMetadata", "compact_metadata"),
@@ -1108,48 +1242,71 @@ fn project_transcript_record(
                     ("maxRetries", "max_retries"),
                 ],
             );
-            if let Some(Value::String(s)) = obj.get("content") {
-                rec.insert("content".into(), Value::String(s.clone()));
+            if let Some(content) = obj.get("content") {
+                handled.insert("content".to_owned());
+                rec.insert(
+                    "content".into(),
+                    sanitize_value(content, "content", &mut omitted),
+                );
             }
         }
         "attachment" => {
             for key in ["attachment", "rendered", "systemPrompt"] {
                 if obj.contains_key(key) {
+                    handled.insert(key.to_owned());
                     omitted.push(key.into());
                 }
             }
             if let Some(att) = obj.get("attachment").and_then(Value::as_object)
-                && let Some(is_meta) = att.get("isMeta").and_then(Value::as_bool)
-                && rec.get("is_meta") == Some(&Value::Null)
+                && let Some(att_meta) = att.get("isMeta").and_then(Value::as_bool)
+                && is_meta.is_none()
             {
-                rec.insert("is_meta".into(), Value::Bool(is_meta));
+                is_meta = Some(att_meta);
             }
         }
-        "permission-mode" => copy_aliased_fields(obj, &mut rec, &[("permissionMode", "permission_mode")]),
+        "permission-mode" => copy_sanitized_aliased_fields(
+            obj,
+            &mut rec,
+            &mut omitted,
+            &mut handled,
+            &[("permissionMode", "permission_mode")],
+        ),
         "queue-operation" => {
-            copy_aliased_fields(obj, &mut rec, &[("operation", "operation")]);
+            copy_sanitized_aliased_fields(
+                obj,
+                &mut rec,
+                &mut omitted,
+                &mut handled,
+                &[("operation", "operation")],
+            );
             let has_content = obj.contains_key("content");
             rec.insert("has_content".into(), Value::Bool(has_content));
             if has_content {
+                handled.insert("content".to_owned());
                 omitted.push("content".into());
             }
         }
         "progress" => {
-            copy_aliased_fields(
+            copy_sanitized_aliased_fields(
                 obj,
                 &mut rec,
+                &mut omitted,
+                &mut handled,
                 &[
                     ("toolUseID", "tool_use_id"),
                     ("parentToolUseID", "parent_tool_use_id"),
                 ],
             );
             if obj.contains_key("data") {
+                handled.insert("data".to_owned());
                 omitted.push("data".into());
             }
         }
-        "custom-title" | "agent-name" | "tag" | "mode" => copy_aliased_fields(
+        "custom-title" | "agent-name" | "tag" | "mode" => copy_sanitized_aliased_fields(
             obj,
             &mut rec,
+            &mut omitted,
+            &mut handled,
             &[
                 ("customTitle", "custom_title"),
                 ("agentName", "agent_name"),
@@ -1160,10 +1317,187 @@ fn project_transcript_record(
         _ => {}
     }
 
-    let is_redacted = !omitted.is_empty() || record_type == "attachment";
+    rec.insert("is_meta".into(), json!(is_meta));
+
+    let mut extra = serde_json::Map::new();
+    for (k, v) in obj {
+        if handled.contains(k) {
+            continue;
+        }
+        if is_sensitive_key(k) {
+            omitted.push(k.clone());
+            continue;
+        }
+        extra.insert(k.clone(), sanitize_value(v, k, &mut omitted));
+    }
+    rec.insert("extra".into(), Value::Object(extra));
+
+    let is_redacted = !omitted.is_empty();
     rec.insert("redacted".into(), Value::Bool(is_redacted));
     rec.insert("omitted_fields".into(), json!(omitted));
-    ProjectedRecord::Included(rec)
+    Value::Object(rec)
+}
+
+struct SessionScanResult {
+    total_lines: usize,
+    total_records: usize,
+    total_excluded: usize,
+    excluded_truncated: bool,
+    scan_limit_reason: Option<&'static str>,
+    branches: Vec<Value>,
+    excluded: Vec<Value>,
+    records: Vec<Value>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn scan_session_jsonl(
+    path: &Path,
+    expected_uid: Option<u32>,
+    missing_err: &str,
+    session_id: &str,
+    agent_filter: Option<&str>,
+    type_filter: Option<&[String]>,
+    offset: usize,
+    limit: usize,
+    max_scan_bytes: u64,
+    max_scan_lines: usize,
+) -> Result<SessionScanResult> {
+    let (file, _) = open_regular_nofollow(path, expected_uid, missing_err, None)?;
+    let mut reader = BufReader::new(file);
+    let mut buf = Vec::new();
+    let mut bytes_read: u64 = 0;
+    let mut physical_line: usize = 0;
+    let mut non_empty_count: usize = 0;
+    let mut matched_count: usize = 0;
+    let mut total_excluded: usize = 0;
+    let mut excluded_truncated = false;
+    let mut scan_limit_reason: Option<&'static str> = None;
+
+    let mut children_by_parent: BTreeMap<Option<String>, Vec<String>> = BTreeMap::new();
+    let mut records = Vec::new();
+    let mut excluded = Vec::new();
+
+    loop {
+        buf.clear();
+        let bytes = reader
+            .by_ref()
+            .take(MAX_LINE_BYTES as u64 + 1)
+            .read_until(b'\n', &mut buf)
+            .map_err(|_| "failed to read transcript line")?;
+        if bytes == 0 {
+            break;
+        }
+        if buf.len() > MAX_LINE_BYTES {
+            return Err("transcript line exceeded size limit".into());
+        }
+        if bytes_read.saturating_add(bytes as u64) > max_scan_bytes {
+            scan_limit_reason = Some("max_file_bytes");
+            break;
+        }
+        bytes_read += bytes as u64;
+        physical_line += 1;
+        let line = std::str::from_utf8(&buf)
+            .map_err(|_| "transcript contains invalid UTF-8")?
+            .trim();
+        if line.is_empty() {
+            continue;
+        }
+        if non_empty_count >= max_scan_lines {
+            scan_limit_reason = Some("max_lines");
+            break;
+        }
+        non_empty_count += 1;
+
+        let val: Value =
+            serde_json::from_str(line).map_err(|_| "transcript contains invalid JSON")?;
+        let obj = val
+            .as_object()
+            .ok_or("transcript line is not a JSON object")?;
+
+        let record_type = obj
+            .get("type")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .ok_or("transcript record missing valid type")?;
+
+        match obj.get("sessionId") {
+            None | Some(Value::Null) => {}
+            Some(Value::String(s)) if s == session_id => {}
+            Some(_) => {
+                return Err("transcript record sessionId does not match requested session".into());
+            }
+        }
+        if let Some(expected_agent) = agent_filter {
+            match obj.get("agentId") {
+                None | Some(Value::Null) => {}
+                Some(Value::String(s)) if s == expected_agent => {}
+                Some(_) => {
+                    return Err(
+                        "transcript record agentId does not match requested subagent".into(),
+                    );
+                }
+            }
+        }
+
+        let uuid = obj.get("uuid").and_then(Value::as_str);
+        let parent_uuid = obj.get("parentUuid").and_then(Value::as_str);
+        if let Some(u) = uuid {
+            children_by_parent
+                .entry(parent_uuid.map(str::to_owned))
+                .or_default()
+                .push(u.to_owned());
+        }
+
+        if !is_included_record_type(record_type) {
+            total_excluded += 1;
+            if excluded.len() < MAX_EXCLUDED_ITEMS {
+                excluded.push(json!({
+                    "line": physical_line,
+                    "type": record_type,
+                    "uuid": uuid,
+                    "parent_uuid": parent_uuid,
+                    "reason": exclusion_reason(record_type),
+                }));
+            } else {
+                excluded_truncated = true;
+            }
+            continue;
+        }
+
+        let matches_filter = match type_filter {
+            Some(allowed) => allowed.iter().any(|a| a == record_type),
+            None => true,
+        };
+        if matches_filter {
+            let idx = matched_count;
+            matched_count += 1;
+            if idx >= offset && records.len() < limit {
+                records.push(project_included_record(physical_line, record_type, obj));
+            }
+        }
+    }
+
+    let branches: Vec<Value> = children_by_parent
+        .into_iter()
+        .filter(|(_, children)| children.len() > 1)
+        .map(|(parent_uuid, children)| {
+            json!({
+                "parent_uuid": parent_uuid,
+                "children": children,
+            })
+        })
+        .collect();
+
+    Ok(SessionScanResult {
+        total_lines: non_empty_count,
+        total_records: matched_count,
+        total_excluded,
+        excluded_truncated,
+        scan_limit_reason,
+        branches,
+        excluded,
+        records,
+    })
 }
 
 fn handle_session_messages(args: &[String]) -> Result<Output> {
@@ -1203,80 +1537,45 @@ fn handle_session_messages(args: &[String]) -> Result<Output> {
         (parent_transcript, "no matching persisted session")
     };
 
-    let mut children_by_parent: BTreeMap<Option<String>, Vec<String>> = BTreeMap::new();
-    let mut included = Vec::new();
-    let mut excluded = Vec::new();
+    let scan = scan_session_jsonl(
+        &target_path,
+        Some(uid),
+        missing_err,
+        session_id,
+        agent_filter,
+        type_filter.as_deref(),
+        offset,
+        limit,
+        MAX_FILE_BYTES,
+        MAX_LINES,
+    )?;
 
-    let total_lines = stream_jsonl_lines(&target_path, Some(uid), missing_err, |line_num, obj| {
-        let record_type = obj
-            .get("type")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .ok_or("transcript record missing valid type")?;
-
-        if let Some(uuid) = obj.get("uuid").and_then(Value::as_str) {
-            let parent_uuid = obj
-                .get("parentUuid")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            children_by_parent
-                .entry(parent_uuid)
-                .or_default()
-                .push(uuid.to_owned());
-        }
-
-        match project_transcript_record(line_num, record_type, obj) {
-            ProjectedRecord::Included(rec) => included.push(Value::Object(rec)),
-            ProjectedRecord::Excluded(ex) => excluded.push(ex),
-        }
-        Ok(())
-    })?;
-
-    let branches: Vec<Value> = children_by_parent
-        .into_iter()
-        .filter(|(_, children)| children.len() > 1)
-        .map(|(parent_uuid, children)| {
-            json!({
-                "parent_uuid": parent_uuid,
-                "children": children,
-            })
-        })
-        .collect();
-
-    let filtered: Vec<Value> = match &type_filter {
-        Some(allowed) => included
-            .into_iter()
-            .filter(|rec| {
-                rec.get("type")
-                    .and_then(Value::as_str)
-                    .is_some_and(|t| allowed.iter().any(|a| a == t))
-            })
-            .collect(),
-        None => included,
-    };
-
-    let total_records = filtered.len();
-    let start = offset.min(total_records);
-    let end = match limit {
-        Some(l) => start.saturating_add(l).min(total_records),
-        None => total_records,
-    };
-    let truncated = limit.is_some() && end < total_records;
-    let records = filtered[start..end].to_vec();
+    let end = offset.saturating_add(scan.records.len());
+    let page_truncated = end < scan.total_records;
+    let truncated = page_truncated || scan.scan_limit_reason.is_some();
+    let truncation_reason = scan
+        .scan_limit_reason
+        .or_else(|| page_truncated.then_some("limit"));
+    let next_offset = page_truncated.then_some(end);
 
     Ok(Output::Json(json!({
         "session_id": session_id,
         "agent_id": agent_filter,
         "scope": if agent_filter.is_some() { "subagent" } else { "root" },
-        "total_lines": total_lines,
-        "total_records": total_records,
+        "total_lines": scan.total_lines,
+        "total_records": scan.total_records,
         "offset": offset,
         "limit": limit,
+        "max_limit": MAX_MESSAGES_LIMIT,
+        "next_offset": next_offset,
         "truncated": truncated,
+        "truncation_reason": truncation_reason,
         "type_filter": type_filter,
-        "branches": branches,
-        "excluded": excluded,
-        "records": records,
+        "branches": scan.branches,
+        "total_excluded": scan.total_excluded,
+        "excluded_truncated": scan.excluded_truncated,
+        "excluded": scan.excluded,
+        "records": scan.records,
     })))
 }
 
@@ -1304,5 +1603,102 @@ mod tests {
         for bad in ["", "-flag", "..", "../escape", "a.b", "a/b", "a\\b", "a b", "a\nb"] {
             assert!(!valid_agent_id(bad), "expected {bad:?} rejected");
         }
+    }
+
+    #[test]
+    fn sensitive_key_detection_catches_secrets_without_false_positives() {
+        for sensitive in [
+            "thinking",
+            "signature",
+            "systemPrompt",
+            "system_prompt",
+            "encryptedContent",
+            "apiKey",
+            "api_key",
+            "x-api-key",
+            "authToken",
+            "access_token",
+            "refresh_token",
+            "secret",
+            "clientSecret",
+            "password",
+            "credential",
+            "authorization",
+            "cookie",
+            "token",
+        ] {
+            assert!(is_sensitive_key(sensitive), "expected sensitive: {sensitive}");
+        }
+        for safe in [
+            "input_tokens",
+            "output_tokens",
+            "cache_read_input_tokens",
+            "cache_creation_input_tokens",
+            "thinkingDisplay",
+            "thinkingDurationMs",
+            "promptId",
+            "promptSource",
+            "sessionId",
+            "apiBlockIndex",
+            "requestedModel",
+            "totalCostUSD",
+            "toolUseResult",
+        ] {
+            assert!(!is_sensitive_key(safe), "expected safe: {safe}");
+        }
+    }
+
+    #[test]
+    fn scan_session_jsonl_bounds_bytes_and_lines_without_upfront_failure() {
+        let dir = std::env::temp_dir().join(format!("harnctl-scan-bounds-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("bounds.jsonl");
+        let sid = "66666666-6666-4666-8666-666666666666";
+        let lines: Vec<String> = (1..=10)
+            .map(|i| {
+                format!(
+                    r#"{{"type":"user","uuid":"u{i}","parentUuid":null,"sessionId":"{sid}","message":{{"role":"user","content":"msg-{i}"}}}}"#
+                )
+            })
+            .collect();
+        fs::write(&file, lines.join("\n") + "\n").unwrap();
+
+        let line_capped = scan_session_jsonl(
+            &file,
+            None,
+            "missing",
+            sid,
+            None,
+            None,
+            0,
+            2,
+            1024 * 1024,
+            4,
+        )
+        .unwrap();
+        assert_eq!(line_capped.total_lines, 4);
+        assert_eq!(line_capped.total_records, 4);
+        assert_eq!(line_capped.records.len(), 2);
+        assert_eq!(line_capped.scan_limit_reason, Some("max_lines"));
+
+        let first_line_len = lines[0].len() as u64 + 1;
+        let byte_capped = scan_session_jsonl(
+            &file,
+            None,
+            "missing",
+            sid,
+            None,
+            None,
+            0,
+            1,
+            first_line_len * 3 + 5,
+            100,
+        )
+        .unwrap();
+        assert_eq!(byte_capped.total_lines, 3);
+        assert_eq!(byte_capped.records.len(), 1);
+        assert_eq!(byte_capped.scan_limit_reason, Some("max_file_bytes"));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

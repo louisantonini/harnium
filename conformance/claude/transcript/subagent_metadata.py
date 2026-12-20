@@ -192,14 +192,20 @@ def main() -> None:
             ],
             cwd=project, env=env, stdin=subprocess.DEVNULL, text=True, timeout=20,
         )
+        def raw_meta(session_id: str, aid: str) -> dict:
+            path, = (config / "projects").glob(f"*/{session_id}/subagents/agent-{aid}.meta.json")
+            return json.loads(path.read_text())
+
         sid = json.loads(nested_out)["session_id"]
         meta1 = read_meta(sid)
         assert meta1["session_id"] == sid and len(meta1["subagents"]) == 2, meta1
         by_depth = {row["spawn_depth"]: row for row in meta1["subagents"]}
         child = by_depth[1]
         grandchild = by_depth[2]
-        assert child["parent_agent_id"] is None and child["finished"] is True and child["stopped_by_user"] is False
-        assert grandchild["parent_agent_id"] == child["agent_id"] and grandchild["finished"] is True
+        raw_child = raw_meta(sid, child["agent_id"])
+        raw_gc = raw_meta(sid, grandchild["agent_id"])
+        assert child["parent_agent_id"] is None and child["finished"] is True and child["stopped_by_user"] is raw_child.get("stoppedByUser")
+        assert grandchild["parent_agent_id"] == child["agent_id"] and grandchild["finished"] is True and grandchild["stopped_by_user"] is raw_gc.get("stoppedByUser")
         assert grandchild["tool_use_id"] == "toolu_c1" and child["tool_use_id"] == "toolu_p1"
 
         only_gc = read_meta(sid, "--agent", grandchild["agent_id"])
@@ -222,7 +228,8 @@ def main() -> None:
                 if not during_fu["finished"]:
                     break
                 time.sleep(0.05)
-            assert during_fu["finished"] is False
+            assert during_fu["finished"] is raw_meta(sid, child["agent_id"]).get("finished")
+            assert during_fu["finished"] is not True
             server.fu_release.set()
             assert fu_proc.wait(timeout=15) == 0
             deadline = time.monotonic() + 5
@@ -275,8 +282,10 @@ def main() -> None:
             bg_id = bg_start["task_id"]
 
             while_running = read_meta(bg_sid, "--agent", bg_id)["subagents"][0]
+            raw_running = raw_meta(bg_sid, bg_id)
             assert while_running["request_shape"] == "background"
-            assert while_running["finished"] is False and while_running["stopped_by_user"] is False
+            assert while_running["finished"] is raw_running.get("finished") and while_running["finished"] is not True
+            assert while_running["stopped_by_user"] is raw_running.get("stoppedByUser") and while_running["stopped_by_user"] is not True
 
             proc.stdin.write(json.dumps({"type": "control_request", "request_id": "stop-bg", "request": {"subtype": "stop_task", "task_id": bg_id}}) + "\n")
             proc.stdin.flush()
@@ -286,7 +295,8 @@ def main() -> None:
                 if after_stop["stopped_by_user"]:
                     break
                 time.sleep(0.05)
-            assert after_stop["stopped_by_user"] is True and after_stop["finished"] is False
+            raw_stopped = raw_meta(bg_sid, bg_id)
+            assert after_stop["stopped_by_user"] is True and after_stop["finished"] is raw_stopped.get("finished") and after_stop["finished"] is not True
             server.bg_release.set()
             proc.stdin.close()
             proc.wait(timeout=8)

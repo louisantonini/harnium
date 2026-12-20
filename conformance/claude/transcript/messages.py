@@ -24,18 +24,6 @@ INCLUDED_TYPES = {
     "queue-operation", "progress", "custom-title", "agent-name", "tag", "mode",
 }
 
-EXCLUSION_REASONS = {
-    "api-request-blob": "privileged_request_blob",
-    "api-request-shape": "privileged_request_metadata",
-    "api-request": "privileged_request_metadata",
-    "last-prompt": "duplicate_prompt_snapshot",
-    "file-history-snapshot": "internal_file_snapshot",
-    "atis-latch": "internal_runtime_record",
-    "tools-used": "internal_runtime_record",
-    "cost-state": "internal_runtime_record",
-    "host-row": "internal_runtime_record",
-}
-
 
 def _user_info(body: dict) -> tuple[str, bool, str]:
     first = ""
@@ -148,189 +136,187 @@ class TranscriptServer(BaseHTTPRequestHandler):
             self._emit_blocks(model, [dict(type="text", text="PARENT_OK")], "end_turn")
 
 
-def oracle_project(path: Path, *, session_id: str, agent_id: str | None,
-                   type_filter: list[str] | None = None, offset: int = 0, limit: int | None = None) -> dict:
-    children_by_parent: dict[str | None, list[str]] = {}
-    included = []
-    excluded = []
-    total_lines = 0
+CAMEL_TO_SNAKE_ALIASES = {
+    "subtype": "subtype",
+    "uuid": "uuid",
+    "parentUuid": "parent_uuid",
+    "sessionId": "session_id",
+    "timestamp": "timestamp",
+    "agentId": "agent_id",
+    "isSidechain": "is_sidechain",
+    "isMeta": "is_meta",
+    "origin": "origin",
+    "message": "message",
+    "isCompactSummary": "is_compact_summary",
+    "isVisibleInTranscriptOnly": "is_visible_in_transcript_only",
+    "isQueuedCommand": "is_queued_command",
+    "isCompletedLocalCommand": "is_completed_local_command",
+    "interruptedByShutdown": "interrupted_by_shutdown",
+    "teamName": "team_name",
+    "permissionMode": "permission_mode",
+    "permissionDecision": "permission_decision",
+    "sourceToolAssistantUUID": "source_tool_assistant_uuid",
+    "toolUseResult": "tool_use_result",
+    "toolResultRewritten": "tool_result_rewritten",
+    "toolDenialUnanswered": "tool_denial_unanswered",
+    "toolDenialKind": "tool_denial_kind",
+    "toolCallEnded": "tool_call_ended",
+    "effort": "effort",
+    "perTurnEffort": "per_turn_effort",
+    "requestedModel": "requested_model",
+    "requestId": "request_id",
+    "apiBlockIndex": "api_block_index",
+    "attributionAgent": "attribution_agent",
+    "thinkingDisplay": "thinking_display",
+    "thinkingDurationMs": "thinking_duration_ms",
+    "toolInputStreamMs": "tool_input_stream_ms",
+    "level": "level",
+    "compactMetadata": "compact_metadata",
+    "logicalParentUuid": "logical_parent_uuid",
+    "durationMs": "duration_ms",
+    "hookCount": "hook_count",
+    "hookInfos": "hook_infos",
+    "preventedContinuation": "prevented_continuation",
+    "stopReason": "stop_reason",
+    "hasOutput": "has_output",
+    "error": "error",
+    "retryInMs": "retry_in_ms",
+    "retryAttempt": "retry_attempt",
+    "maxRetries": "max_retries",
+    "content": "content",
+    "operation": "operation",
+    "toolUseID": "tool_use_id",
+    "parentToolUseID": "parent_tool_use_id",
+    "customTitle": "custom_title",
+    "agentName": "agent_name",
+    "tag": "tag",
+    "mode": "mode",
+}
 
-    for line_num, raw in enumerate(path.read_text().splitlines(), start=1):
-        if not raw.strip():
-            continue
-        total_lines += 1
-        obj = json.loads(raw)
-        rtype = obj["type"]
-        uuid = obj.get("uuid")
-        parent_uuid = obj.get("parentUuid")
+
+def _strip_omitted_at(val, path: str, omitted_set: set[str]):
+    if isinstance(val, dict):
+        if val.get("type") == "thinking":
+            assert f"{path}.thinking" in omitted_set, f"missing omission for {path}.thinking"
+            return {"type": "thinking", "redacted": True}
+        if val.get("type") == "redacted_thinking":
+            assert f"{path}.data" in omitted_set, f"missing omission for {path}.data"
+            return {"type": "redacted_thinking", "redacted": True}
+        out = {}
+        had_redaction = False
+        for k, v in val.items():
+            cp = f"{path}.{k}"
+            if cp in omitted_set:
+                had_redaction = True
+                continue
+            out[k] = _strip_omitted_at(v, cp, omitted_set)
+        if had_redaction and "type" in val and "redacted" not in out:
+            out["redacted"] = True
+        return out
+    if isinstance(val, list):
+        return [_strip_omitted_at(item, f"{path}[{i}]", omitted_set) for i, item in enumerate(val)]
+    return val
+
+
+def _assert_path_exists(obj, path: str) -> None:
+    tokens = re.findall(r"[^.\[\]]+|\[\d+\]", path)
+    cur = obj
+    for tok in tokens:
+        if tok.startswith("["):
+            idx = int(tok[1:-1])
+            assert isinstance(cur, list) and 0 <= idx < len(cur), (path, cur)
+            cur = cur[idx]
+        else:
+            assert isinstance(cur, dict) and tok in cur, (path, cur)
+            cur = cur[tok]
+
+
+def verify_against_raw_jsonl(
+    actual: dict,
+    path: Path,
+    *,
+    session_id: str,
+    agent_id: str | None,
+    type_filter: list[str] | None = None,
+    offset: int = 0,
+    limit: int = 500,
+) -> None:
+    raw_rows = [
+        (line_num, json.loads(raw))
+        for line_num, raw in enumerate(path.read_text().splitlines(), start=1)
+        if raw.strip()
+    ]
+    assert actual["session_id"] == session_id
+    assert actual["agent_id"] == agent_id
+    assert actual["scope"] == ("subagent" if agent_id is not None else "root")
+    assert actual["total_lines"] == len(raw_rows)
+    assert actual["offset"] == offset
+    assert actual["limit"] == limit
+    assert actual["max_limit"] == 2000
+    assert actual["type_filter"] == type_filter
+
+    children_by_parent: dict[str | None, list[str]] = {}
+    excluded_raw = []
+    matched_raw = []
+    for line_num, raw_obj in raw_rows:
+        uuid = raw_obj.get("uuid")
+        parent_uuid = raw_obj.get("parentUuid")
         if isinstance(uuid, str):
             children_by_parent.setdefault(parent_uuid if isinstance(parent_uuid, str) else None, []).append(uuid)
-        if rtype not in INCLUDED_TYPES:
-            excluded.append({
-                "line": line_num,
-                "type": rtype,
-                "uuid": uuid if isinstance(uuid, str) else None,
-                "parent_uuid": parent_uuid if isinstance(parent_uuid, str) else None,
-                "reason": EXCLUSION_REASONS.get(rtype, "unrecognized_internal_record"),
-            })
-            continue
+        if raw_obj["type"] not in INCLUDED_TYPES:
+            excluded_raw.append((line_num, raw_obj))
+        elif type_filter is None or raw_obj["type"] in type_filter:
+            matched_raw.append((line_num, raw_obj))
 
-        omitted = []
-        subtype = obj.get("subtype") if isinstance(obj.get("subtype"), str) else None
-        origin = None
-        if rtype == "attachment":
-            att = obj.get("attachment") if isinstance(obj.get("attachment"), dict) else {}
-            subtype = att.get("type") if isinstance(att.get("type"), str) else None
-            raw_org = att.get("origin")
-            if isinstance(raw_org, dict):
-                origin = {k: v for k, v in raw_org.items() if k != "body"}
-                if "body" in raw_org:
-                    omitted.append("attachment.origin.body")
-        elif isinstance(obj.get("origin"), dict):
-            origin = {k: v for k, v in obj["origin"].items() if k != "body"}
-            if "body" in obj["origin"]:
-                omitted.append("origin.body")
-        if rtype == "progress" and subtype is None and isinstance(obj.get("data"), dict):
-            dt = obj["data"].get("type")
-            if isinstance(dt, str):
-                subtype = dt
-
-        msg = None
-        if rtype in ("user", "assistant") and "message" in obj:
-            raw_msg = obj["message"]
-            if isinstance(raw_msg, dict):
-                msg = dict(raw_msg)
-                if isinstance(raw_msg.get("content"), list):
-                    blocks = []
-                    for idx, blk in enumerate(raw_msg["content"]):
-                        if isinstance(blk, dict) and blk.get("type") == "thinking":
-                            omitted.append(f"message.content[{idx}].thinking")
-                            blocks.append({"type": "thinking", "redacted": True})
-                        elif isinstance(blk, dict) and blk.get("type") == "redacted_thinking":
-                            omitted.append(f"message.content[{idx}].data")
-                            blocks.append({"type": "redacted_thinking", "redacted": True})
-                        else:
-                            blocks.append(blk)
-                    msg["content"] = blocks
-            else:
-                msg = raw_msg
-
-        rec = {
-            "line": line_num,
-            "type": rtype,
-            "subtype": subtype,
-            "uuid": uuid if isinstance(uuid, str) else None,
-            "parent_uuid": parent_uuid if isinstance(parent_uuid, str) else None,
-            "session_id": obj.get("sessionId") if isinstance(obj.get("sessionId"), str) else None,
-            "timestamp": obj.get("timestamp") if isinstance(obj.get("timestamp"), str) else None,
-            "agent_id": obj.get("agentId") if isinstance(obj.get("agentId"), str) else None,
-            "is_sidechain": obj.get("isSidechain") if isinstance(obj.get("isSidechain"), bool) else None,
-            "is_meta": obj.get("isMeta") if isinstance(obj.get("isMeta"), bool) else None,
-            "origin": origin,
-            "message": msg,
-        }
-        if rtype == "user":
-            for sk, dk in [
-                ("isCompactSummary", "is_compact_summary"),
-                ("isVisibleInTranscriptOnly", "is_visible_in_transcript_only"),
-                ("isQueuedCommand", "is_queued_command"),
-                ("isCompletedLocalCommand", "is_completed_local_command"),
-                ("interruptedByShutdown", "interrupted_by_shutdown"),
-                ("teamName", "team_name"),
-                ("permissionMode", "permission_mode"),
-                ("permissionDecision", "permission_decision"),
-                ("sourceToolAssistantUUID", "source_tool_assistant_uuid"),
-                ("toolUseResult", "tool_use_result"),
-                ("toolResultRewritten", "tool_result_rewritten"),
-                ("toolDenialUnanswered", "tool_denial_unanswered"),
-                ("toolDenialKind", "tool_denial_kind"),
-                ("toolCallEnded", "tool_call_ended"),
-            ]:
-                if sk in obj:
-                    rec[dk] = obj[sk]
-        elif rtype == "assistant":
-            for sk, dk in [
-                ("effort", "effort"),
-                ("perTurnEffort", "per_turn_effort"),
-                ("requestedModel", "requested_model"),
-                ("requestId", "request_id"),
-                ("apiBlockIndex", "api_block_index"),
-                ("attributionAgent", "attribution_agent"),
-                ("thinkingDisplay", "thinking_display"),
-                ("thinkingDurationMs", "thinking_duration_ms"),
-                ("toolInputStreamMs", "tool_input_stream_ms"),
-            ]:
-                if sk in obj:
-                    rec[dk] = obj[sk]
-        elif rtype == "system":
-            if "systemPrompt" in obj:
-                omitted.append("systemPrompt")
-            for sk, dk in [
-                ("level", "level"),
-                ("compactMetadata", "compact_metadata"),
-                ("logicalParentUuid", "logical_parent_uuid"),
-                ("durationMs", "duration_ms"),
-                ("hookCount", "hook_count"),
-                ("hookInfos", "hook_infos"),
-                ("preventedContinuation", "prevented_continuation"),
-                ("stopReason", "stop_reason"),
-                ("hasOutput", "has_output"),
-                ("error", "error"),
-                ("retryInMs", "retry_in_ms"),
-                ("retryAttempt", "retry_attempt"),
-                ("maxRetries", "max_retries"),
-            ]:
-                if sk in obj:
-                    rec[dk] = obj[sk]
-            if isinstance(obj.get("content"), str):
-                rec["content"] = obj["content"]
-        elif rtype == "attachment":
-            for k in ("attachment", "rendered", "systemPrompt"):
-                if k in obj:
-                    omitted.append(k)
-            if isinstance(obj.get("attachment"), dict) and isinstance(obj["attachment"].get("isMeta"), bool) and rec["is_meta"] is None:
-                rec["is_meta"] = obj["attachment"]["isMeta"]
-        elif rtype == "queue-operation":
-            if "operation" in obj:
-                rec["operation"] = obj["operation"]
-            has_content = "content" in obj
-            rec["has_content"] = has_content
-            if has_content:
-                omitted.append("content")
-        elif rtype == "permission-mode" and "permissionMode" in obj:
-            rec["permission_mode"] = obj["permissionMode"]
-        elif rtype in ("custom-title", "agent-name", "tag", "mode"):
-            for sk, dk in [("customTitle", "custom_title"), ("agentName", "agent_name"), ("tag", "tag"), ("mode", "mode")]:
-                if sk in obj:
-                    rec[dk] = obj[sk]
-
-        rec["redacted"] = bool(omitted) or rtype == "attachment"
-        rec["omitted_fields"] = omitted
-        included.append(rec)
-
-    branches = [
+    expected_branches = [
         {"parent_uuid": p, "children": c}
         for p, c in sorted(children_by_parent.items(), key=lambda kv: (kv[0] is not None, kv[0] or ""))
         if len(c) > 1
     ]
-    matched = [r for r in included if type_filter is None or r["type"] in type_filter]
-    total_records = len(matched)
-    start = min(offset, total_records)
-    end = min(start + limit, total_records) if limit is not None else total_records
-    return {
-        "session_id": session_id,
-        "agent_id": agent_id,
-        "scope": "subagent" if agent_id is not None else "root",
-        "total_lines": total_lines,
-        "total_records": total_records,
-        "offset": offset,
-        "limit": limit,
-        "truncated": limit is not None and end < total_records,
-        "type_filter": type_filter,
-        "branches": branches,
-        "excluded": excluded,
-        "records": matched[start:end],
-    }
+    assert actual["branches"] == expected_branches
+
+    assert actual["total_excluded"] == len(excluded_raw)
+    assert actual["excluded_truncated"] is False
+    assert len(actual["excluded"]) == len(excluded_raw)
+    for ex, (ln, obj) in zip(actual["excluded"], excluded_raw):
+        assert ex["line"] == ln
+        assert ex["type"] == obj["type"]
+        assert ex["uuid"] == (obj.get("uuid") if isinstance(obj.get("uuid"), str) else None)
+        assert ex["parent_uuid"] == (obj.get("parentUuid") if isinstance(obj.get("parentUuid"), str) else None)
+        assert isinstance(ex["reason"], str) and ex["reason"]
+
+    assert actual["total_records"] == len(matched_raw)
+    expected_page = matched_raw[offset : offset + limit]
+    expected_truncated = (offset + limit) < len(matched_raw)
+    assert actual["truncated"] is expected_truncated
+    assert actual["truncation_reason"] == ("limit" if expected_truncated else None)
+    assert actual["next_offset"] == (offset + limit if expected_truncated else None)
+    assert len(actual["records"]) == len(expected_page)
+
+    for rec, (ln, raw_obj) in zip(actual["records"], expected_page):
+        assert rec["line"] == ln
+        assert rec["type"] == raw_obj["type"]
+        omitted = rec["omitted_fields"]
+        omitted_set = set(omitted)
+        assert rec["redacted"] == bool(omitted)
+        for o_path in omitted:
+            _assert_path_exists(raw_obj, o_path)
+
+        extra = rec["extra"]
+        assert isinstance(extra, dict)
+        for k, raw_v in raw_obj.items():
+            if k == "type":
+                continue
+            if k in omitted_set:
+                assert k not in extra
+                continue
+            if k in extra:
+                actual_v = extra[k]
+            else:
+                snake = CAMEL_TO_SNAKE_ALIASES.get(k)
+                assert snake and snake in rec, f"silently dropped key {k!r} on line {ln} ({raw_obj['type']})"
+                actual_v = rec[snake]
+            assert actual_v == _strip_omitted_at(raw_v, k, omitted_set), (ln, k, actual_v, raw_v)
 
 
 def main() -> None:
@@ -394,14 +380,15 @@ def main() -> None:
         c1_jsonl, = (config / "projects").glob(f"*/{sid1}/subagents/agent-{c1_id}.jsonl")
         c2_jsonl, = (config / "projects").glob(f"*/{sid2}/subagents/agent-{c2_id}.jsonl")
 
-        # 1. Root transcript matches raw JSONL oracle
+        # 1. Root transcript matches raw JSONL independently (including all extra native keys)
         root1 = read_cli("--project", str(project), sid1)
-        assert root1 == oracle_project(root1_jsonl, session_id=sid1, agent_id=None)
+        verify_against_raw_jsonl(root1, root1_jsonl, session_id=sid1, agent_id=None)
         assert any(ex["type"] == "api-request-blob" for ex in root1["excluded"])
+        assert any("version" in r["extra"] and "cwd" in r["extra"] for r in root1["records"])
 
-        # 2. Child 1 transcript matches oracle, preserves branch, orphaned reply, tool_use/tool_result, coordinator origin
+        # 2. Child 1 transcript matches raw JSONL, preserves branch, orphaned reply, tool_use/tool_result, coordinator origin
         c1 = read_cli("--project", str(project), "--agent", c1_id, sid1)
-        assert c1 == oracle_project(c1_jsonl, session_id=sid1, agent_id=c1_id)
+        verify_against_raw_jsonl(c1, c1_jsonl, session_id=sid1, agent_id=c1_id)
         texts = [blk.get("text") for r in c1["records"] if r["type"] == "assistant"
                  for blk in (r["message"].get("content") if isinstance(r["message"], dict) else [])
                  if isinstance(blk, dict) and blk.get("type") == "text"]
@@ -417,7 +404,7 @@ def main() -> None:
 
         # 3. Child 2 preserves thinking-only assistant end_turn without leaking thinking text
         c2 = read_cli("--project", str(project), "--agent", c2_id, sid2)
-        assert c2 == oracle_project(c2_jsonl, session_id=sid2, agent_id=c2_id)
+        verify_against_raw_jsonl(c2, c2_jsonl, session_id=sid2, agent_id=c2_id)
         think_recs = [r for r in c2["records"] if r["type"] == "assistant"
                       and any(b.get("type") == "thinking" for b in r["message"]["content"])]
         assert len(think_recs) >= 1 and all(
@@ -427,16 +414,17 @@ def main() -> None:
 
         # 4. Caller-selected --type filter and --limit/--offset pagination
         paged = read_cli("--project", str(project), "--agent", c1_id, "--type", "assistant", "--limit", "2", "--offset", "1", sid1)
-        assert paged == oracle_project(c1_jsonl, session_id=sid1, agent_id=c1_id, type_filter=["assistant"], offset=1, limit=2)
-        assert paged["truncated"] is True and len(paged["records"]) == 2
+        verify_against_raw_jsonl(paged, c1_jsonl, session_id=sid1, agent_id=c1_id, type_filter=["assistant"], offset=1, limit=2)
+        assert paged["truncated"] is True and paged["truncation_reason"] == "limit" and len(paged["records"]) == 2
 
-        # 5. Negative cases: wrong project, invalid IDs, symlink, malformed JSONL
+        # 5. Negative cases: wrong project, invalid IDs, out-of-bounds limit, symlink, sessionId/agentId mismatch, malformed JSONL
         for bad in (
             ("--project", str(other_project), sid1),
             ("--project", str(project), "not-a-uuid"),
             ("--project", str(project), "--agent", "../escape", sid1),
             ("--project", str(project), "--agent", "amissing111", sid1),
             ("--project", str(project), "--limit", "0", sid1),
+            ("--project", str(project), "--limit", "2001", sid1),
             ("--project", str(project), "--type", "", sid1),
         ):
             fail = subprocess.run([*harnctl, "transcript", "session", "messages", *bad],
@@ -448,6 +436,13 @@ def main() -> None:
         sym = c1_jsonl.parent / "agent-asym9999999999999.jsonl"
         sym.symlink_to(outside)
         assert subprocess.run([*harnctl, "transcript", "session", "messages", "--project", str(project), "--agent", "asym9999999999999", sid1],
+                              cwd=project, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10).returncode != 0
+        # Mismatched sessionId / agentId in JSONL must fail closed
+        c2_jsonl.write_text(c2_jsonl.read_text() + json.dumps({"type": "user", "uuid": "bad-sid", "sessionId": sid1, "agentId": c2_id}) + "\n")
+        assert subprocess.run([*harnctl, "transcript", "session", "messages", "--project", str(project), "--agent", c2_id, sid2],
+                              cwd=project, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10).returncode != 0
+        c1_jsonl.write_text(c1_jsonl.read_text() + json.dumps({"type": "user", "uuid": "bad-aid", "sessionId": sid1, "agentId": c2_id}) + "\n")
+        assert subprocess.run([*harnctl, "transcript", "session", "messages", "--project", str(project), "--agent", c1_id, sid1],
                               cwd=project, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10).returncode != 0
         c1_jsonl.write_text(c1_jsonl.read_text() + "{malformed\n")
         assert subprocess.run([*harnctl, "transcript", "session", "messages", "--project", str(project), "--agent", c1_id, sid1],

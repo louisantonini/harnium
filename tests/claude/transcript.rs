@@ -232,6 +232,12 @@ fn subagent_metadata_reads_nested_redacts_and_enforces_scope_and_path_safety() {
         ),
     )
     .unwrap();
+    let explicit_false_id = "a3333333333333333";
+    fs::write(
+        subagents_dir.join(format!("agent-{explicit_false_id}.meta.json")),
+        r#"{"agentType":"Explore","spawnDepth":1,"finished":false,"stoppedByUser":false}"#,
+    )
+    .unwrap();
 
     let proj_str = project.to_str().unwrap();
     let out = run_transcript_with_config(&config, &["subagent", "metadata", "--project", proj_str, sid]);
@@ -244,17 +250,20 @@ fn subagent_metadata_reads_nested_redacts_and_enforces_scope_and_path_safety() {
     assert_eq!(parsed["meta"]["outcome"], "observed");
     assert_eq!(parsed["result"]["session_id"], sid);
     let rows = parsed["result"]["subagents"].as_array().unwrap();
-    assert_eq!(rows.len(), 2);
+    assert_eq!(rows.len(), 3);
     assert_eq!(rows[0]["agent_id"], child_id);
     assert_eq!(rows[0]["parent_agent_id"], Value::Null);
     assert_eq!(rows[0]["spawn_depth"], 1);
-    assert_eq!(rows[0]["finished"], false);
+    assert_eq!(rows[0]["finished"], Value::Null);
     assert_eq!(rows[0]["stopped_by_user"], true);
     assert_eq!(rows[1]["agent_id"], grandchild_id);
     assert_eq!(rows[1]["parent_agent_id"], child_id);
     assert_eq!(rows[1]["spawn_depth"], 2);
     assert_eq!(rows[1]["finished"], true);
-    assert_eq!(rows[1]["stopped_by_user"], false);
+    assert_eq!(rows[1]["stopped_by_user"], Value::Null);
+    assert_eq!(rows[2]["agent_id"], explicit_false_id);
+    assert_eq!(rows[2]["finished"], false);
+    assert_eq!(rows[2]["stopped_by_user"], false);
 
     // Filter by --agent
     let filtered = run_transcript_with_config(
@@ -348,15 +357,20 @@ fn session_messages_preserves_branches_tools_origin_redacts_secrets_and_enforces
     let secret_blob = "SECRET_API_REQUEST_BLOB_PROMPT";
     let secret_att = "SECRET_ATTACHMENT_ENV_SNAPSHOT";
     let secret_q = "SECRET_QUEUE_ENQUEUE_CONTENT";
+    let secret_tool_key = "SECRET_TOOL_USE_RESULT_API_KEY";
+    let secret_nested_sys = "SECRET_NESTED_SYSTEM_PROMPT";
+    let secret_extra_cred = "SECRET_EXTRA_AUTH_TOKEN";
 
     let root_lines = [
         format!(r#"{{"type":"queue-operation","operation":"enqueue","sessionId":"{sid}","timestamp":"2026-12-20T00:00:00Z","content":"{secret_q}"}}"#),
-        format!(r#"{{"type":"user","uuid":"ru1","parentUuid":null,"sessionId":"{sid}","timestamp":"2026-12-20T00:00:01Z","isSidechain":false,"message":{{"role":"user","content":"root-prompt"}}}}"#),
+        format!(r#"{{"type":"user","uuid":"ru1","parentUuid":null,"sessionId":"{sid}","timestamp":"2026-12-20T00:00:01Z","isSidechain":false,"version":"2.1.332","gitBranch":"main","cwd":"/tmp/proj","slug":"s-1","todos":["t1"],"extraObj":{{"authToken":"{secret_extra_cred}","safe":1}},"message":{{"role":"user","content":"root-prompt"}}}}"#),
         format!(r#"{{"type":"attachment","uuid":"ratt1","parentUuid":"ru1","sessionId":"{sid}","attachment":{{"type":"environment","secret":"{secret_att}"}},"rendered":"{secret_att}"}}"#),
+        format!(r#"{{"type":"attachment","uuid":"ratt_clean","parentUuid":"ratt1","sessionId":"{sid}","subtype":"notice","renderedRole":"system"}}"#),
         format!(r#"{{"type":"api-request-blob","sessionId":"{sid}","message":{{"content":"{secret_blob}"}}}}"#),
-        format!(r#"{{"type":"assistant","uuid":"ra1","parentUuid":"ratt1","sessionId":"{sid}","effort":"medium","message":{{"id":"m1","role":"assistant","model":"claude-opus-5-5","content":[{{"type":"thinking","thinking":"{secret_thinking}","signature":"sig1"}},{{"type":"redacted_thinking","data":"{secret_redacted}"}},{{"type":"tool_use","id":"toolu_p1","name":"Agent","input":{{"prompt":"child-go"}}}}]}}}}"#),
-        format!(r#"{{"type":"user","uuid":"ru2","parentUuid":"ra1","sessionId":"{sid}","sourceToolAssistantUUID":"ra1","toolUseResult":{{"agentId":"{agent_id}","status":"completed"}},"message":{{"role":"user","content":[{{"type":"tool_result","tool_use_id":"toolu_p1","content":"child-finished","is_error":false}}]}}}}"#),
-        format!(r#"{{"type":"assistant","uuid":"ra2","parentUuid":"ru2","sessionId":"{sid}","message":{{"id":"m2","role":"assistant","model":"claude-opus-5-5","content":[{{"type":"text","text":"root-done"}}]}}}}"#),
+        format!(r#"{{"type":"assistant","uuid":"ra1","parentUuid":"ratt_clean","sessionId":"{sid}","effort":"medium","thinkingDisplay":"summarized","thinkingDurationMs":42,"isApiErrorMessage":false,"agentColor":"blue","message":{{"id":"m1","role":"assistant","model":"claude-opus-5-5","usage":{{"input_tokens":10,"output_tokens":5}},"content":[{{"type":"thinking","thinking":"{secret_thinking}","signature":"sig1"}},{{"type":"redacted_thinking","data":"{secret_redacted}"}},{{"type":"tool_use","id":"toolu_p1","name":"Agent","input":{{"prompt":"child-go"}}}}]}}}}"#),
+        format!(r#"{{"type":"user","uuid":"ru2","parentUuid":"ra1","sessionId":"{sid}","sourceToolAssistantUUID":"ra1","toolUseResult":{{"agentId":"{agent_id}","status":"completed","nested":{{"apiKey":"{secret_tool_key}","systemPrompt":"{secret_nested_sys}"}}}},"message":{{"role":"user","content":[{{"type":"tool_result","tool_use_id":"toolu_p1","content":[{{"type":"text","text":"child-finished"}},{{"type":"thinking","thinking":"{secret_thinking}"}}],"is_error":false}}]}}}}"#),
+        format!(r#"{{"type":"system","uuid":"rsys1","parentUuid":"ru2","sessionId":"{sid}","subtype":"compact_boundary","content":[{{"type":"text","text":"compacted"}},{{"secret":"{secret_extra_cred}"}}]}}"#),
+        format!(r#"{{"type":"assistant","uuid":"ra2","parentUuid":"rsys1","sessionId":"{sid}","message":{{"id":"m2","role":"assistant","model":"claude-opus-5-5","content":[{{"type":"text","text":"root-done"}}]}}}}"#),
     ];
     fs::write(proj_store.join(format!("{sid}.jsonl")), root_lines.join("\n") + "\n").unwrap();
 
@@ -366,7 +380,7 @@ fn session_messages_preserves_branches_tools_origin_redacts_secrets_and_enforces
         format!(r#"{{"type":"assistant","uuid":"ca1","parentUuid":"catt1","sessionId":"{sid}","agentId":"{agent_id}","isSidechain":true,"message":{{"role":"assistant","content":[{{"type":"thinking","thinking":"{secret_thinking}"}},{{"type":"tool_use","id":"toolu_r1","name":"Read","input":{{"file_path":"a.txt"}}}}]}}}}"#),
         format!(r#"{{"type":"user","uuid":"cu2","parentUuid":"ca1","sessionId":"{sid}","agentId":"{agent_id}","isSidechain":true,"message":{{"role":"user","content":[{{"type":"tool_result","tool_use_id":"toolu_r1","content":"DATA"}}]}}}}"#),
         format!(r#"{{"type":"assistant","uuid":"ca_orphan","parentUuid":"cu2","sessionId":"{sid}","agentId":"{agent_id}","isSidechain":true,"message":{{"role":"assistant","content":[{{"type":"text","text":"ORPHAN_EARLIER_REPLY"}}]}}}}"#),
-        format!(r#"{{"type":"user","uuid":"cu_coord","parentUuid":"cu2","sessionId":"{sid}","agentId":"{agent_id}","isSidechain":true,"isMeta":true,"origin":{{"kind":"coordinator"}},"message":{{"role":"user","content":"FOLLOWUP_COORD"}}}}"#),
+        format!(r#"{{"type":"user","uuid":"cu_coord","parentUuid":"cu2","sessionId":"{sid}","agentId":"{agent_id}","isSidechain":true,"isMeta":true,"origin":{{"kind":"coordinator","body":"{secret_extra_cred}"}},"message":{{"role":"user","content":"FOLLOWUP_COORD"}}}}"#),
         format!(r#"{{"type":"assistant","uuid":"ca_final","parentUuid":"cu_coord","sessionId":"{sid}","agentId":"{agent_id}","isSidechain":true,"message":{{"role":"assistant","content":[{{"type":"text","text":"FINAL_AFTER_BRANCH"}}]}}}}"#),
     ];
     fs::write(
@@ -384,7 +398,16 @@ fn session_messages_preserves_branches_tools_origin_redacts_secrets_and_enforces
     );
     assert!(root_out.status.success(), "{}", String::from_utf8_lossy(&root_out.stderr));
     let root_stdout = String::from_utf8(root_out.stdout).unwrap();
-    for secret in [secret_thinking, secret_redacted, secret_blob, secret_att, secret_q] {
+    for secret in [
+        secret_thinking,
+        secret_redacted,
+        secret_blob,
+        secret_att,
+        secret_q,
+        secret_tool_key,
+        secret_nested_sys,
+        secret_extra_cred,
+    ] {
         assert!(!root_stdout.contains(secret), "leaked {secret}");
     }
     let root_val: Value = serde_json::from_str(&root_stdout).unwrap();
@@ -392,24 +415,53 @@ fn session_messages_preserves_branches_tools_origin_redacts_secrets_and_enforces
     let res = &root_val["result"];
     assert_eq!(res["scope"], "root");
     assert_eq!(res["agent_id"], Value::Null);
-    assert_eq!(res["total_lines"], 7);
-    assert_eq!(res["total_records"], 6);
+    assert_eq!(res["total_lines"], 9);
+    assert_eq!(res["total_records"], 8);
+    assert_eq!(res["limit"], 500);
+    assert_eq!(res["max_limit"], 2000);
+    assert_eq!(res["next_offset"], Value::Null);
     assert_eq!(res["truncated"], false);
+    assert_eq!(res["truncation_reason"], Value::Null);
+    assert_eq!(res["total_excluded"], 1);
+    assert_eq!(res["excluded_truncated"], false);
     assert_eq!(res["excluded"].as_array().unwrap().len(), 1);
     assert_eq!(res["excluded"][0]["type"], "api-request-blob");
-    assert_eq!(res["excluded"][0]["line"], 4);
+    assert_eq!(res["excluded"][0]["line"], 5);
     let recs = res["records"].as_array().unwrap();
     assert_eq!(recs[0]["type"], "queue-operation");
     assert_eq!(recs[0]["redacted"], true);
+    assert_eq!(recs[1]["extra"]["version"], "2.1.332");
+    assert_eq!(recs[1]["extra"]["gitBranch"], "main");
+    assert_eq!(recs[1]["extra"]["cwd"], "/tmp/proj");
+    assert_eq!(recs[1]["extra"]["slug"], "s-1");
+    assert_eq!(recs[1]["extra"]["todos"], serde_json::json!(["t1"]));
+    assert_eq!(recs[1]["extra"]["extraObj"], serde_json::json!({"safe": 1}));
+    assert!(recs[1]["omitted_fields"].as_array().unwrap().contains(&serde_json::json!("extraObj.authToken")));
     assert_eq!(recs[2]["type"], "attachment");
     assert_eq!(recs[2]["subtype"], "environment");
     assert_eq!(recs[2]["uuid"], "ratt1");
     assert_eq!(recs[2]["redacted"], true);
-    assert_eq!(recs[3]["message"]["content"][0], serde_json::json!({"type": "thinking", "redacted": true}));
-    assert_eq!(recs[3]["message"]["content"][1], serde_json::json!({"type": "redacted_thinking", "redacted": true}));
-    assert_eq!(recs[3]["message"]["content"][2]["name"], "Agent");
-    assert_eq!(recs[4]["source_tool_assistant_uuid"], "ra1");
-    assert_eq!(recs[4]["tool_use_result"]["agentId"], agent_id);
+    assert_eq!(recs[3]["type"], "attachment");
+    assert_eq!(recs[3]["uuid"], "ratt_clean");
+    assert_eq!(recs[3]["redacted"], false);
+    assert_eq!(recs[3]["omitted_fields"], serde_json::json!([]));
+    assert_eq!(recs[3]["extra"]["renderedRole"], "system");
+    assert_eq!(recs[4]["extra"]["isApiErrorMessage"], false);
+    assert_eq!(recs[4]["extra"]["agentColor"], "blue");
+    assert_eq!(recs[4]["thinking_display"], "summarized");
+    assert_eq!(recs[4]["thinking_duration_ms"], 42);
+    assert_eq!(recs[4]["message"]["usage"]["input_tokens"], 10);
+    assert_eq!(recs[4]["message"]["content"][0], serde_json::json!({"type": "thinking", "redacted": true}));
+    assert_eq!(recs[4]["message"]["content"][1], serde_json::json!({"type": "redacted_thinking", "redacted": true}));
+    assert_eq!(recs[4]["message"]["content"][2]["name"], "Agent");
+    assert_eq!(recs[5]["source_tool_assistant_uuid"], "ra1");
+    assert_eq!(recs[5]["tool_use_result"]["agentId"], agent_id);
+    assert!(recs[5]["tool_use_result"]["nested"].get("apiKey").is_none());
+    assert!(recs[5]["tool_use_result"]["nested"].get("systemPrompt").is_none());
+    assert_eq!(recs[5]["message"]["content"][0]["content"][1], serde_json::json!({"type": "thinking", "redacted": true}));
+    assert_eq!(recs[6]["type"], "system");
+    assert_eq!(recs[6]["content"], serde_json::json!([{"type": "text", "text": "compacted"}, {}]));
+    assert!(recs[6]["omitted_fields"].as_array().unwrap().contains(&serde_json::json!("content[1].secret")));
 
     // 2. Child transcript with branch & orphaned earlier reply
     let child_out = run_transcript_with_config(
@@ -418,7 +470,7 @@ fn session_messages_preserves_branches_tools_origin_redacts_secrets_and_enforces
     );
     assert!(child_out.status.success(), "{}", String::from_utf8_lossy(&child_out.stderr));
     let child_stdout = String::from_utf8(child_out.stdout).unwrap();
-    for secret in [secret_thinking, secret_att] {
+    for secret in [secret_thinking, secret_att, secret_extra_cred] {
         assert!(!child_stdout.contains(secret), "leaked {secret}");
     }
     let child_res = &serde_json::from_str::<Value>(&child_stdout).unwrap()["result"];
@@ -437,6 +489,8 @@ fn session_messages_preserves_branches_tools_origin_redacts_secrets_and_enforces
     assert_eq!(crecs[5]["uuid"], "cu_coord");
     assert_eq!(crecs[5]["is_meta"], true);
     assert_eq!(crecs[5]["origin"]["kind"], "coordinator");
+    assert!(crecs[5]["origin"].get("body").is_none());
+    assert_eq!(crecs[5]["redacted"], true);
     assert_eq!(crecs[6]["uuid"], "ca_final");
 
     // 3. Pagination & type filter
@@ -452,7 +506,9 @@ fn session_messages_preserves_branches_tools_origin_redacts_secrets_and_enforces
     assert_eq!(paged_res["total_records"], 3);
     assert_eq!(paged_res["offset"], 1);
     assert_eq!(paged_res["limit"], 2);
+    assert_eq!(paged_res["next_offset"], Value::Null);
     assert_eq!(paged_res["truncated"], false);
+    assert_eq!(paged_res["truncation_reason"], Value::Null);
     assert_eq!(paged_res["type_filter"], serde_json::json!(["assistant"]));
     let precs = paged_res["records"].as_array().unwrap();
     assert_eq!(precs.len(), 2);
@@ -464,18 +520,19 @@ fn session_messages_preserves_branches_tools_origin_redacts_secrets_and_enforces
         &["session", "messages", "--project", proj_str, "--agent", agent_id, "--limit", "2", sid],
     );
     assert!(trunc.status.success());
-    assert_eq!(
-        serde_json::from_slice::<Value>(&trunc.stdout).unwrap()["result"]["truncated"],
-        true
-    );
+    let trunc_res = &serde_json::from_slice::<Value>(&trunc.stdout).unwrap()["result"];
+    assert_eq!(trunc_res["truncated"], true);
+    assert_eq!(trunc_res["truncation_reason"], "limit");
+    assert_eq!(trunc_res["next_offset"], 2);
 
-    // 4. Negative cases: wrong project, invalid ids, bad args, malformed JSON, symlinks
+    // 4. Negative cases: wrong project, invalid ids, bad args, malformed JSON, sessionId/agentId mismatch, symlinks
     for bad in [
         vec!["session", "messages", "--project", other_project.to_str().unwrap(), sid],
         vec!["session", "messages", "--project", proj_str, "not-a-uuid"],
         vec!["session", "messages", "--project", proj_str, "--agent", "../escape", sid],
         vec!["session", "messages", "--project", proj_str, "--agent", "amissing111", sid],
         vec!["session", "messages", "--project", proj_str, "--limit", "0", sid],
+        vec!["session", "messages", "--project", proj_str, "--limit", "2001", sid],
         vec!["session", "messages", "--project", proj_str, "--offset", "abc", sid],
         vec!["session", "messages", "--project", proj_str, "--type", "", sid],
     ] {
@@ -483,6 +540,56 @@ fn session_messages_preserves_branches_tools_origin_redacts_secrets_and_enforces
         assert!(!fail.status.success(), "expected failure for {bad:?}");
         assert!(fail.stdout.is_empty());
     }
+
+    let mismatch_sid = "77777777-7777-4777-8777-777777777777";
+    fs::write(
+        proj_store.join(format!("{mismatch_sid}.jsonl")),
+        format!(r#"{{"type":"user","uuid":"u1","sessionId":"{sid}"}}"#) + "\n",
+    )
+    .unwrap();
+    assert!(
+        !run_transcript_with_config(&config, &["session", "messages", "--project", proj_str, mismatch_sid])
+            .status
+            .success()
+    );
+
+    let wrong_agent_id = "awrong1111111111";
+    fs::write(
+        subagents_dir.join(format!("agent-{wrong_agent_id}.jsonl")),
+        format!(r#"{{"type":"user","uuid":"u1","sessionId":"{sid}","agentId":"{agent_id}"}}"#) + "\n",
+    )
+    .unwrap();
+    assert!(
+        !run_transcript_with_config(
+            &config,
+            &["session", "messages", "--project", proj_str, "--agent", wrong_agent_id, sid],
+        )
+        .status
+        .success()
+    );
+
+    // Large file > MAX_LINES (50,000) succeeds for bounded --limit instead of hard-failing upfront
+    let huge_sid = "88888888-8888-4888-8888-888888888888";
+    let mut huge_buf = String::with_capacity(50_005 * 80);
+    for i in 0..50_005 {
+        huge_buf.push_str(&format!(
+            r#"{{"type":"user","uuid":"hu{i}","sessionId":"{huge_sid}"}}"#
+        ));
+        huge_buf.push('\n');
+    }
+    fs::write(proj_store.join(format!("{huge_sid}.jsonl")), huge_buf).unwrap();
+    let huge_out = run_transcript_with_config(
+        &config,
+        &["session", "messages", "--project", proj_str, "--limit", "5", "--offset", "0", huge_sid],
+    );
+    assert!(huge_out.status.success(), "{}", String::from_utf8_lossy(&huge_out.stderr));
+    let huge_res = &serde_json::from_slice::<Value>(&huge_out.stdout).unwrap()["result"];
+    assert_eq!(huge_res["total_lines"], 50_000);
+    assert_eq!(huge_res["total_records"], 50_000);
+    assert_eq!(huge_res["records"].as_array().unwrap().len(), 5);
+    assert_eq!(huge_res["truncated"], true);
+    assert_eq!(huge_res["truncation_reason"], "max_lines");
+    assert_eq!(huge_res["next_offset"], 5);
 
     let bad_sid = "44444444-4444-4444-8444-444444444444";
     fs::write(proj_store.join(format!("{bad_sid}.jsonl")), "{\"type\":\"user\"}\n{broken\n").unwrap();
