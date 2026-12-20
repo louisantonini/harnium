@@ -4,6 +4,8 @@ A lightweight CLI for controlling agent harnesses.
 
 Expose each harness’s native interfaces as completely and faithfully as possible.
 
+harnctl exposes operations. Callers determine their purpose, selection and composition.
+
 ## Responsibilities
 
 - Launch harnesses.
@@ -17,7 +19,7 @@ Expose each harness’s native interfaces as completely and faithfully as possib
 
 - Ship one Rust executable with statically compiled adapters. Keep inventory and verification tools outside the executable.
 - Preserve native contracts and guarantees. Expose overlapping interfaces separately so callers can choose.
-- Keep invocations stateless, with explicit inputs, targets and persistent state. Callers own coordination, policy and persistence.
+- Keep invocations stateless, with explicit inputs, targets and persistent state. Leave policy, orchestration, coordination and persistent application state to callers.
 - Run persistent processes only when the interface requires them.
 - Use custom instrumentation only for gaps in provider interfaces. Limit it to the explicit target and lifetime, without permanent setup.
 - Keep inspection read-only and changes explicit and verifiable.
@@ -35,7 +37,8 @@ Discovery identifies instances or saved sessions. Attachment connects to live ex
 
 ## Inventory and compatibility
 
-[Inventory](inventory) records known native operations, parameters, events and responses at each target revision. Use authoritative sources and declare distinct invocations separately.
+[Inventory](inventory) records known operations, parameters, events and responses by interface at each target revision, including members without bindings.
+Distinguish harness interfaces from host OS and harnctl interfaces. Use authoritative sources and declare distinct invocations separately.
 
 Each harness has one rolling CLI target in `target.json`, with separate pins for independent packages. Builds and verification use the same pins.
 
