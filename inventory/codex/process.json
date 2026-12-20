@@ -1,0 +1,6 @@
+{
+  "instance.process.list": {
+    "source": "local same-user lsof/ps process inspection + App Server daemon control socket handshake · cli/src/main.rs#MultitoolCli · app-server-transport/src/transport/mod.rs#app_server_control_socket_path",
+    "description": "List running same-user Codex CLI and daemon process instances matching explicit selectors"
+  }
+}

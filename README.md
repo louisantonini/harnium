@@ -23,22 +23,22 @@ Expose each harness’s native interfaces as completely and faithfully as possib
 - Keep inspection read-only and changes explicit and verifiable.
 - Provide machine-readable discovery, inputs and outputs.
 
-## Coverage
+## Inventory
 
-Inventory each interface independently, including parameters, events and responses.
-Derive inventories and bindings from authoritative definitions where possible.
-Include unimplemented members and state the limits of discovery.
+[Inventory](inventory) declares the known members of each native interface at the target revision, including parameters, events and responses.
+Derive declarations from authoritative sources where possible. Record discovery limits independently of implementation coverage.
 Track attachment to instances launched without a control interface separately from discovery and session resumption.
 
-Report three independent properties per binding.
+## Conformance
 
-- Implemented means harnctl exposes the binding.
-- Verified means a test confirmed the documented behaviour for the exact harness revision, platform and instance type.
-- Available means the target meets the binding’s prerequisites. Report unknown when evidence is insufficient.
+[Conformance](conformance) mirrors the inventory by harness and interface. Each check identifies the members it exercises.
+Measure inventory completeness, implementation coverage and check coverage independently.
+Determine conformance only from checks executed against the target revision in the current run.
+Keep [software tests](tests) separate from harness conformance.
 
 ## Compatibility
 
 Maintain one rolling target revision per harness.
-Reverify bindings on each revision change.
 Version the public CLI contract independently of harness releases.
-Report compatibility and verification scope through the CLI.
+Runtime discovery reports implemented bindings, compatibility and availability. Report unknown availability when prerequisites cannot be established.
+Keep inventory and conformance independent of the runtime executable.

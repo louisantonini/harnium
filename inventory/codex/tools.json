@@ -1,0 +1,74 @@
+{
+  "subagents.board.create-channel": {
+    "source": "ext/agent-message-board/src/extension.rs#BoardExtension · message-board/src/tools/selection.rs#MessageBoardTool::CreateChannel",
+    "description": "Model-only tool: create a discussion channel on the session tree's agent message board (create_channel; under-development V2/V3 extension gated by agent_message_board, agent_message_board_mcp, or message_board_* config)"
+  },
+  "subagents.board.list-channels": {
+    "source": "ext/agent-message-board/src/extension.rs#BoardExtension · message-board/src/tools/selection.rs#MessageBoardTool::GetChannels",
+    "description": "Model-only tool: list channels on the session tree's agent message board (get_channels; under-development V2/V3 extension)"
+  },
+  "subagents.board.list-threads": {
+    "source": "ext/agent-message-board/src/extension.rs#BoardExtension · message-board/src/tools/selection.rs#MessageBoardTool::ListThreads",
+    "description": "Model-only tool: list discussion threads in an agent message-board channel (list_threads; under-development V2/V3 extension)"
+  },
+  "subagents.board.post": {
+    "source": "ext/agent-message-board/src/extension.rs#BoardExtension · message-board/src/tools/selection.rs#MessageBoardTool::Post",
+    "description": "Model-only tool: post a message to an agent message-board channel or thread and notify subscribed or mentioned agents (post; under-development V2/V3 extension)"
+  },
+  "subagents.board.read-post": {
+    "source": "ext/agent-message-board/src/extension.rs#BoardExtension · message-board/src/tools/selection.rs#MessageBoardTool::ReadPost",
+    "description": "Model-only tool: read a single agent message-board post by ID with bounded pagination (read_post; under-development V2/V3 extension)"
+  },
+  "subagents.board.read-thread": {
+    "source": "ext/agent-message-board/src/extension.rs#BoardExtension · message-board/src/tools/selection.rs#MessageBoardTool::ReadThread",
+    "description": "Model-only tool: read posts in an agent message-board thread (read_thread; under-development V2/V3 extension)"
+  },
+  "subagents.board.search-posts": {
+    "source": "ext/agent-message-board/src/extension.rs#BoardExtension · message-board/src/tools/selection.rs#MessageBoardTool::SearchPosts",
+    "description": "Model-only tool: search posts across the agent message board (search_posts; under-development V2/V3 extension)"
+  },
+  "subagents.board.subscribe": {
+    "source": "ext/agent-message-board/src/extension.rs#BoardExtension · message-board/src/tools/selection.rs#MessageBoardTool::Subscribe",
+    "description": "Model-only tool: subscribe the calling agent to an agent message-board channel or thread for notifications (subscribe; under-development V2/V3 extension)"
+  },
+  "subagents.board.unsubscribe": {
+    "source": "ext/agent-message-board/src/extension.rs#BoardExtension · message-board/src/tools/selection.rs#MessageBoardTool::Unsubscribe",
+    "description": "Model-only tool: unsubscribe the calling agent from an agent message-board channel or thread (unsubscribe; under-development V2/V3 extension)"
+  },
+  "subagents.tool.close": {
+    "source": "core/src/tools/handlers/multi_agents/close_agent.rs#Handler · core/src/tools/handlers/multi_agents_v2/interrupt_agent.rs#Handler::Stop",
+    "description": "Model-only tool: shut down or stop a subagent (and descendants in V1, or self-stop a worker in V3) and release its thread slot (multi_agent_v1.close_agent in V1; stop_agent in V3)"
+  },
+  "subagents.tool.interrupt": {
+    "source": "core/src/tools/handlers/multi_agents_v2/interrupt_agent.rs#Handler::Interrupt",
+    "description": "Model-only tool: interrupt an active subagent's current turn without closing its thread or releasing its slot (interrupt_agent in Multi-Agent V2)"
+  },
+  "subagents.tool.list": {
+    "source": "core/src/tools/handlers/multi_agents_v2/list_agents.rs#Handler",
+    "description": "Model-only tool: list live agents in the current session tree with canonical paths and statuses (list_agents in Multi-Agent V2/V3)"
+  },
+  "subagents.tool.list-models": {
+    "source": "core/src/tools/handlers/list_agent_models.rs#ListAgentModelsHandler",
+    "description": "Model-only tool: list currently available spawn_agent models, reasoning efforts, defaults, and selectable service tiers (list_agent_models; conditional on features.model_catalog_lookup, and expose_spawn_agent_model_overrides in V2/V3)"
+  },
+  "subagents.tool.resume": {
+    "source": "core/src/tools/handlers/multi_agents/resume_agent.rs#Handler",
+    "description": "Model-only tool: resume a previously closed subagent by thread ID (multi_agent_v1.resume_agent in Multi-Agent V1 only)"
+  },
+  "subagents.tool.send-message": {
+    "source": "core/src/tools/handlers/multi_agents_v2/send_message.rs#Handler · core/src/tools/spec_plan.rs",
+    "description": "Model-only tool: queue a direct inter-agent message without starting a turn on an idle worker (send_message in Multi-Agent V2; optional root wake with under-development wake_on_agent_messages; omitted when disable_direct_message is set)"
+  },
+  "subagents.tool.send-task": {
+    "source": "core/src/tools/handlers/multi_agents/send_input.rs#Handler · core/src/tools/handlers/multi_agents_v2/followup_task.rs#Handler · core/src/tools/handlers/multi_agents_v2/send_message.rs#Handler",
+    "description": "Model-only tool: send input or a follow-up task that triggers or wakes a turn on an existing subagent (multi_agent_v1.send_input with optional interrupt in V1; followup_task in V2; send_message in V3; omitted in V2/V3 when disable_direct_message is set)"
+  },
+  "subagents.tool.spawn": {
+    "source": "core/src/tools/handlers/multi_agents/spawn.rs#Handler · core/src/tools/handlers/multi_agents_v2/spawn.rs#Handler · core/src/tools/spec_plan.rs",
+    "description": "Model-only tool: spawn a subagent thread with optional role (agent_type), model/reasoning/service-tier overrides, and history fork (multi_agent_v1.spawn_agent in V1; spawn_agent with task_name, canonical path, fork_turns, and optional environment_ids in V2/V3)"
+  },
+  "subagents.tool.wait": {
+    "source": "core/src/tools/handlers/multi_agents/wait.rs#Handler · core/src/tools/handlers/multi_agents_v2/wait.rs#Handler",
+    "description": "Model-only tool: wait for subagent completion, mailbox notification, failure event, user input, or timeout (multi_agent_v1.wait_agent by thread IDs in V1; wait_agent event wait in V2/V3 gated by multi_agent_v2.wait_agent_enabled)"
+  }
+}

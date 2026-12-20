@@ -1,0 +1,6 @@
+{
+  "session.discover": {
+    "source": "<CLAUDE_CONFIG_DIR>/sessions/*.json · opt-in inspector socket",
+    "description": "[--project DIR] [--socket PATH]  Discover live interactive Claude sessions from provider registry metadata"
+  }
+}

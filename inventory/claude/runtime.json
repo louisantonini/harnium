@@ -1,0 +1,134 @@
+{
+  "account.usage": {
+    "source": "Claude TUI · claudeAiLimits and turn.getSnapshot",
+    "description": "Read runtime account usage allowance and rate-limit status without triggering API requests (experimental)"
+  },
+  "actions": {
+    "source": "Claude TUI · keyHandlerRegistry and hasHandler",
+    "description": "Discover registered chat actions (experimental)"
+  },
+  "approval": {
+    "source": "Claude TUI · tool permission dialog payload and single-shot confirmation options",
+    "description": "Inspect a pending interactive tool permission prompt (experimental)"
+  },
+  "approval.resolve": {
+    "source": "Claude TUI · tool permission dialog single-shot onChange and wouldTakeAnswer",
+    "description": "Resolve a pending interactive tool permission prompt once by exact request ID (allow or deny)"
+  },
+  "context.usage": {
+    "source": "Claude TUI · transcript.getSnapshot, session.requestJournal, session.costLedger.modelUsage and turn.getSnapshot",
+    "description": "Read runtime context token usage, context window and compaction status without triggering token counting requests (experimental)"
+  },
+  "draft": {
+    "source": "Claude TUI composer · value and cursorOffset",
+    "description": "Read the focused composer's text and cursor offset (experimental)"
+  },
+  "draft.cursor": {
+    "source": "Claude TUI composer · onChangeCursorOffset",
+    "description": "Move the cursor within a matching draft without submitting"
+  },
+  "draft.edit": {
+    "source": "Claude TUI composer · onChange and onChangeCursorOffset",
+    "description": "Replace a matching draft without submitting. Expects an empty draft by default."
+  },
+  "draft.insert": {
+    "source": "Claude TUI composer · onChange and onChangeCursorOffset",
+    "description": "Insert text at the cursor within a matching draft without submitting"
+  },
+  "effort": {
+    "source": "Claude TUI · store.getState().sessionEffort, settingsEffortTable and session.modelSelection.mainLoopEffortState",
+    "description": "Read the current interactive effort level, source and effort table without mutating state (experimental)"
+  },
+  "model": {
+    "source": "Claude TUI · store.getState().mainLoopModel, mainLoopModelForSession and session.modelSelection",
+    "description": "Inspect the active interactive model, override state and source (experimental)"
+  },
+  "model.choices": {
+    "source": "Claude TUI · session.host.modelStringsCache.modelStrings, store.getState().settings.availableModels and session.modelSelection",
+    "description": "Read available interactive model choices, restrictions and selection metadata without mutating state (experimental)"
+  },
+  "model.set": {
+    "source": "Claude TUI · store.setState(mainLoopModelForSession)",
+    "description": "Set or clear the in-session interactive model override without persisting settings (experimental)"
+  },
+  "permission.mode": {
+    "source": "Claude TUI · store.getState().toolPermissionContext and turn.getSnapshot",
+    "description": "Read interactive TUI permission mode and permission context state without changing permissions (experimental)"
+  },
+  "prompt.hold": {
+    "source": "Claude TUI · textEntry onKeyDown",
+    "description": "Hold one matching Enter on an exact draft for up to 10 seconds"
+  },
+  "prompt.hold.backspace": {
+    "source": "Claude TUI · textEntry onKeyDown",
+    "description": "Hold one unmodified Backspace on an exact draft for up to 10 seconds"
+  },
+  "prompt.queue": {
+    "source": "Claude TUI · runAction(chat:queueSubmit)",
+    "description": "Queue plain text once to an empty draft while busy. Expects an empty queue by default."
+  },
+  "prompt.submit": {
+    "source": "Claude TUI · runAction(chat:submit)",
+    "description": "Submit plain text once to an idle, empty prompt"
+  },
+  "question": {
+    "source": "Claude TUI · AskUserQuestion dialog payload and question state",
+    "description": "Inspect a pending AskUserQuestion clarification (experimental)"
+  },
+  "question.answer": {
+    "source": "Claude TUI · AskUserQuestion onAnswer",
+    "description": "Answer a pending single-select AskUserQuestion clarification matching an exact prompt and valid choice"
+  },
+  "question.answer-multi": {
+    "source": "Claude TUI · AskUserQuestion onUpdateQuestionState, onAnswer, onSubmit and onFinalResponse",
+    "description": "Answer a pending single-question multi-select AskUserQuestion clarification matching an exact prompt and valid choices"
+  },
+  "queue": {
+    "source": "Claude TUI · messageQueue.getCommandQueueSnapshot",
+    "description": "Inspect pending messages (experimental)"
+  },
+  "queue.observe": {
+    "source": "Claude TUI · messageQueue.subscribe and getCommandQueueSnapshot",
+    "description": "Stream initial pending queue and queue changes as NDJSON"
+  },
+  "reply": {
+    "source": "Claude TUI · transcript.getSnapshot, turn.getSnapshot and turn.stream.previewStore",
+    "description": "Read the latest assistant answer for the active turn, distinguishing absent, partial and completed responses (experimental)"
+  },
+  "subagents": {
+    "source": "Claude TUI · store.getState().runningSubagents and tasks",
+    "description": "Inspect active subagents (experimental)"
+  },
+  "subagents.details": {
+    "source": "Claude TUI · store.getState().runningSubagents and tasks",
+    "description": "Inspect interactive subagent identity and lifecycle state beyond counts without exposing prompts or transcripts (experimental)"
+  },
+  "subagents.observe": {
+    "source": "Claude TUI · store.subscribe and getState().runningSubagents",
+    "description": "Stream initial running subagent count and count transitions as NDJSON"
+  },
+  "turn.active": {
+    "source": "Claude TUI · turn.guard and turn.getSnapshot",
+    "description": "Inspect active turn identity and interrupt eligibility (experimental)"
+  },
+  "turn.cancel": {
+    "source": "Claude TUI · turn.cancel and turn.guard",
+    "description": "Cancel a specific active interactive turn by generation and confirm idle state (experimental)"
+  },
+  "turn.observe": {
+    "source": "Claude TUI · turn.subscribe and getSnapshot",
+    "description": "Stream initial turn status and state changes as NDJSON"
+  },
+  "turn.status": {
+    "source": "Claude TUI · turn.getSnapshot",
+    "description": "Inspect query activity and loading state (experimental)"
+  },
+  "turn.steer": {
+    "source": "Claude TUI · turn._host.onSubmit(wait: false) and messageQueue",
+    "description": "Submit plain text for the next model step of an active local turn with an empty draft. Confirms admission only (experimental)"
+  },
+  "turn.stream": {
+    "source": "Claude TUI · turn.stream.getSnapshot",
+    "description": "Inspect streaming tool and thinking indicators (experimental)"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "instance.terminal.list": {
+    "source": "macOS lsof cwd and ps uid, tty and executable name",
+    "description": "List same-user AGY processes with or without a terminal in the exact working directory (macOS)"
+  }
+}

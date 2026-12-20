@@ -1,0 +1,1278 @@
+{
+  "hooks.app_server.completed": {
+    "source": "protocol server->client hook/completed; app-server-protocol/src/protocol/v2/hook.rs#HookCompletedNotification",
+    "description": "Receive hook/completed App Server notifications with threadId, optional turnId, and final HookRunSummary (status completed/failed/blocked/stopped, duration, and warning/stop/feedback/context/error entries) when public hooks finish, including async completions."
+  },
+  "hooks.app_server.list": {
+    "source": "protocol client->server hooks/list; app-server/src/request_processors/catalog_processor.rs#hooks_list_response",
+    "description": "Query discovered hooks, trust status, enablement, hashes, warnings, and load errors via App Server hooks/list for one or more working directories (cwds) or a loaded thread including attached environments (threadId, mutually exclusive with cwds)."
+  },
+  "hooks.app_server.started": {
+    "source": "protocol server->client hook/started; app-server-protocol/src/protocol/v2/hook.rs#HookStartedNotification",
+    "description": "Receive hook/started App Server notifications with threadId, optional turnId, and running HookRunSummary when public hooks begin executing (executor-scoped hooks omitted)."
+  },
+  "hooks.pre_compact.veto": {
+    "source": "hooks/src/events/compact.rs#run_pre; core/src/compact.rs#run_pre_compact_hooks",
+    "description": "Register and confirm a PreCompact command hook via disposable stdio App Server to observe compaction triggers or abort compaction before it runs (synchronous continue: false; no additionalContext)."
+  },
+  "hooks.pre_tool_use.veto": {
+    "source": "hooks/src/events/pre_tool_use.rs#parse_completed; core/src/tools/registry.rs#apply_pre_tool_use",
+    "description": "Register and confirm a PreToolUse command hook (matched on canonical tool_name and compatibility aliases such as Write/Edit for apply_patch and Agent for spawn_agent) that can veto tool calls via permissionDecision: \"deny\", decision: \"block\", exit code 2, or onFailure: \"block\" via disposable stdio App Server."
+  },
+  "hooks.session_end.observe": {
+    "source": "hooks/src/events/session_end.rs#run; core/src/hook_runtime.rs#run_session_end_hooks",
+    "description": "Register and confirm a SessionEnd command hook that observes session teardown (matched against \"other\"; timeout clamped to 1..=3s, default 1s; no veto or context injection) via disposable stdio App Server."
+  },
+  "hooks.session_start.inject_context": {
+    "source": "hooks/src/events/session_start.rs#run; hooks/src/engine/mcp_runner.rs#run_mcp_tool",
+    "description": "Register and confirm a SessionStart command hook that injects additionalContext into model input via disposable stdio App Server."
+  },
+  "hooks.subagent_start.observe": {
+    "source": "hooks/src/events/session_start.rs#run; core/src/hook_runtime.rs#run_pending_session_start_hooks; hooks/src/schema.rs#SubagentStartCommandInput",
+    "description": "Register and confirm a SubagentStart command hook matched against agent_type via disposable stdio App Server to observe newly spawned or forked subagents (observation only; internal/system subagents skipped)."
+  },
+  "hooks.subagent_stop.observe": {
+    "source": "hooks/src/events/stop.rs#run; core/src/hook_runtime.rs#run_stop_hooks; hooks/src/schema.rs#SubagentStopCommandInput",
+    "description": "Register and confirm a SubagentStop command hook matched against agent_type via disposable stdio App Server to observe subagent turn completion (observation only; internal/system subagents skipped)."
+  },
+  "hooks.user_prompt_submit.inject_context": {
+    "source": "hooks/src/events/user_prompt_submit.rs#parse_completed; core/src/hook_runtime.rs#inspect_pending_input",
+    "description": "Register and confirm a UserPromptSubmit command hook that injects additionalContext into model input via disposable stdio App Server."
+  },
+  "protocol.account.auth_status": {
+    "source": "client->server getAuthStatus · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAuthStatus",
+    "description": "Read authentication method, optional token and authentication requirement (deprecated v1)"
+  },
+  "protocol.account.bedrock.check_govcloud_requirements": {
+    "source": "client->server account/bedrock/checkGovCloudRequirements (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::BedrockCheckGovCloudRequirements",
+    "description": "Check AWS GovCloud Bedrock configuration requirements."
+  },
+  "protocol.account.bedrock.discover": {
+    "source": "client->server account/bedrock/discover (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::BedrockDiscover",
+    "description": "Discover AWS Bedrock profiles, regions or models for account setup."
+  },
+  "protocol.account.bedrock.setup": {
+    "source": "client->server account/bedrock/setup (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::BedrockSetup",
+    "description": "Configure AWS Bedrock provider settings for the account."
+  },
+  "protocol.account.chatgpt_auth_tokens_refresh": {
+    "source": "server->client account/chatgptAuthTokens/refresh · app-server-protocol/src/protocol/common.rs#ServerRequest::ChatgptAuthTokensRefresh",
+    "description": "Refresh externally managed ChatGPT auth tokens on demand from the client."
+  },
+  "protocol.account.gateway_oauth.cancel": {
+    "source": "client->server account/gatewayOAuth/cancel (also served in --startup-oauth mode) · app-server-protocol/src/protocol/common.rs#ClientRequest::GatewayOAuthCancel",
+    "description": "Cancel an in-progress gateway or configuration-server OAuth login."
+  },
+  "protocol.account.gateway_oauth.changed": {
+    "source": "server->client notification account/gatewayOAuth/changed (also emitted in --startup-oauth mode) · app-server-protocol/src/protocol/common.rs#ServerNotification::GatewayOAuthChanged",
+    "description": "Observe gateway or configuration-server OAuth state changes."
+  },
+  "protocol.account.gateway_oauth.login": {
+    "source": "client->server account/gatewayOAuth/login (also served in --startup-oauth mode) · app-server-protocol/src/protocol/common.rs#ClientRequest::GatewayOAuthLogin",
+    "description": "Start gateway or configuration-server OAuth login."
+  },
+  "protocol.account.gateway_oauth.read": {
+    "source": "client->server account/gatewayOAuth/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GatewayOAuthRead",
+    "description": "Read gateway or configuration-server OAuth status."
+  },
+  "protocol.account.gcp.setup": {
+    "source": "client->server account/gcp/setup (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::GcpSetup",
+    "description": "Configure GCP Vertex AI provider settings for the account."
+  },
+  "protocol.account.login.cancel": {
+    "source": "client->server account/login/cancel · app-server-protocol/src/protocol/common.rs#ClientRequest::CancelLoginAccount",
+    "description": "Cancel an in-progress account login attempt."
+  },
+  "protocol.account.login.completed": {
+    "source": "server->client notification account/login/completed · app-server-protocol/src/protocol/common.rs#ServerNotification::AccountLoginCompleted",
+    "description": "Observe completion of an asynchronous account login flow."
+  },
+  "protocol.account.login.start": {
+    "source": "client->server account/login/start · app-server-protocol/src/protocol/common.rs#ClientRequest::LoginAccount",
+    "description": "Start an account login flow using an API key, ChatGPT OAuth or device code, or experimental external tokens or Bedrock credentials."
+  },
+  "protocol.account.logout": {
+    "source": "client->server account/logout · app-server-protocol/src/protocol/common.rs#ClientRequest::LogoutAccount",
+    "description": "Log out of the active Codex account."
+  },
+  "protocol.account.rate_limit_reset_credit.consume": {
+    "source": "client->server account/rateLimitResetCredit/consume · app-server-protocol/src/protocol/common.rs#ClientRequest::ConsumeAccountRateLimitResetCredit",
+    "description": "Consume an account rate-limit reset credit."
+  },
+  "protocol.account.rate_limits.read": {
+    "source": "client->server account/rateLimits/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccountRateLimits",
+    "description": "Read current account rate limit snapshots via disposable stdio App Server"
+  },
+  "protocol.account.rate_limits.updated": {
+    "source": "server->client notification account/rateLimits/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::AccountRateLimitsUpdated",
+    "description": "Observe updated account rate-limit snapshots."
+  },
+  "protocol.account.read": {
+    "source": "client->server account/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccount",
+    "description": "Read sanitised account and authentication status without tokens, emails, or identifying fields (refreshToken=false) via disposable stdio App Server"
+  },
+  "protocol.account.security_setup.read": {
+    "source": "client->server account/securitySetup/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccountSecuritySetup",
+    "description": "Read account security setup status."
+  },
+  "protocol.account.send_add_credits_nudge_email": {
+    "source": "client->server account/sendAddCreditsNudgeEmail · app-server-protocol/src/protocol/common.rs#ClientRequest::SendAddCreditsNudgeEmail",
+    "description": "Send a workspace credits nudge email request."
+  },
+  "protocol.account.updated": {
+    "source": "server->client notification account/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::AccountUpdated",
+    "description": "Observe notification that active account or authentication state changed."
+  },
+  "protocol.account.usage.read": {
+    "source": "client->server account/usage/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccountTokenUsage",
+    "description": "Read account token usage metrics."
+  },
+  "protocol.account.voice_settings.read": {
+    "source": "client->server account/voiceSettings/read (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::AccountVoiceSettingsRead",
+    "description": "Read account voice settings."
+  },
+  "protocol.account.voice_settings.write": {
+    "source": "client->server account/voiceSettings/write (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::AccountVoiceSettingsWrite",
+    "description": "Update account voice settings."
+  },
+  "protocol.account.workspace_messages.read": {
+    "source": "client->server account/workspaceMessages/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetWorkspaceMessages",
+    "description": "Read workspace announcement or policy messages for the active account."
+  },
+  "protocol.account_session.add": {
+    "source": "client->server accountSession/add (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::AccountSessionsAdd",
+    "description": "Add a saved account session profile."
+  },
+  "protocol.account_session.list": {
+    "source": "client->server accountSession/list (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::AccountSessionsList",
+    "description": "List saved account session profiles."
+  },
+  "protocol.account_session.switch": {
+    "source": "client->server accountSession/switch (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::AccountSessionsSwitch",
+    "description": "Switch the active account session profile."
+  },
+  "protocol.app.installed": {
+    "source": "client->server app/installed · app-server-protocol/src/protocol/common.rs#ClientRequest::AppsInstalled",
+    "description": "List installed apps or connectors."
+  },
+  "protocol.app.list": {
+    "source": "client->server app/list · app-server-protocol/src/protocol/common.rs#ClientRequest::AppsList",
+    "description": "List available apps or connectors."
+  },
+  "protocol.app.list.updated": {
+    "source": "server->client notification app/list/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::AppListUpdated",
+    "description": "Observe notification that the available or installed app list changed."
+  },
+  "protocol.app.read": {
+    "source": "client->server app/read · app-server-protocol/src/protocol/common.rs#ClientRequest::AppsRead",
+    "description": "Read metadata for a specific app or connector."
+  },
+  "protocol.approval.apply_patch": {
+    "source": "server->client applyPatchApproval · ServerRequest.json#ApplyPatchApprovalRequest",
+    "description": "Respond to a legacy patch approval request"
+  },
+  "protocol.approval.command": {
+    "source": "server->client item/commandExecution/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::CommandExecutionRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
+    "description": "Submit a once-only accept or decline decision for an exact pending ordinary command execution approval request on an already-loaded waitingOnApproval thread (requires --attach and exact payload digest; excludes humanCommand and persistent grants)."
+  },
+  "protocol.approval.exec_command": {
+    "source": "server->client execCommandApproval · ServerRequest.json#ExecCommandApprovalRequest",
+    "description": "Respond to a legacy command approval request"
+  },
+  "protocol.approval.file_change": {
+    "source": "server->client item/fileChange/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
+    "description": "Submit a once-only accept or decline decision for an exact pending file-change approval request on an already-loaded waitingOnApproval thread (requires --attach and exact payload digest; excludes persistent grants)."
+  },
+  "protocol.approval.pending": {
+    "source": "server->client item/commandExecution/requestApproval + item/fileChange/requestApproval + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::CommandExecutionRequestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
+    "description": "Observe pending ordinary command or file-change approval requests on an already-loaded waitingOnApproval thread via an explicitly targeted local daemon socket (requires explicit --attach; excludes humanCommand and verification requests)."
+  },
+  "protocol.approval.permissions": {
+    "source": "server->client item/permissions/requestApproval + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::PermissionsRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
+    "description": "Submit a guarded one-time turn-scoped grant or decline reply for an exact pending item/permissions/requestApproval server request on an already-loaded waitingOnApproval thread (requires --attach, exact request/turn/item identity, and rejects persistent or blanket grants)."
+  },
+  "protocol.attestation.generate": {
+    "source": "server->client attestation/generate (requires capabilities.requestAttestation) · app-server-protocol/src/protocol/common.rs#ServerRequest::AttestationGenerate",
+    "description": "Generate a fresh upstream attestation header value on demand from the client."
+  },
+  "protocol.auto_approval_review.strict_review_required": {
+    "source": "server->client notification autoApprovalReview/strictReviewRequired (experimentalApi) · app-server-protocol/src/protocol/common.rs#ServerNotification::StrictReviewRequired",
+    "description": "Observe notification that strict guardian review is required."
+  },
+  "protocol.collaboration_mode.list": {
+    "source": "client->server collaborationMode/list (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::CollaborationModeList",
+    "description": "List available collaboration mode presets via disposable stdio App Server (experimentalApi)"
+  },
+  "protocol.command.exec": {
+    "source": "client->server command/exec · app-server-protocol/src/protocol/common.rs#ClientRequest::OneOffCommandExec",
+    "description": "Execute a standalone command under the server sandbox, optionally with PTY streaming (permissionProfile requires experimentalApi)."
+  },
+  "protocol.command.exec.output_delta": {
+    "source": "server->client notification command/exec/outputDelta · app-server-protocol/src/protocol/common.rs#ServerNotification::CommandExecOutputDelta",
+    "description": "Observe streamed base64 stdout or stderr chunks from a running command/exec session."
+  },
+  "protocol.command.exec.resize": {
+    "source": "client->server command/exec/resize · app-server-protocol/src/protocol/common.rs#ClientRequest::CommandExecResize",
+    "description": "Resize the PTY of a running command/exec session."
+  },
+  "protocol.command.exec.terminate": {
+    "source": "client->server command/exec/terminate · app-server-protocol/src/protocol/common.rs#ClientRequest::CommandExecTerminate",
+    "description": "Terminate a running command/exec session by processId."
+  },
+  "protocol.command.exec.write": {
+    "source": "client->server command/exec/write · app-server-protocol/src/protocol/common.rs#ClientRequest::CommandExecWrite",
+    "description": "Write stdin bytes or close stdin on a running command/exec session."
+  },
+  "protocol.config.batch_write": {
+    "source": "client->server config/batchWrite · app-server-protocol/src/protocol/common.rs#ClientRequest::ConfigBatchWrite",
+    "description": "Atomically apply a batch of configuration edits and optionally hot-reload loaded threads."
+  },
+  "protocol.config.mcp_server.reload": {
+    "source": "client->server config/mcpServer/reload · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerRefresh",
+    "description": "Reload configured MCP servers from current configuration."
+  },
+  "protocol.config.read": {
+    "source": "client->server config/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ConfigRead",
+    "description": "Read effective Codex configuration and layer provenance."
+  },
+  "protocol.config.value.write": {
+    "source": "client->server config/value/write · app-server-protocol/src/protocol/common.rs#ClientRequest::ConfigValueWrite",
+    "description": "Write a single configuration key to config.toml."
+  },
+  "protocol.config_requirements.read": {
+    "source": "client->server configRequirements/read (also served in --startup-oauth mode) · app-server-protocol/src/protocol/common.rs#ClientRequest::ConfigRequirementsRead",
+    "description": "Read enterprise or managed configuration requirements and policy constraints."
+  },
+  "protocol.config_warning": {
+    "source": "server->client notification configWarning · app-server-protocol/src/protocol/common.rs#ServerNotification::ConfigWarning",
+    "description": "Observe configuration validation or compatibility warning notifications."
+  },
+  "protocol.deprecation_notice": {
+    "source": "server->client notification deprecationNotice · app-server-protocol/src/protocol/common.rs#ServerNotification::DeprecationNotice",
+    "description": "Observe deprecation notices emitted by the server."
+  },
+  "protocol.environment.add": {
+    "source": "client->server environment/add (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::EnvironmentAdd",
+    "description": "Add or replace a remote execution environment by identifier."
+  },
+  "protocol.environment.info": {
+    "source": "client->server environment/info (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::EnvironmentInfo",
+    "description": "Read configuration and metadata of a configured execution environment."
+  },
+  "protocol.environment.status": {
+    "source": "client->server environment/status (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::EnvironmentStatus",
+    "description": "Read live connectivity and runtime status of a configured execution environment."
+  },
+  "protocol.error": {
+    "source": "server->client notification error · app-server-protocol/src/protocol/common.rs#ServerNotification::Error",
+    "description": "Observe server-emitted operational or turn error notifications."
+  },
+  "protocol.experimental_feature.enablement.set": {
+    "source": "client->server experimentalFeature/enablement/set · app-server-protocol/src/protocol/common.rs#ClientRequest::ExperimentalFeatureEnablementSet",
+    "description": "Enable or disable experimental feature flags."
+  },
+  "protocol.experimental_feature.list": {
+    "source": "client->server experimentalFeature/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ExperimentalFeatureList",
+    "description": "List experimental feature flags and their current enablement states."
+  },
+  "protocol.external_agent_config.detect": {
+    "source": "client->server externalAgentConfig/detect · app-server-protocol/src/protocol/common.rs#ClientRequest::ExternalAgentConfigDetect",
+    "description": "Detect importable configuration from external coding agents in home or repo directories."
+  },
+  "protocol.external_agent_config.import": {
+    "source": "client->server externalAgentConfig/import · app-server-protocol/src/protocol/common.rs#ClientRequest::ExternalAgentConfigImport",
+    "description": "Import detected external coding agent configuration items into Codex."
+  },
+  "protocol.external_agent_config.import.completed": {
+    "source": "server->client notification externalAgentConfig/import/completed · app-server-protocol/src/protocol/common.rs#ServerNotification::ExternalAgentConfigImportCompleted",
+    "description": "Observe completion of an external agent config import."
+  },
+  "protocol.external_agent_config.import.progress": {
+    "source": "server->client notification externalAgentConfig/import/progress · app-server-protocol/src/protocol/common.rs#ServerNotification::ExternalAgentConfigImportProgress",
+    "description": "Observe incremental progress updates for an external agent config import."
+  },
+  "protocol.external_agent_config.import.read_histories": {
+    "source": "client->server externalAgentConfig/import/readHistories · app-server-protocol/src/protocol/common.rs#ClientRequest::ExternalAgentConfigImportHistoriesRead",
+    "description": "Read recorded external agent configuration import histories."
+  },
+  "protocol.external_agent_config.import.record_history": {
+    "source": "client->server externalAgentConfig/import/recordHistory · app-server-protocol/src/protocol/common.rs#ClientRequest::ExternalAgentConfigImportHistoryRecord",
+    "description": "Record an external agent configuration import history entry."
+  },
+  "protocol.feedback.save": {
+    "source": "client->server feedback/save · app-server-protocol/src/protocol/common.rs#ClientRequest::FeedbackSave",
+    "description": "Save a diagnostic feedback bundle locally without uploading."
+  },
+  "protocol.feedback.upload": {
+    "source": "client->server feedback/upload · app-server-protocol/src/protocol/common.rs#ClientRequest::FeedbackUpload",
+    "description": "Upload a diagnostic feedback report and optional logs."
+  },
+  "protocol.fs.changed": {
+    "source": "server->client notification fs/changed · app-server-protocol/src/protocol/common.rs#ServerNotification::FsChanged",
+    "description": "Observe filesystem change events for an active fs/watch registration."
+  },
+  "protocol.fs.copy": {
+    "source": "client->server fs/copy · app-server-protocol/src/protocol/common.rs#ClientRequest::FsCopy",
+    "description": "Copy a file or directory on the host filesystem."
+  },
+  "protocol.fs.create_directory": {
+    "source": "client->server fs/createDirectory · app-server-protocol/src/protocol/common.rs#ClientRequest::FsCreateDirectory",
+    "description": "Create a directory on the host filesystem."
+  },
+  "protocol.fs.create_unique_directory": {
+    "source": "client->server fs/createUniqueDirectory (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::FsCreateUniqueDirectory",
+    "description": "Create a uniquely named directory on the host filesystem."
+  },
+  "protocol.fs.get_metadata": {
+    "source": "client->server fs/getMetadata · app-server-protocol/src/protocol/common.rs#ClientRequest::FsGetMetadata",
+    "description": "Read filesystem metadata for a path."
+  },
+  "protocol.fs.read_directory": {
+    "source": "client->server fs/readDirectory · app-server-protocol/src/protocol/common.rs#ClientRequest::FsReadDirectory",
+    "description": "List entries in a host directory."
+  },
+  "protocol.fs.read_file": {
+    "source": "client->server fs/readFile · app-server-protocol/src/protocol/common.rs#ClientRequest::FsReadFile",
+    "description": "Read file contents from the host filesystem."
+  },
+  "protocol.fs.remove": {
+    "source": "client->server fs/remove · app-server-protocol/src/protocol/common.rs#ClientRequest::FsRemove",
+    "description": "Remove a file or directory on the host filesystem."
+  },
+  "protocol.fs.unwatch": {
+    "source": "client->server fs/unwatch · app-server-protocol/src/protocol/common.rs#ClientRequest::FsUnwatch",
+    "description": "Stop watching a previously registered filesystem watch."
+  },
+  "protocol.fs.watch": {
+    "source": "client->server fs/watch · app-server-protocol/src/protocol/common.rs#ClientRequest::FsWatch",
+    "description": "Start watching a filesystem path for change notifications."
+  },
+  "protocol.fs.write_file": {
+    "source": "client->server fs/writeFile · app-server-protocol/src/protocol/common.rs#ClientRequest::FsWriteFile",
+    "description": "Write file contents to the host filesystem."
+  },
+  "protocol.fuzzy_file_search.query": {
+    "source": "client->server fuzzyFileSearch · app-server-protocol/src/protocol/common.rs#ClientRequest::FuzzyFileSearch",
+    "description": "Run a one-shot fuzzy file search across specified roots."
+  },
+  "protocol.fuzzy_file_search.session_completed": {
+    "source": "server->client notification fuzzyFileSearch/sessionCompleted · app-server-protocol/src/protocol/common.rs#ServerNotification::FuzzyFileSearchSessionCompleted",
+    "description": "Observe completion of a fuzzy file search session query pass."
+  },
+  "protocol.fuzzy_file_search.session_start": {
+    "source": "client->server fuzzyFileSearch/sessionStart (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::FuzzyFileSearchSessionStart",
+    "description": "Start a persistent fuzzy file search session over specified roots."
+  },
+  "protocol.fuzzy_file_search.session_stop": {
+    "source": "client->server fuzzyFileSearch/sessionStop (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::FuzzyFileSearchSessionStop",
+    "description": "Stop an active fuzzy file search session."
+  },
+  "protocol.fuzzy_file_search.session_update": {
+    "source": "client->server fuzzyFileSearch/sessionUpdate (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::FuzzyFileSearchSessionUpdate",
+    "description": "Update the query string for an active fuzzy file search session."
+  },
+  "protocol.fuzzy_file_search.session_updated": {
+    "source": "server->client notification fuzzyFileSearch/sessionUpdated · app-server-protocol/src/protocol/common.rs#ServerNotification::FuzzyFileSearchSessionUpdated",
+    "description": "Observe incremental match updates for an active fuzzy file search session."
+  },
+  "protocol.git.diff_to_remote": {
+    "source": "client->server gitDiffToRemote · app-server-protocol/src/protocol/common.rs#ClientRequest::GitDiffToRemote",
+    "description": "Compute the git diff between a local working tree and its remote tracking state (deprecated v1)."
+  },
+  "protocol.guardian_warning": {
+    "source": "server->client notification guardianWarning · app-server-protocol/src/protocol/common.rs#ServerNotification::GuardianWarning",
+    "description": "Observe guardian safety or policy warning notifications."
+  },
+  "protocol.initialize": {
+    "source": "client->server initialize · app-server-protocol/src/protocol/common.rs#ClientRequest::Initialize",
+    "description": "Negotiate App Server protocol capabilities, client metadata and notification opt-outs."
+  },
+  "protocol.initialized": {
+    "source": "client->server notification initialized · app-server-protocol/src/protocol/common.rs#ClientNotification::Initialized",
+    "description": "Acknowledge initialization completion so the App Server begins accepting post-init RPCs."
+  },
+  "protocol.item.agent_message.delta": {
+    "source": "server->client notification item/agentMessage/delta · app-server-protocol/src/protocol/common.rs#ServerNotification::AgentMessageDelta",
+    "description": "Observe streamed text deltas for an assistant message item."
+  },
+  "protocol.item.auto_approval_review.completed": {
+    "source": "server->client notification item/autoApprovalReview/completed · app-server-protocol/src/protocol/common.rs#ServerNotification::ItemGuardianApprovalReviewCompleted",
+    "description": "Observe notification that guardian auto-approval review has completed with an outcome."
+  },
+  "protocol.item.auto_approval_review.started": {
+    "source": "server->client notification item/autoApprovalReview/started · app-server-protocol/src/protocol/common.rs#ServerNotification::ItemGuardianApprovalReviewStarted",
+    "description": "Observe notification that guardian auto-approval review has started for an item."
+  },
+  "protocol.item.command_execution.output_delta": {
+    "source": "server->client notification item/commandExecution/outputDelta · app-server-protocol/src/protocol/common.rs#ServerNotification::CommandExecutionOutputDelta",
+    "description": "Observe streamed output deltas for a command execution item."
+  },
+  "protocol.item.command_execution.terminal_interaction": {
+    "source": "server->client notification item/commandExecution/terminalInteraction · app-server-protocol/src/protocol/common.rs#ServerNotification::TerminalInteraction",
+    "description": "Observe terminal stdin interaction events for a command execution item."
+  },
+  "protocol.item.completed": {
+    "source": "server->client notification item/completed · app-server-protocol/src/protocol/common.rs#ServerNotification::ItemCompleted",
+    "description": "Observe notification that a turn item has completed."
+  },
+  "protocol.item.file_change.output_delta": {
+    "source": "server->client notification item/fileChange/outputDelta · app-server-protocol/src/protocol/common.rs#ServerNotification::FileChangeOutputDelta",
+    "description": "Receive a deprecated file change output delta"
+  },
+  "protocol.item.file_change.patch_updated": {
+    "source": "server->client notification item/fileChange/patchUpdated · app-server-protocol/src/protocol/common.rs#ServerNotification::FileChangePatchUpdated",
+    "description": "Observe updated file-change patch entries for a file change item (not emitted by the local server)."
+  },
+  "protocol.item.mcp_tool_call.progress": {
+    "source": "server->client notification item/mcpToolCall/progress · app-server-protocol/src/protocol/common.rs#ServerNotification::McpToolCallProgress",
+    "description": "Observe progress updates for an in-flight MCP tool call item."
+  },
+  "protocol.item.plan.delta": {
+    "source": "server->client notification item/plan/delta (experimental) · app-server-protocol/src/protocol/common.rs#ServerNotification::PlanDelta",
+    "description": "Observe streamed text deltas for a proposed plan item."
+  },
+  "protocol.item.reasoning.summary_part_added": {
+    "source": "server->client notification item/reasoning/summaryPartAdded · app-server-protocol/src/protocol/common.rs#ServerNotification::ReasoningSummaryPartAdded",
+    "description": "Observe addition of a new reasoning summary part boundary."
+  },
+  "protocol.item.reasoning.summary_text_delta": {
+    "source": "server->client notification item/reasoning/summaryTextDelta · app-server-protocol/src/protocol/common.rs#ServerNotification::ReasoningSummaryTextDelta",
+    "description": "Observe streamed reasoning summary text deltas for a reasoning item."
+  },
+  "protocol.item.reasoning.text_delta": {
+    "source": "server->client notification item/reasoning/textDelta · app-server-protocol/src/protocol/common.rs#ServerNotification::ReasoningTextDelta",
+    "description": "Observe streamed raw reasoning text deltas for a reasoning item."
+  },
+  "protocol.item.started": {
+    "source": "server->client notification item/started · app-server-protocol/src/protocol/common.rs#ServerNotification::ItemStarted",
+    "description": "Observe notification that a turn item has started."
+  },
+  "protocol.marketplace.add": {
+    "source": "client->server marketplace/add · app-server-protocol/src/protocol/common.rs#ClientRequest::MarketplaceAdd",
+    "description": "Add a plugin marketplace source."
+  },
+  "protocol.marketplace.remove": {
+    "source": "client->server marketplace/remove · app-server-protocol/src/protocol/common.rs#ClientRequest::MarketplaceRemove",
+    "description": "Remove a configured plugin marketplace source."
+  },
+  "protocol.marketplace.upgrade": {
+    "source": "client->server marketplace/upgrade · app-server-protocol/src/protocol/common.rs#ClientRequest::MarketplaceUpgrade",
+    "description": "Upgrade or refresh configured plugin marketplaces."
+  },
+  "protocol.mcp_server.elicitation_request": {
+    "source": "server->client mcpServer/elicitation/request · app-server-protocol/src/protocol/common.rs#ServerRequest::McpServerElicitationRequest",
+    "description": "Handle an MCP server elicitation prompt forwarded by the App Server and return the user response."
+  },
+  "protocol.mcp_server.event_stream.notification": {
+    "source": "server->client notification mcpServer/event/stream/notification (experimentalApi) · app-server-protocol/src/protocol/common.rs#ServerNotification::McpServerEventStream",
+    "description": "Observe forwarded events from an active MCP server event stream."
+  },
+  "protocol.mcp_server.event_stream.start": {
+    "source": "client->server mcpServer/event/stream/start (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerEventStreamStart",
+    "description": "Start streaming server-sent events from a configured MCP server."
+  },
+  "protocol.mcp_server.event_stream.stop": {
+    "source": "client->server mcpServer/event/stream/stop (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerEventStreamStop",
+    "description": "Stop an active MCP server event stream."
+  },
+  "protocol.mcp_server.oauth.login": {
+    "source": "client->server mcpServer/oauth/login · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerOauthLogin",
+    "description": "Start an OAuth login flow for a configured MCP server."
+  },
+  "protocol.mcp_server.oauth_login.completed": {
+    "source": "server->client notification mcpServer/oauthLogin/completed · app-server-protocol/src/protocol/common.rs#ServerNotification::McpServerOauthLoginCompleted",
+    "description": "Observe completion of an MCP server OAuth login flow."
+  },
+  "protocol.mcp_server.resource.read": {
+    "source": "client->server mcpServer/resource/read · app-server-protocol/src/protocol/common.rs#ClientRequest::McpResourceRead",
+    "description": "Read a resource from a configured MCP server."
+  },
+  "protocol.mcp_server.startup_status.updated": {
+    "source": "server->client notification mcpServer/startupStatus/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::McpServerStatusUpdated",
+    "description": "Observe startup status updates for configured MCP servers."
+  },
+  "protocol.mcp_server.status.list": {
+    "source": "client->server mcpServerStatus/list · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerStatusList",
+    "description": "List sanitized status, auth state, tools, and resources of configured MCP servers via project-scoped disposable stdio App Server"
+  },
+  "protocol.mcp_server.tool.call": {
+    "source": "client->server mcpServer/tool/call · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerToolCall",
+    "description": "Invoke a tool on a configured MCP server directly."
+  },
+  "protocol.mock.experimental_method": {
+    "source": "client->server mock/experimentalMethod (experimentalApi; test-only) · app-server-protocol/src/protocol/common.rs#ClientRequest::MockExperimentalMethod",
+    "description": "Echo a test value to validate experimentalApi capability gating."
+  },
+  "protocol.model.list": {
+    "source": "client->server model/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ModelList",
+    "description": "List available models, pagination cursor, and supported reasoning efforts via disposable stdio App Server"
+  },
+  "protocol.model.rerouted": {
+    "source": "server->client notification model/rerouted · app-server-protocol/src/protocol/common.rs#ServerNotification::ModelRerouted",
+    "description": "Observe notification that a turn was rerouted to a different model."
+  },
+  "protocol.model.safety_buffering.updated": {
+    "source": "server->client notification model/safetyBuffering/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::ModelSafetyBufferingUpdated",
+    "description": "Observe updates to model safety buffering state during streaming."
+  },
+  "protocol.model.verification": {
+    "source": "server->client notification model/verification · app-server-protocol/src/protocol/common.rs#ServerNotification::ModelVerification",
+    "description": "Observe model verification status or requirement notifications."
+  },
+  "protocol.model_provider.auth_recovery.completed": {
+    "source": "server->client notification modelProvider/authRecoveryCompleted · app-server-protocol/src/protocol/common.rs#ServerNotification::AuthRecoveryCompleted",
+    "description": "Observe notification that automatic model provider auth recovery has completed."
+  },
+  "protocol.model_provider.auth_recovery.started": {
+    "source": "server->client notification modelProvider/authRecoveryStarted · app-server-protocol/src/protocol/common.rs#ServerNotification::AuthRecoveryStarted",
+    "description": "Observe notification that automatic model provider auth recovery has started."
+  },
+  "protocol.model_provider.capabilities.read": {
+    "source": "client->server modelProvider/capabilities/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ModelProviderCapabilitiesRead",
+    "description": "Read capability metadata for a model provider."
+  },
+  "protocol.model_provider.config.write": {
+    "source": "client->server modelProvider/config/write · app-server-protocol/src/protocol/common.rs#ClientRequest::ModelProviderConfigWrite",
+    "description": "Write or update a model provider configuration entry."
+  },
+  "protocol.model_provider.default.set": {
+    "source": "client->server modelProvider/default/set · app-server-protocol/src/protocol/common.rs#ClientRequest::ModelProviderDefaultSet",
+    "description": "Set the default model provider."
+  },
+  "protocol.model_provider.list": {
+    "source": "client->server modelProvider/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ModelProviderList",
+    "description": "List configured and built-in model providers."
+  },
+  "protocol.permission_profile.list": {
+    "source": "client->server permissionProfile/list · app-server-protocol/src/protocol/common.rs#ClientRequest::PermissionProfileList",
+    "description": "List built-in and configured permission profiles."
+  },
+  "protocol.plugin.install": {
+    "source": "client->server plugin/install · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginInstall",
+    "description": "Install a plugin from a marketplace or source."
+  },
+  "protocol.plugin.installed": {
+    "source": "client->server plugin/installed · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginInstalled",
+    "description": "List currently installed plugins."
+  },
+  "protocol.plugin.list": {
+    "source": "client->server plugin/list · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginList",
+    "description": "List available plugins across configured marketplaces."
+  },
+  "protocol.plugin.read": {
+    "source": "client->server plugin/read · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginRead",
+    "description": "Read detailed metadata and contents for a plugin."
+  },
+  "protocol.plugin.reconcile": {
+    "source": "client->server plugin/reconcile · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginReconcile",
+    "description": "Reconcile installed plugin state with configured sources."
+  },
+  "protocol.plugin.search": {
+    "source": "client->server plugin/search (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginSearch",
+    "description": "Search available plugins by query."
+  },
+  "protocol.plugin.share.checkout": {
+    "source": "client->server plugin/share/checkout · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginShareCheckout",
+    "description": "Check out a shared plugin bundle locally."
+  },
+  "protocol.plugin.share.delete": {
+    "source": "client->server plugin/share/delete · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginShareDelete",
+    "description": "Delete a shared plugin bundle."
+  },
+  "protocol.plugin.share.list": {
+    "source": "client->server plugin/share/list · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginShareList",
+    "description": "List shared plugins."
+  },
+  "protocol.plugin.share.save": {
+    "source": "client->server plugin/share/save · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginShareSave",
+    "description": "Save a shared plugin bundle."
+  },
+  "protocol.plugin.share.update_targets": {
+    "source": "client->server plugin/share/updateTargets · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginShareUpdateTargets",
+    "description": "Update sharing targets for a shared plugin."
+  },
+  "protocol.plugin.skill.read": {
+    "source": "client->server plugin/skill/read · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginSkillRead",
+    "description": "Read a skill definition bundled inside a plugin."
+  },
+  "protocol.plugin.uninstall": {
+    "source": "client->server plugin/uninstall · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginUninstall",
+    "description": "Uninstall an installed plugin."
+  },
+  "protocol.process.exited": {
+    "source": "server->client notification process/exited (experimentalApi) · app-server-protocol/src/protocol/common.rs#ServerNotification::ProcessExited",
+    "description": "Observe final exit notification for a process/spawn session."
+  },
+  "protocol.process.kill": {
+    "source": "client->server process/kill (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProcessKill",
+    "description": "Terminate a running process/spawn session by processHandle."
+  },
+  "protocol.process.output_delta": {
+    "source": "server->client notification process/outputDelta (experimentalApi) · app-server-protocol/src/protocol/common.rs#ServerNotification::ProcessOutputDelta",
+    "description": "Observe streamed base64 stdout or stderr chunks from a running process/spawn session."
+  },
+  "protocol.process.resize_pty": {
+    "source": "client->server process/resizePty (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProcessResizePty",
+    "description": "Resize the PTY of a running process/spawn session."
+  },
+  "protocol.process.spawn": {
+    "source": "client->server process/spawn (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProcessSpawn",
+    "description": "Spawn a standalone unsandboxed process with optional PTY."
+  },
+  "protocol.process.write_stdin": {
+    "source": "client->server process/writeStdin (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProcessWriteStdin",
+    "description": "Write stdin bytes or close stdin on a running process/spawn session."
+  },
+  "protocol.project.changed": {
+    "source": "server->client notification project/changed (experimentalApi) · app-server-protocol/src/protocol/common.rs#ServerNotification::ProjectChanged",
+    "description": "Observe notification that workspace project metadata or membership changed."
+  },
+  "protocol.project.create": {
+    "source": "client->server project/create (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProjectCreate",
+    "description": "Create a workspace project."
+  },
+  "protocol.project.delete": {
+    "source": "client->server project/delete (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProjectDelete",
+    "description": "Delete a workspace project record."
+  },
+  "protocol.project.import": {
+    "source": "client->server project/import (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProjectImport",
+    "description": "Import an existing directory or repository as a workspace project."
+  },
+  "protocol.project.list": {
+    "source": "client->server project/list (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProjectList",
+    "description": "List configured workspace projects."
+  },
+  "protocol.project.move": {
+    "source": "client->server project/move (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProjectMove",
+    "description": "Reorder or move a workspace project."
+  },
+  "protocol.project.read": {
+    "source": "client->server project/read (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProjectRead",
+    "description": "Read metadata for a workspace project."
+  },
+  "protocol.project.update": {
+    "source": "client->server project/update (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProjectUpdate",
+    "description": "Update metadata or settings of a workspace project."
+  },
+  "protocol.raw_response.completed": {
+    "source": "server->client notification rawResponse/completed (internal-only) · app-server-protocol/src/protocol/common.rs#ServerNotification::RawResponseCompleted",
+    "description": "Observe completion of a raw upstream Responses API response with exact usage (internal only)."
+  },
+  "protocol.raw_response_item.completed": {
+    "source": "server->client notification rawResponseItem/completed (internal-only) · app-server-protocol/src/protocol/common.rs#ServerNotification::RawResponseItemCompleted",
+    "description": "Observe completion of a raw upstream Responses API item (internal only)."
+  },
+  "protocol.remote_control.client.list": {
+    "source": "client->server remoteControl/client/list (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::RemoteControlClientsList",
+    "description": "List paired remote control clients."
+  },
+  "protocol.remote_control.client.revoke": {
+    "source": "client->server remoteControl/client/revoke (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::RemoteControlClientsRevoke",
+    "description": "Revoke a paired remote control client."
+  },
+  "protocol.remote_control.disable": {
+    "source": "client->server remoteControl/disable (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::RemoteControlDisable",
+    "description": "Disable remote control access to the App Server."
+  },
+  "protocol.remote_control.enable": {
+    "source": "client->server remoteControl/enable (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::RemoteControlEnable",
+    "description": "Enable remote control access to the App Server."
+  },
+  "protocol.remote_control.pairing.start": {
+    "source": "client->server remoteControl/pairing/start (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::RemoteControlPairingStart",
+    "description": "Start a remote control client pairing session."
+  },
+  "protocol.remote_control.pairing.status": {
+    "source": "client->server remoteControl/pairing/status (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::RemoteControlPairingStatus",
+    "description": "Read the status of an in-progress remote control pairing session."
+  },
+  "protocol.remote_control.status.changed": {
+    "source": "server->client notification remoteControl/status/changed · app-server-protocol/src/protocol/common.rs#ServerNotification::RemoteControlStatusChanged",
+    "description": "Observe notification that remote control connectivity or pairing status changed."
+  },
+  "protocol.remote_control.status.read": {
+    "source": "client->server remoteControl/status/read (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::RemoteControlStatusRead",
+    "description": "Read current remote control status."
+  },
+  "protocol.review.start": {
+    "source": "client->server review/start · app-server-protocol/src/protocol/common.rs#ClientRequest::ReviewStart",
+    "description": "Start a code review workflow on a thread."
+  },
+  "protocol.server.diagnostics": {
+    "source": "client->server server/diagnostics (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ServerDiagnostics",
+    "description": "Read content-free, process-local App Server diagnostics."
+  },
+  "protocol.server_request.resolved": {
+    "source": "server->client notification serverRequest/resolved · app-server-protocol/src/protocol/common.rs#ServerNotification::ServerRequestResolved",
+    "description": "Observe notification that a pending server-to-client request was resolved."
+  },
+  "protocol.skills.changed": {
+    "source": "server->client notification skills/changed · app-server-protocol/src/protocol/common.rs#ServerNotification::SkillsChanged",
+    "description": "Observe notification that discovered skills changed on disk or in configuration."
+  },
+  "protocol.skills.config.write": {
+    "source": "client->server skills/config/write · app-server-protocol/src/protocol/common.rs#ClientRequest::SkillsConfigWrite",
+    "description": "Write per-skill enablement or configuration settings."
+  },
+  "protocol.skills.extra_roots.set": {
+    "source": "client->server skills/extraRoots/set · app-server-protocol/src/protocol/common.rs#ClientRequest::SkillsExtraRootsSet",
+    "description": "Set extra skill discovery root directories."
+  },
+  "protocol.skills.list": {
+    "source": "client->server skills/list · app-server-protocol/src/protocol/common.rs#ClientRequest::SkillsList",
+    "description": "List discovered skills for an explicit project directory"
+  },
+  "protocol.tool.call": {
+    "source": "server->client item/tool/call · app-server-protocol/src/protocol/common.rs#ServerRequest::DynamicToolCall",
+    "description": "Execute a client-hosted dynamic tool call requested by the server and return its result."
+  },
+  "protocol.tool.request_user_input": {
+    "source": "server->client item/tool/requestUserInput · app-server-protocol/src/protocol/common.rs#ServerRequest::ToolRequestUserInput · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
+    "description": "Answer an exact pending item/tool/requestUserInput server request on an already-loaded waiting thread via an explicitly targeted local daemon socket (requires explicit --attach and exact payload digest)."
+  },
+  "protocol.tool.request_user_input.pending": {
+    "source": "server->client item/tool/requestUserInput + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::ToolRequestUserInput · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
+    "description": "Observe pending item/tool/requestUserInput server requests on an already-loaded waiting thread via an explicitly targeted local daemon socket (requires explicit --attach; no policy overrides or implicit rejection)."
+  },
+  "protocol.turn.completed": {
+    "source": "server->client notification turn/completed · app-server-protocol/src/protocol/common.rs#ServerNotification::TurnCompleted",
+    "description": "Observe notification that a turn has finished with final status and error details."
+  },
+  "protocol.turn.diff.updated": {
+    "source": "server->client notification turn/diff/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::TurnDiffUpdated",
+    "description": "Observe aggregated unified diff updates for the current turn."
+  },
+  "protocol.turn.events": {
+    "source": "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe + ServerNotification · app-server-protocol/src/protocol/common.rs#ServerNotification · app-server/src/request_processors/thread_lifecycle.rs#handle_pending_thread_resume_request",
+    "description": "Observe bounded live turn and item notifications for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread"
+  },
+  "protocol.turn.events.stream": {
+    "source": "app-server thread/read + thread/turns/list + thread/resume(excludeTurns) + thread/unsubscribe + ServerNotification · app-server-protocol/src/protocol/common.rs#ServerNotification · app-server/src/request_processors/thread_lifecycle.rs#handle_pending_thread_resume_request",
+    "description": "Stream live turn and item notifications as NDJSON for one specified active turn on an explicitly targeted local daemon socket until terminal completion without cold-loading or mutating the thread"
+  },
+  "protocol.turn.interrupt": {
+    "source": "client->server turn/interrupt · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnInterrupt · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
+    "description": "Interrupt an in-flight turn on a thread."
+  },
+  "protocol.turn.moderation_metadata": {
+    "source": "server->client notification turn/moderationMetadata (experimentalApi) · app-server-protocol/src/protocol/common.rs#ServerNotification::TurnModerationMetadata",
+    "description": "Observe moderation metadata emitted for a turn."
+  },
+  "protocol.turn.plan.updated": {
+    "source": "server->client notification turn/plan/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::TurnPlanUpdated",
+    "description": "Observe updated structured plan steps for the current turn."
+  },
+  "protocol.turn.settings.update": {
+    "source": "client->server turn/settings/update (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnSettingsUpdate",
+    "description": "Update runtime settings on an active turn."
+  },
+  "protocol.turn.start": {
+    "source": "client->server turn/start + thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnStart · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
+    "description": "Start a new conversational turn on an idle loaded thread via an explicitly targeted local daemon socket"
+  },
+  "protocol.turn.started": {
+    "source": "server->client notification turn/started · app-server-protocol/src/protocol/common.rs#ServerNotification::TurnStarted",
+    "description": "Observe notification that a turn has started executing."
+  },
+  "protocol.turn.status": {
+    "source": "app-server client->server thread/read + thread/turns/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadTurnsList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
+    "description": "Inspect read-only thread and active turn status on an explicitly targeted local daemon socket without resuming or mutating the thread"
+  },
+  "protocol.turn.steer": {
+    "source": "client->server turn/steer · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnSteer · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
+    "description": "Append steering input to an in-flight turn without interrupting it (context and client metadata require experimentalApi)."
+  },
+  "protocol.user_verification.cancel": {
+    "source": "client->server userVerification/cancel (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::UserVerificationCancel",
+    "description": "Cancel an in-flight local user verification request."
+  },
+  "protocol.user_verification.delete": {
+    "source": "client->server userVerification/delete (experimentalApi; local stdio/in-process only) · app-server-protocol/src/protocol/common.rs#ClientRequest::UserVerificationDelete",
+    "description": "Delete the enrolled local platform user verification credential."
+  },
+  "protocol.user_verification.enroll": {
+    "source": "client->server userVerification/enroll (experimentalApi; local stdio/in-process only) · app-server-protocol/src/protocol/common.rs#ClientRequest::UserVerificationEnroll",
+    "description": "Enroll a local platform user verification credential."
+  },
+  "protocol.user_verification.status": {
+    "source": "client->server userVerification/status (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::UserVerificationStatus",
+    "description": "Query local platform user verification availability and enrollment status."
+  },
+  "protocol.user_verification.verify": {
+    "source": "client->server userVerification/verify (experimentalApi; local stdio/in-process only) · app-server-protocol/src/protocol/common.rs#ClientRequest::UserVerificationVerify",
+    "description": "Prompt local platform user verification and return the signed verification response."
+  },
+  "protocol.warning": {
+    "source": "server->client notification warning · app-server-protocol/src/protocol/common.rs#ServerNotification::Warning",
+    "description": "Observe general server warning notifications."
+  },
+  "protocol.windows.world_writable_warning": {
+    "source": "server->client notification windows/worldWritableWarning (Windows-only) · app-server-protocol/src/protocol/common.rs#ServerNotification::WindowsWorldWritableWarning",
+    "description": "Observe Windows warning about world-writable directories unprotected by the sandbox."
+  },
+  "protocol.windows_sandbox.readiness": {
+    "source": "client->server windowsSandbox/readiness (Windows-only; returns unavailable on macOS) · app-server-protocol/src/protocol/common.rs#ClientRequest::WindowsSandboxReadiness",
+    "description": "Query Windows sandbox readiness status."
+  },
+  "protocol.windows_sandbox.setup_completed": {
+    "source": "server->client notification windowsSandbox/setupCompleted (Windows-only) · app-server-protocol/src/protocol/common.rs#ServerNotification::WindowsSandboxSetupCompleted",
+    "description": "Observe completion notification for Windows sandbox provisioning."
+  },
+  "protocol.windows_sandbox.setup_start": {
+    "source": "client->server windowsSandbox/setupStart (Windows-only) · app-server-protocol/src/protocol/common.rs#ClientRequest::WindowsSandboxSetupStart",
+    "description": "Start Windows sandbox provisioning and setup."
+  },
+  "session.conversation.summary": {
+    "source": "app-server client->server getConversationSummary · app-server-protocol/src/protocol/common.rs#ClientRequest::GetConversationSummary",
+    "description": "Read a persisted conversation summary by conversation ID or rollout path [deprecated v1]"
+  },
+  "session.event.thread.archived": {
+    "source": "app-server server->client thread/archived · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadArchived",
+    "description": "Observe notification that a thread was archived"
+  },
+  "session.event.thread.attachment.updated": {
+    "source": "app-server server->client thread/attachment/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadAttachmentUpdated",
+    "description": "Observe notification that a thread's attachments changed"
+  },
+  "session.event.thread.closed": {
+    "source": "app-server server->client thread/closed · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadClosed",
+    "description": "Observe notification that a loaded thread was closed/unloaded"
+  },
+  "session.event.thread.compacted": {
+    "source": "app-server server->client thread/compacted · app-server-protocol/src/protocol/common.rs#ServerNotification::ContextCompacted",
+    "description": "Observe notification that a thread's context was compacted [deprecated: use ContextCompaction item]"
+  },
+  "session.event.thread.deleted": {
+    "source": "app-server server->client thread/deleted · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadDeleted",
+    "description": "Observe notification that a thread was permanently deleted"
+  },
+  "session.event.thread.environment.connected": {
+    "source": "app-server server->client thread/environment/connected · app-server-protocol/src/protocol/common.rs#ServerNotification::EnvironmentConnected",
+    "description": "Observe notification that a thread connected to an execution environment [experimental]"
+  },
+  "session.event.thread.environment.disconnected": {
+    "source": "app-server server->client thread/environment/disconnected · app-server-protocol/src/protocol/common.rs#ServerNotification::EnvironmentDisconnected",
+    "description": "Observe notification that a thread disconnected from an execution environment [experimental]"
+  },
+  "session.event.thread.goal.cleared": {
+    "source": "app-server server->client thread/goal/cleared · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadGoalCleared",
+    "description": "Observe notification that a thread's goal was cleared"
+  },
+  "session.event.thread.goal.updated": {
+    "source": "app-server server->client thread/goal/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadGoalUpdated",
+    "description": "Observe notification that a thread's goal was set or updated"
+  },
+  "session.event.thread.name.updated": {
+    "source": "app-server server->client thread/name/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadNameUpdated",
+    "description": "Observe notification that a thread's display name was updated"
+  },
+  "session.event.thread.prediction.updated": {
+    "source": "app-server server->client thread/prediction/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadPredictionUpdated",
+    "description": "Observe notification that a thread's next-action prediction updated [experimental]"
+  },
+  "session.event.thread.project.updated": {
+    "source": "app-server server->client thread/project/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadProjectUpdated",
+    "description": "Observe notification that a thread's project association changed [experimental]"
+  },
+  "session.event.thread.queue.changed": {
+    "source": "app-server server->client thread/queue/changed · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadQueueChanged",
+    "description": "Observe notification that a thread's message queue changed [experimental]"
+  },
+  "session.event.thread.read_state.changed": {
+    "source": "app-server server->client thread/readState/changed · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadReadStateChanged",
+    "description": "Observe notification that a thread's read/unread state changed [experimental]"
+  },
+  "session.event.thread.realtime.closed": {
+    "source": "app-server server->client thread/realtime/closed · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadRealtimeClosed",
+    "description": "Observe notification that a thread's realtime session closed [experimental]"
+  },
+  "session.event.thread.realtime.error": {
+    "source": "app-server server->client thread/realtime/error · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadRealtimeError",
+    "description": "Observe error notification for a thread's realtime session [experimental]"
+  },
+  "session.event.thread.realtime.item.completed": {
+    "source": "app-server server->client thread/realtime/item/completed · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadRealtimeItemCompleted",
+    "description": "Observe notification that a realtime item completed on a thread [experimental]"
+  },
+  "session.event.thread.realtime.item.started": {
+    "source": "app-server server->client thread/realtime/item/started · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadRealtimeItemStarted",
+    "description": "Observe notification that a realtime item started on a thread [experimental]"
+  },
+  "session.event.thread.realtime.item.transcript_delta": {
+    "source": "app-server server->client thread/realtime/item/transcript/delta · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadRealtimeItemTranscriptDelta",
+    "description": "Observe streamed transcript delta for a realtime item on a thread [experimental]"
+  },
+  "session.event.thread.realtime.item_added": {
+    "source": "app-server server->client thread/realtime/itemAdded · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadRealtimeItemAdded",
+    "description": "Observe notification that an item was added to a thread's realtime session [experimental]"
+  },
+  "session.event.thread.realtime.output_audio_delta": {
+    "source": "app-server server->client thread/realtime/outputAudio/delta · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadRealtimeOutputAudioDelta",
+    "description": "Observe streamed output audio delta for a thread's realtime session [experimental]"
+  },
+  "session.event.thread.realtime.sdp": {
+    "source": "app-server server->client thread/realtime/sdp · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadRealtimeSdp",
+    "description": "Observe WebRTC SDP payload for a thread's realtime session [experimental]"
+  },
+  "session.event.thread.realtime.started": {
+    "source": "app-server server->client thread/realtime/started · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadRealtimeStarted",
+    "description": "Observe notification that a thread's realtime session started [experimental]"
+  },
+  "session.event.thread.realtime.transcript_delta": {
+    "source": "app-server server->client thread/realtime/transcript/delta · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadRealtimeTranscriptDelta",
+    "description": "Observe streamed transcript delta for a thread's realtime session [experimental]"
+  },
+  "session.event.thread.realtime.transcript_done": {
+    "source": "app-server server->client thread/realtime/transcript/done · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadRealtimeTranscriptDone",
+    "description": "Observe completed transcript for a thread's realtime session [experimental]"
+  },
+  "session.event.thread.reverted": {
+    "source": "app-server server->client thread/reverted · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadReverted",
+    "description": "Observe notification that a thread's history was reverted"
+  },
+  "session.event.thread.sample.text_delta": {
+    "source": "app-server server->client thread/sample/textDelta · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadSampleTextDelta",
+    "description": "Observe provisional streamed assistant text delta for a thread/sample request [experimental]"
+  },
+  "session.event.thread.search.partial": {
+    "source": "app-server server->client thread/search/partial · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadSearchPartial",
+    "description": "Observe incremental partial search results for a thread/search/stream request [experimental]"
+  },
+  "session.event.thread.section.changed": {
+    "source": "app-server server->client thread/section/changed · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadSectionChanged",
+    "description": "Observe notification that thread section definitions or membership changed"
+  },
+  "session.event.thread.settings.updated": {
+    "source": "app-server server->client thread/settings/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadSettingsUpdated",
+    "description": "Observe notification that a thread's runtime settings changed [experimental]"
+  },
+  "session.event.thread.started": {
+    "source": "app-server server->client thread/started · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadStarted",
+    "description": "Observe notification that a thread was started"
+  },
+  "session.event.thread.status.changed": {
+    "source": "app-server server->client thread/status/changed · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadStatusChanged",
+    "description": "Observe notification that a thread's runtime status changed"
+  },
+  "session.event.thread.token_usage.updated": {
+    "source": "app-server server->client thread/tokenUsage/updated (via thread/read + thread/resume(excludeTurns) + thread/unsubscribe) · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadTokenUsageUpdated",
+    "description": "Observe bounded live thread/tokenUsage/updated notifications for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread"
+  },
+  "session.event.thread.unarchived": {
+    "source": "app-server server->client thread/unarchived · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadUnarchived",
+    "description": "Observe notification that a thread was unarchived"
+  },
+  "session.memory.reset": {
+    "source": "app-server client->server memory/reset · app-server-protocol/src/protocol/common.rs#ClientRequest::MemoryReset · cli/src/main.rs#DebugSubcommand::ClearMemories",
+    "description": "Reset local persisted session memory state [experimental; CLI debug command hidden]"
+  },
+  "session.memory.status": {
+    "source": "app-server client->server memory/status · app-server-protocol/src/protocol/common.rs#ClientRequest::MemoryStatus",
+    "description": "Inspect global consolidated session memory status [experimental]"
+  },
+  "session.rollout.compress": {
+    "source": "app-server client->server rollout/compress · app-server-protocol/src/protocol/common.rs#ClientRequest::RolloutCompress",
+    "description": "Start a best-effort background compression pass for cold local rollouts [experimental]"
+  },
+  "session.section.create": {
+    "source": "app-server client->server threadSection/create · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSectionCreate",
+    "description": "Create a persisted thread section [requires sqlite state]"
+  },
+  "session.section.delete": {
+    "source": "app-server client->server threadSection/delete · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSectionDelete",
+    "description": "Delete a persisted thread section [requires sqlite state]"
+  },
+  "session.section.list": {
+    "source": "app-server client->server threadSection/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSectionList",
+    "description": "List persisted thread sections [requires sqlite state]"
+  },
+  "session.section.update": {
+    "source": "app-server client->server threadSection/update · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSectionUpdate",
+    "description": "Update a persisted thread section [requires sqlite state]"
+  },
+  "session.thread.approve_guardian_denied_action": {
+    "source": "app-server client->server thread/approveGuardianDeniedAction · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadApproveGuardianDeniedAction · tui/src/slash_command.rs#SlashCommand::AutoReview",
+    "description": "Approve one retry of a recent guardian-denied action on a thread"
+  },
+  "session.thread.archive": {
+    "source": "app-server client->server thread/archive · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadArchive · cli/src/main.rs#Subcommand::Archive · tui/src/slash_command.rs#SlashCommand::Archive",
+    "description": "Archive a saved thread/session"
+  },
+  "session.thread.attachment.add": {
+    "source": "app-server client->server thread/attachment/add · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadAttachmentAdd",
+    "description": "Associate a typed attachment with a thread [requires thread store attachment support]"
+  },
+  "session.thread.attachment.list": {
+    "source": "app-server client->server thread/attachment/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadAttachmentList",
+    "description": "List attachments associated with a thread [requires thread store attachment support]"
+  },
+  "session.thread.attachment.owner.list": {
+    "source": "app-server client->server thread/attachmentOwner/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadAttachmentOwnerList",
+    "description": "List threads owning a given attachment type and identity key [requires thread store attachment support]"
+  },
+  "session.thread.attachment.remove": {
+    "source": "app-server client->server thread/attachment/remove · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadAttachmentRemove",
+    "description": "Remove an attachment association from a thread [requires thread store attachment support]"
+  },
+  "session.thread.background_terminals.clean": {
+    "source": "app-server client->server thread/backgroundTerminals/clean · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadBackgroundTerminalsClean · tui/src/slash_command.rs#SlashCommand::Stop",
+    "description": "Stop and clean all background terminals belonging to a thread [experimental]"
+  },
+  "session.thread.background_terminals.list": {
+    "source": "app-server client->server thread/backgroundTerminals/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadBackgroundTerminalsList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor · tui/src/slash_command.rs#SlashCommand::Ps",
+    "description": "List background terminals belonging to a loaded thread on an explicitly targeted local daemon socket [experimental]"
+  },
+  "session.thread.background_terminals.terminate": {
+    "source": "app-server client->server thread/backgroundTerminals/terminate · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadBackgroundTerminalsTerminate",
+    "description": "Terminate a specific background terminal belonging to a thread [experimental]"
+  },
+  "session.thread.compact.start": {
+    "source": "app-server client->server thread/compact/start + thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadCompactStart · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
+    "description": "Dispatch context compaction on an explicitly targeted idle loaded thread via a local daemon socket (asynchronous; does not wait for compaction completion)"
+  },
+  "session.thread.delete": {
+    "source": "app-server client->server thread/delete · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadDelete · cli/src/main.rs#DeleteCommand · tui/src/slash_command.rs#SlashCommand::Delete",
+    "description": "Permanently delete a saved thread/session (savedSideChatIds param experimental)"
+  },
+  "session.thread.elicitation.decrement": {
+    "source": "app-server client->server thread/decrement_elicitation · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadDecrementElicitation",
+    "description": "Decrement a thread's out-of-band elicitation counter to resume timeout accounting at zero [experimental]"
+  },
+  "session.thread.elicitation.increment": {
+    "source": "app-server client->server thread/increment_elicitation · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadIncrementElicitation",
+    "description": "Increment a thread's out-of-band elicitation counter to pause timeout accounting [experimental]"
+  },
+  "session.thread.environment.attach": {
+    "source": "app-server client->server thread/environment/attach · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadEnvironmentAttach · app-server/src/message_processor.rs#MessageProcessor::process_request",
+    "description": "Attach a prepared execution environment to a thread with an active turn [experimental; stdio host only]"
+  },
+  "session.thread.fork": {
+    "source": "app-server client->server thread/fork · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadFork · cli/src/main.rs#ForkCommand · exec/src/cli.rs#Command::Fork · tui/src/slash_command.rs#SlashCommand::Fork",
+    "description": "Fork a saved thread/session into a new thread (experimental parameters include beforeTurnId/path/attachToSource/deferGoalContinuation; paginated fork requires paginated_threads)"
+  },
+  "session.thread.goal.clear": {
+    "source": "app-server client->server thread/goal/clear · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadGoalClear",
+    "description": "Clear a thread's long-running task goal"
+  },
+  "session.thread.goal.get": {
+    "source": "app-server client->server thread/goal/get · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadGoalGet · tui/src/slash_command.rs#SlashCommand::Goal",
+    "description": "Read a thread's current long-running task goal (feature-gated in TUI)"
+  },
+  "session.thread.goal.set": {
+    "source": "app-server client->server thread/goal/set · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadGoalSet · tui/src/slash_command.rs#SlashCommand::Goal",
+    "description": "Set or update a thread's long-running task goal (feature-gated in TUI)"
+  },
+  "session.thread.guardian_review": {
+    "source": "app-server client->server thread/guardianReview · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadGuardianReview",
+    "description": "Assess a supplied tool call against an idle thread's history without executing it [experimental]"
+  },
+  "session.thread.images.read": {
+    "source": "app-server client->server thread/images/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadImageRead",
+    "description": "Read deferred image payloads referenced in thread history [experimental]"
+  },
+  "session.thread.inject_items": {
+    "source": "app-server client->server thread/inject_items · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadInjectItems",
+    "description": "Append raw Responses API items to a thread's history without starting a user turn"
+  },
+  "session.thread.items.list": {
+    "source": "app-server client->server thread/items/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadItemsList",
+    "description": "Recover a paginated snapshot of persisted items for an exact project and thread ID, optionally scoped to one turn (deferImages/deferOutput require --experimental)"
+  },
+  "session.thread.items.read": {
+    "source": "app-server client->server thread/items/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadItemsRead",
+    "description": "Recover full persisted item snapshots by item ID for one turn in an exact project and thread [experimental; requires --experimental]"
+  },
+  "session.thread.list": {
+    "source": "app-server client->server thread/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadList",
+    "description": "List persisted threads for an explicit project with optional filtering, sorting, and cursor pagination"
+  },
+  "session.thread.loaded.list": {
+    "source": "app-server client->server thread/loaded/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadLoadedList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
+    "description": "List currently loaded in-memory thread IDs via an explicit socket or the control socket under --codex-home"
+  },
+  "session.thread.memory.mode.set": {
+    "source": "app-server client->server thread/memoryMode/set · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadMemoryModeSet · tui/src/slash_command.rs#SlashCommand::Memories",
+    "description": "Set per-thread memory usage and generation mode [experimental]"
+  },
+  "session.thread.memory.read": {
+    "source": "app-server client->server thread/memory/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadMemoryRead",
+    "description": "Read the selected memory summary for a loaded thread [experimental]"
+  },
+  "session.thread.metadata.list": {
+    "source": "app-server client->server thread/metadata/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadMetadataList",
+    "description": "List paginated turn and thread metadata records for a thread [experimental]"
+  },
+  "session.thread.metadata.update": {
+    "source": "app-server client->server thread/metadata/update · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadMetadataUpdate",
+    "description": "Update persisted thread metadata (projectId and daybreakEnabled fields experimental)"
+  },
+  "session.thread.model.set": {
+    "source": "app-server client->server thread/settings/update (model) + thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSettingsUpdate · app-server-protocol/src/protocol/v2/thread.rs#ThreadSettingsUpdateParams · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
+    "description": "Switch the model for subsequent turns of a loaded thread via a local daemon socket with pre-flight state check and readback confirmation [experimental]"
+  },
+  "session.thread.name.set": {
+    "source": "app-server client->server thread/name/set · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSetName · tui/src/slash_command.rs#SlashCommand::Rename",
+    "description": "Set or update a thread's display name"
+  },
+  "session.thread.prediction.request": {
+    "source": "app-server client->server thread/prediction/request · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadPredictionRequest · app-server/src/message_processor.rs#MessageProcessor::process_request",
+    "description": "Request a thread prediction [experimental; unimplemented, returns method_not_found]"
+  },
+  "session.thread.prepare_approved_plan": {
+    "source": "app-server client->server thread/prepareApprovedPlan · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadPrepareApprovedPlan",
+    "description": "Prepare and store an approved plan markdown and optional attachment on a thread [experimental]"
+  },
+  "session.thread.queue.add": {
+    "source": "app-server client->server thread/queue/add · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadQueueAdd · cli/src/queue_cmd.rs#QueueCommand",
+    "description": "Queue a message for an existing thread [experimental]"
+  },
+  "session.thread.queue.delete": {
+    "source": "app-server client->server thread/queue/delete · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadQueueDelete",
+    "description": "Delete a queued message from a thread [experimental]"
+  },
+  "session.thread.queue.list": {
+    "source": "app-server client->server thread/queue/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadQueueList",
+    "description": "List queued messages for a thread [experimental]"
+  },
+  "session.thread.queue.reorder": {
+    "source": "app-server client->server thread/queue/reorder · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadQueueReorder",
+    "description": "Reorder queued messages on a thread [experimental]"
+  },
+  "session.thread.queue.start": {
+    "source": "app-server client->server thread/queue/start · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadQueueStart",
+    "description": "Start executing queued messages on a thread [experimental]"
+  },
+  "session.thread.queue.update": {
+    "source": "app-server client->server thread/queue/update · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadQueueUpdate",
+    "description": "Update a queued message on a thread [experimental]"
+  },
+  "session.thread.read": {
+    "source": "app-server client->server thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead",
+    "description": "Read a persisted thread's metadata and optionally its turns by explicit project and exact thread ID"
+  },
+  "session.thread.read_state.update": {
+    "source": "app-server client->server thread/readState/update · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadReadStateUpdate",
+    "description": "Update a thread's read/unread state with an optimistic revision check [experimental; requires durable thread read state]"
+  },
+  "session.thread.realtime.append_audio": {
+    "source": "app-server client->server thread/realtime/appendAudio · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRealtimeAppendAudio",
+    "description": "Append input audio chunks to a thread's active realtime session [experimental]"
+  },
+  "session.thread.realtime.append_speech": {
+    "source": "app-server client->server thread/realtime/appendSpeech · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRealtimeAppendSpeech",
+    "description": "Append speech input to a thread's active realtime session [experimental]"
+  },
+  "session.thread.realtime.append_text": {
+    "source": "app-server client->server thread/realtime/appendText · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRealtimeAppendText",
+    "description": "Append text input to a thread's active realtime session [experimental]"
+  },
+  "session.thread.realtime.list": {
+    "source": "app-server client->server thread/realtime/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRealtimeList",
+    "description": "List persisted realtime session history for a thread [experimental]"
+  },
+  "session.thread.realtime.list_voices": {
+    "source": "app-server client->server thread/realtime/listVoices · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRealtimeListVoices · tui/src/slash_command.rs#SlashCommand::Voice",
+    "description": "List available voices for thread realtime sessions [experimental]"
+  },
+  "session.thread.realtime.start": {
+    "source": "app-server client->server thread/realtime/start · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRealtimeStart · tui/src/slash_command.rs#SlashCommand::Voice",
+    "description": "Start a realtime voice/audio session on a thread [experimental]"
+  },
+  "session.thread.realtime.stop": {
+    "source": "app-server client->server thread/realtime/stop · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRealtimeStop · tui/src/slash_command.rs#SlashCommand::Voice",
+    "description": "Stop a thread's active realtime session [experimental]"
+  },
+  "session.thread.resume": {
+    "source": "app-server client->server thread/resume · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadResume · cli/src/main.rs#ResumeCommand · exec/src/cli.rs#Command::Resume · tui/src/slash_command.rs#SlashCommand::Resume",
+    "description": "Resume a saved thread/session by id, name, --last, or path (experimental parameters include history/path/initialTurnsPage; picker mode in interactive CLI)"
+  },
+  "session.thread.revert": {
+    "source": "app-server client->server thread/revert · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRevert",
+    "description": "Revert a thread's history to exclude a specified turn and all subsequent turns"
+  },
+  "session.thread.sample": {
+    "source": "app-server client->server thread/sample · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSample",
+    "description": "Generate one model response on an ephemeral fork inheriting source thread context [experimental]"
+  },
+  "session.thread.sample.cancel": {
+    "source": "app-server client->server thread/sample/cancel · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSampleCancel",
+    "description": "Cancel an in-flight thread/sample request on the current connection [experimental]"
+  },
+  "session.thread.search": {
+    "source": "app-server client->server thread/search · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSearch",
+    "description": "Search persisted threads and return final ranked results [experimental]"
+  },
+  "session.thread.search.cancel": {
+    "source": "app-server client->server thread/search/cancel · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSearchCancel",
+    "description": "Cancel an in-flight thread/search request on the current connection [experimental]"
+  },
+  "session.thread.search.occurrences": {
+    "source": "app-server client->server thread/searchOccurrences · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSearchOccurrences",
+    "description": "Search matching occurrences within a single thread's persisted paginated history [experimental]"
+  },
+  "session.thread.search.stream": {
+    "source": "app-server client->server thread/search/stream · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSearchStream",
+    "description": "Search persisted threads with incremental thread/search/partial notifications [experimental]"
+  },
+  "session.thread.search.stream.cancel": {
+    "source": "app-server client->server thread/search/stream/cancel · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSearchStreamCancel",
+    "description": "Cancel an in-flight thread/search/stream request on the current connection [experimental]"
+  },
+  "session.thread.section.move": {
+    "source": "app-server client->server thread/section/move · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSectionMove",
+    "description": "Move a thread into, within, or out of a thread section [requires sqlite state]"
+  },
+  "session.thread.settings.update": {
+    "source": "app-server client->server thread/settings/update · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSettingsUpdate",
+    "description": "Update runtime settings on a thread [experimental]"
+  },
+  "session.thread.shell_command": {
+    "source": "app-server client->server thread/shellCommand · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadShellCommand",
+    "description": "Run a user shell command in a thread's context"
+  },
+  "session.thread.start": {
+    "source": "app-server client->server thread/start · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadStart · exec/src/cli.rs#Cli::ephemeral · tui/src/slash_command.rs#SlashCommand::New",
+    "description": "Start a new thread/session (supports ephemeral non-persisted mode; some params experimental)"
+  },
+  "session.thread.timeline.list": {
+    "source": "app-server client->server thread/timeline/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadTimelineList",
+    "description": "List canonical rollout timeline entries (items and turn boundaries) for a thread [experimental]"
+  },
+  "session.thread.turns.list": {
+    "source": "app-server client->server thread/turns/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadTurnsList",
+    "description": "Recover a paginated snapshot of persisted turns for an exact project and thread ID (deferImages/metadata require --experimental)"
+  },
+  "session.thread.unarchive": {
+    "source": "app-server client->server thread/unarchive · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadUnarchive · cli/src/main.rs#Subcommand::Unarchive",
+    "description": "Restore an archived thread/session"
+  },
+  "session.thread.unsubscribe": {
+    "source": "app-server client->server thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadUnsubscribe",
+    "description": "Unsubscribe the current connection from a loaded thread and stop its MCP event streams"
+  },
+  "subagents.protocol.direct-input": {
+    "source": "turn/start (client->server) · turn/steer (client->server) · app-server/src/request_processors/thread_input.rs#ensure_direct_input_allowed",
+    "description": "Submit or steer direct user turns on a spawned subagent thread by thread ID (Multi-Agent V1 only; rejected on Multi-Agent V2/V3 parent-owned subagents where canAcceptDirectInput is false)"
+  },
+  "subagents.protocol.inject-mail": {
+    "source": "thread/inject_items (client->server) · app-server/src/request_processors/turn_processor.rs#thread_inject_items",
+    "description": "Inject inter-agent ResponseItem::AgentMessage mailbox items (with valid AgentPath author and recipient) into a Multi-Agent V2/V3 subagent thread; experimental, requires native multi-agent tools enabled"
+  },
+  "subagents.protocol.list": {
+    "source": "thread/list (client->server) · app-server/src/request_processors/thread_processor.rs",
+    "description": "List subagent threads for an explicit project and parent thread over App Server JSON-RPC (direct children via parentThreadId, or full tree via --descendants / ancestorThreadId)"
+  },
+  "subagents.protocol.observe-activity": {
+    "source": "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe + item/started + item/completed · protocol/src/items.rs#SubAgentActivityItem",
+    "description": "Observe bounded live subagent lifecycle transitions (subAgentActivity items: started, interacted, interrupted, completed) for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread"
+  },
+  "subagents.protocol.observe-calls": {
+    "source": "item/started (server->client) · item/completed (server->client) · app-server/src/bespoke_event_handling.rs · protocol/src/items.rs#CollabAgentToolCallItem",
+    "description": "Observe model-initiated subagent collaboration tool calls (collabAgentToolCall items with sender/receiver thread IDs, tool kind, and per-agent states) via live notifications or thread history"
+  },
+  "subagents.protocol.read": {
+    "source": "thread/read (client->server) · thread/resume (client->server) · app-server/src/request_processors/thread_processor.rs",
+    "description": "Read or attach to a spawned subagent thread's transcript, metadata, and status by thread ID over App Server JSON-RPC"
+  }
+}

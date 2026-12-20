@@ -1,0 +1,14 @@
+{
+  "extensions.subagent.define": {
+    "source": "cortex/tools/subagent/define.go",
+    "description": "Define custom subagent types dynamically at runtime via the define_subagent tool"
+  },
+  "extensions.subagent.invoke": {
+    "source": "cortex/tools/subagent/invoke.go",
+    "description": "Invoke an isolated subagent with model and workspace mode (inherit, branch, share) via the invoke_subagent tool"
+  },
+  "extensions.subagent.manage": {
+    "source": "cortex/tools/subagent/manage.go",
+    "description": "List or kill running subagents via the manage_subagents tool"
+  }
+}

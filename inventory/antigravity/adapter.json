@@ -1,0 +1,6 @@
+{
+  "capabilities": {
+    "source": "agy --version and adapter registry",
+    "description": "Report installed revision, commands and evidence"
+  }
+}

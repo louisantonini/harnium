@@ -1,0 +1,6 @@
+{
+  "capabilities": {
+    "source": "codex --version and adapter registry",
+    "description": "Report version, coverage and session availability as JSON"
+  }
+}

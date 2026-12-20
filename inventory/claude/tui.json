@@ -1,0 +1,730 @@
+{
+  "interactive.command.access": {
+    "source": "/access",
+    "description": "View account verification program membership"
+  },
+  "interactive.command.add-dir": {
+    "source": "/add-dir",
+    "description": "Extend the working directory set of this session"
+  },
+  "interactive.command.advisor": {
+    "source": "/advisor",
+    "description": "Configure consultation with an advisor model"
+  },
+  "interactive.command.agents": {
+    "source": "/agents",
+    "description": "Display the migration notice for subagent management"
+  },
+  "interactive.command.artifacts": {
+    "source": "/artifacts",
+    "description": "Browse shared and published artifacts"
+  },
+  "interactive.command.auto-mode-setup": {
+    "source": "/auto-mode-setup",
+    "description": "Configure auto mode for this environment"
+  },
+  "interactive.command.autocompact": {
+    "source": "/autocompact",
+    "description": "Set the automatic compaction threshold"
+  },
+  "interactive.command.autofix-pr": {
+    "source": "/autofix-pr",
+    "description": "Monitor the current pull request and fix issues"
+  },
+  "interactive.command.background": {
+    "source": "/background /bg",
+    "description": "Move the current foreground session into the background"
+  },
+  "interactive.command.branch": {
+    "source": "/branch",
+    "description": "Branch from the current conversation point"
+  },
+  "interactive.command.brief": {
+    "source": "/brief app:toggleBrief",
+    "description": "Toggle brief mode"
+  },
+  "interactive.command.btw": {
+    "source": "/btw",
+    "description": "Ask a side question while the current turn continues"
+  },
+  "interactive.command.cd": {
+    "source": "/cd",
+    "description": "Change the working directory of the current session"
+  },
+  "interactive.command.clear": {
+    "source": "/clear /new /reset",
+    "description": "Start a fresh conversation while retaining loops"
+  },
+  "interactive.command.cloud-plugins": {
+    "source": "/cloud-plugins",
+    "description": "Set whether cloud sessions use local plugin selections"
+  },
+  "interactive.command.color": {
+    "source": "/color",
+    "description": "Change this session’s prompt bar color"
+  },
+  "interactive.command.compact": {
+    "source": "/compact",
+    "description": "Summarize the conversation with optional instructions"
+  },
+  "interactive.command.config": {
+    "source": "/config /settings",
+    "description": "Edit settings interactively or by key"
+  },
+  "interactive.command.copy": {
+    "source": "/copy",
+    "description": "Copy a selected assistant reply to the clipboard"
+  },
+  "interactive.command.daemon": {
+    "source": "/daemon",
+    "description": "Manage background services and routines interactively"
+  },
+  "interactive.command.design-consent": {
+    "source": "/design-consent",
+    "description": "Grant access to Design projects"
+  },
+  "interactive.command.design-login": {
+    "source": "/design-login",
+    "description": "Authorize Design synchronization"
+  },
+  "interactive.command.design-revoke": {
+    "source": "/design-revoke",
+    "description": "Revoke access to Design projects"
+  },
+  "interactive.command.diff": {
+    "source": "/diff",
+    "description": "Review working tree changes"
+  },
+  "interactive.command.effort": {
+    "source": "/effort",
+    "description": "Set the current model’s effort level"
+  },
+  "interactive.command.exit": {
+    "source": "/exit app:exit",
+    "description": "End the interactive client"
+  },
+  "interactive.command.export": {
+    "source": "/export",
+    "description": "Export this session to a file or clipboard"
+  },
+  "interactive.command.fast": {
+    "source": "/fast chat:fastMode",
+    "description": "Toggle fast mode"
+  },
+  "interactive.command.feedback": {
+    "source": "/feedback /bug",
+    "description": "Open the feedback and bug reporting dialog"
+  },
+  "interactive.command.focus": {
+    "source": "/focus",
+    "description": "Toggle the focused conversation view"
+  },
+  "interactive.command.fork": {
+    "source": "/fork",
+    "description": "Start a background copy while retaining this session"
+  },
+  "interactive.command.goal": {
+    "source": "/goal",
+    "description": "Set a completion condition for continued work"
+  },
+  "interactive.command.heapdump": {
+    "source": "/heapdump",
+    "description": "Save a JavaScript heap snapshot"
+  },
+  "interactive.command.help": {
+    "source": "/help",
+    "description": "Display available commands and help"
+  },
+  "interactive.command.hooks": {
+    "source": "/hooks",
+    "description": "Inspect configured hooks"
+  },
+  "interactive.command.ide": {
+    "source": "/ide",
+    "description": "Inspect or change IDE integration"
+  },
+  "interactive.command.init": {
+    "source": "/init",
+    "description": "Initialize the project’s Claude instructions"
+  },
+  "interactive.command.insights": {
+    "source": "/insights",
+    "description": "Analyze past sessions and generate a usage report"
+  },
+  "interactive.command.install-github-app": {
+    "source": "/install-github-app",
+    "description": "Configure the Claude GitHub integration"
+  },
+  "interactive.command.install-slack-app": {
+    "source": "/install-slack-app",
+    "description": "Configure the Claude Slack integration"
+  },
+  "interactive.command.keybindings": {
+    "source": "/keybindings",
+    "description": "Open the keybinding configuration"
+  },
+  "interactive.command.list-agents": {
+    "source": "/list-agents /peers",
+    "description": "List addressable subagents, teammates and peer sessions"
+  },
+  "interactive.command.mcp": {
+    "source": "/mcp",
+    "description": "Manage MCP servers in the current session"
+  },
+  "interactive.command.memory": {
+    "source": "/memory",
+    "description": "Edit instruction files and memory preferences"
+  },
+  "interactive.command.mobile": {
+    "source": "/mobile",
+    "description": "Display the mobile application download code"
+  },
+  "interactive.command.model": {
+    "source": "/model chat:modelPicker",
+    "description": "Open the model picker"
+  },
+  "interactive.command.output-style": {
+    "source": "/output-style",
+    "description": "List or change output styles"
+  },
+  "interactive.command.passes": {
+    "source": "/passes",
+    "description": "Share trial access when eligible"
+  },
+  "interactive.command.pause-memory": {
+    "source": "/pause-memory",
+    "description": "Suspend memory for this session"
+  },
+  "interactive.command.permissions": {
+    "source": "/permissions /allowed-tools",
+    "description": "Edit tool permission rules"
+  },
+  "interactive.command.plan": {
+    "source": "/plan",
+    "description": "Enter planning mode or inspect the current plan"
+  },
+  "interactive.command.plugin": {
+    "source": "/plugin /plugins /marketplace",
+    "description": "Manage plugins and marketplaces interactively"
+  },
+  "interactive.command.powerup": {
+    "source": "/powerup",
+    "description": "Open interactive feature lessons"
+  },
+  "interactive.command.privacy-settings": {
+    "source": "/privacy-settings",
+    "description": "Inspect or change privacy preferences"
+  },
+  "interactive.command.project": {
+    "source": "/project",
+    "description": "Assign the current session to a project for usage reporting"
+  },
+  "interactive.command.radio": {
+    "source": "/radio",
+    "description": "Start Claude FM playback"
+  },
+  "interactive.command.rate-limit-options": {
+    "source": "/rate-limit-options",
+    "description": "Review usage limits and upgrade options"
+  },
+  "interactive.command.recap": {
+    "source": "/recap",
+    "description": "Generate a short recap of the active session"
+  },
+  "interactive.command.release-notes": {
+    "source": "/release-notes",
+    "description": "Display release notes"
+  },
+  "interactive.command.remote-control": {
+    "source": "/remote-control /rc",
+    "description": "Connect or disconnect remote access to the current session"
+  },
+  "interactive.command.remote-env": {
+    "source": "/remote-env",
+    "description": "Select the default environment for cloud agents"
+  },
+  "interactive.command.rename": {
+    "source": "/rename /name",
+    "description": "Rename the current conversation"
+  },
+  "interactive.command.restart": {
+    "source": "/restart /update",
+    "description": "Restart the client and retain the current session"
+  },
+  "interactive.command.resume": {
+    "source": "/resume /continue",
+    "description": "Resume another conversation from the running client"
+  },
+  "interactive.command.rewind": {
+    "source": "/rewind /checkpoint /undo",
+    "description": "Restore code, conversation or both from a checkpoint"
+  },
+  "interactive.command.scroll-speed": {
+    "source": "/scroll-speed",
+    "description": "Set mouse wheel scrolling speed"
+  },
+  "interactive.command.session": {
+    "source": "/session",
+    "description": "Display this cloud session’s URL and QR code"
+  },
+  "interactive.command.setup-bedrock": {
+    "source": "/setup-bedrock",
+    "description": "Configure Bedrock credentials, region and models"
+  },
+  "interactive.command.setup-vertex": {
+    "source": "/setup-vertex",
+    "description": "Configure Vertex credentials, region and models"
+  },
+  "interactive.command.skill-doctor": {
+    "source": "/skill-doctor",
+    "description": "Identify loaded skills that consume context without use"
+  },
+  "interactive.command.skills": {
+    "source": "/skills",
+    "description": "List available skills"
+  },
+  "interactive.command.status": {
+    "source": "/status",
+    "description": "Display current account, model, integration and setup status"
+  },
+  "interactive.command.statusline": {
+    "source": "/statusline",
+    "description": "Configure the status line"
+  },
+  "interactive.command.subtask": {
+    "source": "/subtask",
+    "description": "Delegate work with current context and return the result here"
+  },
+  "interactive.command.tasks": {
+    "source": "/tasks /bashes",
+    "description": "Manage background work belonging to this session"
+  },
+  "interactive.command.team-onboarding": {
+    "source": "/team-onboarding",
+    "description": "Generate a team guide from usage"
+  },
+  "interactive.command.terminal-setup": {
+    "source": "/terminal-setup",
+    "description": "Configure terminal integration"
+  },
+  "interactive.command.theme": {
+    "source": "/theme",
+    "description": "Open the theme picker"
+  },
+  "interactive.command.tui": {
+    "source": "/tui",
+    "description": "Choose the terminal renderer"
+  },
+  "interactive.command.ultraplan": {
+    "source": "/ultraplan",
+    "description": "Draft an editable plan in a cloud session"
+  },
+  "interactive.command.upgrade": {
+    "source": "/upgrade",
+    "description": "Review plan upgrades"
+  },
+  "interactive.command.usage": {
+    "source": "/usage /cost /stats",
+    "description": "Inspect session costs, activity and usage limits"
+  },
+  "interactive.command.usage-credits": {
+    "source": "/usage-credits",
+    "description": "Configure or request additional usage credits"
+  },
+  "interactive.command.use-case": {
+    "source": "/use-case",
+    "description": "Set the applicable Life Sciences use case"
+  },
+  "interactive.command.version": {
+    "source": "/version",
+    "description": "Display the running client revision"
+  },
+  "interactive.command.voice": {
+    "source": "/voice",
+    "description": "Toggle voice input mode"
+  },
+  "interactive.command.web-setup": {
+    "source": "/web-setup",
+    "description": "Configure cloud sessions for GitHub"
+  },
+  "interactive.command.wellbeing": {
+    "source": "/wellbeing",
+    "description": "Configure break reminders and quiet hours"
+  },
+  "interactive.command.workflows": {
+    "source": "/workflows",
+    "description": "Browse active and completed workflows"
+  },
+  "interactive.key.above-prompt.focus": {
+    "source": "abovePrompt:focus",
+    "description": "Cycle focus through the control band, panes and prompt"
+  },
+  "interactive.key.above-prompt.highlight-next": {
+    "source": "abovePrompt:highlightNext, abovePrompt:highlightPrevious",
+    "description": "Highlight an option in the focused control"
+  },
+  "interactive.key.above-prompt.leave": {
+    "source": "abovePrompt:leave",
+    "description": "Return focus from the control band to the prompt"
+  },
+  "interactive.key.above-prompt.next": {
+    "source": "abovePrompt:next, abovePrompt:previous",
+    "description": "Navigate controls above the prompt"
+  },
+  "interactive.key.above-prompt.press": {
+    "source": "abovePrompt:press",
+    "description": "Activate the focused control above the prompt"
+  },
+  "interactive.key.above-prompt.toggle": {
+    "source": "abovePrompt:toggle",
+    "description": "Expand or collapse the control band above the prompt"
+  },
+  "interactive.key.agents.find": {
+    "source": "agents:find",
+    "description": "Search agent sessions"
+  },
+  "interactive.key.agents.next-group": {
+    "source": "agents:nextGroup, agents:previousGroup",
+    "description": "Navigate agent groups"
+  },
+  "interactive.key.agents.rename": {
+    "source": "agents:rename",
+    "description": "Rename the highlighted agent"
+  },
+  "interactive.key.agents.set-group": {
+    "source": "agents:setGroup",
+    "description": "Assign the selected agent to a group"
+  },
+  "interactive.key.agents.switch-view": {
+    "source": "agents:switchView",
+    "description": "Switch agent view"
+  },
+  "interactive.key.agents.toggle-pin": {
+    "source": "agents:togglePin",
+    "description": "Toggle the selected agent’s pin"
+  },
+  "interactive.key.app.cycle-diff-base": {
+    "source": "app:cycleDiffBase",
+    "description": "Cycle the comparison base for the diff"
+  },
+  "interactive.key.app.diff-file-list-up": {
+    "source": "app:diffFileListUp, app:diffFileListDown",
+    "description": "Scroll the diff file list vertically"
+  },
+  "interactive.key.app.interrupt": {
+    "source": "app:interrupt",
+    "description": "Interrupt the active operation"
+  },
+  "interactive.key.app.open-artifact": {
+    "source": "app:openArtifact",
+    "description": "Reopen the most recent session artifact"
+  },
+  "interactive.key.app.redraw": {
+    "source": "app:redraw",
+    "description": "Force the terminal to redraw"
+  },
+  "interactive.key.app.toggle-todos": {
+    "source": "app:toggleTodos",
+    "description": "Toggle the task checklist"
+  },
+  "interactive.key.app.toggle-transcript": {
+    "source": "app:toggleTranscript",
+    "description": "Toggle transcript view"
+  },
+  "interactive.key.attachments.exit": {
+    "source": "attachments:exit",
+    "description": "Exit attachment selection"
+  },
+  "interactive.key.attachments.next": {
+    "source": "attachments:next, attachments:previous",
+    "description": "Navigate attached items"
+  },
+  "interactive.key.attachments.remove": {
+    "source": "attachments:remove",
+    "description": "Remove the selected attachment"
+  },
+  "interactive.key.autocomplete.accept": {
+    "source": "autocomplete:accept",
+    "description": "Accept a completion"
+  },
+  "interactive.key.autocomplete.dismiss": {
+    "source": "autocomplete:dismiss",
+    "description": "Dismiss completions"
+  },
+  "interactive.key.autocomplete.previous": {
+    "source": "autocomplete:previous, autocomplete:next",
+    "description": "Move between completion suggestions"
+  },
+  "interactive.key.chat.cancel": {
+    "source": "chat:cancel",
+    "description": "Cancel the current input"
+  },
+  "interactive.key.chat.clear-input": {
+    "source": "chat:clearInput",
+    "description": "Clear the terminal display (binds to the same redraw handler as chat:clearScreen in 2.1.332; does not clear composer input)"
+  },
+  "interactive.key.chat.clear-screen": {
+    "source": "chat:clearScreen",
+    "description": "Clear the terminal display"
+  },
+  "interactive.key.chat.cycle-mode": {
+    "source": "chat:cycleMode",
+    "description": "Cycle the current permission mode"
+  },
+  "interactive.key.chat.external-editor": {
+    "source": "chat:externalEditor",
+    "description": "Open the draft in an external editor"
+  },
+  "interactive.key.chat.image-paste": {
+    "source": "chat:imagePaste",
+    "description": "Paste an image into the prompt"
+  },
+  "interactive.key.chat.increase-effort": {
+    "source": "chat:increaseEffort, chat:decreaseEffort",
+    "description": "Adjust model effort from the composer"
+  },
+  "interactive.key.chat.kill-agents": {
+    "source": "chat:killAgents",
+    "description": "Stop background subagents and disable artifact auto-replies"
+  },
+  "interactive.key.chat.newline": {
+    "source": "chat:newline",
+    "description": "Insert a line break in the draft"
+  },
+  "interactive.key.chat.queue-submit": {
+    "source": "chat:queueSubmit",
+    "description": "Queue the draft to wait for its turn"
+  },
+  "interactive.key.chat.send-now": {
+    "source": "chat:sendNow",
+    "description": "Send pending messages and the draft immediately"
+  },
+  "interactive.key.chat.stash": {
+    "source": "chat:stash",
+    "description": "Stash or restore the current draft"
+  },
+  "interactive.key.chat.submit": {
+    "source": "chat:submit",
+    "description": "Submit the current draft with ordinary completion handling"
+  },
+  "interactive.key.chat.thinking-toggle": {
+    "source": "chat:thinkingToggle",
+    "description": "Toggle thinking mode"
+  },
+  "interactive.key.chat.undo": {
+    "source": "chat:undo",
+    "description": "Undo a draft edit"
+  },
+  "interactive.key.chat.workflow-keyword-toggle": {
+    "source": "chat:workflowKeywordToggle",
+    "description": "Toggle the workflow keyword in the draft"
+  },
+  "interactive.key.confirm.cycle-mode": {
+    "source": "confirm:cycleMode",
+    "description": "Close the comment field or select session approval when offered"
+  },
+  "interactive.key.confirm.next-field": {
+    "source": "confirm:nextField, confirm:previousField",
+    "description": "Move between confirmation fields"
+  },
+  "interactive.key.confirm.no": {
+    "source": "confirm:no",
+    "description": "Decline the current request"
+  },
+  "interactive.key.confirm.previous": {
+    "source": "confirm:previous, confirm:next",
+    "description": "Move between confirmation choices"
+  },
+  "interactive.key.confirm.toggle": {
+    "source": "confirm:toggle",
+    "description": "Toggle the highlighted confirmation option"
+  },
+  "interactive.key.confirm.yes": {
+    "source": "confirm:yes",
+    "description": "Confirm the current request"
+  },
+  "interactive.key.diff.back": {
+    "source": "diff:back",
+    "description": "Return from a file diff to its list"
+  },
+  "interactive.key.diff.dismiss": {
+    "source": "diff:dismiss",
+    "description": "Close the diff view"
+  },
+  "interactive.key.diff.previous-file": {
+    "source": "diff:previousFile, diff:nextFile",
+    "description": "Navigate files in the diff"
+  },
+  "interactive.key.diff.previous-source": {
+    "source": "diff:previousSource, diff:nextSource",
+    "description": "Change the diff source"
+  },
+  "interactive.key.effort-slider.decrease-effort": {
+    "source": "effortSlider:decreaseEffort, effortSlider:increaseEffort",
+    "description": "Adjust the effort slider"
+  },
+  "interactive.key.effort-slider.this-session-only": {
+    "source": "effortSlider:thisSessionOnly",
+    "description": "Toggle whether the effort change applies only to this session"
+  },
+  "interactive.key.effort-slider.toggle-ultracode": {
+    "source": "effortSlider:toggleUltracode",
+    "description": "Toggle ultracode in the effort slider"
+  },
+  "interactive.key.footer.clear-selection": {
+    "source": "footer:clearSelection",
+    "description": "Clear the footer selection"
+  },
+  "interactive.key.footer.close": {
+    "source": "footer:close",
+    "description": "Stop the selected work or dismiss a completed row"
+  },
+  "interactive.key.footer.open-selected": {
+    "source": "footer:openSelected",
+    "description": "Open the focused footer item"
+  },
+  "interactive.key.footer.up": {
+    "source": "footer:up, footer:down, footer:next, footer:previous",
+    "description": "Navigate footer items"
+  },
+  "interactive.key.help.dismiss": {
+    "source": "help:dismiss",
+    "description": "Close the help view"
+  },
+  "interactive.key.history-search.accept": {
+    "source": "historySearch:accept",
+    "description": "Accept the highlighted history match"
+  },
+  "interactive.key.history-search.cancel": {
+    "source": "historySearch:cancel",
+    "description": "Cancel history search"
+  },
+  "interactive.key.history-search.cycle-scope": {
+    "source": "historySearch:cycleScope",
+    "description": "Change the scope of history search"
+  },
+  "interactive.key.history-search.execute": {
+    "source": "historySearch:execute",
+    "description": "Run the highlighted history match"
+  },
+  "interactive.key.history-search.next": {
+    "source": "historySearch:next",
+    "description": "Advance to the next search result"
+  },
+  "interactive.key.history.previous": {
+    "source": "history:previous, history:next",
+    "description": "Move between previous and next history entries"
+  },
+  "interactive.key.history.search": {
+    "source": "history:search",
+    "description": "Search prompt history"
+  },
+  "interactive.key.model-picker.decrease-effort": {
+    "source": "modelPicker:decreaseEffort, modelPicker:increaseEffort",
+    "description": "Adjust effort in the model picker"
+  },
+  "interactive.key.model-picker.this-session-only": {
+    "source": "modelPicker:thisSessionOnly",
+    "description": "Toggle whether the selected model applies only to this session"
+  },
+  "interactive.key.pane.close": {
+    "source": "pane:close",
+    "description": "Close the focused pane"
+  },
+  "interactive.key.pane.grow": {
+    "source": "pane:grow, pane:shrink",
+    "description": "Resize the focused pane"
+  },
+  "interactive.key.pane.next": {
+    "source": "pane:next, pane:previous",
+    "description": "Switch between panes"
+  },
+  "interactive.key.pane.scroll-up": {
+    "source": "pane:scrollUp, pane:scrollDown, pane:pageUp, pane:pageDown",
+    "description": "Scroll the focused pane by line or page"
+  },
+  "interactive.key.pane.top": {
+    "source": "pane:top, pane:bottom",
+    "description": "Jump to either end of the focused pane"
+  },
+  "interactive.key.plugin.favorite": {
+    "source": "plugin:favorite",
+    "description": "Mark a selected plugin as a favorite"
+  },
+  "interactive.key.plugin.install": {
+    "source": "plugin:install",
+    "description": "Install the selected plugins"
+  },
+  "interactive.key.plugin.toggle": {
+    "source": "plugin:toggle",
+    "description": "Toggle plugin selection"
+  },
+  "interactive.key.scroll.page-up": {
+    "source": "scroll:pageUp, scroll:pageDown, scroll:fullPageUp, scroll:fullPageDown",
+    "description": "Scroll the transcript by a half or full viewport"
+  },
+  "interactive.key.scroll.top": {
+    "source": "scroll:top, scroll:bottom",
+    "description": "Jump to the start or end of the transcript"
+  },
+  "interactive.key.select.accept": {
+    "source": "select:accept",
+    "description": "Accept the highlighted choice"
+  },
+  "interactive.key.select.cancel": {
+    "source": "select:cancel",
+    "description": "Cancel the selection dialog"
+  },
+  "interactive.key.select.first": {
+    "source": "select:first, select:last",
+    "description": "Jump to the first or last choice"
+  },
+  "interactive.key.select.next": {
+    "source": "select:next, select:previous, select:pageUp, select:pageDown",
+    "description": "Move through choices by item or page"
+  },
+  "interactive.key.selection.clear": {
+    "source": "selection:clear",
+    "description": "Clear the text selection"
+  },
+  "interactive.key.selection.copy": {
+    "source": "selection:copy",
+    "description": "Copy selected text"
+  },
+  "interactive.key.selection.extend-left": {
+    "source": "selection:extendLeft, selection:extendRight, selection:extendUp, selection:extendDown",
+    "description": "Extend the current text selection"
+  },
+  "interactive.key.selection.extend-line-start": {
+    "source": "selection:extendLineStart, selection:extendLineEnd",
+    "description": "Extend selection to a line boundary"
+  },
+  "interactive.key.tabs.next": {
+    "source": "tabs:next, tabs:previous",
+    "description": "Move between tabs"
+  },
+  "interactive.key.task.background": {
+    "source": "task:background",
+    "description": "Move the current task into the background"
+  },
+  "interactive.key.theme.edit-custom": {
+    "source": "theme:editCustom",
+    "description": "Edit the selected custom theme"
+  },
+  "interactive.key.theme.toggle-syntax-highlighting": {
+    "source": "theme:toggleSyntaxHighlighting",
+    "description": "Toggle syntax highlighting in the theme picker"
+  },
+  "interactive.key.transcript.exit": {
+    "source": "transcript:exit",
+    "description": "Exit transcript view"
+  },
+  "interactive.key.transcript.toggle-show-all": {
+    "source": "transcript:toggleShowAll",
+    "description": "Toggle full transcript detail in the classic renderer"
+  },
+  "interactive.key.voice.push-to-talk": {
+    "source": "voice:pushToTalk",
+    "description": "Dictate while the voice binding is held"
+  }
+}

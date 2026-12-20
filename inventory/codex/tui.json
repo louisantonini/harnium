@@ -1,0 +1,582 @@
+{
+  "interactive.command.agents": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Agents, tui/src/keymap/bindings.rs#global.open_agents",
+    "description": "Open and focus the Agent Command Center overview"
+  },
+  "interactive.command.app": {
+    "source": "tui/src/slash_command.rs#SlashCommand::App",
+    "description": "Continue the current session in the Codex Desktop app (macOS and Windows only)"
+  },
+  "interactive.command.approve": {
+    "source": "tui/src/slash_command.rs#SlashCommand::AutoReview",
+    "description": "Approve one retry of a recent auto-review denial"
+  },
+  "interactive.command.apps": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Apps, tui/src/bottom_pane/slash_commands.rs#builtins_for_input",
+    "description": "Inspect connected apps and connectors (hidden from popup; conditional on connectors enabled)"
+  },
+  "interactive.command.archive": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Archive, tui/src/chatwidget/slash_dispatch.rs#dispatch_command_from_source",
+    "description": "Archive the current session or active side conversation with confirmation"
+  },
+  "interactive.command.cd": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Cd, tui/src/chatwidget/slash_dispatch.rs#dispatch_prepared_command_with_args",
+    "description": "Change the working directory of the current session"
+  },
+  "interactive.command.clear": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Clear, tui/src/chatwidget/slash_dispatch.rs#dispatch_command_from_source",
+    "description": "Clear the terminal and start a new chat session"
+  },
+  "interactive.command.compact": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Compact",
+    "description": "Compact and summarize the conversation to free context (active idle primary TUI thread; unavailable in side conversations)"
+  },
+  "interactive.command.config": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Config, tui/src/chatwidget/config_panel.rs#open_config_panel",
+    "description": "Open the interactive TUI configuration panel"
+  },
+  "interactive.command.copy": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Copy",
+    "description": "Open the copy picker for the last response or a section of it (unavailable on Android)"
+  },
+  "interactive.command.daemon": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Daemon",
+    "description": "Open the local background daemon management menu"
+  },
+  "interactive.command.daybreak": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Daybreak, tui/src/chatwidget/slash_dispatch.rs#dispatch_command_from_source",
+    "description": "Toggle Daybreak mode (conditional on Feature::CliDaybreak and eligible OpenAI account/model catalog)"
+  },
+  "interactive.command.debug-config": {
+    "source": "tui/src/slash_command.rs#SlashCommand::DebugConfig",
+    "description": "Display effective config layers and requirement sources for debugging (hidden from popup)"
+  },
+  "interactive.command.debug-memory": {
+    "source": "tui/src/slash_command.rs#SlashCommand::MemoryDrop, tui/src/slash_command.rs#SlashCommand::MemoryUpdate",
+    "description": "Invoke debug memory maintenance stubs (/debug-m-drop, /debug-m-update; hidden from popup)"
+  },
+  "interactive.command.delete": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Delete",
+    "description": "Permanently delete the current session, subagents, and saved side chats with confirmation"
+  },
+  "interactive.command.diff": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Diff",
+    "description": "Show working tree git diff including untracked files in the TUI"
+  },
+  "interactive.command.dot": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Dot, tui/src/bottom_pane/slash_commands.rs#builtins_for_input",
+    "description": "Open the Dot conversation view (experimental; conditional on Feature::TuiDots)"
+  },
+  "interactive.command.experimental": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Experimental",
+    "description": "Open the experimental features toggle popup"
+  },
+  "interactive.command.export": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Export, tui/src/chatwidget/slash_dispatch.rs#dispatch_prepared_command_with_args",
+    "description": "Export the conversation transcript as Markdown to a file or clipboard"
+  },
+  "interactive.command.feedback": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Feedback",
+    "description": "Open the feedback and diagnostic log upload or ZIP export dialog"
+  },
+  "interactive.command.fork": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Fork",
+    "description": "Fork the current chat, optionally selecting a managed worktree checkout"
+  },
+  "interactive.command.goal": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Goal, tui/src/bottom_pane/slash_commands.rs#builtin_command_name",
+    "description": "Set, view, edit, pause, resume, or clear the thread goal (alias /go...al; conditional on Feature::Goals)"
+  },
+  "interactive.command.hooks": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Hooks",
+    "description": "Open the interactive lifecycle hooks browser in the TUI"
+  },
+  "interactive.command.ide": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Ide",
+    "description": "Configure IDE context integration (selection and open files)"
+  },
+  "interactive.command.import": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Import",
+    "description": "Import setup, project configuration, and recent chats from Claude Code"
+  },
+  "interactive.command.init": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Init",
+    "description": "Submit the built-in prompt to create an AGENTS.md file"
+  },
+  "interactive.command.keymap": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Keymap, tui/src/chatwidget/slash_dispatch.rs#dispatch_prepared_command_with_args",
+    "description": "Open the interactive TUI shortcut remapper or keymap debug view (/keymap [debug])"
+  },
+  "interactive.command.logout": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Logout",
+    "description": "Log out of Codex from the TUI"
+  },
+  "interactive.command.mcp": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Mcp, tui/src/slash_command_settings.rs#for_command",
+    "description": "List MCP servers and tools (/mcp [verbose]) or start MCP OAuth login (/mcp login <name> [--environment <id>])"
+  },
+  "interactive.command.memories": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Memories",
+    "description": "Configure memory use and generation"
+  },
+  "interactive.command.mention": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Mention",
+    "description": "Insert @ into the composer to trigger the file and context mention popup"
+  },
+  "interactive.command.model": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Model, tui/src/slash_command_settings.rs#for_command",
+    "description": "Select model, reasoning effort, and speed (/model [--reasoning] [--speed])"
+  },
+  "interactive.command.new": {
+    "source": "tui/src/slash_command.rs#SlashCommand::New",
+    "description": "Start a new chat session, optionally selecting a managed worktree checkout"
+  },
+  "interactive.command.permissions": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Permissions, tui/src/slash_command_settings.rs#for_command",
+    "description": "Select sandbox and approval permissions (/permissions [--approval-policy] [--reviewer])"
+  },
+  "interactive.command.persistent": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Persistent, tui/src/bottom_pane/slash_commands.rs#builtins_for_input",
+    "description": "Enable persistent mode for the current thread (conditional on persistent mode availability)"
+  },
+  "interactive.command.pets": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Pets, tui/src/chatwidget/slash_dispatch.rs#dispatch_prepared_command_with_args",
+    "description": "Choose or hide the terminal pet (alias /pet; conditional on pets enabled)"
+  },
+  "interactive.command.plan": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Plan, tui/src/bottom_pane/slash_commands.rs#builtins_for_input",
+    "description": "Switch to Plan collaboration mode and optionally submit an inline prompt (conditional on collaboration modes enabled)"
+  },
+  "interactive.command.plugins": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Plugins, tui/src/chatwidget/slash_dispatch.rs#dispatch_command_from_source",
+    "description": "Browse local or Cloud plugins in the TUI (conditional on Feature::Plugins)"
+  },
+  "interactive.command.presets": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Presets, tui/src/keymap/bindings.rs#chat.open_presets",
+    "description": "Open the quick-dial presets HUD to run, save, edit, or delete reusable prompts and slash commands"
+  },
+  "interactive.command.ps": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Ps",
+    "description": "List running background terminals in the TUI"
+  },
+  "interactive.command.pwd": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Pwd",
+    "description": "Display the current session working directory (alias /cwd)"
+  },
+  "interactive.command.quit": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Quit, tui/src/slash_command.rs#SlashCommand::Exit",
+    "description": "Exit the interactive TUI immediately (aliases /quit, /exit)"
+  },
+  "interactive.command.raw": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Raw, tui/src/keymap/bindings.rs#global.toggle_raw_output",
+    "description": "Toggle raw scrollback mode for copy-friendly terminal selection (/raw [on|off])"
+  },
+  "interactive.command.rc": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Rc",
+    "description": "Manage remote control for the local background server (alias /remote)"
+  },
+  "interactive.command.recap": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Recap",
+    "description": "Generate a recap summary of the current conversation"
+  },
+  "interactive.command.rename": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Rename, tui/src/app_server_session.rs#ThreadSetNameParams",
+    "description": "Rename the current thread via prompt or inline argument"
+  },
+  "interactive.command.resume": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Resume, tui/src/keymap/bindings.rs#agents.resume",
+    "description": "Open the session resume picker or resume a saved chat by id or name"
+  },
+  "interactive.command.review": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Review, tui/src/app_server_session.rs#ReviewStartParams",
+    "description": "Open the interactive code review picker or start a custom review"
+  },
+  "interactive.command.rollout": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Rollout",
+    "description": "Print the current rollout file path (debug builds only via cfg!(debug_assertions))"
+  },
+  "interactive.command.service-tier": {
+    "source": "tui/src/bottom_pane/slash_commands.rs#SlashCommandItem::ServiceTier, tui/src/keymap/bindings.rs#global.toggle_fast_mode",
+    "description": "Toggle a model-advertised service tier such as /fast (conditional on model service tiers and Feature::FastMode)"
+  },
+  "interactive.command.setup-default-sandbox": {
+    "source": "tui/src/slash_command.rs#SlashCommand::ElevateSandbox, tui/src/chatwidget/slash_dispatch.rs#builtin_command_flags, tui/src/app/platform_actions.rs#WindowsSandboxSetupStartParams",
+    "description": "Set up the elevated Windows agent sandbox (Windows only; unavailable on macOS arm64)"
+  },
+  "interactive.command.side": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Side, tui/src/slash_command.rs#SlashCommand::Btw, tui/src/keymap/bindings.rs#global.toggle_side_conversation",
+    "description": "Start, open, or toggle a side conversation (aliases /side, /btw)"
+  },
+  "interactive.command.skills": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Skills",
+    "description": "Open the interactive skills browser and toggle menu"
+  },
+  "interactive.command.status": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Status",
+    "description": "Display current session configuration, rate limits, and token usage"
+  },
+  "interactive.command.statusline": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Statusline, tui/src/slash_command_settings.rs#for_command",
+    "description": "Configure status line items and colors (/statusline [--clear] [colors])"
+  },
+  "interactive.command.stop": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Stop",
+    "description": "Stop and clean all running background terminals (alias /clean; active primary TUI thread, unavailable in side conversations)"
+  },
+  "interactive.command.subagents": {
+    "source": "tui/src/slash_command.rs#SlashCommand::MultiAgents · tui/src/app/agent_picker.rs#AGENT_PICKER_VIEW_ID",
+    "description": "Open the interactive subagent switcher picker for the current session"
+  },
+  "interactive.command.test-approval": {
+    "source": "tui/src/slash_command.rs#SlashCommand::TestApproval",
+    "description": "Trigger a synthetic apply-patch approval prompt (debug builds only via cfg!(debug_assertions))"
+  },
+  "interactive.command.theme": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Theme",
+    "description": "Open the syntax highlighting theme picker"
+  },
+  "interactive.command.title": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Title, tui/src/slash_command_settings.rs#for_command",
+    "description": "Configure terminal title items (/title [--clear])"
+  },
+  "interactive.command.tui": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Tui, tui/src/chatwidget/tui_mode_picker.rs#show_tui_mode_picker",
+    "description": "Choose the TUI transcript mode (Scrollback or Fullscreen) for the next launch"
+  },
+  "interactive.command.usage": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Usage, tui/src/chatwidget/slash_dispatch.rs#ensure_usage_command_available",
+    "description": "Open the interactive usage analytics dashboard or usage limit reset menu (/usage [daily|weekly|cumulative]; conditional on ChatGPT auth)"
+  },
+  "interactive.command.vim": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Vim, tui/src/keymap/bindings.rs#global.toggle_vim_mode",
+    "description": "Toggle Vim mode for the composer"
+  },
+  "interactive.command.voice": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Voice, tui/src/keymap/bindings.rs#chat.toggle_voice",
+    "description": "Start or stop a realtime voice conversation (/voice [stop]; conditional on realtime voice availability)"
+  },
+  "interactive.command.voice.mute": {
+    "source": "tui/src/chatwidget/slash_dispatch.rs#dispatch_prepared_command_with_args, tui/src/keymap/bindings.rs#chat.toggle_voice_mute",
+    "description": "Mute or unmute the realtime voice microphone (/voice mute; conditional on realtime voice availability)"
+  },
+  "interactive.command.voice.settings": {
+    "source": "tui/src/chatwidget/slash_dispatch.rs#dispatch_prepared_command_with_args",
+    "description": "Open realtime voice settings to choose a voice (/voice settings; conditional on realtime voice availability)"
+  },
+  "interactive.command.warnings": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Warnings, tui/src/keymap/bindings.rs#global.open_warnings",
+    "description": "Open the retained warnings and diagnostic details view"
+  },
+  "interactive.command.worktree": {
+    "source": "tui/src/slash_command.rs#SlashCommand::Worktree, tui/src/bottom_pane/slash_commands.rs#builtins_for_input",
+    "description": "Start or continue a conversation in a new managed Git worktree (conditional on local worktree operations)"
+  },
+  "interactive.input.file-mention": {
+    "source": "tui/src/bottom_pane/chat_composer/popup_state.rs#ActivePopup::File, tui/src/bottom_pane/chat_composer/popup_state.rs#ActivePopup::MentionV2",
+    "description": "Type @ in the composer to search and attach workspace files or context mentions"
+  },
+  "interactive.input.hyperlink-open": {
+    "source": "tui/src/app/link_hover.rs#App::transcript_link_at, tui/src/transcript_view/input.rs#ViewAction",
+    "description": "Hover and click rendered hyperlinks in the transcript or sidebar to open external URLs, documents, or subagents"
+  },
+  "interactive.input.image-paste": {
+    "source": "tui/src/bottom_pane/chat_composer/image_paste.rs#ChatComposer::reserve_image_paste",
+    "description": "Paste clipboard images into the composer draft"
+  },
+  "interactive.input.mouse-paste": {
+    "source": "tui/src/app/right_click_paste.rs#App::start_right_click_paste",
+    "description": "Paste clipboard text via right-click or PRIMARY selection via middle-click (conditional on owned screen, non-SSH, and terminal support)"
+  },
+  "interactive.input.mouse-select-copy": {
+    "source": "tui/src/transcript_view/input.rs#TranscriptView::selection_copy, tui/src/bottom_pane/chat_composer/mouse.rs#ChatComposer::copy_selection",
+    "description": "Select text by mouse drag or multi-click in the transcript or composer and copy on release or explicit copy"
+  },
+  "interactive.input.shell-escape": {
+    "source": "tui/src/chatwidget/input_submission.rs#submit_user_message_with_history_and_shell_escape_policy",
+    "description": "Prefix a composer prompt with ! to execute a local user shell command (active local non-Cloud TUI thread; default timeout_ms: None)"
+  },
+  "interactive.input.skill-mention": {
+    "source": "tui/src/bottom_pane/chat_composer/popup_state.rs#ActivePopup::Skill",
+    "description": "Type $ in the composer to search and insert a skill"
+  },
+  "interactive.input.slash-completion": {
+    "source": "tui/src/bottom_pane/chat_composer/popup_state.rs#ActivePopup::Command, tui/src/bottom_pane/chat_composer/popup_state.rs#ActivePopup::Argument",
+    "description": "Type / in the composer to open slash-command and inline-argument autocomplete popups"
+  },
+  "interactive.key.agents.archive": {
+    "source": "tui/src/keymap/bindings.rs#agents.archive",
+    "description": "Archive the selected task and its child agents from Command Center"
+  },
+  "interactive.key.agents.delete": {
+    "source": "tui/src/keymap/bindings.rs#agents.delete",
+    "description": "Permanently delete the selected task and its child agents from Command Center"
+  },
+  "interactive.key.agents.fork": {
+    "source": "tui/src/keymap/bindings.rs#agents.fork",
+    "description": "Fork the selected conversation from Command Center"
+  },
+  "interactive.key.agents.hide": {
+    "source": "tui/src/keymap/bindings.rs#agents.hide",
+    "description": "Hide the selected task in Command Center until explicitly resumed"
+  },
+  "interactive.key.agents.navigate-group": {
+    "source": "tui/src/keymap/bindings.rs#agents.next_group, tui/src/keymap/bindings.rs#agents.previous_group",
+    "description": "Jump to the next or previous task group in Command Center"
+  },
+  "interactive.key.agents.new-task": {
+    "source": "tui/src/keymap/bindings.rs#agents.new_task",
+    "description": "Open a new session in the selected checkout from Command Center"
+  },
+  "interactive.key.agents.new-worktree": {
+    "source": "tui/src/keymap/bindings.rs#agents.new_worktree",
+    "description": "Open a new session in a worktree from the project default branch in Command Center"
+  },
+  "interactive.key.agents.rename": {
+    "source": "tui/src/keymap/bindings.rs#agents.rename",
+    "description": "Rename the selected task in Command Center"
+  },
+  "interactive.key.agents.search": {
+    "source": "tui/src/keymap/bindings.rs#agents.search",
+    "description": "Search available agent tasks in Command Center"
+  },
+  "interactive.key.agents.stop": {
+    "source": "tui/src/keymap/bindings.rs#agents.stop",
+    "description": "Stop the selected running task from Command Center"
+  },
+  "interactive.key.agents.toggle-grouping": {
+    "source": "tui/src/keymap/bindings.rs#agents.toggle_grouping",
+    "description": "Cycle Command Center task grouping by project, directory, status, or model"
+  },
+  "interactive.key.agents.toggle-pin": {
+    "source": "tui/src/keymap/bindings.rs#agents.toggle_pin",
+    "description": "Pin or unpin the selected task in Command Center"
+  },
+  "interactive.key.analytics.controls": {
+    "source": "tui/src/analytics/controls.rs#Control",
+    "description": "Switch range, grouping, model filter, task metric, plan window, zero-credit groups, or dashboard view in the usage analytics overlay"
+  },
+  "interactive.key.approval.approve": {
+    "source": "tui/src/keymap/bindings.rs#approval.approve, tui/src/keymap/bindings.rs#approval.approve_for_session, tui/src/keymap/bindings.rs#approval.approve_for_prefix",
+    "description": "Approve a pending request once, for the session, or for an exec-policy prefix"
+  },
+  "interactive.key.approval.cancel": {
+    "source": "tui/src/keymap/bindings.rs#approval.cancel",
+    "description": "Cancel a pending elicitation request"
+  },
+  "interactive.key.approval.deny": {
+    "source": "tui/src/keymap/bindings.rs#approval.deny, tui/src/keymap/bindings.rs#approval.decline",
+    "description": "Deny a pending request or decline with corrective guidance"
+  },
+  "interactive.key.approval.inspect": {
+    "source": "tui/src/keymap/bindings.rs#approval.open_fullscreen, tui/src/keymap/bindings.rs#approval.open_thread",
+    "description": "Open approval details fullscreen or jump to the approval source thread"
+  },
+  "interactive.key.chat.backtrack": {
+    "source": "tui/src/app_backtrack.rs#App::handle_backtrack_esc_key, tui/src/app_backtrack.rs#App::confirm_backtrack_from_main",
+    "description": "Prime backtrack with Esc, browse earlier user prompts in preview, and confirm with Enter to revert and edit"
+  },
+  "interactive.key.chat.collaboration-mode": {
+    "source": "tui/src/chatwidget/interaction.rs#KeyCode::BackTab",
+    "description": "Cycle collaboration mode with Shift+Tab while idle (conditional on collaboration modes enabled)"
+  },
+  "interactive.key.chat.interrupt-turn": {
+    "source": "tui/src/keymap/bindings.rs#chat.interrupt_turn, tui/src/app/thread_routing.rs#TurnInterruptParams",
+    "description": "Interrupt the active agent turn"
+  },
+  "interactive.key.chat.jump-boundary": {
+    "source": "tui/src/transcript_view/input.rs#JumpTarget::from_key",
+    "description": "Jump the transcript viewport to the beginning or latest entry"
+  },
+  "interactive.key.chat.permission-mode": {
+    "source": "tui/src/keymap/bindings.rs#chat.previous_permission_mode, tui/src/keymap/bindings.rs#chat.next_permission_mode",
+    "description": "Switch to the previous or next available permission mode"
+  },
+  "interactive.key.chat.prompt-stack": {
+    "source": "tui/src/keymap/bindings.rs#chat.edit_queued_message, tui/src/keymap/bindings.rs#chat.prompt_stack_back",
+    "description": "Navigate pending questions and edit the last queued message"
+  },
+  "interactive.key.chat.quit-shortcut": {
+    "source": "tui/src/chatwidget/interaction.rs#ChatWidget::on_ctrl_c, tui/src/chatwidget/interaction.rs#ChatWidget::on_ctrl_d, tui/src/bottom_pane/footer.rs#FooterMode::QuitShortcutReminder",
+    "description": "Confirm exit via double-press Ctrl+C or Ctrl+D on an empty composer"
+  },
+  "interactive.key.chat.read-only-actions": {
+    "source": "tui/src/app/input.rs#App::handle_key_event",
+    "description": "Navigate or recover from read-only, archived, external-writer, or provider-error views"
+  },
+  "interactive.key.chat.reasoning-effort": {
+    "source": "tui/src/keymap/bindings.rs#chat.decrease_reasoning_effort, tui/src/keymap/bindings.rs#chat.increase_reasoning_effort",
+    "description": "Decrease or increase reasoning effort inline"
+  },
+  "interactive.key.chat.scroll": {
+    "source": "tui/src/keymap/bindings.rs#chat.scroll_up, tui/src/keymap/bindings.rs#chat.scroll_down",
+    "description": "Scroll the chat transcript up or down by row"
+  },
+  "interactive.key.chat.skip-question": {
+    "source": "tui/src/keymap/bindings.rs#chat.skip_question",
+    "description": "Skip the focused pending question"
+  },
+  "interactive.key.chat.switch-subagent": {
+    "source": "tui/src/multi_agents.rs#previous_agent_shortcut, tui/src/multi_agents.rs#next_agent_shortcut · tui/src/app/agent_navigation.rs#AgentNavigationState",
+    "description": "Switch to the previous or next subagent thread in the session (Alt+Left / Alt+Right or macOS Option+b / Option+f with an empty composer)"
+  },
+  "interactive.key.composer.history-search": {
+    "source": "tui/src/keymap/bindings.rs#composer.history_search_previous, tui/src/keymap/bindings.rs#composer.history_search_next",
+    "description": "Open interactive prompt history search and cycle previous or next matches"
+  },
+  "interactive.key.composer.queue": {
+    "source": "tui/src/keymap/bindings.rs#composer.queue",
+    "description": "Queue the current composer draft while a task is running"
+  },
+  "interactive.key.composer.submit": {
+    "source": "tui/src/keymap/bindings.rs#composer.submit",
+    "description": "Submit the current composer draft"
+  },
+  "interactive.key.composer.toggle-shortcuts": {
+    "source": "tui/src/keymap/bindings.rs#composer.toggle_shortcuts, tui/src/bottom_pane/shortcut_overlay.rs#ShortcutView",
+    "description": "Show or hide the composer shortcut overlay and toggle between list and keyboard views"
+  },
+  "interactive.key.composer.undo-redo": {
+    "source": "tui/src/keymap/bindings.rs#composer.undo, tui/src/keymap/bindings.rs#composer.redo, tui/src/keymap/bindings.rs#vim_normal.undo, tui/src/keymap/bindings.rs#vim_normal.redo",
+    "description": "Undo or redo composer edits"
+  },
+  "interactive.key.editor.delete": {
+    "source": "tui/src/keymap/bindings.rs#editor.delete_backward, tui/src/keymap/bindings.rs#editor.delete_forward, tui/src/keymap/bindings.rs#editor.delete_backward_word, tui/src/keymap/bindings.rs#editor.delete_forward_word",
+    "description": "Delete characters or words backward or forward in the composer"
+  },
+  "interactive.key.editor.insert-newline": {
+    "source": "tui/src/keymap/bindings.rs#editor.insert_newline",
+    "description": "Insert a newline in the composer editor"
+  },
+  "interactive.key.editor.kill-yank": {
+    "source": "tui/src/keymap/bindings.rs#editor.kill_line_start, tui/src/keymap/bindings.rs#editor.kill_whole_line, tui/src/keymap/bindings.rs#editor.kill_line_end, tui/src/keymap/bindings.rs#editor.yank",
+    "description": "Kill text to line start, line end, or whole line and yank from the kill buffer"
+  },
+  "interactive.key.editor.move-cursor": {
+    "source": "tui/src/keymap/bindings.rs#editor.move_left, tui/src/keymap/bindings.rs#editor.move_right, tui/src/keymap/bindings.rs#editor.move_up, tui/src/keymap/bindings.rs#editor.move_down, tui/src/keymap/bindings.rs#editor.move_word_left, tui/src/keymap/bindings.rs#editor.move_word_right, tui/src/keymap/bindings.rs#editor.move_line_start, tui/src/keymap/bindings.rs#editor.move_line_end",
+    "description": "Move the composer cursor by character, line, word, or line boundary"
+  },
+  "interactive.key.global.change-host": {
+    "source": "tui/src/keymap/bindings.rs#global.change_host",
+    "description": "Change the backend host where a new conversation runs (conditional on MultiBackend)"
+  },
+  "interactive.key.global.choose-cloud-environment": {
+    "source": "tui/src/keymap/bindings.rs#global.choose_cloud_environment",
+    "description": "Choose a saved Codex Cloud environment"
+  },
+  "interactive.key.global.clear-terminal": {
+    "source": "tui/src/keymap/bindings.rs#global.clear_terminal",
+    "description": "Clear and redraw the terminal UI without resetting the session"
+  },
+  "interactive.key.global.copy": {
+    "source": "tui/src/keymap/bindings.rs#global.copy",
+    "description": "Copy the active selection or last agent response to the clipboard"
+  },
+  "interactive.key.global.find-transcript": {
+    "source": "tui/src/keymap/bindings.rs#global.find_transcript, tui/src/keymap/bindings.rs#pager.find, tui/src/transcript_view/search.rs#TranscriptView::handle_search_key",
+    "description": "Open incremental search over the full transcript and navigate matches"
+  },
+  "interactive.key.global.focus-activity": {
+    "source": "tui/src/keymap/bindings.rs#global.focus_activity",
+    "description": "Focus transcript activity groups to expand or collapse turn details"
+  },
+  "interactive.key.global.leader": {
+    "source": "tui/src/keymap/leader.rs#resolve",
+    "description": "Activate the shared leader key prefix for chord shortcuts"
+  },
+  "interactive.key.global.open-external-editor": {
+    "source": "tui/src/keymap/bindings.rs#global.open_external_editor",
+    "description": "Open the current composer draft in an external editor"
+  },
+  "interactive.key.global.open-transcript": {
+    "source": "tui/src/keymap/bindings.rs#global.open_transcript, tui/src/keymap/bindings.rs#pager.close_transcript",
+    "description": "Open or close the full transcript overlay"
+  },
+  "interactive.key.global.select-transcript": {
+    "source": "tui/src/keymap/bindings.rs#global.select_transcript, tui/src/keymap/bindings.rs#pager.mark_markdown, tui/src/transcript_view/select_mode.rs#TranscriptView::handle_select_mode_key",
+    "description": "Toggle keyboard transcript selection mode for marking text, Markdown blocks, or tables, yanking, and activating links"
+  },
+  "interactive.key.global.suspend": {
+    "source": "tui/src/tui/job_control.rs#SUSPEND_KEY",
+    "description": "Suspend the TUI via SIGTSTP and restore terminal modes on resume (Ctrl+Z; Unix controlling terminal only)"
+  },
+  "interactive.key.list.accept": {
+    "source": "tui/src/keymap/bindings.rs#list.accept",
+    "description": "Accept the highlighted selection in a list picker"
+  },
+  "interactive.key.list.cancel": {
+    "source": "tui/src/keymap/bindings.rs#list.cancel",
+    "description": "Cancel and close the active selection view"
+  },
+  "interactive.key.list.navigate": {
+    "source": "tui/src/keymap/bindings.rs#list.move_up, tui/src/keymap/bindings.rs#list.move_down, tui/src/keymap/bindings.rs#list.move_left, tui/src/keymap/bindings.rs#list.move_right, tui/src/keymap/bindings.rs#list.page_up, tui/src/keymap/bindings.rs#list.page_down, tui/src/keymap/bindings.rs#list.jump_top, tui/src/keymap/bindings.rs#list.jump_bottom",
+    "description": "Move list selection by row, column, page, or jump to top or bottom"
+  },
+  "interactive.key.pager.close": {
+    "source": "tui/src/keymap/bindings.rs#pager.close",
+    "description": "Close the active pager overlay"
+  },
+  "interactive.key.pager.scroll": {
+    "source": "tui/src/keymap/bindings.rs#pager.scroll_up, tui/src/keymap/bindings.rs#pager.scroll_down, tui/src/keymap/bindings.rs#pager.half_page_up, tui/src/keymap/bindings.rs#pager.half_page_down, tui/src/keymap/bindings.rs#pager.page_up, tui/src/keymap/bindings.rs#pager.page_down, tui/src/keymap/bindings.rs#pager.jump_top, tui/src/keymap/bindings.rs#pager.jump_bottom",
+    "description": "Scroll the pager overlay by row, half-page, full-page, or jump to top or bottom"
+  },
+  "interactive.key.vim.edit": {
+    "source": "tui/src/keymap/bindings.rs#vim_normal.delete_char, tui/src/keymap/bindings.rs#vim_normal.delete_char_backward, tui/src/keymap/bindings.rs#vim_normal.replace_char, tui/src/keymap/bindings.rs#vim_normal.repeat_last_change, tui/src/keymap/bindings.rs#vim_normal.substitute_char, tui/src/keymap/bindings.rs#vim_normal.substitute_line, tui/src/keymap/bindings.rs#vim_normal.delete_to_line_end, tui/src/keymap/bindings.rs#vim_normal.change_to_line_end, tui/src/keymap/bindings.rs#vim_normal.yank_line, tui/src/keymap/bindings.rs#vim_normal.paste_before, tui/src/keymap/bindings.rs#vim_normal.paste_after",
+    "description": "Perform Vim normal-mode edits (delete, replace, substitute, yank line, paste, repeat change)"
+  },
+  "interactive.key.vim.mode-switch": {
+    "source": "tui/src/keymap/bindings.rs#vim_normal.enter_insert, tui/src/keymap/bindings.rs#vim_normal.append_after_cursor, tui/src/keymap/bindings.rs#vim_normal.append_line_end, tui/src/keymap/bindings.rs#vim_normal.insert_line_start, tui/src/keymap/bindings.rs#vim_normal.open_line_below, tui/src/keymap/bindings.rs#vim_normal.open_line_above, tui/src/keymap/bindings.rs#vim_normal.enter_replace_mode",
+    "description": "Enter Vim insert, append, open-line, or replace mode from normal mode"
+  },
+  "interactive.key.vim.motion": {
+    "source": "tui/src/keymap/bindings.rs#vim_normal.move_left, tui/src/keymap/bindings.rs#vim_normal.move_right, tui/src/keymap/bindings.rs#vim_normal.move_up, tui/src/keymap/bindings.rs#vim_normal.move_down, tui/src/keymap/bindings.rs#vim_normal.move_word_forward, tui/src/keymap/bindings.rs#vim_normal.move_word_backward, tui/src/keymap/bindings.rs#vim_normal.move_word_end, tui/src/keymap/bindings.rs#vim_normal.move_line_start, tui/src/keymap/bindings.rs#vim_normal.move_line_end, tui/src/keymap/bindings.rs#vim_normal.find_forward, tui/src/keymap/bindings.rs#vim_normal.find_backward, tui/src/keymap/bindings.rs#vim_normal.till_forward, tui/src/keymap/bindings.rs#vim_normal.till_backward, tui/src/keymap/bindings.rs#vim_normal.jump_top, tui/src/keymap/bindings.rs#vim_normal.jump_bottom",
+    "description": "Move cursor in Vim normal mode by character, line, word, line boundary, find/till, or buffer boundary"
+  },
+  "interactive.key.vim.operator": {
+    "source": "tui/src/keymap/bindings.rs#vim_normal.start_delete_operator, tui/src/keymap/bindings.rs#vim_normal.start_yank_operator, tui/src/keymap/bindings.rs#vim_normal.start_change_operator, tui/src/keymap/bindings.rs#vim_normal.cancel_operator, tui/src/keymap/bindings.rs#vim_operator, tui/src/keymap/bindings.rs#vim_text_object",
+    "description": "Apply Vim delete, yank, or change operators over motions or inner/around text objects, or cancel"
+  },
+  "interactive.key.vim.search": {
+    "source": "tui/src/keymap/bindings.rs#vim_search.forward, tui/src/keymap/bindings.rs#vim_search.backward, tui/src/keymap/bindings.rs#vim_search.next, tui/src/keymap/bindings.rs#vim_search.previous",
+    "description": "Search forward or backward in the composer buffer and repeat next or previous match"
+  },
+  "interactive.key.workspace.focus-pane": {
+    "source": "tui/src/keymap/bindings.rs#global.focus_main_composer, tui/src/keymap/bindings.rs#global.focus_sidebar_content, tui/src/keymap/bindings.rs#global.focus_sidebar_tabs, tui/src/keymap/bindings.rs#global.focus_pane_left, tui/src/keymap/bindings.rs#global.focus_pane_right",
+    "description": "Switch focus between the main composer, sidebar content, sidebar tabs, and left or right panes (conditional on Workspace)"
+  },
+  "interactive.key.workspace.pane-resize": {
+    "source": "tui/src/keymap/bindings.rs#global.resize_panes, tui/src/keymap/bindings.rs#global.move_divider_left, tui/src/keymap/bindings.rs#global.move_divider_right, tui/src/keymap/bindings.rs#global.minimize_pane_width, tui/src/keymap/bindings.rs#global.maximize_pane_width, tui/src/keymap/bindings.rs#global.equalize_pane_widths, tui/src/keymap/bindings.rs#global.toggle_pane_zoom",
+    "description": "Resize visible pane dividers, minimize, maximize, equalize, or zoom pane width (conditional on Workspace)"
+  },
+  "interactive.key.workspace.sidebar-close-tab": {
+    "source": "tui/src/keymap/bindings.rs#global.close_sidebar_tab",
+    "description": "Close the active sidebar tab (conditional on Workspace)"
+  },
+  "interactive.key.workspace.sidebar-hide": {
+    "source": "tui/src/keymap/bindings.rs#global.hide_pane, tui/src/keymap/bindings.rs#global.hide_all_sidebars",
+    "description": "Hide the focused sidebar pane or hide all sidebars (conditional on Workspace)"
+  },
+  "interactive.key.workspace.sidebar-tab-navigate": {
+    "source": "tui/src/keymap/bindings.rs#global.sidebar_up, tui/src/keymap/bindings.rs#global.sidebar_down",
+    "description": "Switch to the previous or next sidebar tab (conditional on Workspace)"
+  },
+  "interactive.state.config-preferences": {
+    "source": "tui/src/config_panel/toggle.rs#ConfigPreference, tui/src/config_panel/mod.rs#ConfigEditor",
+    "description": "Inspect and persist TUI preferences via the configuration panel (animations, recaps, turn details, stars, copy-on-select, right-click paste, notifications, paste detection, Vim startup, status-line colors, tips, scroll speed, session picker layout, resume directory, reasoning summary, model providers)"
+  },
+  "interactive.state.overlay": {
+    "source": "tui/src/pager_overlay.rs#Overlay",
+    "description": "Track the active fullscreen overlay surface (transcript, static pager, or usage analytics)"
+  },
+  "interactive.state.sidebar-content": {
+    "source": "tui/src/app/sidebar.rs#SidebarContent, tui/src/app/sidebar.rs#PaneFocus",
+    "description": "Track the active per-thread sidebar surface and pane focus (chooser, side chat, document viewer, or subagents overview)"
+  },
+  "interactive.state.transcript-mode": {
+    "source": "tui/src/transcript_mode.rs#TranscriptMode",
+    "description": "Track effective launch-time transcript ownership (owned fullscreen screen vs inline terminal scrollback)"
+  },
+  "subagents.tui.sidebar": {
+    "source": "tui/src/app/sidebar_subagents.rs#Overview · tui/src/multi_agents.rs#CollabHistoryCell",
+    "description": "Inspect the current session's subagent spawn tree, live statuses, and individual subagent transcripts in the TUI sidebar subagents panel or by following inline transcript links"
+  }
+}

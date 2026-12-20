@@ -1,0 +1,182 @@
+{
+  "account.info": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.accountInfo",
+    "description": "Read account information for the running query"
+  },
+  "agents.definitions": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.supportedAgents",
+    "description": "List available subagent definitions"
+  },
+  "context": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.getContextUsage · /context",
+    "description": "Read context usage by category"
+  },
+  "files.rewind": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.rewindFiles",
+    "description": "Preview or restore tracked files at a user message checkpoint"
+  },
+  "files.seed-read": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.seedReadState",
+    "description": "Seed the file read cache if the modification time matches"
+  },
+  "mcp.read-resource": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.readMcpResource",
+    "description": "Read a UI resource from a connected MCP Apps server"
+  },
+  "mcp.reconnect": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.reconnectMcpServer",
+    "description": "Reconnect one MCP server by name"
+  },
+  "mcp.replace": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.setMcpServers",
+    "description": "Replace the dynamic MCP server set"
+  },
+  "mcp.status": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.mcpServerStatus",
+    "description": "Inspect configured MCP servers and their connection state"
+  },
+  "mcp.toggle": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.toggleMcpServer",
+    "description": "Enable or disable a named MCP server"
+  },
+  "model.select": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.setModel · /model <model>",
+    "description": "Change the model for subsequent responses or restore the default"
+  },
+  "model.thinking": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.setMaxThinkingTokens",
+    "description": "Adjust the thinking budget and display for this session (deprecated)"
+  },
+  "models.list": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.supportedModels",
+    "description": "List models available for this session"
+  },
+  "permissions.mcp-override": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.setMcpPermissionModeOverride",
+    "description": "Tighten or clear a named MCP server's permission override"
+  },
+  "permissions.mode": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.setPermissionMode",
+    "description": "Change the running session's permission mode and report the effective mode"
+  },
+  "plugins.reload": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.reloadPlugins · /reload-plugins",
+    "description": "Refresh plugins and their contributions to the session"
+  },
+  "send": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.streamInput",
+    "description": "Stream user messages into a running SDK query"
+  },
+  "session.archive": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#archiveSession",
+    "description": "Mark a local session as archived without modifying its transcript"
+  },
+  "session.close": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.close",
+    "description": "Close the SDK query and terminate its process"
+  },
+  "session.delete": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#deleteSession",
+    "description": "Delete a session transcript and subagent transcripts locally or in a session store"
+  },
+  "session.fork": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#forkSession",
+    "description": "Fork a persisted session transcript into a new branch with fresh UUIDs"
+  },
+  "session.import": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#importSessionToStore",
+    "description": "Import a local JSONL session and optional subagent transcripts into a session store (alpha)"
+  },
+  "session.info": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSessionInfo",
+    "description": "Read persisted session metadata by ID"
+  },
+  "session.initialization": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.initializationResult",
+    "description": "Read the cached initialization response"
+  },
+  "session.messages": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSessionMessages",
+    "description": "Read chronological conversation messages from a persisted session transcript"
+  },
+  "session.prewarm": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#prewarm",
+    "description": "Start a parked spare Claude Code process to claim later for a session"
+  },
+  "session.query": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#query",
+    "description": "Start an SDK query session with a prompt or message stream"
+  },
+  "session.read-file": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.readFile",
+    "description": "Read a file from the session filesystem for the remote sidebar"
+  },
+  "session.reinitialize": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.reinitialize",
+    "description": "Repeat initialization and redeliver outstanding control requests"
+  },
+  "session.rename": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#renameSession",
+    "description": "Rename a persisted session by appending a custom-title entry"
+  },
+  "session.startup": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#startup",
+    "description": "Pre-warm a Claude Code subprocess for a known SDK session configuration"
+  },
+  "session.subagent-messages": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSubagentMessages",
+    "description": "Read chronological conversation messages from a subagent transcript"
+  },
+  "session.subagents": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#listSubagents",
+    "description": "List subagent IDs recorded under a persisted session"
+  },
+  "session.tag": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#tagSession",
+    "description": "Set or clear a tag on a persisted session"
+  },
+  "session.unarchive": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#unarchiveSession",
+    "description": "Clear the archived mark on a local session"
+  },
+  "sessions.list": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#listSessions",
+    "description": "List persisted sessions for one project with optional pagination and SDK filters"
+  },
+  "settings.apply": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.applyFlagSettings",
+    "description": "Merge runtime settings into the session flag layer"
+  },
+  "settings.resolve": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#resolveSettings",
+    "description": "Resolve effective Claude Code settings and provenance without spawning the CLI (alpha)"
+  },
+  "settings.update": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.updateSettings",
+    "description": "Persist allowed settings to the selected settings file"
+  },
+  "skills.list": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.supportedCommands",
+    "description": "List available session skills and slash commands"
+  },
+  "skills.reload": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.reloadSkills · /reload-skills",
+    "description": "Refresh available skills from disk"
+  },
+  "styles.reload": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.reloadOutputStyles",
+    "description": "Refresh available output styles"
+  },
+  "task.background": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.backgroundTasks",
+    "description": "Move eligible running tasks to the background"
+  },
+  "task.stop": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.stopTask",
+    "description": "Stop a running task by ID"
+  },
+  "turn.interrupt": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.interrupt",
+    "description": "Interrupt the current query and return a receipt when supported"
+  }
+}

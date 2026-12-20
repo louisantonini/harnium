@@ -1,0 +1,38 @@
+{
+  "extensions.agent.register": {
+    "source": "third_party/jetski/cli/plugins/plugin.go#scanAgents",
+    "description": "Discover and load custom Markdown agents (agent.md / agents/*.md) from .agents/agents/, ~/.gemini/config/agents/, and agents.json"
+  },
+  "extensions.mcp.register": {
+    "source": "agy-customizations/docs/mcp_servers.md; cortex/core/components/mcp_loader.go",
+    "description": "Load configured stdio and Streamable HTTP MCP servers from ~/.gemini/config/mcp_config.json and enabled plugin mcp_config.json/.mcp.json into the agent toolset"
+  },
+  "extensions.plugin.register": {
+    "source": "agy-customizations/docs/plugins.md; third_party/jetski/cli/plugins/plugin.go",
+    "description": "Discover and load plugins (plugin.json, .antigravity-plugin, .gemini-plugin, .claude-plugin) from .agents/plugins/, ~/.gemini/config/plugins/, and plugins.json"
+  },
+  "extensions.rules.register": {
+    "source": "agy-customizations/SKILL.md; agy-customizations/docs/rules.md; cortex/core/prehooks/directory_customizations_hook.go",
+    "description": "Discover and apply hierarchical and contextual rules from GEMINI.md, AGENTS.md, .agents/rules/*.md, rules.json, and plugin rules/"
+  },
+  "extensions.skill.discover": {
+    "source": "agy-customizations/SKILL.md; agy-customizations/docs/skills.md; language_server/backend/skills.go",
+    "description": "Discover skills (SKILL.md, .agents/skills, ~/.gemini/config/skills, ~/.agents/skills, skills.json, plugin skills/) for progressive-disclosure model injection"
+  },
+  "extensions.workflow.run": {
+    "source": "cortex/core/tools/runworkflow",
+    "description": "Execute Python multi-agent workflow orchestration scripts via the run_workflow tool"
+  },
+  "extensions.workflows.register": {
+    "source": "cortex/slashcommands/slash_commands.go#GetWorkflowSlashCommands",
+    "description": "Discover legacy Markdown workflows from .agents/workflows/*.md, ~/.gemini/config/workflows/*.md, and workflows.json"
+  },
+  "subagents.activity": {
+    "source": "AGY 1.5.31 · <child>/.system_generated/logs/transcript.jsonl",
+    "description": "Read the latest recorded steps of a registered child without message content"
+  },
+  "subagents.list": {
+    "source": "AGY 1.5.31 · <parent>/.system_generated/subagents/<child>.json",
+    "description": "List direct children recorded by a parent, including idle agents"
+  }
+}

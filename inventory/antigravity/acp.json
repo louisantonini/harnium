@@ -1,0 +1,138 @@
+{
+  "acp.auth.authenticate": {
+    "source": "agy acp · initialize.authMethods · authenticate",
+    "description": "Authenticate the ACP server using an advertised authMethods ID (oauth-personal, gemini-api-key, agent-platform)"
+  },
+  "acp.auth.logout": {
+    "source": "agy acp · initialize.agentCapabilities.auth.logout · logout",
+    "description": "Sign out of the ACP server, cancel active sessions, and clear saved credentials"
+  },
+  "acp.elicitation.question": {
+    "source": "agy acp · elicitation/create · cli/acp/server/elicitation.go",
+    "description": "Submit a prompt and answer one ACP string-valued form via a request-bound stdin reply"
+  },
+  "acp.permission.prompt": {
+    "source": "agy acp · session/prompt · session/request_permission",
+    "description": "Submit a caller-owned ACP prompt with one-time explicit stdin permission interaction"
+  },
+  "acp.session.additional-directories": {
+    "source": "agy acp · initialize.agentCapabilities.sessionCapabilities.additionalDirectories · agy help acp · --add-dir",
+    "description": "Attach additional workspace directories to an ACP session on session/new, session/fork, session/prompt, or agy acp --add-dir"
+  },
+  "acp.session.available-commands": {
+    "source": "agy acp · session/update.available_commands_update",
+    "description": "Observe per-session advertised slash commands and skills via session/update (available_commands_update)"
+  },
+  "acp.session.close": {
+    "source": "agy acp · session/close",
+    "description": "Close the ACP session on this connection after the prompt finishes"
+  },
+  "acp.session.config-option-updates": {
+    "source": "agy acp · session/update.config_option_update · server.(*Server).sendConfigOptionUpdate",
+    "description": "Observe changes to session configuration options"
+  },
+  "acp.session.fork": {
+    "source": "agy acp · initialize.agentCapabilities.sessionCapabilities.fork",
+    "description": "Fork a session by ID"
+  },
+  "acp.session.fork-at-message": {
+    "source": "agy acp · session/fork · _meta.jetbrains.air.fork.messageId",
+    "description": "Fork an ACP session from a specific messageId step rather than the latest turn"
+  },
+  "acp.session.info-update": {
+    "source": "agy acp · session/update.session_info_update",
+    "description": "Observe session title and metadata updates via session/update (session_info_update)"
+  },
+  "acp.session.list": {
+    "source": "agy acp · session/list",
+    "description": "List one page of stored sessions matching the exact project directory"
+  },
+  "acp.session.load": {
+    "source": "agy acp · session/load · session/update",
+    "description": "Load a session by ID and replay conversation updates"
+  },
+  "acp.session.mcp": {
+    "source": "agy acp · initialize.agentCapabilities.mcpCapabilities.http · mcpServers",
+    "description": "Attach per-session stdio or Streamable HTTP MCP servers on session/new or session/fork"
+  },
+  "acp.session.mode": {
+    "source": "agy acp · session/set_mode · session/update.current_mode_update",
+    "description": "Select the mode for the active ACP session"
+  },
+  "acp.session.mode.config-option": {
+    "source": "agy acp · session/set_config_option (configId=mode)",
+    "description": "Set ACP session mode via session/set_config_option (configId=mode)"
+  },
+  "acp.session.model": {
+    "source": "agy acp · session/set_config_option · session/set_model",
+    "description": "Select the model for the active ACP session on this connection with exact model validation and same-connection readback (connection-local; does not persist across new connections or change other sessions)"
+  },
+  "acp.session.new": {
+    "source": "agy acp · session/new",
+    "description": "Create an ACP session in a disposable connection. Empty sessions may not persist"
+  },
+  "acp.session.resume": {
+    "source": "agy acp · initialize.agentCapabilities.sessionCapabilities.resume",
+    "description": "Resume a session by ID without replaying history"
+  },
+  "acp.session.thought-level": {
+    "source": "agy acp · session/set_config_option · thought_level",
+    "description": "Select an advertised reasoning level before submitting the prompt on this connection"
+  },
+  "acp.system-prompt.append": {
+    "source": "agy acp · initialize.agentCapabilities._meta.antigravity.systemPrompt.append",
+    "description": "Append session instructions through the Antigravity extension"
+  },
+  "acp.turn.auto-review": {
+    "source": "agy acp · initialize.agentCapabilities._meta.antigravity.autoReview",
+    "description": "Observe auto-approval and escalation trigger metadata on tool_call and session/request_permission"
+  },
+  "acp.turn.cancel": {
+    "source": "agy acp · session/cancel",
+    "description": "Cancel an in-flight prompt on our own ACP connection via local SIGINT (session/cancel)"
+  },
+  "acp.turn.events": {
+    "source": "agy acp · session/new · session/resume · session/prompt · session/update",
+    "description": "Submit a prompt and emit session, turn and usage events without message content"
+  },
+  "acp.turn.prompt": {
+    "source": "agy acp · session/prompt · session/cancel",
+    "description": "Submit a prompt and receive the turn stop reason (cancels own in-flight prompt via session/cancel on local SIGINT)"
+  },
+  "acp.turn.prompt.audio": {
+    "source": "agy acp · initialize.agentCapabilities.promptCapabilities.audio · session/prompt",
+    "description": "Submit inline audio content blocks in ACP session/prompt"
+  },
+  "acp.turn.prompt.embedded-context": {
+    "source": "agy acp · initialize.agentCapabilities.promptCapabilities.embeddedContext · session/prompt",
+    "description": "Attach embedded resource context in ACP session/prompt"
+  },
+  "acp.turn.prompt.image": {
+    "source": "agy acp · initialize.agentCapabilities.promptCapabilities.image · session/prompt",
+    "description": "Submit inline image content blocks in ACP session/prompt"
+  },
+  "acp.turn.steer": {
+    "source": "agy acp · session/prompt · cli/acp/server/prompt.go#promptTurn",
+    "description": "Steer an active in-flight turn by submitting another session/prompt on the same session"
+  },
+  "acp.turn.text": {
+    "source": "agy acp · session/prompt · session/update.agent_message_chunk",
+    "description": "Submit a prompt and stream assistant text chunks as NDJSON before completion"
+  },
+  "acp.turn.thought": {
+    "source": "agy acp · session/update.agent_thought_chunk",
+    "description": "Observe streamed assistant reasoning chunks via ACP session/update (agent_thought_chunk)"
+  },
+  "acp.turn.tool-calls": {
+    "source": "agy acp · session/update.tool_call · session/update.tool_call_update",
+    "description": "Observe tool creation and status updates during a submitted turn"
+  },
+  "acp.turn.usage-command": {
+    "source": "agy acp · session/prompt · /usage · cli/acp/server/usage_command.go",
+    "description": "Query session token usage and account quota via the /usage prompt command over ACP"
+  },
+  "acp.usage": {
+    "source": "agy acp · session/update.usage_update",
+    "description": "Observe session usage updates"
+  }
+}
