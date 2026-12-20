@@ -2,6 +2,9 @@ use super::native;
 use crate::core::contract::*;
 use crate::core::{Binding, Implementation, Output, Result, Target};
 use serde_json::Value;
+use std::ffi::OsStr;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub const LOGS: Binding = Binding::new(
@@ -70,7 +73,71 @@ pub fn one(args: &[String], all: bool) -> Result<Value> {
     let [id] = args else {
         return Err("expected one session id".into());
     };
+    validate_id(id)?;
+    if session_store_provably_empty() {
+        return Err("no listed session with that exact id".into());
+    }
     lookup(&records(all)?, id)
+}
+
+fn validate_id(id: &str) -> Result<()> {
+    if id.is_empty() || id.starts_with('-') {
+        return Err("expected a session id".into());
+    }
+    Ok(())
+}
+
+fn session_store_provably_empty() -> bool {
+    let installed = super::super::installed().ok();
+    let config_dir = resolve_config_dir();
+    is_session_store_provably_empty(installed.as_deref(), config_dir.as_deref())
+}
+
+fn resolve_config_dir() -> Option<PathBuf> {
+    match std::env::var_os("CLAUDE_CONFIG_DIR") {
+        Some(raw) => valid_non_empty_dir_var(&raw).map(PathBuf::from),
+        None => {
+            let home = std::env::var_os("HOME")?;
+            valid_non_empty_dir_var(&home).map(|p| PathBuf::from(p).join(".claude"))
+        }
+    }
+}
+
+fn valid_non_empty_dir_var(raw: &OsStr) -> Option<&str> {
+    let text = raw.to_str()?;
+    if text.trim().is_empty() || text.chars().any(char::is_control) {
+        return None;
+    }
+    Some(text)
+}
+
+fn is_session_store_provably_empty(
+    installed_revision: Option<&str>,
+    config_dir: Option<&Path>,
+) -> bool {
+    if installed_revision != Some(super::TARGET) {
+        return false;
+    }
+    let Some(dir) = config_dir else {
+        return false;
+    };
+    match dir.symlink_metadata() {
+        Err(err) if err.kind() == ErrorKind::NotFound => return true,
+        Err(_) => return false,
+        Ok(meta) if meta.file_type().is_symlink() => {
+            if !std::fs::metadata(dir).is_ok_and(|target| target.is_dir()) {
+                return false;
+            }
+        }
+        Ok(meta) if !meta.is_dir() => return false,
+        Ok(_) => {}
+    }
+    ["jobs", "daemon", "sessions"].into_iter().all(|entry| {
+        matches!(
+            dir.join(entry).symlink_metadata(),
+            Err(err) if err.kind() == ErrorKind::NotFound
+        )
+    })
 }
 fn records(all: bool) -> Result<Vec<Value>> {
     let mut args = vec!["agents", "--json"];
@@ -90,9 +157,7 @@ fn records(all: bool) -> Result<Vec<Value>> {
 }
 
 fn lookup(rows: &[Value], id: &str) -> Result<Value> {
-    if id.is_empty() || id.starts_with('-') {
-        return Err("expected a session id".into());
-    }
+    validate_id(id)?;
     let mut matches = rows.iter().filter(|row| row["id"].as_str() == Some(id));
     let row = matches
         .next()
@@ -158,6 +223,31 @@ pub const BINDINGS: &[Binding] = &[
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::fs;
+    use std::os::unix::fs::symlink;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct TempDir(PathBuf);
+    impl TempDir {
+        fn new(prefix: &str) -> Self {
+            static COUNTER: AtomicUsize = AtomicUsize::new(0);
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let path = PathBuf::from(format!("/tmp/{prefix}-{}-{n}-{nanos}", std::process::id()));
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
     #[test]
     fn stopped_session_can_retain_a_pid() {
         assert!(!running(
@@ -174,5 +264,35 @@ mod tests {
             assert!(lookup(rows, id).is_err())
         }
         assert!(lookup(&[row.clone(), row], "abc123").is_err());
+    }
+
+    #[test]
+    fn empty_session_store_check_preserves_revision_and_presence_bounds() {
+        let tmp = TempDir::new("claude-session-empty");
+        let missing = tmp.0.join("missing");
+        let empty = tmp.0.join("empty");
+        fs::create_dir_all(&empty).unwrap();
+        fs::write(empty.join(".claude.json"), "{}").unwrap();
+
+        let rev = Some(super::super::TARGET);
+        assert!(is_session_store_provably_empty(rev, Some(&missing)));
+        assert!(is_session_store_provably_empty(rev, Some(&empty)));
+        assert!(!is_session_store_provably_empty(Some("other"), Some(&empty)));
+        assert!(!is_session_store_provably_empty(None, Some(&empty)));
+        assert!(!is_session_store_provably_empty(rev, None));
+
+        let file_cfg = tmp.0.join("plain.txt");
+        fs::write(&file_cfg, "not-a-dir").unwrap();
+        assert!(!is_session_store_provably_empty(rev, Some(&file_cfg)));
+
+        let dangling = tmp.0.join("dangling");
+        symlink(tmp.0.join("nowhere"), &dangling).unwrap();
+        assert!(!is_session_store_provably_empty(rev, Some(&dangling)));
+
+        for entry in ["jobs", "daemon", "sessions"] {
+            let populated = tmp.0.join(format!("with-{entry}"));
+            fs::create_dir_all(populated.join(entry)).unwrap();
+            assert!(!is_session_store_provably_empty(rev, Some(&populated)));
+        }
     }
 }

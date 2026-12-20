@@ -214,3 +214,101 @@ if [ "$1" = "--version" ]; then echo '2.1.332 (Claude Code)'; exit 0; fi"#,
         assert_eq!(trace["outcome"], "unknown");
     }
 }
+
+#[test]
+fn cli_logs_missing_id_skips_agents_on_empty_pinned_config_dir_and_preserves_other_revisions() {
+    let tmp = TempDir::new("claude-logs-empty-cfg");
+    let bin_dir = tmp.path().join("bin");
+    let home = tmp.path().join("home");
+    let cfg = home.join(".claude");
+    let log_file = tmp.path().join("calls.log");
+    fs::create_dir_all(&bin_dir).unwrap();
+    fs::create_dir_all(&cfg).unwrap();
+
+    // 1. Pinned revision + empty CLAUDE_CONFIG_DIR: must NOT invoke `claude agents` (or `claude logs`).
+    install_fake_claude(
+        &bin_dir,
+        &format!(
+            r#"#!/bin/sh
+printf '%s\n' "$*" >> "{}"
+case "$1" in
+--version) echo '{} (Claude Code)' ;;
+*) exit 99 ;;
+esac
+"#,
+            log_file.display(),
+            env!("CLAUDE_REVISION")
+        ),
+    );
+    let out = run_harnctl(
+        &bin_dir,
+        &home,
+        &["claude", "--trace", "cli", "logs", "missing-id"],
+    );
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("no listed session with that exact id"), "{stderr}");
+    let calls = fs::read_to_string(&log_file).unwrap();
+    assert_eq!(calls.lines().collect::<Vec<_>>(), vec!["--version"]);
+    assert_eq!(fs::read_dir(&cfg).unwrap().count(), 0);
+
+    // 2. When jobs/ exists, `claude agents --json --all` is invoked and exact ID matching still applies.
+    fs::remove_file(&log_file).unwrap();
+    fs::create_dir_all(cfg.join("jobs")).unwrap();
+    install_fake_claude(
+        &bin_dir,
+        &format!(
+            r#"#!/bin/sh
+printf '%s\n' "$*" >> "{}"
+case "$1" in
+--version) echo '{} (Claude Code)' ;;
+agents) echo '[{{"kind":"background","id":"abcd1234","state":"running","pid":77}}]' ;;
+logs) echo "native-log:$2" ;;
+*) exit 99 ;;
+esac
+"#,
+            log_file.display(),
+            env!("CLAUDE_REVISION")
+        ),
+    );
+    let partial = run_harnctl(&bin_dir, &home, &["claude", "cli", "logs", "abcd"]);
+    assert!(!partial.status.success());
+    assert!(partial.stdout.is_empty());
+    let exact = run_harnctl(&bin_dir, &home, &["claude", "cli", "logs", "abcd1234"]);
+    assert!(exact.status.success(), "{}", String::from_utf8_lossy(&exact.stderr));
+    assert_eq!(String::from_utf8_lossy(&exact.stdout), "native-log:abcd1234\n");
+
+    // 3. Non-pinned revision still delegates to `claude agents --json --all` even on empty config dir.
+    let empty_cfg = tmp.path().join("other-cfg");
+    fs::create_dir_all(&empty_cfg).unwrap();
+    fs::remove_file(&log_file).unwrap();
+    install_fake_claude(
+        &bin_dir,
+        &format!(
+            r#"#!/bin/sh
+printf '%s\n' "$*" >> "{}"
+case "$1" in
+--version) echo 'other (Claude Code)' ;;
+agents) echo '[{{"kind":"background","id":"xyz999","state":"running","pid":88}}]' ;;
+logs) echo "other-log:$2" ;;
+*) exit 99 ;;
+esac
+"#,
+            log_file.display()
+        ),
+    );
+    let path_env = format!("{}:/usr/bin:/bin", bin_dir.display());
+    let other = Command::new(harnctl_bin())
+        .args(["claude", "cli", "logs", "xyz999"])
+        .current_dir(&home)
+        .env_clear()
+        .env("PATH", path_env)
+        .env("HOME", &home)
+        .env("TMPDIR", &home)
+        .env("CLAUDE_CONFIG_DIR", &empty_cfg)
+        .output()
+        .unwrap();
+    assert!(other.status.success(), "{}", String::from_utf8_lossy(&other.stderr));
+    assert_eq!(String::from_utf8_lossy(&other.stdout), "other-log:xyz999\n");
+}
