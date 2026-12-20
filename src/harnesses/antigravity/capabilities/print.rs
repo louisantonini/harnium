@@ -4,72 +4,18 @@ use std::process::Command;
 
 const OUTPUT_FORMATS: [&str; 3] = ["text", "json", "stream-json"];
 
-pub const INVENTORY: &[Binding] = &[
-    Binding::new(
-        "launch.print",
-        "Run a single prompt non-interactively and print the response",
-        "agy --help · --print, --output-format, --print-timeout",
-        &Implementation::native(Target::Library(print)).tested_on(
-            "1.5.31",
-            "tests/antigravity_account.py",
-            "authenticated disposable workspace, text output with 40s timeout",
-        ),
-    )
-    .bind(Contract {
-        path: "cli print",
-        args: arguments,
-        effect: Effect::Launch,
-        response: Response::Native("text, json, or stream-json"),
-    }),
-    Binding::discovered(
-        "cli",
-        "launch.print.short",
-        "Short CLI alias (-p) for --print",
-        "agy --help · -p",
-    ),
-    Binding::discovered(
-        "cli",
-        "launch.print.prompt",
-        "Long CLI alias (--prompt) for --print",
-        "agy --help · --prompt",
-    ),
-    Binding::discovered(
-        "cli",
-        "launch.print.input-format",
-        "Select the input format for print mode (text or stream-json)",
-        "agy --help · --input-format",
-    ),
-    Binding::discovered(
-        "cli",
-        "launch.print.output-format",
-        "Select the output format for print mode (text, json, or stream-json)",
-        "agy --help · --output-format",
-    ),
-    Binding::discovered(
-        "cli",
-        "launch.print.json-schema",
-        "Enforce structured output with an inline JSON schema or schema file",
-        "agy --help · --json-schema",
-    ),
-    Binding::discovered(
-        "cli",
-        "launch.print.timeout",
-        "Set a time limit for print mode",
-        "agy --help · --print-timeout",
-    ),
-    Binding::discovered(
-        "cli",
-        "launch.print.disable-slash-commands",
-        "Disable slash command and skill expansion in print mode",
-        "agy --help · --disable-slash-commands",
-    ),
-    Binding::discovered(
-        "cli",
-        "launch.print.slash-commands",
-        "Execute supported slash commands headlessly via agy --print \"/<cmd>\" with text, json, or stream-json output",
-        "third_party/jetski/cli/printmode/printmode.go#runCommand",
-    ),
-];
+pub const INVENTORY: &[Binding] = &[Binding::new(
+    "launch.print",
+    "Run a single prompt non-interactively and print the response",
+    "agy --help · --print, --output-format, --print-timeout",
+    &Implementation::native(Target::Library(print)),
+)
+.bind(Contract {
+    path: "cli print",
+    args: arguments,
+    effect: Effect::Launch,
+    response: Response::Native("text, json, or stream-json"),
+})];
 
 fn arguments() -> Vec<Arg> {
     vec![

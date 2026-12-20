@@ -300,8 +300,10 @@ fn capabilities_exposes_permission_prompt_truthfully_and_preserves_turn_start() 
     let perm_op = &result["reference"]["acp.permission.prompt"];
     assert_eq!(perm_op["command"], "acp permission prompt");
     assert_eq!(perm_op["implemented"], true);
-    assert_eq!(perm_op["implementation"]["test"], "tests/antigravity_control.py");
-    assert_eq!(perm_op["verified"], cfg!(all(target_os = "macos", target_arch = "aarch64")));
+    assert_eq!(perm_op["implementation"]["id"], "acp");
+    assert!(perm_op.get("verified").is_none());
+    assert!(perm_op["implementation"].get("test").is_none());
+    assert!(perm_op["implementation"].get("tested_version").is_none());
     assert!(perm_op["available"].is_null());
     assert_eq!(perm_op["contract"]["effect"], "intercept");
     assert_eq!(perm_op["contract"]["output"]["mode"], "ndjson");

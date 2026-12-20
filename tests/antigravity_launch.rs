@@ -170,10 +170,7 @@ fn capabilities_report_registers_launch_parameter_controls() {
         let entry = &caps["reference"][op_id];
         assert_eq!(entry["group"], group, "{op_id} group");
         assert_eq!(entry["implemented"], true, "{op_id} implemented");
-        assert_eq!(
-            entry["verified"], false,
-            "{op_id} must not claim real verification"
-        );
+        assert!(entry.get("verified").is_none());
         assert_eq!(
             entry["available"], true,
             "{op_id} available on target version"
@@ -187,10 +184,10 @@ fn capabilities_report_registers_launch_parameter_controls() {
         let route = &entry["implementation"];
         assert!(route.is_object());
         assert_eq!(route["id"], "cli");
-        assert_eq!(route["verified"], false);
-        assert!(route["test"].is_null());
-        assert!(route["tested_version"].is_null());
-        assert!(route["scope"].is_null());
+        assert!(route.get("verified").is_none());
+        assert!(route.get("test").is_none());
+        assert!(route.get("tested_version").is_none());
+        assert!(route.get("scope").is_none());
     }
 
     let inputs = caps["reference"]["launch.interactive"]["contract"]["inputs"]
@@ -234,7 +231,10 @@ fn capabilities_marks_parameter_controls_unavailable_on_version_mismatch() {
     let payload: Value = serde_json::from_slice(&out.stdout).expect("parse capabilities JSON");
     let caps = &payload["result"];
     assert_eq!(caps["version_match"], false);
-    assert_eq!(caps["counts"]["verified"], 0);
+    assert_eq!(
+        caps["counts"],
+        serde_json::json!({"commands": 26, "implemented": 43})
+    );
 
     for op_id in [
         "launch.model",
@@ -244,7 +244,7 @@ fn capabilities_marks_parameter_controls_unavailable_on_version_mismatch() {
     ] {
         let entry = &caps["reference"][op_id];
         assert_eq!(entry["implemented"], true);
-        assert_eq!(entry["verified"], false);
+        assert!(entry.get("verified").is_none());
         assert_eq!(entry["available"], false);
     }
 

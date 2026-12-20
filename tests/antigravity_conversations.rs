@@ -256,8 +256,7 @@ fn invalid_limits_and_project_flag_are_rejected_without_invoking_conversations_l
 }
 
 #[test]
-fn capabilities_distinguishes_native_account_wide_list_from_acp_project_list_and_marks_unverified()
-{
+fn capabilities_distinguishes_native_account_wide_list_from_acp_project_list() {
     let env = FakeAgyEnv::new("caps", STANDARD_FAKE_AGY);
     let output = env.run(&["capabilities"]);
     assert!(
@@ -277,7 +276,7 @@ fn capabilities_distinguishes_native_account_wide_list_from_acp_project_list_and
 
     let conv = &result["reference"]["session.conversations.list"];
     assert_eq!(conv["implemented"], true);
-    assert_eq!(conv["verified"], false);
+    assert!(conv.get("verified").is_none());
     assert!(conv["available"].is_null());
     assert_eq!(conv["interface"], "native CLI");
     assert_eq!(conv["contract"]["effect"], "read");
@@ -286,8 +285,8 @@ fn capabilities_distinguishes_native_account_wide_list_from_acp_project_list_and
         conv["implementation"]["reason"],
         "requires runtime access"
     );
-    assert!(conv["implementation"]["test"].is_null());
-    assert!(conv["implementation"]["tested_version"].is_null());
+    assert!(conv["implementation"].get("test").is_none());
+    assert!(conv["implementation"].get("tested_version").is_none());
 
     let conv_inputs = conv["contract"]["inputs"].as_array().unwrap();
     assert!(

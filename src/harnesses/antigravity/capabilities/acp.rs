@@ -2,17 +2,6 @@ mod questions;
 use crate::core::Binding;
 
 const fn stdio(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
-    stdio_scoped(handler, "authenticated disposable workspace, ACP stdio")
-}
-
-const fn stdio_scoped(
-    handler: fn(&ArgMatches) -> Result<Output>,
-    scope: &'static str,
-) -> Implementation {
-    stdio_unverified(handler).tested_on("1.5.31", "tests/antigravity_account.py", scope)
-}
-
-const fn stdio_unverified(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
     Implementation {
         id: "acp",
         interface: "ACP stdio",
@@ -26,11 +15,6 @@ const STREAM_SHAPE: Shape =
     Shape::Object(&[("event", Shape::String), ("session_id", Shape::String)]);
 
 pub const INVENTORY: &[Binding] = &[
-    Binding::discovered("acp",
-        "acp.session.mode.config-option",
-        "Set ACP session mode via session/set_config_option (configId=mode)",
-        "agy acp · session/set_config_option (configId=mode)",
-    ),
     Binding::new(
         "acp.session.new",
         "Create an ACP session in a disposable connection. Empty sessions may not persist",
@@ -119,7 +103,7 @@ pub const INVENTORY: &[Binding] = &[
         "acp.turn.events",
         "Submit a prompt and emit session, turn and usage events without message content",
         "agy acp · session/new · session/resume · session/prompt · session/update",
-        &live_events(),
+        &stdio(events),
     )
     .bind(Contract {
         path: "acp turn events",
@@ -140,7 +124,7 @@ pub const INVENTORY: &[Binding] = &[
         "acp.session.close",
         "Close the ACP session on this connection after the prompt finishes",
         "agy acp · session/close",
-        &live_events(),
+        &stdio(events),
     )
     .parameter("acp turn events", "close"),
     Binding::new(
@@ -169,7 +153,7 @@ pub const INVENTORY: &[Binding] = &[
         "acp.session.model",
         "Select the model for the active ACP session on this connection with exact model validation and same-connection readback (connection-local; does not persist across new connections or change other sessions)",
         "agy acp · session/set_config_option · session/set_model",
-        &stdio_scoped(model, "Authenticated ACP model change and same-connection resume readback"),
+        &stdio(model),
     )
     .bind(Contract {
         path: "acp session model",
@@ -242,17 +226,14 @@ pub const INVENTORY: &[Binding] = &[
         "acp.turn.cancel",
         "Cancel an in-flight prompt on our own ACP connection via local SIGINT (session/cancel)",
         "agy acp · session/cancel",
-        &stdio_unverified(prompt).tested_on("1.5.31","tests/antigravity_control.py","SIGINT during an owned ACP turn, cancellation acknowledged by AGY"),
+        &stdio(prompt),
     )
     .parameter("acp turn start", "cancel-grace-ms"),
     Binding::new(
         "acp.turn.text",
         "Submit a prompt and stream assistant text chunks as NDJSON before completion",
         "agy acp · session/prompt · session/update.agent_message_chunk",
-        &stdio_scoped(
-            stream_text,
-            "authenticated disposable workspace, ACP stdio (newly submitted prompt stream)",
-        ),
+        &stdio(stream_text),
     )
     .bind(Contract {
         path: "acp turn stream",
@@ -284,130 +265,25 @@ pub const INVENTORY: &[Binding] = &[
         &stdio(prompt),
     )
     .parameter("acp turn start", "append-system-prompt"),
-    Binding::discovered("cli",
-        "acp.launch.login",
-        "Authenticate interactively in terminal via ACP login flow and exit",
-        "agy help acp · --login",
-    ),
-    Binding::discovered("cli",
-        "acp.launch.process-per-session",
-        "Serve each ACP session from an isolated worker process",
-        "agy help acp · --process-per-session; cli/acp/router/router.go#SpawnWorkerProcesses",
-    ),
-    Binding::discovered("cli",
-        "acp.launch.ide-mcp-port",
-        "Attach host IDE tools MCP server to the ACP server on a TCP port (requires nc in PATH)",
-        "agy help acp · --ide-mcp-port / --ide_mcp_port",
-    ),
-    Binding::discovered("cli",
-        "acp.launch.include-default-customizations",
-        "Toggle loading built-in default customizations in the ACP server",
-        "agy help acp · --include-default-customizations",
-    ),
-    Binding::discovered("cli",
-        "acp.launch.disable-telemetry",
-        "Disable telemetry emission in the ACP server",
-        "agy help acp · --disable-telemetry / --disable_telemetry",
-    ),
-    Binding::discovered("cli",
-        "acp.launch.app-data-dir",
-        "Override the application data directory and CLI subdirectory for the ACP server",
-        "agy help acp · --app-data-dir / --app_data_dir · --cli_dir_name",
-    ),
-    Binding::discovered("cli",
-        "acp.launch.gemini-dir",
-        "Override the .gemini customization and state directory path for the ACP server",
-        "agy help acp · --gemini-dir / --gemini_dir",
-    ),
-    Binding::discovered("acp",
-        "acp.auth.authenticate",
-        "Authenticate the ACP server using an advertised authMethods ID (oauth-personal, gemini-api-key, agent-platform)",
-        "agy acp · initialize.authMethods · authenticate",
-    ),
-    Binding::discovered("acp",
-        "acp.auth.logout",
-        "Sign out of the ACP server, cancel active sessions, and clear saved credentials",
-        "agy acp · initialize.agentCapabilities.auth.logout · logout",
-    ),
     Binding::new(
         "acp.session.thought-level",
         "Select an advertised reasoning level before submitting the prompt on this connection",
         "agy acp · session/set_config_option · thought_level",
-        &stdio_scoped(prompt, "ACP thought_level readback and effective model in a SessionStart hook"),
+        &stdio(prompt),
     )
     .parameter("acp turn start", "effort"),
-    Binding::discovered("acp",
-        "acp.session.additional-directories",
-        "Attach additional workspace directories to an ACP session on session/new, session/fork, session/prompt, or agy acp --add-dir",
-        "agy acp · initialize.agentCapabilities.sessionCapabilities.additionalDirectories · agy help acp · --add-dir",
-    ),
-    Binding::discovered("acp",
-        "acp.session.mcp",
-        "Attach per-session stdio or Streamable HTTP MCP servers on session/new or session/fork",
-        "agy acp · initialize.agentCapabilities.mcpCapabilities.http · mcpServers",
-    ),
-    Binding::discovered("acp",
-        "acp.session.fork-at-message",
-        "Fork an ACP session from a specific messageId step rather than the latest turn",
-        "agy acp · session/fork · _meta.jetbrains.air.fork.messageId",
-    ),
-    Binding::discovered("acp",
-        "acp.turn.steer",
-        "Steer an active in-flight turn by submitting another session/prompt on the same session",
-        "agy acp · session/prompt · cli/acp/server/prompt.go#promptTurn",
-    ),
-    Binding::discovered("acp",
-        "acp.turn.prompt.image",
-        "Submit inline image content blocks in ACP session/prompt",
-        "agy acp · initialize.agentCapabilities.promptCapabilities.image · session/prompt",
-    ),
-    Binding::discovered("acp",
-        "acp.turn.prompt.audio",
-        "Submit inline audio content blocks in ACP session/prompt",
-        "agy acp · initialize.agentCapabilities.promptCapabilities.audio · session/prompt",
-    ),
-    Binding::discovered("acp",
-        "acp.turn.prompt.embedded-context",
-        "Attach embedded resource context in ACP session/prompt",
-        "agy acp · initialize.agentCapabilities.promptCapabilities.embeddedContext · session/prompt",
-    ),
-    Binding::discovered("acp",
-        "acp.turn.thought",
-        "Observe streamed assistant reasoning chunks via ACP session/update (agent_thought_chunk)",
-        "agy acp · session/update.agent_thought_chunk",
-    ),
     Binding::new(
         "acp.turn.tool-calls",
         "Observe tool creation and status updates during a submitted turn",
         "agy acp · session/update.tool_call · session/update.tool_call_update",
-        &live_events(),
+        &stdio(events),
     )
     .parameter("acp turn events", "tools"),
-    Binding::discovered("acp",
-        "acp.turn.auto-review",
-        "Observe auto-approval and escalation trigger metadata on tool_call and session/request_permission",
-        "agy acp · initialize.agentCapabilities._meta.antigravity.autoReview",
-    ),
-    Binding::discovered("acp",
-        "acp.turn.usage-command",
-        "Query session token usage and account quota via the /usage prompt command over ACP",
-        "agy acp · session/prompt · /usage · cli/acp/server/usage_command.go",
-    ),
-    Binding::discovered("acp",
-        "acp.session.available-commands",
-        "Observe per-session advertised slash commands and skills via session/update (available_commands_update)",
-        "agy acp · session/update.available_commands_update",
-    ),
-    Binding::discovered("acp",
-        "acp.session.info-update",
-        "Observe session title and metadata updates via session/update (session_info_update)",
-        "agy acp · session/update.session_info_update",
-    ),
     Binding::new(
         "acp.elicitation.question",
         "Submit a prompt and answer one ACP string-valued form via a request-bound stdin reply",
         "agy acp · elicitation/create · cli/acp/server/elicitation.go",
-        &stdio_unverified(questions::run).tested_on("1.5.31","tests/antigravity_questions.py","Authenticated ACP single-select question and model confirmation"),
+        &stdio(questions::run),
     )
     .bind(Contract {
         path: "acp question prompt",
@@ -415,16 +291,6 @@ pub const INVENTORY: &[Binding] = &[
         effect: Effect::Intercept,
         response: Response::Stream(STREAM_SHAPE),
     }),
-    Binding::discovered("cli",
-        "acp.launch.cli-dir-name",
-        "Select the settings and log subdirectory under the ACP data directory",
-        "agy help acp · --cli_dir_name",
-    ),
-    Binding::discovered("acp",
-        "acp.session.config-option-updates",
-        "Observe changes to session configuration options",
-        "agy acp · session/update.config_option_update · server.(*Server).sendConfigOptionUpdate",
-    ),
 ];
 
 use super::super::{
@@ -760,14 +626,6 @@ fn parse_optional_u64(m: &ArgMatches, k: &str) -> Result<Option<u64>> {
         }
     }
 }
-const fn live_events() -> Implementation {
-    stdio_unverified(events).tested_on(
-        "1.5.31",
-        "tests/antigravity_events.py",
-        "Caller-owned ACP session, active tool status and usage, terminal stop and explicit close",
-    )
-}
-
 fn events(m: &ArgMatches) -> Result<Output> {
     use super::super::interfaces::acp::{StreamControl, StreamRequestOutcome};
     use super::{
@@ -992,12 +850,7 @@ mod tests {
             .find(|op| op.name == "acp.session.model")
             .expect("acp.session.model registered in INVENTORY");
         assert!(op.implemented());
-        assert!(op.implemented());
         assert_eq!(op.implementation.unwrap().id, "acp");
-        assert_eq!(
-            op.implementation.unwrap().tested.as_ref().unwrap().test,
-            "tests/antigravity_account.py"
-        );
         let spec = op.contract.expect("acp.session.model has contract");
         assert_eq!(spec.path, "acp session model");
         assert!(matches!(spec.effect, Effect::Edit));

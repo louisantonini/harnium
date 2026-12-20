@@ -319,7 +319,7 @@ fn version_mismatch_fails_closed_before_handoff() {
 }
 
 #[test]
-fn capabilities_reports_implemented_unverified_readonly_handoff_contracts() {
+fn capabilities_reports_implemented_readonly_handoff_contracts() {
     let matching = FakeAgyFixture::new("caps-match");
     let out = matching.run(&["capabilities"], "1.5.31", 0);
     assert!(
@@ -339,10 +339,7 @@ fn capabilities_reports_implemented_unverified_readonly_handoff_contracts() {
     ] {
         let entry = &result["reference"][cap_id];
         assert_eq!(entry["implemented"], true, "{cap_id} implemented");
-        assert_eq!(
-            entry["verified"], false,
-            "{cap_id} must not claim live verification"
-        );
+        assert!(entry.get("verified").is_none());
         assert_eq!(entry["available"], true, "{cap_id} available on 1.5.31");
         assert_eq!(entry["command"], path);
         assert_eq!(entry["contract"]["command"], path);
@@ -356,10 +353,10 @@ fn capabilities_reports_implemented_unverified_readonly_handoff_contracts() {
         let route = &entry["implementation"];
         assert!(route.is_object());
         assert_eq!(route["id"], "cli");
-        assert_eq!(route["verified"], false);
-        assert!(route["test"].is_null());
-        assert!(route["tested_version"].is_null());
-        assert!(route["scope"].is_null());
+        assert!(route.get("verified").is_none());
+        assert!(route.get("test").is_none());
+        assert!(route.get("tested_version").is_none());
+        assert!(route.get("scope").is_none());
     }
 
     let mismatch = FakeAgyFixture::new("caps-mismatch");
@@ -371,7 +368,7 @@ fn capabilities_reports_implemented_unverified_readonly_handoff_contracts() {
     for cap_id in ["extensions.agent.list", "models.list"] {
         let entry = &result["reference"][cap_id];
         assert_eq!(entry["implemented"], true);
-        assert_eq!(entry["verified"], false);
+        assert!(entry.get("verified").is_none());
         assert_eq!(entry["available"], false);
     }
 }

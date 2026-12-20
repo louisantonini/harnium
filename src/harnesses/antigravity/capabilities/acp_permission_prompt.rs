@@ -42,10 +42,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Truthful verification boundary for this public permission interaction capability.
-#[allow(dead_code)]
-pub const VERIFICATION_SCOPE: &str = "synthetic ACP stdio mock fixtures only (no live Antigravity CLI process, no account/user session access, no automatic grants, no TUI synchrony guarantee)";
-
 /// Maximum allowed explicit permission decision timeout (10 minutes).
 pub const MAX_PERMISSION_TIMEOUT_MS: u64 = 600_000;
 
@@ -56,7 +52,7 @@ const BASE_TURN_TIMEOUT: Duration = Duration::from_secs(120);
 const STREAM_SHAPE: Shape =
     Shape::Object(&[("event", Shape::String), ("session_id", Shape::String)]);
 
-const fn acp_stdio_unverified(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
+const fn acp_stdio(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
     Implementation {
         id: "acp",
         interface: "ACP stdio",
@@ -70,11 +66,7 @@ pub const INVENTORY: &[Binding] = &[Binding::new(
     "acp.permission.prompt",
     "Submit a caller-owned ACP prompt with one-time explicit stdin permission interaction",
     "agy acp · session/prompt · session/request_permission",
-    &acp_stdio_unverified(run_cli).tested_on(
-        "1.5.31",
-        "tests/antigravity_control.py",
-        "Authenticated ACP force_ask and one-time denial on an owned prompt",
-    ),
+    &acp_stdio(run_cli),
 )
 .bind(Contract {
     path: "acp permission prompt",

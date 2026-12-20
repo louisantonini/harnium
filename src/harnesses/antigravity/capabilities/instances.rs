@@ -20,12 +20,7 @@ pub const DISCOVER: Binding = Binding::new(
         custom: true,
         target: Target::Library(discover),
         tested: None,
-    }
-    .tested_on(
-        "1.5.31",
-        "tests/antigravity.py",
-        "owned isolated macOS PTY and headless ACP processes, metadata only",
-    ),
+    },
 )
 .bind(Contract::read(
     "process instance list",

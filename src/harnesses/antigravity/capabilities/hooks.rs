@@ -13,11 +13,7 @@ const ROUTE: Implementation = Implementation {
     custom: false,
     target: Target::Library(create),
     tested: None,
-}.tested_on(
-    "1.5.31",
-    "tests/antigravity_hooks.py",
-    "Disposable ACP workspace, context delivery, steering via PreInvocation after tool completion, read veto and allowed control, stop",
-);
+};
 
 fn args() -> Vec<clap::Arg> {
     let mut args = vec![

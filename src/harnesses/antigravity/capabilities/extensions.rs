@@ -3,24 +3,6 @@ use crate::core::{Binding, Implementation, Output, Result, Target};
 use std::process::Command;
 
 pub const INVENTORY: &[Binding] = &[
-    Binding::discovered(
-        "cli",
-        "extensions.agent.list.singular",
-        "Singular CLI alias (agy agent) for agents listing",
-        "agy agent --help",
-    ),
-    Binding::discovered(
-        "cli",
-        "extensions.plugin.list.plural",
-        "Plural CLI alias (agy plugins list) for plugin list",
-        "agy plugins --help · list",
-    ),
-    Binding::discovered(
-        "cli",
-        "extensions.plugin.validate.plural",
-        "Plural CLI alias (agy plugins validate) for plugin validate",
-        "agy plugins --help · validate",
-    ),
     Binding::new(
         "extensions.plugin.list",
         "List installed plugins as JSON",
@@ -33,36 +15,6 @@ pub const INVENTORY: &[Binding] = &[
         effect: Effect::Read,
         response: Response::Native("JSON"),
     }),
-    Binding::discovered(
-        "cli",
-        "extensions.plugin.import",
-        "Import plugins from Gemini or Claude",
-        "agy 1.5.31 · agy plugin import [source] · agy plugin --help · agy plugins --help",
-    ),
-    Binding::discovered(
-        "cli",
-        "extensions.plugin.install",
-        "Install a plugin from a directory or marketplace target (plugin[@marketplace])",
-        "agy 1.5.31 · agy plugin install <target> · agy plugin --help · agy plugins --help",
-    ),
-    Binding::discovered(
-        "cli",
-        "extensions.plugin.uninstall",
-        "Uninstall an installed plugin",
-        "agy 1.5.31 · agy plugin uninstall <name> · agy plugin --help · agy plugins --help",
-    ),
-    Binding::discovered(
-        "cli",
-        "extensions.plugin.enable",
-        "Enable an installed plugin",
-        "agy 1.5.31 · agy plugin enable <name> · agy plugin --help · agy plugins --help",
-    ),
-    Binding::discovered(
-        "cli",
-        "extensions.plugin.disable",
-        "Disable an installed plugin",
-        "agy 1.5.31 · agy plugin disable <name> · agy plugin --help · agy plugins --help",
-    ),
     Binding::new(
         "extensions.plugin.validate",
         "Validate a plugin manifest and files or marketplace catalog as JSON",
@@ -75,42 +27,6 @@ pub const INVENTORY: &[Binding] = &[
         effect: Effect::Read,
         response: Response::Native("JSON and validation exit status"),
     }),
-    Binding::discovered(
-        "cli",
-        "extensions.plugin.link",
-        "Generate a link to a marketplace target",
-        "agy 1.5.31 · agy plugin link <mp> <target> · agy plugin --help · agy plugins --help",
-    ),
-    Binding::discovered(
-        "cli",
-        "extensions.mcp.add",
-        "Add or update a named stdio or HTTP MCP server configuration with optional environment variables and HTTP headers",
-        "agy 1.5.31 · agy mcp add --help",
-    ),
-    Binding::discovered(
-        "cli",
-        "extensions.mcp.remove",
-        "Remove a configured MCP server by name",
-        "agy 1.5.31 · agy mcp remove --help",
-    ),
-    Binding::discovered(
-        "cli",
-        "extensions.mcp.list",
-        "List all configured MCP servers",
-        "agy 1.5.31 · agy mcp list --help",
-    ),
-    Binding::discovered(
-        "cli",
-        "extensions.mcp.enable",
-        "Enable a configured MCP server by name",
-        "agy 1.5.31 · agy mcp enable --help",
-    ),
-    Binding::discovered(
-        "cli",
-        "extensions.mcp.disable",
-        "Disable a configured MCP server by name",
-        "agy 1.5.31 · agy mcp disable --help",
-    ),
     Binding::new(
         "extensions.agent.list",
         "List available agents",
@@ -123,72 +39,6 @@ pub const INVENTORY: &[Binding] = &[
         effect: Effect::Read,
         response: Response::Native("Antigravity streams and exit status"),
     }),
-    Binding::discovered(
-        "files",
-        "extensions.skill.discover",
-        "Discover skills (SKILL.md, .agents/skills, ~/.gemini/config/skills, ~/.agents/skills, skills.json, plugin skills/) for progressive-disclosure model injection",
-        "agy-customizations/SKILL.md; agy-customizations/docs/skills.md; language_server/backend/skills.go",
-    ),
-    Binding::discovered(
-        "tui",
-        "extensions.skill.invoke",
-        "Invoke discovered skills or workflows as stackable leading /<name> slash commands (disabled in print mode via --disable-slash-commands)",
-        "third_party/jetski/cli/slashcmd/slashcmd.go; cortex/slashcommands#GetSkillSlashCommands",
-    ),
-    Binding::discovered(
-        "files",
-        "extensions.plugin.register",
-        "Discover and load plugins (plugin.json, .antigravity-plugin, .gemini-plugin, .claude-plugin) from .agents/plugins/, ~/.gemini/config/plugins/, and plugins.json",
-        "agy-customizations/docs/plugins.md; third_party/jetski/cli/plugins/plugin.go",
-    ),
-    Binding::discovered(
-        "files",
-        "extensions.mcp.register",
-        "Load configured stdio and Streamable HTTP MCP servers from ~/.gemini/config/mcp_config.json and enabled plugin mcp_config.json/.mcp.json into the agent toolset",
-        "agy-customizations/docs/mcp_servers.md; cortex/core/components/mcp_loader.go",
-    ),
-    Binding::discovered(
-        "files",
-        "extensions.agent.register",
-        "Discover and load custom Markdown agents (agent.md / agents/*.md) from .agents/agents/, ~/.gemini/config/agents/, and agents.json",
-        "third_party/jetski/cli/plugins/plugin.go#scanAgents",
-    ),
-    Binding::discovered(
-        "files",
-        "extensions.rules.register",
-        "Discover and apply hierarchical and contextual rules from GEMINI.md, AGENTS.md, .agents/rules/*.md, rules.json, and plugin rules/",
-        "agy-customizations/SKILL.md; agy-customizations/docs/rules.md; cortex/core/prehooks/directory_customizations_hook.go",
-    ),
-    Binding::discovered(
-        "files",
-        "extensions.workflows.register",
-        "Discover legacy Markdown workflows from .agents/workflows/*.md, ~/.gemini/config/workflows/*.md, and workflows.json",
-        "cortex/slashcommands/slash_commands.go#GetWorkflowSlashCommands",
-    ),
-    Binding::discovered(
-        "tools",
-        "extensions.subagent.define",
-        "Define custom subagent types dynamically at runtime via the define_subagent tool",
-        "cortex/tools/subagent/define.go",
-    ),
-    Binding::discovered(
-        "tools",
-        "extensions.subagent.invoke",
-        "Invoke an isolated subagent with model and workspace mode (inherit, branch, share) via the invoke_subagent tool",
-        "cortex/tools/subagent/invoke.go",
-    ),
-    Binding::discovered(
-        "tools",
-        "extensions.subagent.manage",
-        "List or kill running subagents via the manage_subagents tool",
-        "cortex/tools/subagent/manage.go",
-    ),
-    Binding::discovered(
-        "files",
-        "extensions.workflow.run",
-        "Execute Python multi-agent workflow orchestration scripts via the run_workflow tool",
-        "cortex/core/tools/runworkflow",
-    ),
 ];
 
 fn plugin_list(_: &clap::ArgMatches) -> Result<Output> {
@@ -404,21 +254,11 @@ mod tests {
     }
 
     #[test]
-    fn readonly_extension_operations_are_implemented_and_truthfully_unverified() {
+    fn readonly_extension_operations_are_implemented_with_contracts() {
+        assert_eq!(INVENTORY.len(), 3);
         for op in INVENTORY {
-            let expected_impl = matches!(
-                op.name,
-                "extensions.plugin.list" | "extensions.plugin.validate" | "extensions.agent.list"
-            );
-            assert_eq!(op.implemented(), expected_impl, "op {}", op.name);
-            assert_eq!(op.contract.is_some(), expected_impl, "contract {}", op.name);
-            for route in op.implementation.iter().copied() {
-                assert!(
-                    route.tested.is_none(),
-                    "fake-argv tests must not claim live agy verification for {}",
-                    op.name
-                );
-            }
+            assert!(op.implemented(), "op {}", op.name);
+            assert!(op.contract.is_some(), "contract {}", op.name);
         }
     }
 
@@ -445,16 +285,14 @@ mod tests {
     }
 
     #[test]
-    fn operation_contract_is_readonly_native_handoff_and_unverified() {
+    fn operation_contract_is_readonly_native_handoff() {
         let op = INVENTORY
             .iter()
             .find(|op| op.name == "extensions.agent.list")
             .expect("extensions.agent.list operation");
         assert!(op.implemented());
-        assert!(op.implemented());
         assert_eq!(op.implementation.unwrap().id, "cli");
         assert!(!op.implementation.unwrap().custom);
-        assert!(op.implementation.unwrap().tested.is_none());
 
         let spec = op.contract.expect("contract");
         assert_eq!(spec.path, "cli agent list");

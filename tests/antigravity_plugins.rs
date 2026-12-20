@@ -154,7 +154,7 @@ fn path_str(p: &Path) -> &str {
 }
 
 #[test]
-fn capabilities_expose_readonly_plugin_contracts_without_live_verification_claim() {
+fn capabilities_expose_readonly_plugin_contracts() {
     let fx = Fixture::new("caps");
     let out = fx.run(&["capabilities"], &[]);
     assert!(
@@ -177,7 +177,7 @@ fn capabilities_expose_readonly_plugin_contracts_without_live_verification_claim
 
     let list_ref = &result["reference"]["extensions.plugin.list"];
     assert_eq!(list_ref["implemented"], json!(true));
-    assert_eq!(list_ref["verified"], json!(false));
+    assert!(list_ref.get("verified").is_none());
     assert_eq!(list_ref["available"], json!(true));
     assert_eq!(list_ref["command"], json!("cli plugin list"));
     assert_eq!(list_ref["contract"]["effect"], json!("read"));
@@ -186,7 +186,7 @@ fn capabilities_expose_readonly_plugin_contracts_without_live_verification_claim
 
     let validate_ref = &result["reference"]["extensions.plugin.validate"];
     assert_eq!(validate_ref["implemented"], json!(true));
-    assert_eq!(validate_ref["verified"], json!(false));
+    assert!(validate_ref.get("verified").is_none());
     assert_eq!(validate_ref["available"], json!(true));
     assert_eq!(validate_ref["command"], json!("cli plugin validate"));
     assert_eq!(validate_ref["contract"]["effect"], json!("read"));
@@ -212,9 +212,10 @@ fn capabilities_expose_readonly_plugin_contracts_without_live_verification_claim
         "extensions.plugin.disable",
         "extensions.plugin.link",
     ] {
-        let entry = &result["reference"][mutating];
-        assert_eq!(entry["implemented"], json!(false), "{mutating}");
-        assert_eq!(entry["command"], Value::Null, "{mutating}");
+        assert!(
+            result["reference"].get(mutating).is_none(),
+            "{mutating} must not be registered in runtime reference"
+        );
     }
 }
 

@@ -107,4 +107,4 @@ print(json.dumps(r))
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as work:
-        live([Path(sys.argv[1]).resolve(), "antigravity", "--trace=" + sys.argv[2]], Path(work).resolve())
+        live([Path(sys.argv[1]).resolve(), "antigravity", *([f"--trace={Path(sys.argv[2]).resolve()}"] if len(sys.argv) > 2 else [])], Path(work).resolve())

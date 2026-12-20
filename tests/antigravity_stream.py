@@ -153,11 +153,16 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     assert caps_proc.returncode == 0, caps_proc.stderr
     caps = json.loads(caps_proc.stdout)["result"]
+    assert caps["version_match"] is True
+    assert set(caps["counts"]) == {"commands", "implemented"}
     assert caps["commands"]["acp turn stream"] == "acp.turn.text"
     turn_text = caps["reference"]["acp.turn.text"]
     assert turn_text["implemented"] is True
-    assert turn_text["implementation"]["test"] == "tests/antigravity_account.py"
-    assert turn_text["implementation"]["tested_version"] == "1.5.31"
+    assert turn_text["available"] is None
+    assert turn_text["implementation"]["id"] == "acp"
+    assert "verified" not in turn_text
+    assert "test" not in turn_text["implementation"]
+    assert "tested_version" not in turn_text["implementation"]
     assert turn_text["contract"]["output"]["mode"] == "ndjson"
 
     # 2. Live streaming delivers chunk 1 BEFORE fake agy sends chunk 2 or end_turn.

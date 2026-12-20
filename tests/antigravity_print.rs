@@ -239,7 +239,7 @@ fn print_rejects_invalid_inputs_raw_flags_and_version_mismatch() {
 }
 
 #[test]
-fn capabilities_reports_print_contract_and_scoped_evidence() {
+fn capabilities_reports_print_contract() {
     let tmp = TempDir::new("ag-print-caps");
     let _log = install_fake_agy(tmp.path(), "1.5.31", 0);
     let trace = tmp.path().join("trace.jsonl");
@@ -260,29 +260,24 @@ fn capabilities_reports_print_contract_and_scoped_evidence() {
         .values()
         .filter(|entry| entry["group"] == "print")
         .count();
+    assert_eq!(print_entries, 1);
     assert_eq!(result["groups"]["print"], print_entries);
-    let slash = &result["reference"]["launch.print.slash-commands"];
-    assert_eq!(slash["group"], "print");
-    assert_eq!(slash["implemented"], false);
+    assert!(
+        result["reference"]
+            .get("launch.print.slash-commands")
+            .is_none()
+    );
 
     let entry = &result["reference"]["launch.print"];
     assert_eq!(entry["group"], "print");
     assert_eq!(entry["implemented"], true);
-    assert_eq!(
-        entry["verified"],
-        cfg!(all(target_os = "macos", target_arch = "aarch64"))
-    );
     assert_eq!(entry["available"], true);
     assert_eq!(entry["command"], "cli print");
-    assert_eq!(
-        entry["implementation"]["test"],
-        "tests/antigravity_account.py"
-    );
-    assert_eq!(entry["implementation"]["tested_version"], "1.5.31");
-    assert_eq!(
-        entry["implementation"]["scope"],
-        "authenticated disposable workspace, text output with 40s timeout"
-    );
+    assert_eq!(entry["implementation"]["id"], "cli");
+    assert!(entry.get("verified").is_none());
+    assert!(entry["implementation"].get("test").is_none());
+    assert!(entry["implementation"].get("tested_version").is_none());
+    assert!(entry["implementation"].get("scope").is_none());
 
     let inputs = entry["contract"]["inputs"]
         .as_array()

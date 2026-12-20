@@ -14,12 +14,9 @@ mod capabilities {
     pub mod acp_stream;
     #[allow(dead_code)]
     pub mod acp_turn;
-    pub mod cli;
-    pub mod config;
     pub mod extensions;
     pub mod hooks;
     pub mod instances;
-    pub mod interactive;
     pub mod launch;
     pub mod models;
     pub mod print;
@@ -54,9 +51,6 @@ const GROUPS: &[(&str, &[Binding])] = &[
     ("launch", launch::INVENTORY),
     ("print", print::INVENTORY),
     ("session", session::INVENTORY),
-    ("interactive", capabilities::interactive::INVENTORY),
-    ("config", capabilities::config::INVENTORY),
-    ("cli", capabilities::cli::INVENTORY),
     ("extensions", extensions::INVENTORY),
     ("models", models::INVENTORY),
     ("acp", acp::INVENTORY),
@@ -170,6 +164,7 @@ fn unique_inventory_and_command_paths() {
         for op in *ops {
             assert!(ids.insert(op.name), "duplicate {}", op.name);
             assert!(!op.source.is_empty() && !op.usage.is_empty());
+            assert!(op.implemented(), "discovery-only binding {} must not remain", op.name);
             assert_eq!(
                 op.implemented(),
                 op.contract.is_some() ^ op.parameter.is_some(),

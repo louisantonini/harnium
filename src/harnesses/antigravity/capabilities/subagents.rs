@@ -7,7 +7,6 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-const TEST: &str = "tests/antigravity_subagents.py";
 const LIMIT: u64 = 4 * 1024 * 1024;
 const CHILD: Shape = Shape::Object(&[
     ("id", Shape::String),
@@ -40,7 +39,7 @@ fn parent_args() -> Vec<Arg> {
     ]
 }
 
-const fn local(handler: fn(&ArgMatches) -> Result<Output>, scope: &'static str) -> Implementation {
+const fn local(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
     Implementation {
         id: "agy-files",
         interface: "AGY conversation metadata on disk",
@@ -48,7 +47,6 @@ const fn local(handler: fn(&ArgMatches) -> Result<Output>, scope: &'static str) 
         target: Target::Library(handler),
         tested: None,
     }
-    .tested_on("1.5.31", TEST, scope)
 }
 
 fn activity_args() -> Vec<Arg> {
@@ -65,7 +63,7 @@ pub const INVENTORY: &[Binding] = &[
         "subagents.list",
         "List direct children recorded by a parent, including idle agents",
         "AGY 1.5.31 · <parent>/.system_generated/subagents/<child>.json",
-        &local(list, "Direct child ID, registry state and spawn index from an isolated Hydrogen invocation"),
+        &local(list),
     )
     .bind(Contract::read(
         "files subagent list",
@@ -76,7 +74,7 @@ pub const INVENTORY: &[Binding] = &[
         "subagents.activity",
         "Read the latest recorded steps of a registered child without message content",
         "AGY 1.5.31 · <child>/.system_generated/logs/transcript.jsonl",
-        &local(activity, "Parent membership and step metadata from the child's native transcript"),
+        &local(activity),
     )
     .bind(Contract::read(
         "files subagent activity",
@@ -97,7 +95,7 @@ pub const INVENTORY: &[Binding] = &[
             custom: false,
             target: Target::Library(events),
             tested: None,
-        }.tested_on("1.5.31", TEST, "SessionStart, PreInvocation, PostInvocation and Stop records from one Hydrogen child, filtered by root"),
+        },
     )
     .bind(Contract {
         path: "hooks subagent events",

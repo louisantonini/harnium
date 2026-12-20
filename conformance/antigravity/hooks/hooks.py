@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-cli = [Path(sys.argv[1]).resolve(), "antigravity", "--trace=" + sys.argv[2]]
+cli = [Path(sys.argv[1]).resolve(), "antigravity", *([f"--trace={Path(sys.argv[2]).resolve()}"] if len(sys.argv) > 2 else [])]
 
 
 def run(*args, fail=False):

@@ -15,7 +15,7 @@ import time
 import threading
 
 binary = Path(sys.argv[1]).resolve()
-cli = [binary, "antigravity", "--trace=" + sys.argv[2]]
+cli = [binary, "antigravity", *([f"--trace={Path(sys.argv[2]).resolve()}"] if len(sys.argv) > 2 else [])]
 with tempfile.TemporaryDirectory() as home:
     env = dict(PATH=os.environ["PATH"], HOME=home, XDG_CONFIG_HOME=home, XDG_CACHE_HOME=home,
                BROWSER="/usr/bin/false", TERM="xterm-256color")
@@ -24,6 +24,10 @@ with tempfile.TemporaryDirectory() as home:
 
     caps = json.loads(invoke("capabilities").stdout)["result"]
     assert caps["version_match"] and caps["installed_version"] == "1.5.31"
+    assert set(caps["counts"]) == {"commands", "implemented"}
+    assert caps["counts"]["commands"] == len(caps["commands"])
+    assert caps["counts"]["implemented"] == len(caps["reference"])
+    assert all(entry["implemented"] is True for entry in caps["reference"].values())
     assert caps["commands"]["acp session list"] == "acp.session.list"
     assert caps["commands"]["cli acp"] == "launch.acp"
     assert caps["commands"]["cli launch"] == "launch.interactive"
@@ -91,6 +95,9 @@ with tempfile.TemporaryDirectory() as home:
     fake.chmod(0o700)
     env["PATH"] = home
     incompatible = json.loads(invoke("capabilities").stdout)["result"]
-    assert not incompatible["version_match"] and incompatible["counts"]["verified"] == 0
+    assert not incompatible["version_match"] and incompatible["counts"] == caps["counts"]
+    assert incompatible["reference"]["capabilities"]["available"] is True
+    for member in ("instance.terminal.list", "launch.acp", "launch.interactive"):
+        assert incompatible["reference"][member]["available"] is False
     assert invoke("acp", "session", "list", "--project", home).returncode
 print("AGY isolated PTY, ACP handoff, discovery and version guards passed.")

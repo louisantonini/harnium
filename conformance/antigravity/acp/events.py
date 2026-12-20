@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 
-base = [Path(sys.argv[1]).resolve(), "antigravity", "--trace=" + sys.argv[2]]
+base = [Path(sys.argv[1]).resolve(), "antigravity", *([f"--trace={Path(sys.argv[2]).resolve()}"] if len(sys.argv) > 2 else [])]
 cli = [*base, "acp", "turn", "events"]
 with tempfile.TemporaryDirectory() as work:
     root = Path(work).resolve()

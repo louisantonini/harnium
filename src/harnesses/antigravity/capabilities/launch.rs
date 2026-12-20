@@ -9,12 +9,7 @@ pub const INVENTORY: &[Binding] = &[
             Ok(Output::Exec(
                 super::super::interfaces::acp::agy_acp_command("agy"),
             ))
-        }))
-        .tested_on(
-            "1.5.31",
-            "tests/antigravity.py",
-            "ACP initialize over native pipes",
-        ),
+        })),
     )
     .bind(Contract {
         path: "cli acp",
@@ -26,11 +21,7 @@ pub const INVENTORY: &[Binding] = &[
         "launch.interactive",
         "Launch the native interactive interface",
         "agy --help",
-        &Implementation::native(Target::Library(launch)).tested_on(
-            "1.5.31",
-            "tests/antigravity.py",
-            "isolated PTY startup",
-        ),
+        &Implementation::native(Target::Library(launch)),
     )
     .bind(Contract {
         path: "cli launch",
@@ -55,11 +46,7 @@ pub const INVENTORY: &[Binding] = &[
         "account.usage",
         "Read account quota windows and reset times",
         "agy usage",
-        &Implementation::native(Target::Global(usage)).tested_on(
-            "1.5.31",
-            "tests/antigravity_account.py",
-            "authenticated CLI usage output",
-        ),
+        &Implementation::native(Target::Global(usage)),
     )
     .bind(Contract::read(
         "cli usage",
@@ -74,12 +61,6 @@ pub const INVENTORY: &[Binding] = &[
             ])),
         )]),
     )),
-    Binding::discovered(
-        "cli",
-        "launch.prompt-interactive",
-        "Run an initial prompt interactively and continue the session",
-        "agy --help · --prompt-interactive, -i",
-    ),
     Binding::new(
         "launch.model",
         "Select the model for the current CLI session",
@@ -94,30 +75,6 @@ pub const INVENTORY: &[Binding] = &[
         &Implementation::native(Target::Library(launch)),
     )
     .parameter("cli launch", "effort"),
-    Binding::discovered(
-        "cli",
-        "launch.agent",
-        "Select the agent for the current CLI session",
-        "agy --help · --agent",
-    ),
-    Binding::discovered(
-        "cli",
-        "launch.mode",
-        "Set the agent execution mode for the session",
-        "agy --help · --mode",
-    ),
-    Binding::discovered(
-        "cli",
-        "launch.add-dir",
-        "Add a directory to the workspace",
-        "agy --help · --add-dir",
-    ),
-    Binding::discovered(
-        "cli",
-        "launch.dangerously-skip-permissions",
-        "Auto-approve all tool permission requests without prompting",
-        "agy --help · --dangerously-skip-permissions",
-    ),
     Binding::new(
         "launch.sandbox",
         "Run in a sandbox with terminal restrictions enabled",
@@ -125,18 +82,6 @@ pub const INVENTORY: &[Binding] = &[
         &Implementation::native(Target::Library(launch)),
     )
     .parameter("cli launch", "sandbox"),
-    Binding::discovered(
-        "cli",
-        "launch.settings",
-        "Apply ephemeral session-only settings from inline JSON or a file path",
-        "agy --help · --settings",
-    ),
-    Binding::discovered(
-        "cli",
-        "launch.log-file",
-        "Override the CLI log file path",
-        "agy --help · --log-file",
-    ),
 ];
 
 use crate::core::{Implementation, Output, Result, Target, contract::*};

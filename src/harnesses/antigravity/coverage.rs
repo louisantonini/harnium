@@ -6,15 +6,13 @@ use crate::core::{
 };
 use serde_json::{Value, json};
 
-pub const CAPABILITIES: Binding =
-    Binding::new(
-        "capabilities",
-        "Report installed revision, commands and evidence",
-        "agy --version and adapter registry",
-        &Implementation::native(Target::Global(|_| Ok(Output::Json(report(&installed()?)))))
-            .tested_on("1.5.31", "tests/antigravity.py", "version and discovery"),
-    )
-    .bind(Contract::read("capabilities", Vec::new, Shape::Object(&[])));
+pub const CAPABILITIES: Binding = Binding::new(
+    "capabilities",
+    "Report installed revision, commands and availability",
+    "agy --version and adapter registry",
+    &Implementation::native(Target::Global(|_| Ok(Output::Json(report(&installed()?))))),
+)
+.bind(Contract::read("capabilities", Vec::new, Shape::Object(&[])));
 
 fn report(version: &str) -> Value {
     let mut result = inventory::report(NAME, version, TARGET, GROUPS, |op, route| {
@@ -54,41 +52,71 @@ fn report(version: &str) -> Value {
 
 #[cfg(test)]
 mod tests {
+    use super::super::operations;
     use super::*;
 
     #[test]
-    fn inventory_counts_are_provisional() {
+    fn report_exposes_only_implemented_bindings_and_counts() {
         let r = report(TARGET);
-        assert_eq!(r["counts_provisional"], true);
-        let reference = r["reference"].as_object().expect("reference map");
-        assert_eq!(r["counts"]["known"], reference.len());
-    }
+        assert_eq!(r["version_match"], true);
+        assert_eq!(r["harness"], "antigravity");
+        assert_eq!(r["installed_version"], TARGET);
+        assert_eq!(r["reference_version"], TARGET);
 
-    #[test]
-    fn discovery_only_groups_have_stable_sources_and_no_implementations() {
-        let r = report(TARGET);
+        let reference = r["reference"].as_object().expect("reference map");
+        let commands = r["commands"].as_object().expect("commands map");
+        assert_eq!(r["counts"], json!({"commands": commands.len(), "implemented": reference.len()}));
+        assert!(r.get("counts_provisional").is_none());
+        assert!(r.get("hook_checks").is_none());
+        assert!(r.get("checked_hooks").is_none());
+        assert!(r.get("verification_by_access").is_none());
+        assert!(r.get("tested_version").is_none());
+
         for group in ["interactive", "config", "cli"] {
-            let entries = r["reference"]
-                .as_object()
-                .unwrap()
-                .values()
-                .filter(|entry| entry["group"] == group)
-                .collect::<Vec<_>>();
-            assert!(!entries.is_empty());
-            assert_eq!(r["groups"][group], entries.len());
-            assert!(
-                entries
-                    .iter()
-                    .all(|entry| entry["implemented"] == false && entry["verified"] == false)
-            );
+            assert!(r["groups"].get(group).is_none(), "unexpected empty/discovery group {group}");
         }
-        for (name, entry) in r["reference"].as_object().unwrap() {
+        assert_eq!(operations().count(), reference.len());
+
+        for (name, entry) in reference {
+            assert_eq!(entry["implemented"], true, "unimplemented entry {name}");
+            assert!(entry.get("verified").is_none(), "stale verified field on {name}");
+            let route = entry["implementation"].as_object().expect("implementation object");
+            assert!(route.get("tested_version").is_none(), "stale tested_version on {name}");
+            assert!(route.get("test").is_none(), "stale test on {name}");
+            assert!(route.get("scope").is_none(), "stale scope on {name}");
+            assert!(route.get("verified").is_none(), "stale verified on {name}");
             let source = entry["source"].as_str().expect("source string");
             assert!(
                 !source.contains("/private/tmp") && !source.contains("/tmp/"),
                 "unstable temp path in source for {name}: {source}"
             );
         }
-        assert_eq!(report("0.0.0")["counts"]["verified"], 0);
+
+        assert_eq!(r["reference"]["capabilities"]["available"], true);
+        assert_eq!(r["reference"]["launch.interactive"]["available"], true);
+        assert_eq!(
+            r["reference"]["instance.terminal.list"]["available"],
+            cfg!(target_os = "macos")
+        );
+        assert!(r["reference"]["acp.session.list"]["available"].is_null());
+        assert!(r["reference"]["hooks.register.config"]["available"].is_null());
+        assert!(r["reference"]["subagents.list"]["available"].is_null());
+        assert!(r["reference"]["subagents.events"]["available"].is_null());
+        assert!(r["reference"]["account.usage"]["available"].is_null());
+        assert!(r["reference"]["session.conversations.list"]["available"].is_null());
+    }
+
+    #[test]
+    fn incompatible_version_marks_runtime_bindings_unavailable_and_preserves_counts() {
+        let matching = report(TARGET);
+        let mismatch = report("0.0.0");
+        assert_eq!(mismatch["version_match"], false);
+        assert_eq!(mismatch["counts"], matching["counts"]);
+        assert_eq!(mismatch["reference"]["capabilities"]["available"], true);
+        for (name, entry) in mismatch["reference"].as_object().unwrap() {
+            if name != "capabilities" {
+                assert_eq!(entry["available"], false, "{name} must be unavailable on mismatch");
+            }
+        }
     }
 }
