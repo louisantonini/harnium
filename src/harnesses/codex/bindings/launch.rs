@@ -5,10 +5,15 @@ mod policy;
 #[path = "launch_resume.rs"]
 mod resume;
 
+use super::temp_hooks::{
+    build_cli_hook_flags, build_cli_trust_state_flag, on_argument, parse_temp_hooks,
+    resolve_session_flags_trust, trust_hooks_argument,
+};
 use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use clap::Arg;
 #[cfg(test)]
 use serde_json::{Value, json};
+use std::path::Path;
 use std::process::Command;
 
 const CODEX_SUBCOMMANDS: &[&str] = &[
@@ -56,6 +61,8 @@ fn arguments() -> Vec<Arg> {
     let mut args = vec![option("model", "MODEL"), effort::argument()];
     args.extend(resume::arguments());
     args.extend(policy::arguments());
+    args.push(on_argument());
+    args.push(trust_hooks_argument());
     args.push(
         Arg::new("native")
             .last(true)
@@ -110,6 +117,20 @@ pub const CONTROLS: &[Binding] = &[
         "Configure when human approval is required (`on-request`, `never`) via `-a`/`--ask-for-approval` (interactive TUI only; conflicts with `--cloud`, `--approve-for-me`, and bypass)",
         "tui/src/cli.rs#Cli::approval_policy",
     ),
+    LAUNCH.input(
+        "launch.control.on",
+        "on",
+        "Attach a temporary SessionStart or UserPromptSubmit command hook for this session only via sessionFlags (repeatable)",
+        "harnctl derived recipe over -c hooks.<Event>",
+    )
+    .derived(),
+    LAUNCH.input(
+        "launch.control.trust_hooks",
+        "trust-hooks",
+        "Resolve real currentHash via disposable dry app-server and supply session-only hooks.state for requested --on hooks",
+        "harnctl derived recipe over dry hooks/list and -c hooks.state",
+    )
+    .derived(),
 ];
 
 fn parse(args: &[String]) -> Result<clap::ArgMatches> {
@@ -155,6 +176,28 @@ fn config_override_targets_model(raw: &str) -> bool {
         .is_some_and(|(key, _)| key.trim() == "model")
 }
 
+fn config_override_value<'a>(
+    arg: &'a str,
+    flag: &str,
+    inline_val: Option<&'a str>,
+    next_val: Option<&'a str>,
+) -> Option<&'a str> {
+    if matches!(flag, "-c" | "--config") {
+        inline_val.or(next_val)
+    } else if arg.starts_with("-c") && !arg.starts_with("--") {
+        Some(arg[2..].strip_prefix('=').unwrap_or(&arg[2..]))
+    } else {
+        None
+    }
+}
+
+fn config_override_conflicts_with_temp_hooks(raw: &str) -> bool {
+    raw.split_once('=').is_some_and(|(key, _)| {
+        let trimmed = key.trim();
+        trimmed == "hooks" || trimmed.starts_with("hooks.") || trimmed == "bypass_hook_trust"
+    })
+}
+
 fn launch(args: &[String]) -> Result<Command> {
     let matches = parse(args)?;
     let mut cmd = Command::new(super::super::NAME);
@@ -176,10 +219,13 @@ fn launch(args: &[String]) -> Result<Command> {
     let effort = effort::parse(&matches);
     let session = resume::parse_target(&matches)?;
     let policy = policy::parse(&matches);
+    let temp_hooks = parse_temp_hooks(&matches)?;
 
     let mut i = 0;
     let mut saw_positional = false;
     let mut in_image_list = false;
+    let mut dry_cwd: Option<&str> = None;
+    let mut extra_cli_flags: Vec<String> = Vec::new();
     while i < forwarded.len() {
         let arg = forwarded[i];
         if arg == "--" {
@@ -206,6 +252,50 @@ fn launch(args: &[String]) -> Result<Command> {
                 inline_val,
                 forwarded.get(i + 1).copied(),
             )?;
+            if !temp_hooks.hooks.is_empty() {
+                if matches!(
+                    flag,
+                    "--remote" | "--remote-auth-token-env" | "--cloud" | "--env"
+                ) {
+                    return Err(format!(
+                        "unsupported option '{flag}' cannot be combined with temporary --on hooks"
+                    )
+                    .into());
+                }
+                if flag == "--dangerously-bypass-hook-trust" {
+                    return Err(
+                        "--dangerously-bypass-hook-trust cannot be combined with temporary --on hooks"
+                            .into(),
+                    );
+                }
+                if let Some(kv) = config_override_value(
+                    arg,
+                    flag,
+                    inline_val,
+                    forwarded.get(i + 1).copied(),
+                ) {
+                    if config_override_conflicts_with_temp_hooks(kv) {
+                        return Err(
+                            "cannot override hooks or bypass_hook_trust via -c/--config when --on is set"
+                                .into(),
+                        );
+                    }
+                    extra_cli_flags.extend(["-c".to_owned(), kv.to_owned()]);
+                }
+                if matches!(flag, "--enable" | "--disable")
+                    && let Some(val) = inline_val.or_else(|| forwarded.get(i + 1).copied())
+                {
+                    extra_cli_flags.extend([flag.to_owned(), val.to_owned()]);
+                }
+                if flag == "--strict-config" {
+                    extra_cli_flags.push("--strict-config".to_owned());
+                }
+                if matches!(flag, "-C" | "--cd") {
+                    dry_cwd = inline_val.or_else(|| forwarded.get(i + 1).copied());
+                } else if arg.starts_with("-C") && !arg.starts_with("--") {
+                    dry_cwd = Some(arg[2..].strip_prefix('=').unwrap_or(&arg[2..]));
+                }
+            }
             if model.is_some() {
                 if flag == "--model"
                     || flag == "-m"
@@ -268,6 +358,29 @@ fn launch(args: &[String]) -> Result<Command> {
         effort::apply(&mut cmd, level);
     }
     policy::apply(&mut cmd, policy);
+    if !temp_hooks.hooks.is_empty() {
+        let hook_flags = build_cli_hook_flags(&temp_hooks.hooks);
+        cmd.args(&hook_flags);
+        if temp_hooks.trust_hooks {
+            let cwd = match dry_cwd {
+                Some(dir) => {
+                    if dir.trim().is_empty() || dir.chars().any(char::is_control) {
+                        return Err("invalid -C/--cd directory".into());
+                    }
+                    Path::new(dir).canonicalize()?
+                }
+                None => std::env::current_dir()?.canonicalize()?,
+            };
+            let resolved = resolve_session_flags_trust(
+                &cwd,
+                None,
+                &hook_flags,
+                &extra_cli_flags,
+                &temp_hooks.hooks,
+            )?;
+            cmd.args(build_cli_trust_state_flag(&resolved));
+        }
+    }
     cmd.args(forwarded);
     Ok(cmd)
 }
@@ -684,6 +797,88 @@ mod tests {
             "--approval-policy on-request -- --env=env_1",
         ] {
             assert!(launch(&args(raw)).is_err(), "{raw}");
+        }
+    }
+
+    #[test]
+    fn temp_hooks_compose_with_launch_and_reject_unsupported_combinations() {
+        let cmd = launch(&[
+            "--model".into(),
+            "gpt-5.4".into(),
+            "--on".into(),
+            "SessionStart".into(),
+            "echo s1".into(),
+            "--on".into(),
+            "UserPromptSubmit".into(),
+            "echo u1".into(),
+            "--".into(),
+            "--no-daemon".into(),
+            "explain $var".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            cmd.get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            [
+                "--model",
+                "gpt-5.4",
+                "-c",
+                r#"hooks.SessionStart=[{hooks=[{type="command",command="echo s1",timeout=10}]}]"#,
+                "-c",
+                r#"hooks.UserPromptSubmit=[{hooks=[{type="command",command="echo u1",timeout=10}]}]"#,
+                "--no-daemon",
+                "explain $var",
+            ]
+        );
+
+        let prompt_remote = launch(&[
+            "--on".into(),
+            "SessionStart".into(),
+            "echo s1".into(),
+            "--".into(),
+            "--".into(),
+            "--remote".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            prompt_remote
+                .get_args()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            [
+                "-c",
+                r#"hooks.SessionStart=[{hooks=[{type="command",command="echo s1",timeout=10}]}]"#,
+                "--",
+                "--remote",
+            ]
+        );
+
+        let mut receipt = json!({});
+        annotate(
+            &mut receipt,
+            &args("--model gpt-5.4 --on SessionStart s1 -- --no-daemon"),
+        )
+        .unwrap();
+        assert_eq!(
+            receipt["controls"],
+            json!(["launch.control.model", "launch.control.on"])
+        );
+
+        for bad in [
+            "--trust-hooks",
+            "--on PreToolUse s1",
+            "--on SessionStart s1 -- --remote ws://127.0.0.1:9999",
+            "--on SessionStart s1 -- --remote=ws://127.0.0.1:9999",
+            "--on SessionStart s1 -- --remote-auth-token-env TOK",
+            "--on SessionStart s1 -- --cloud",
+            "--on SessionStart s1 -- --env env_1",
+            "--on SessionStart s1 -- --dangerously-bypass-hook-trust",
+            "--on SessionStart s1 -- -c hooks.SessionStart=[]",
+            "--on SessionStart s1 -- --config=hooks.state={}",
+            "--on SessionStart s1 -- -cbypass_hook_trust=true",
+        ] {
+            assert!(launch(&args(bad)).is_err(), "{bad}");
         }
     }
 }

@@ -1,3 +1,7 @@
+use super::temp_hooks::{
+    build_cli_hook_flags, build_cli_trust_state_flag, on_argument, parse_temp_hooks,
+    resolve_session_flags_trust, toml_basic_string, trust_hooks_argument,
+};
 use crate::core::contract::*;
 use crate::core::{Binding, Implementation, Output, Result, Target};
 use clap::Arg;
@@ -51,6 +55,8 @@ fn arguments() -> Vec<Arg> {
             .help("Resume an existing session by explicit UUID"),
         flag("skip-git-repo-check"),
         flag("strict-config"),
+        on_argument(),
+        trust_hooks_argument(),
         positional("PROMPT"),
     ]
 }
@@ -85,6 +91,20 @@ pub const CONTROLS: &[Binding] = &[
         "Set model_instructions_file for non-interactive exec",
         "utils/cli/src/legacy_fields.rs#model_instructions_file",
     ),
+    EXEC.input(
+        "launch.exec.on",
+        "on",
+        "Attach a temporary SessionStart or UserPromptSubmit command hook for this invocation only via sessionFlags (repeatable)",
+        "harnctl derived recipe over -c hooks.<Event>",
+    )
+    .derived(),
+    EXEC.input(
+        "launch.exec.trust_hooks",
+        "trust-hooks",
+        "Resolve real currentHash via disposable dry app-server and supply session-only hooks.state for requested --on hooks",
+        "harnctl derived recipe over dry hooks/list and -c hooks.state",
+    )
+    .derived(),
 ];
 
 #[cfg(test)]
@@ -187,29 +207,6 @@ fn validate_instructions_file(raw: &str) -> Result<String> {
     Ok(resolved.to_owned())
 }
 
-fn toml_basic_string(value: &str) -> String {
-    use std::fmt::Write as _;
-    let mut out = String::with_capacity(value.len() + 2);
-    out.push('"');
-    for ch in value.chars() {
-        match ch {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\u{0008}' => out.push_str("\\b"),
-            '\t' => out.push_str("\\t"),
-            '\n' => out.push_str("\\n"),
-            '\u{000C}' => out.push_str("\\f"),
-            '\r' => out.push_str("\\r"),
-            c if (c as u32) < 0x20 || c == '\u{007F}' => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
 fn build_command_with_target(args: &[String]) -> Result<(Command, Option<String>)> {
     let matches = parse(args)?;
     let prompt = matches
@@ -221,9 +218,13 @@ fn build_command_with_target(args: &[String]) -> Result<(Command, Option<String>
     if resume.as_deref().is_some_and(|id| !super::is_uuid(id)) {
         return Err("expected session UUID for --resume".into());
     }
+    let temp_hooks = parse_temp_hooks(&matches)?;
 
     let mut cmd = Command::new(super::super::NAME);
     cmd.args(["exec", "--json"]);
+
+    let mut dry_cwd: Option<&str> = None;
+    let mut extra_cli_flags: Vec<String> = Vec::new();
 
     if let Some(model) = matches.get_one::<String>("model") {
         validate_model(model)?;
@@ -234,6 +235,7 @@ fn build_command_with_target(args: &[String]) -> Result<(Command, Option<String>
     }
     if let Some(dir) = matches.get_one::<String>("cd") {
         validate_dir(dir)?;
+        dry_cwd = Some(dir.as_str());
         cmd.args(["--cd", dir]);
     }
     if let Some(schema) = matches.get_one::<String>("output-schema") {
@@ -242,17 +244,15 @@ fn build_command_with_target(args: &[String]) -> Result<(Command, Option<String>
     }
     if let Some(instructions) = matches.get_one::<String>("instructions") {
         validate_instructions(instructions)?;
-        cmd.args([
-            "-c",
-            &format!("instructions={}", toml_basic_string(instructions)),
-        ]);
+        let val = format!("instructions={}", toml_basic_string(instructions));
+        cmd.args(["-c", &val]);
+        extra_cli_flags.extend(["-c".to_owned(), val]);
     }
     if let Some(path) = matches.get_one::<String>("instructions-file") {
         let resolved = validate_instructions_file(path)?;
-        cmd.args([
-            "-c",
-            &format!("model_instructions_file={}", toml_basic_string(&resolved)),
-        ]);
+        let val = format!("model_instructions_file={}", toml_basic_string(&resolved));
+        cmd.args(["-c", &val]);
+        extra_cli_flags.extend(["-c".to_owned(), val]);
     }
     if matches.get_flag("ephemeral") {
         cmd.arg("--ephemeral");
@@ -262,6 +262,26 @@ fn build_command_with_target(args: &[String]) -> Result<(Command, Option<String>
     }
     if matches.get_flag("strict-config") {
         cmd.arg("--strict-config");
+        extra_cli_flags.push("--strict-config".to_owned());
+    }
+
+    if !temp_hooks.hooks.is_empty() {
+        let hook_flags = build_cli_hook_flags(&temp_hooks.hooks);
+        cmd.args(&hook_flags);
+        if temp_hooks.trust_hooks {
+            let cwd = match dry_cwd {
+                Some(dir) => Path::new(dir).canonicalize()?,
+                None => std::env::current_dir()?.canonicalize()?,
+            };
+            let resolved = resolve_session_flags_trust(
+                &cwd,
+                None,
+                &hook_flags,
+                &extra_cli_flags,
+                &temp_hooks.hooks,
+            )?;
+            cmd.args(build_cli_trust_state_flag(&resolved));
+        }
     }
 
     if let Some(ref session_id) = resume {
@@ -840,5 +860,50 @@ mod tests {
         assert!(validate_resumed_thread_id(&json!({"thread_id": upper}), id).is_ok());
         assert!(validate_resumed_thread_id(&json!({"thread_id": other}), id).is_err());
         assert!(validate_resumed_thread_id(&json!({}), id).is_err());
+    }
+
+    #[test]
+    fn temp_hooks_emit_session_flags_without_modifying_prompt_and_validate_inputs() {
+        let cmd = build_command(&s(&[
+            "--on",
+            "SessionStart",
+            "echo s1",
+            "--on",
+            "UserPromptSubmit",
+            "echo u1",
+            "original prompt",
+        ]))
+        .unwrap();
+        let argv: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(
+            argv,
+            vec![
+                "exec",
+                "--json",
+                "-c",
+                r#"hooks.SessionStart=[{hooks=[{type="command",command="echo s1",timeout=10}]}]"#,
+                "-c",
+                r#"hooks.UserPromptSubmit=[{hooks=[{type="command",command="echo u1",timeout=10}]}]"#,
+                "--",
+                "original prompt",
+            ]
+        );
+
+        let mut receipt = json!({"binding": "launch.exec"});
+        annotate(
+            &mut receipt,
+            &s(&["--on", "SessionStart", "echo s1", "original prompt"]),
+        )
+        .unwrap();
+        assert_eq!(receipt["controls"], json!(["launch.exec.on"]));
+
+        for bad in [
+            s(&["--trust-hooks", "hi"]),
+            s(&["--on", "PreToolUse", "echo no", "hi"]),
+            s(&["--on", "SessionStart", "  ", "hi"]),
+            s(&["--on", "UserPromptSubmit", "echo\nbad", "hi"]),
+        ] {
+            assert!(build_command(&bad).is_err(), "{bad:?}");
+        }
     }
 }

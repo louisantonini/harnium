@@ -9,6 +9,7 @@ mod events_stream;
 mod permissions_daemon;
 mod status;
 mod subagents_activity;
+mod temp_hooks;
 mod token_usage;
 mod turn;
 mod turn_daemon;

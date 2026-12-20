@@ -44,6 +44,7 @@ pub const INTERFACES: &[Interface] = &[
             bindings::user_input::BINDINGS,
             bindings::hooks::BINDINGS,
             bindings::session_read::BINDINGS,
+            bindings::session_start::BINDINGS,
             bindings::history::BINDINGS,
             bindings::daemon::BINDINGS,
             bindings::token_usage::BINDINGS,
@@ -109,6 +110,8 @@ pub fn execute(
                 bindings::turn::validate_args(selector, parsed)?;
             } else if bindings::turn_start::handles(selector) {
                 bindings::turn_start::validate_args(selector, parsed)?;
+            } else if bindings::session_start::handles(selector) {
+                bindings::session_start::validate_args(selector, parsed)?;
             } else if bindings::compact::handles(selector) {
                 bindings::compact::validate_args(selector, parsed)?;
             } else if bindings::user_input::handles(selector) {
@@ -185,6 +188,8 @@ pub fn execute(
                 bindings::turn::execute(&mut client, selector, parsed)
             } else if bindings::turn_start::handles(selector) {
                 bindings::turn_start::execute(&mut client, selector, parsed)
+            } else if bindings::session_start::handles(selector) {
+                bindings::session_start::execute(&mut client, selector, parsed)
             } else if bindings::compact::handles(selector) {
                 bindings::compact::execute(&mut client, selector, parsed)
             } else if bindings::user_input::handles(selector) {
