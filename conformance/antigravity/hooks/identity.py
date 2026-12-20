@@ -11,15 +11,43 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
+
+from handoff import terminal
 
 cli = [Path(sys.argv[1]).resolve(), "antigravity", *([f"--trace={Path(sys.argv[2]).resolve()}"] if len(sys.argv) > 2 else [])]
-env = dict(os.environ, BROWSER="/usr/bin/false")
+env = dict(os.environ, BROWSER="/usr/bin/false", TERM="xterm-256color")
 
 
 def run(*args):
     result = subprocess.run([*cli, *args], cwd=project, env=env, stdin=subprocess.DEVNULL,
                             capture_output=True, check=True, timeout=30)
     return json.loads(result.stdout)["result"]
+
+
+def open_conversations(pid):
+    fields = subprocess.check_output(["/usr/sbin/lsof", "-nP", "-p", str(pid), "-Ffn"],
+                                     text=True, timeout=5).splitlines()
+    ids = set()
+    numeric = False
+    for field in fields:
+        if field.startswith("f"):
+            numeric = field[1:].isdigit()
+        elif numeric and field.startswith("n"):
+            path = Path(field[1:])
+            if path.parent.name == "presence" and path.suffix == ".lock":
+                ids.add(str(uuid.UUID(path.stem)))
+    return ids
+
+
+def check_identity(proc, sid):
+    deadline = time.monotonic() + 8
+    while sid not in (expected := open_conversations(proc.pid)):
+        assert proc.poll() is None and time.monotonic() < deadline
+        time.sleep(0.1)
+    instances = run("process", "instance", "list", "--project", project)["instances"]
+    instance, = [row for row in instances if row["pid"] == proc.pid]
+    assert sorted(instance["conversation_ids"]) == sorted(expected)
 
 
 with tempfile.TemporaryDirectory() as work:
@@ -64,13 +92,13 @@ print("{}")
             assert [r[0] for r in before] == ["SessionStart", "PreInvocation"]
             sid = before[0][2]
             assert sid and all(row[1:3] == [proc.pid, sid] for row in before)
-            instances = run("process", "instance", "list", "--project", project)["instances"]
-            assert any(row["pid"] == proc.pid for row in instances)
+            check_identity(proc, sid)
             (root / "release").touch()
             out, err = proc.communicate(timeout=50)
             assert proc.returncode == 0 and out.strip() == token, err
         finally:
             proc.kill()
+    assert not run("process", "instance", "list", "--project", project)["instances"]
     rows = events()
     assert [r[0] for r in rows] == ["SessionStart", "PreInvocation", "PostInvocation", "Stop"]
     assert all(row[1:3] == [proc.pid, sid] for row in rows)
@@ -78,3 +106,5 @@ print("{}")
     replay = run("acp", "session", "load", "--project", project, "--session", sid)
     assert replay["session_id"] == sid and prompt in replay["user_text"]
     assert replay["agent_text"].strip() == token
+    with terminal(cli, env, project, "--resume", sid, "--model", "gemini-4-hydrogen", "--effort", "low") as resumed:
+        check_identity(resumed, sid)

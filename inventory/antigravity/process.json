@@ -1,6 +1,6 @@
 {
   "instance.terminal.list": {
-    "source": "macOS lsof cwd and ps uid, tty and executable name",
-    "description": "List same-user AGY processes with or without a terminal in the exact working directory (macOS)"
+    "source": "macOS ps uid/tty/comm and lsof cwd plus open antigravity-cli/presence/<UUID>.lock files",
+    "description": "List same-user AGY processes in the exact working directory and conversation IDs observed on open presence files (macOS)"
   }
 }

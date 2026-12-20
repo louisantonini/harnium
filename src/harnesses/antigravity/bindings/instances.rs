@@ -1,5 +1,6 @@
 use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use serde_json::json;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
@@ -8,12 +9,16 @@ const INSTANCE: Shape = Shape::Object(&[
     ("terminal", Shape::Nullable(&Shape::String)),
     ("project", Shape::String),
     ("attachable", Shape::Boolean),
+    (
+        "conversation_ids",
+        Shape::Nullable(&Shape::Array(&Shape::String)),
+    ),
 ]);
 
 pub const DISCOVER: Binding = Binding::new(
     "instance.terminal.list",
-    "List same-user AGY processes with or without a terminal in the exact working directory (macOS)",
-    "macOS lsof cwd and ps uid, tty and executable name",
+    "List same-user AGY processes in the exact working directory and conversation IDs observed on open presence files (macOS)",
+    "macOS ps uid/tty/comm and lsof cwd plus open antigravity-cli/presence/<UUID>.lock files",
     &Implementation {
         id: "terminal-process",
         interface: "lsof and ps",
@@ -26,6 +31,34 @@ pub const DISCOVER: Binding = Binding::new(
     || vec![option("project", "DIR").required(true)],
     Shape::Object(&[("instances", Shape::Array(&INSTANCE))]),
 ));
+
+fn presence_ids(fields: &[u8]) -> BTreeSet<String> {
+    let mut ids = BTreeSet::new();
+    let mut numeric = false;
+    for field in fields.split(|b| *b == 0) {
+        let field = field.strip_prefix(b"\n").unwrap_or(field);
+        if let Some(fd) = field.strip_prefix(b"f") {
+            numeric = !fd.is_empty() && fd.iter().all(u8::is_ascii_digit);
+        } else if numeric && let Some(name) = field.strip_prefix(b"n") {
+            let Ok(name) = std::str::from_utf8(name) else {
+                continue;
+            };
+            let path = Path::new(name);
+            if path
+                .parent()
+                .is_some_and(|p| p.ends_with("antigravity-cli/presence"))
+                && let Some(id) = path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .and_then(|s| s.strip_suffix(".lock"))
+                && super::valid_id(id)
+            {
+                ids.insert(id.to_ascii_lowercase());
+            }
+        }
+    }
+    ids
+}
 
 fn discover(m: &clap::ArgMatches) -> Result<Output> {
     if !cfg!(target_os = "macos") {
@@ -83,7 +116,44 @@ fn discover(m: &clap::ArgMatches) -> Result<Output> {
         ) {
             continue;
         }
-        instances.push(json!({"pid":pid,"terminal":tty,"project":project,"attachable":false}));
+        let files = Command::new("/usr/sbin/lsof")
+            .args([
+                "-nP",
+                "-a",
+                "-u",
+                &uid,
+                "-p",
+                &pid.to_string(),
+                "-c",
+                "/^(agy|antigravity)$/",
+                "-F0fn",
+            ])
+            .output()?;
+        let ids = files.status.success().then(|| presence_ids(&files.stdout));
+        instances.push(json!({
+            "pid":pid, "terminal":tty, "project":project, "attachable":false, "conversation_ids":ids,
+        }));
     }
     Ok(Output::Json(json!({"instances":instances})))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_open_presence_files_identify_conversations() {
+        let a = "11111111-aaaa-4444-8888-111111111111";
+        let b = "22222222-bbbb-4444-8888-222222222222";
+        let dir = "/home/with spaces/.gemini/antigravity-cli/presence";
+        let fields = format!(
+            "p123\0\nfcwd\0n{dir}/{a}.lock\0\nf2\0n/other/presence/{a}.lock\0\nf3\0n{dir}/invalid.lock\0"
+        );
+        assert!(presence_ids(fields.as_bytes()).is_empty());
+        let fields = format!("f4\0n{dir}/{b}.lock\0\nf5\0n{dir}/{a}.lock\0\nf6\0n{dir}/{b}.lock\0");
+        assert_eq!(
+            presence_ids(fields.as_bytes()),
+            BTreeSet::from([a.to_owned(), b.to_owned()])
+        );
+    }
 }

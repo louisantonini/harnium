@@ -25,11 +25,13 @@ with tempfile.TemporaryDirectory() as home:
 
     assert not terminals(home)
     with acp(cli, env, home) as proc:
-        assert terminals(home) == [dict(pid=proc.pid, project=str(Path(home).resolve()), terminal=None, attachable=False)]
+        assert terminals(home) == [dict(pid=proc.pid, project=str(Path(home).resolve()),
+                                        terminal=None, attachable=False, conversation_ids=[])]
     with terminal(cli, env, home) as proc:
         rows = terminals(home)
         assert len(rows) == 1 and rows[0]["pid"] == proc.pid and not rows[0]["attachable"], rows
         assert rows[0]["project"] == str(Path(home).resolve())
+        assert rows[0]["conversation_ids"] == []
         child = Path(home) / "nested"
         child.mkdir()
         assert not terminals(child)

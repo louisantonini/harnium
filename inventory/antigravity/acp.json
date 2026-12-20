@@ -72,8 +72,8 @@
     "description": "Create an ACP session in a disposable connection. Empty sessions may not persist"
   },
   "acp.session.resume": {
-    "source": "agy acp · initialize.agentCapabilities.sessionCapabilities.resume",
-    "description": "Resume a session by ID without replaying history"
+    "source": "agy acp · session/resume · configOptions[].currentValue, models.currentModelId",
+    "description": "Resume by ID without replaying history. The response reports model, thought level and mode for the new connection."
   },
   "acp.session.set-model": {
     "source": "agy acp · session/set_model",

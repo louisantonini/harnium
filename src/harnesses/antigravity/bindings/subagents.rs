@@ -108,21 +108,10 @@ pub const HOOKS: &[Binding] = &[
     }),
 ];
 
-fn valid_id(id: &str) -> bool {
-    id.len() == 36
-        && id.bytes().enumerate().all(|(i, b)| {
-            if matches!(i, 8 | 13 | 18 | 23) {
-                b == b'-'
-            } else {
-                b.is_ascii_hexdigit()
-            }
-        })
-}
-
 fn id<'a>(m: &'a ArgMatches, k: &str) -> Result<&'a str> {
     m.get_one::<String>(k)
         .map(String::as_str)
-        .filter(|s| valid_id(s))
+        .filter(|s| super::valid_id(s))
         .ok_or_else(|| format!("invalid --{k} conversation ID").into())
 }
 
@@ -193,7 +182,7 @@ fn list(m: &ArgMatches) -> Result<Output> {
                 let child = path
                     .file_stem()
                     .and_then(|s| s.to_str())
-                    .filter(|s| valid_id(s))
+                    .filter(|s| super::valid_id(s))
                     .ok_or("invalid child filename")?;
                 if children.len() >= 4096 {
                     return Err("too many subagent records".into());
@@ -265,7 +254,7 @@ fn project_event(root: &str, v: &Value) -> Result<Option<Value>> {
     }
     let child = v["conversationId"]
         .as_str()
-        .filter(|s| valid_id(s))
+        .filter(|s| super::valid_id(s))
         .ok_or("invalid child ID")?;
     let name = match v["hookEventName"].as_str() {
         Some(name @ ("SessionStart" | "PreInvocation" | "PostInvocation" | "Stop")) => name,
