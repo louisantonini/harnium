@@ -1,6 +1,6 @@
 """Verify native PreCompact manual compaction interception (veto vs allow) in an isolated interactive PTY fixture."""
 
-EVENTS = ['hook.PreCompact']
+EVENTS = ['hook.PreCompact', 'hook.PostCompact']
 
 import fcntl
 import json

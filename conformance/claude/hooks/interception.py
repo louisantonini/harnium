@@ -34,12 +34,15 @@ assert event["hook_event_name"] == "UserPromptSubmit"
 assert Path(event["cwd"]).resolve() == Path.cwd()
 prompt = event["prompt"]
 (Path.cwd() / "prompt.seen").write_text(prompt)
-if prompt == "block-probe":
+if prompt == "context-probe":
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                             "additionalContext": "prompt-delivery-marker"}}))
+elif prompt == "block-probe":
     print(json.dumps({"decision": "block", "reason": "fixture-prompt-veto"}))
 """)
     hook.chmod(0o700)
     seen = home / "prompt.seen"
-    for prompt in ("allow-probe", "block-probe"):
+    for prompt in ("allow-probe", "context-probe", "block-probe"):
         requests.clear()
         if seen.exists():
             seen.unlink()
@@ -53,8 +56,9 @@ if prompt == "block-probe":
             assert "fixture-prompt-veto" in result.stdout and "local-ok" not in result.stdout, result.stdout
         else:
             assert "local-ok" in result.stdout, (result.stderr, result.stdout)
-            assert any(prompt in json.dumps(r.get("messages", [])) for r in requests), requests
-    print("UserPromptSubmit allowed the control prompt and blocked the second prompt before model request.")
+            inputs = [json.dumps(r.get("messages", [])) for r in requests if prompt in json.dumps(r.get("messages", []))]
+            assert inputs and all(("prompt-delivery-marker" in body) == (prompt == "context-probe") for body in inputs)
+    print("UserPromptSubmit verified control, context delivery and veto.")
 
 
 def check(home, server):

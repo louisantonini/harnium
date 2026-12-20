@@ -11,7 +11,7 @@ import threading
 
 sys.dont_write_bytecode = True
 
-EVENTS = ["hooks.user_prompt_submit.veto"]
+EVENTS = ["hooks.session_start.inject_context", "hooks.user_prompt_submit.inject_context", "hooks.user_prompt_submit.veto"]
 EXPECTED_VERSION = "codex-cli " + os.environ["HARNCTL_TARGET_REVISION"]
 TIMEOUT_SEC = 25
 
@@ -197,6 +197,9 @@ with Path({json.dumps(str(prompt_log))}).open("a", encoding="utf-8") as handle:
     handle.write(json.dumps(event) + "\\n")
 if event["prompt"] == "block-probe":
     print(json.dumps({{"decision": "block", "reason": "fixture-prompt-veto"}}))
+else:
+    print(json.dumps({{"hookSpecificOutput": {{"hookEventName": "UserPromptSubmit",
+                                              "additionalContext": "prompt-only-marker"}}}}))
 """,
         encoding="utf-8",
     )
@@ -388,7 +391,8 @@ def check(root, server):
             allow_requests = list(server.requests)
             server.requests.clear()
         assert len(allow_requests) == 1, allow_requests
-        request_blob = json.dumps(allow_requests[0])
+        request_blob = json.dumps(allow_requests[0]["input"])
+        assert "prompt-only-marker" in request_blob
         assert "allow-probe" in request_blob, allow_requests[0]
         assert "session-start-context-probe" in request_blob, allow_requests[0]
         assert any("local-ok" in text for text in assistant_texts(allow_events)), allow_events
@@ -497,6 +501,7 @@ if __name__ == "__main__":
         try:
             check(Path(tmp).resolve(), server)
             with Path(sys.argv[2]).open("a") as trace:
-                print(json.dumps(dict(harness="codex", namespace="hooks", event="hooks.user_prompt_submit.veto")), file=trace)
+                for event in EVENTS:
+                    print(json.dumps(dict(harness="codex", namespace="hooks", event=event)), file=trace)
         finally:
             server.shutdown()
