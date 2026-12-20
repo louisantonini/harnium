@@ -59,7 +59,7 @@ Claude’s interactive runtime controls require a compatible inspector enabled a
 
 ## Design
 
-![harnctl architecture and verification](architecture.svg)
+![A caller sends a command to harnctl. Its Codex adapter requests skills/list from the App Server and returns the skill data as JSON.](architecture.svg)
 
 harnctl launches harnesses, discovers and controls instances, and observes or intercepts lifecycle events. Callers own policy, coordination and persistent application state.
 

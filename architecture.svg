@@ -1,56 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="286" viewBox="0 0 900 286" role="img" aria-labelledby="title description">
-  <title id="title">harnctl architecture</title>
-  <desc id="description">The CLI selects a binding. The adapter calls the harness. Inventory supplies build pins. Tests check software behavior, native fidelity and cleanup.</desc>
-  <defs>
-    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse">
-      <path d="M0 0 7 3.5 0 7Z" fill="#42566e"/>
-    </marker>
-    <style>
-      text { font: 16px -apple-system, BlinkMacSystemFont, Arial, sans-serif; fill: #42566e; text-anchor: middle }
-      .name { font-weight: 700; font-size: 19px; fill: #132d47 }
-      .label { font-weight: 600; fill: #08665e }
-      .box { fill: white; stroke: #b6c5d3 }
-      .flow { fill: none; stroke: #42566e; stroke-width: 1.8; marker-end: url(#arrow) }
-    </style>
-  </defs>
-  <rect width="900" height="286" rx="14" fill="#f6f8fb"/>
-  <rect x="198" y="16" width="504" height="134" rx="12" fill="#def3ef" stroke="#76b8ae"/>
-  <text class="label" x="450" y="43">harnctl · Rust executable</text>
-  <g class="box">
-    <rect x="18" y="58" width="142" height="76" rx="9"/>
-    <rect x="216" y="58" width="206" height="76" rx="9"/>
-    <rect x="478" y="58" width="206" height="76" rx="9"/>
-    <rect x="740" y="58" width="142" height="76" rx="9"/>
-    <rect x="18" y="206" width="204" height="62" rx="9"/>
-    <rect x="238" y="206" width="204" height="62" rx="9"/>
-    <rect x="458" y="206" width="204" height="62" rx="9"/>
-    <rect x="678" y="206" width="204" height="62" rx="9"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="360" viewBox="0 0 960 360" role="img" aria-labelledby="title description">
+  <title id="title">How harnctl lists Codex skills</title>
+  <desc id="description">
+    A script sends a command to harnctl. The CLI selects a binding and the Codex adapter sends skills/list to a separate Codex App Server.
+    The adapter checks the response and harnctl returns JSON to the script. Build inputs and tests are separate from this exchange.
+  </desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, Arial, sans-serif; font-size: 16px; fill: #384e66 }
+    .heading { font-size: 21px; font-weight: 700; fill: #112d46 }
+    .code { font-family: Menlo, Consolas, monospace; font-size: 16px }
+    .request { fill: #006858; font-weight: 600 }
+    .reply { fill: #3055a2; font-weight: 600 }
+    .label { font-weight: 700; fill: #193952 }
+  </style>
+  <rect width="960" height="360" rx="14" fill="#f5f8fc"/>
+  <rect x="20" y="18" width="920" height="48" rx="9" fill="#132d46"/>
+  <text class="code" x="40" y="48" style="fill:#89e5cf">$</text>
+  <text class="code" x="64" y="48" style="fill:#fff">harnctl codex app-server skills list --project "$PWD"</text>
+
+  <g text-anchor="middle">
+    <rect x="20" y="88" width="154" height="132" rx="10" fill="white" stroke="#adbfce"/>
+    <text class="heading" x="97" y="147">Caller</text>
+    <text x="97" y="174">Shell or app</text>
+
+    <rect x="326" y="88" width="308" height="132" rx="10" fill="#e1f6ef" stroke="#60aa99"/>
+    <text class="heading" x="480" y="126">harnctl</text>
+    <text x="480" y="159">The CLI selects the binding.</text>
+    <text x="480" y="184">The adapter calls Codex.</text>
+
+    <rect x="786" y="88" width="154" height="132" rx="10" fill="white" stroke="#adbfce"/>
+    <text class="heading" x="863" y="147">Codex</text>
+    <text x="863" y="174">App Server</text>
+
+    <g class="request">
+      <path d="M174 131H312V125L326 132L312 139V133H174Z M634 131H772V125L786 132L772 139V133H634Z"/>
+      <text class="request" x="250" y="118">Command</text>
+      <text class="code request" x="710" y="118">skills/list</text>
+    </g>
+    <g class="reply">
+      <path d="M326 195H188V189L174 196L188 203V197H326Z M786 195H648V189L634 196L648 203V197H786Z"/>
+      <text class="reply" x="250" y="182">JSON result</text>
+      <text class="reply" x="710" y="182">Skill data</text>
+    </g>
   </g>
-  <g class="flow" marker-start="url(#arrow)">
-    <path d="M165 96H211"/>
-    <path d="M427 96H473"/>
-    <path d="M689 96H735"/>
+
+  <path d="M20 244H940" stroke="#c6d3e1"/>
+  <text class="label" x="24" y="274">Build and verification</text>
+  <g transform="translate(24 305)">
+    <text class="label">Inventory</text>
+    <text y="25">Contracts and versions</text>
+    <text class="label" x="222">Software tests</text>
+    <text x="222" y="25">harnctl behavior</text>
+    <text class="label" x="460">Conformance</text>
+    <text x="460" y="25">Fidelity to the harness</text>
+    <text class="label" x="702">Cleanup</text>
+    <text x="702" y="25">Unintended residue</text>
   </g>
-  <text class="name" x="89" y="90">Caller</text>
-  <text x="89" y="114">Command</text>
-  <text class="name" x="319" y="90">CLI</text>
-  <text x="319" y="114">Binding selection</text>
-  <text class="name" x="581" y="90">Compiled adapter</text>
-  <text x="581" y="114">Access mechanism</text>
-  <text class="name" x="811" y="90">Harness</text>
-  <text x="811" y="114">Native interface</text>
-  <g class="flow" stroke-dasharray="5 4">
-    <path d="M120 206V178H252V155"/>
-    <path d="M340 206V155"/>
-    <path d="M560 206V155"/>
-    <path d="M780 206V178H648V155"/>
-  </g>
-  <text class="name" x="120" y="232">Inventory</text>
-  <text x="120" y="254">Build pins</text>
-  <text class="name" x="340" y="232">Software tests</text>
-  <text x="340" y="254">harnctl behavior</text>
-  <text class="name" x="560" y="232">Conformance</text>
-  <text x="560" y="254">Native behavior</text>
-  <text class="name" x="780" y="232">Cleanup</text>
-  <text x="780" y="254">Unintended residue</text>
 </svg>
