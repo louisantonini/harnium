@@ -9,11 +9,11 @@ harnctl owns its CLI and bindings. Harnesses own their native contracts. Callers
 - Keep invocations stateless. Keep inspection read-only. Make targets and persistent effects explicit. Run persistent processes only when the interface requires them.
 - Preserve native contracts and guarantees. Expose overlapping interfaces separately so callers can choose.
 - Prefer provider interfaces. Limit custom instrumentation to gaps, with an explicit target and lifetime and no permanent setup.
-- Compile adapters into the executable. Keep inventory and verification tools outside it.
+- Compile bindings and their implementations into the executable. Keep inventory and verification tools outside it.
 
 ## Interfaces, bindings and receipts
 
-An interface groups operations under one contract. The `adapter` interface belongs to harnctl. The `process` interface exposes host process inspection and control.
+An interface groups operations under one contract. `discovery` is harnctl’s own interface containing the `bindings` command. The `process` interface exposes host process inspection and control.
 
 A binding exposes an operation or command parameter. Its ID is local to the harness and interface. Parameters inherit the parent command’s implementation.
 

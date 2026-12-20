@@ -37,11 +37,11 @@ class Correspondence(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     discover("example", members, root)
 
-    def test_host_and_adapter_interfaces_cannot_enter_inventory(self):
+    def test_host_and_discovery_interfaces_cannot_enter_inventory(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             (root / "target.json").write_text('{"revision":"1","platform":"test","complete":false}')
-            for name in ("adapter", "process"):
+            for name in ("discovery", "process"):
                 path = root / f"{name}.json"
                 path.write_text('{}')
                 with self.assertRaisesRegex(ValueError, "non-harness"):

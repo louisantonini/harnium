@@ -11,7 +11,7 @@ type Execute = fn(
     Option<&clap::ArgMatches>,
 ) -> Result<Output>;
 
-struct Adapter {
+struct Harness {
     name: &'static str,
     summary: &'static str,
     help: &'static str,
@@ -19,24 +19,24 @@ struct Adapter {
     execute: Execute,
 }
 
-const ADAPTERS: &[Adapter] = &[
-    Adapter {
+const HARNESSES: &[Harness] = &[
+    Harness {
         name: claude::NAME,
-        summary: "Claude Code adapter",
+        summary: "Claude Code harness",
         help: claude::HELP,
         interfaces: claude::INTERFACES,
         execute: claude::execute,
     },
-    Adapter {
+    Harness {
         name: codex::NAME,
-        summary: "Codex CLI adapter",
+        summary: "Codex CLI harness",
         help: codex::HELP,
         interfaces: codex::INTERFACES,
         execute: codex::execute,
     },
-    Adapter {
+    Harness {
         name: antigravity::NAME,
-        summary: "Antigravity CLI adapter",
+        summary: "Antigravity CLI harness",
         help: antigravity::HELP,
         interfaces: antigravity::INTERFACES,
         execute: antigravity::execute,
@@ -46,16 +46,16 @@ const ADAPTERS: &[Adapter] = &[
 fn root_help() -> Result<()> {
     println!("harnctl <HARNESS> [--trace[=PATH]] COMMAND\n");
     println!("Harnesses:");
-    for adapter in ADAPTERS {
-        println!("  {:12} {}", adapter.name, adapter.summary);
+    for harness in HARNESSES {
+        println!("  {:12} {}", harness.name, harness.summary);
     }
     println!("\nRun `harnctl <HARNESS> --help` for harness commands.");
     Ok(())
 }
 
-fn harness_help(adapter: &Adapter, prefix: &[String]) -> Result<()> {
+fn harness_help(harness: &Harness, prefix: &[String]) -> Result<()> {
     let mut found = false;
-    for op in adapter.interfaces.iter().flat_map(Interface::bindings) {
+    for op in harness.interfaces.iter().flat_map(Interface::bindings) {
         let Some(spec) = op.contract else { continue };
         if !spec
             .path
@@ -66,7 +66,7 @@ fn harness_help(adapter: &Adapter, prefix: &[String]) -> Result<()> {
             continue;
         }
         if !found {
-            println!("harnctl {} [--trace[=PATH]] COMMAND\n", adapter.name);
+            println!("harnctl {} [--trace[=PATH]] COMMAND\n", harness.name);
             found = true;
         }
         println!(
@@ -83,23 +83,23 @@ fn harness_help(adapter: &Adapter, prefix: &[String]) -> Result<()> {
     if !found {
         return Err("unknown interface or command".into());
     }
-    if !adapter.help.is_empty() {
-        println!("\n{}", adapter.help);
+    if !harness.help.is_empty() {
+        println!("\n{}", harness.help);
     }
     Ok(())
 }
 
 pub fn run() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let (adapter, rest) = match args.as_slice() {
+    let (harness, rest) = match args.as_slice() {
         [] => return root_help(),
         [flag] if flag == "--help" => return root_help(),
         [name, rest @ ..] => {
-            let adapter = ADAPTERS
+            let harness = HARNESSES
                 .iter()
-                .find(|a| a.name == name)
+                .find(|h| h.name == name)
                 .ok_or("unknown harness, see harnctl --help")?;
-            (adapter, rest)
+            (harness, rest)
         }
     };
     let trace: Option<Box<dyn std::io::Write>> = match rest.first().map(String::as_str) {
@@ -111,9 +111,9 @@ pub fn run() -> Result<()> {
     };
     let rest = &rest[usize::from(trace.is_some())..];
     if rest.is_empty() || rest[0] == "--help" {
-        return harness_help(adapter, &[]);
+        return harness_help(harness, &[]);
     }
-    let Some((interface, op, spec)) = adapter
+    let Some((interface, op, spec)) = harness
         .interfaces
         .iter()
         .find(|i| i.accepts(&rest[0]))
@@ -131,9 +131,9 @@ pub fn run() -> Result<()> {
         if let [prefix @ .., flag] = rest
             && flag == "--help"
         {
-            return harness_help(adapter, prefix);
+            return harness_help(harness, prefix);
         }
-        return Err(format!("unknown command, see harnctl {} --help", adapter.name).into());
+        return Err(format!("unknown command, see harnctl {} --help", harness.name).into());
     };
     let params = &rest[spec.path.split_whitespace().count()..];
     let mut parser = spec.parser().about(
@@ -157,7 +157,7 @@ pub fn run() -> Result<()> {
         }
         Err(e) => return Err(e.into()),
     };
-    match (adapter.execute)(interface, op, params, trace, Some(&matches))? {
+    match (harness.execute)(interface, op, params, trace, Some(&matches))? {
         Output::Json(value) => {
             println!("{}", serde_json::to_string_pretty(&value)?);
             Ok(())
@@ -174,9 +174,9 @@ mod tests {
 
     #[test]
     fn every_callable_binding_has_a_unique_path_or_a_declared_input() {
-        for adapter in ADAPTERS {
+        for harness in HARNESSES {
             let mut namespaces = std::collections::BTreeSet::new();
-            for interface in adapter.interfaces {
+            for interface in harness.interfaces {
                 assert!(namespaces.insert(interface.name));
                 let mut names = std::collections::BTreeSet::new();
                 let mut inputs = std::collections::BTreeSet::new();
@@ -186,7 +186,7 @@ mod tests {
                         binding.namespace(),
                         interface.name,
                         "{} {}",
-                        adapter.name,
+                        harness.name,
                         binding.name
                     );
                     assert!(names.insert(binding.name));
@@ -211,7 +211,7 @@ mod tests {
                         assert!(
                             parser.get_arguments().any(|arg| arg.get_id() == name),
                             "missing {name} on {} {parent}",
-                            adapter.name
+                            harness.name
                         );
                     }
                 }

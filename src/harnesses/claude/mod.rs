@@ -17,7 +17,7 @@ pub const PRINT_SUPERVISOR: crate::core::supervisor::SupervisorSpec =
 use crate::core::{Interface, Revision};
 const RUNTIME_REVISION: Revision = Revision::ExactCli(TARGET);
 pub const INTERFACES: &[Interface] = &[
-    Interface::new("adapter", Revision::Unchecked, &[&[discovery::DISCOVERY]]),
+    Interface::new("discovery", Revision::Unchecked, &[&[discovery::DISCOVERY]]),
     Interface::new(
         "cli",
         Revision::Unchecked,
@@ -202,7 +202,7 @@ pub fn execute(
             }
             handle(options)
         }
-        Target::Global(handle) if interface.name == "adapter" => handle(target_args),
+        Target::Global(handle) if interface.name == "discovery" => handle(target_args),
         Target::Global(handle) => handle(args),
         Target::Socket(selector) => {
             let (target, path) = resolve(target_args)?;

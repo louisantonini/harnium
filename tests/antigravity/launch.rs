@@ -260,7 +260,7 @@ fn bindings_marks_parameter_controls_unavailable_on_version_mismatch() {
     let matching = Fixture::new("1.5.31").run(&["antigravity", "bindings"]);
     let expected: Value = serde_json::from_slice(&matching.stdout).unwrap();
     assert_eq!(caps["counts"], expected["result"]["counts"]);
-    assert_eq!(caps["interfaces"]["adapter"]["bindings"]["available"], true);
+    assert_eq!(caps["interfaces"]["discovery"]["bindings"]["available"], true);
     assert_eq!(
         caps["interfaces"]["process"]["instance.terminal.list"]["available"],
         false
@@ -542,14 +542,14 @@ fn bindings_help_and_invalid_paths_cover_all_interface_prefixes() {
     let root_text = stdout_str(&root_help);
     for (path, id) in commands {
         assert_eq!(
-            caps["interfaces"][path.split_once(' ').map_or("adapter", |(ns, _)| ns)]
+            caps["interfaces"][path.split_once(' ').map_or("discovery", |(ns, _)| ns)]
                 [id.as_str().unwrap()]["command"],
             path.as_str()
         );
         assert!(root_text.contains(path), "root help missing {path}");
     }
     for (namespace, members) in caps["interfaces"].as_object().unwrap() {
-        if namespace == "adapter" {
+        if namespace == "discovery" {
             continue;
         }
         let out = fx.run(&["antigravity", namespace, "--help"]);

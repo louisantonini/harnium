@@ -1,4 +1,4 @@
-"""Common adapter invocation with optional disposable verification receipts."""
+"""Common harnctl invocation with optional disposable verification receipts."""
 from pathlib import Path
 import sys
 import json

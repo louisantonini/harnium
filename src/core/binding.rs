@@ -58,9 +58,9 @@ pub struct Implementation {
 }
 
 impl Implementation {
-    pub const fn adapter(target: Target) -> Self {
+    pub const fn discovery(target: Target) -> Self {
         Self {
-            id: "adapter",
+            id: "discovery",
             mechanism: Mechanism::Internal,
             custom: false,
             target,
@@ -131,7 +131,7 @@ impl Interface {
     pub fn accepts(&self, prefix: &str) -> bool {
         self.name
             == if prefix == "bindings" {
-                "adapter"
+                "discovery"
             } else {
                 prefix
             }
@@ -171,7 +171,7 @@ impl Binding {
 
     pub fn namespace(&self) -> &'static str {
         match self.command().expect("missing command") {
-            "bindings" => "adapter",
+            "bindings" => "discovery",
             path => path.split_once(' ').expect("missing interface prefix").0,
         }
     }

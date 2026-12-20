@@ -571,7 +571,7 @@ sys.exit(0)
             assert traced.returncode == 0, traced.stderr
             payload = json.loads(traced.stdout)
             assert payload["meta"] == dict(
-                harness="codex", namespace="adapter", binding="bindings", implementation="adapter", outcome="observed"
+                harness="codex", namespace="discovery", binding="bindings", implementation="discovery", outcome="observed"
             )
             assert json.loads(traced.stderr.strip()) == payload["meta"]
 
@@ -585,9 +585,9 @@ sys.exit(0)
             assert res["counts"] == dict(commands=len(res["commands"]), implemented=len(entries),
                                          native=native, derived=len(entries) - native)
             for path, key in res["commands"].items():
-                assert res["interfaces"]["adapter" if path == "bindings" else path.split()[0]][key]["contract"]["command"] == path
-            assert res["interfaces"]["adapter"]["bindings"]["implemented"] is True
-            assert res["interfaces"]["adapter"]["bindings"]["available"] is True
+                assert res["interfaces"]["discovery" if path == "bindings" else path.split()[0]][key]["contract"]["command"] == path
+            assert res["interfaces"]["discovery"]["bindings"]["implemented"] is True
+            assert res["interfaces"]["discovery"]["bindings"]["available"] is True
             assert res["interfaces"]["cli"]["launch.interactive"]["implemented"] is True
             assert res["interfaces"]["cli"]["launch.interactive"]["available"] is True
             assert res["interfaces"]["cli"]["launch.interactive"]["command"] == "cli launch"
@@ -647,7 +647,7 @@ sys.exit(42)
             current = run_cli(["codex", "bindings"], env=env, cwd=work)
             assert gated_res["counts"] == json.loads(current.stdout)["result"]["counts"]
             fake.write_text(fake.read_text().replace(REVISION, "0.178.0"))
-            assert "verified" not in gated_res["interfaces"]["adapter"]["bindings"]
+            assert "verified" not in gated_res["interfaces"]["discovery"]["bindings"]
             assert gated_res["interfaces"]["cli"]["launch.interactive"]["available"] is True
             assert gated_res["interfaces"]["cli"]["launch.control.model"]["available"] is True
             assert gated_res["interfaces"]["app-server"]["session.thread.list"]["available"] is False
@@ -728,7 +728,7 @@ sys.exit(42)
             trace_lines = [l for l in bad.stderr.splitlines() if l.startswith("{")]
             assert len(trace_lines) == 1
             assert json.loads(trace_lines[0]) == dict(
-                harness="codex", namespace="adapter", binding="bindings", implementation="adapter", outcome="unknown"
+                harness="codex", namespace="discovery", binding="bindings", implementation="discovery", outcome="unknown"
             )
 
     def test_launch_policy(self):

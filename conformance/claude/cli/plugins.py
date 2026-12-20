@@ -86,7 +86,7 @@ def check(home, port):
         if args[0] in ("cli launch", "cli logs", "cli stop", "cli.plugin.validate"):
             return p.stdout
         record=json.loads(p.stdout)
-        assert record["meta"]["implementation"] == ("adapter" if args[0] == "bindings" else "cli") and record["meta"]["outcome"]=="observed"
+        assert record["meta"]["implementation"] == ("discovery" if args[0] == "bindings" else "cli") and record["meta"]["outcome"]=="observed"
         return json.dumps(record["result"])
 
     caps = json.loads(cli("bindings"))

@@ -1,4 +1,4 @@
-"""Adapter failure semantics with a controlled native executable. No harness evidence."""
+"""harnctl failure semantics with a controlled native executable. No harness evidence."""
 import json
 import os
 from pathlib import Path
@@ -36,7 +36,7 @@ esac
     for extra in ("--fork-session=true", "-cp", "--from-pr=123", "-rfoo"):
         invalid = invoke("cli", "launch", "--resume", "11111111-2222-4333-8444-555555555555", "--", extra)
         assert invalid.returncode == 1 and "conflicting session" in invalid.stderr
-    # After exec the adapter cannot infer whether a failed command already changed state.
+    # After exec harnctl cannot infer whether a failed command already changed state.
     failed = invoke("cli", "stop", "abc")
     assert failed.returncode == 42 and not failed.stdout
     assert json.loads(failed.stderr) == dict(harness="claude", namespace="cli", binding="stop", implementation="cli", outcome="handoff_requested")

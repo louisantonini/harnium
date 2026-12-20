@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 pub const DISCOVERY: Binding = Binding::new(
     "bindings",
     "Report version, bindings and session availability as JSON",
-    "claude --version and adapter registry",
-    &Implementation::adapter(Target::Global(|args| {
+    "claude --version and harness registry",
+    &Implementation::discovery(Target::Global(|args| {
         let installed = super::installed()?;
         let (args, sdk) = match args {
             [rest @ .., flag, dir] if flag == "--sdk" => {
@@ -80,6 +80,7 @@ mod tests {
     fn mismatched_version_marks_socket_routes_unavailable() {
         let r = report("other", None, None, None);
         assert_eq!(r["version_match"], false);
+        assert_eq!(r["interfaces"]["discovery"]["bindings"]["available"], true);
         assert_eq!(r["interfaces"]["cli"]["logs"]["available"], Value::Null);
         assert_eq!(r["interfaces"]["runtime"]["draft"]["available"], false);
         assert_eq!(r["interfaces"]["cli"]["cli.print"]["available"], true);
@@ -92,6 +93,13 @@ mod tests {
     #[test]
     fn registration_metadata_and_availability_are_exposed_for_key_routes() {
         let current = report(TARGET, None, None, None);
+
+        let bindings = &current["interfaces"]["discovery"]["bindings"];
+        assert_eq!(bindings["namespace"], "discovery");
+        assert_eq!(bindings["command"], "bindings");
+        assert_eq!(bindings["implemented"], true);
+        assert_eq!(bindings["available"], true);
+        assert_eq!(bindings["implementation"]["id"], "discovery");
 
         let discover = &current["interfaces"]["registry"]["session.discover"];
         assert_eq!(discover["command"], "registry session discover");

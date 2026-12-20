@@ -16,7 +16,7 @@ pub const EXEC_SUPERVISOR: crate::core::supervisor::SupervisorSpec =
 
 use crate::core::{Interface, Revision};
 pub const INTERFACES: &[Interface] = &[
-    Interface::new("adapter", Revision::Unchecked, &[&[discovery::DISCOVERY]]),
+    Interface::new("discovery", Revision::Unchecked, &[&[discovery::DISCOVERY]]),
     Interface::new(
         "cli",
         Revision::Unchecked,

@@ -1,5 +1,5 @@
 //! Typed ACP v1 `session/fork` protocol models, identity & independent child-session checks,
-//! lineage tracking, and adapter-local stdio client wrapper for Antigravity CLI (`1.5.31`).
+//! lineage tracking, and harness-local stdio client wrapper for Antigravity CLI (`1.5.31`).
 //!
 //! # Scope and verification boundary
 //!
@@ -54,7 +54,7 @@ pub const METHOD_SESSION_FORK: &str = "session/fork";
 pub const VERIFICATION_SCOPE: &str = "synthetic ACP protocol fixtures and local Python stdio mock process only (no live Antigravity CLI process, no account/user session access, no TUI synchrony guarantee)";
 
 /// Errors produced by typed ACP `session/fork` validation, identity checks, lineage tracking,
-/// or the adapter-local stdio wrapper.
+/// or the harness-local stdio wrapper.
 #[derive(Debug)]
 pub enum ForkError {
     /// Caller supplied an invalid input (empty session ID, relative/traversal path, etc.).
@@ -652,7 +652,7 @@ pub fn fork_session_with_client(
     })
 }
 
-/// Adapter-local wrapper owning an [`AcpClient`] and [`ForkLineageTracker`] for typed
+/// Harness-local wrapper owning an [`AcpClient`] and [`ForkLineageTracker`] for typed
 /// `session/fork` operations with identity verification, optional workspace-filtered parent
 /// membership checks, and child-ID uniqueness enforcement.
 pub struct AcpForkWrapper {

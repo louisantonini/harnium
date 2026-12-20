@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 pub const DISCOVERY: Binding = Binding::new(
     "bindings",
     "Report installed revision, commands and availability",
-    "agy --version and adapter registry",
-    &Implementation::adapter(Target::Global(|_| Ok(Output::Json(report(&installed()?))))),
+    "agy --version and harness registry",
+    &Implementation::discovery(Target::Global(|_| Ok(Output::Json(report(&installed()?))))),
 )
 .derived()
 .bind(Contract::read("bindings", Vec::new, Shape::Object(&[])));
@@ -100,7 +100,18 @@ mod tests {
             );
         }
 
-        assert_eq!(r["interfaces"]["adapter"]["bindings"]["available"], true);
+        assert_eq!(
+            r["interfaces"]["discovery"]["bindings"]["available"],
+            true
+        );
+        assert_eq!(
+            r["interfaces"]["discovery"]["bindings"]["namespace"],
+            "discovery"
+        );
+        assert_eq!(
+            r["interfaces"]["discovery"]["bindings"]["implementation"]["id"],
+            "discovery"
+        );
         assert_eq!(
             r["interfaces"]["cli"]["launch.interactive"]["available"],
             true
@@ -124,7 +135,7 @@ mod tests {
         assert_eq!(mismatch["version_match"], false);
         assert_eq!(mismatch["counts"], matching["counts"]);
         assert_eq!(
-            mismatch["interfaces"]["adapter"]["bindings"]["available"],
+            mismatch["interfaces"]["discovery"]["bindings"]["available"],
             true
         );
         for (name, entry) in mismatch["interfaces"]
@@ -133,7 +144,7 @@ mod tests {
             .values()
             .flat_map(|i| i.as_object().unwrap())
         {
-            if entry["namespace"] != "adapter" {
+            if entry["namespace"] != "discovery" {
                 assert_eq!(
                     entry["available"], false,
                     "{name} must be unavailable on mismatch"

@@ -27,7 +27,7 @@ def load(harness, base=INVENTORY):
     for file in sorted(directory.glob("*.json")):
         if file.stem == "target":
             continue
-        if file.stem in {"adapter", "process"}:
+        if file.stem in {"discovery", "process"}:
             raise ValueError(f"{file}: reserved non-harness interface")
         entries = json.loads(file.read_text(), object_pairs_hook=unique)
         for key, spec in entries.items():
@@ -64,7 +64,7 @@ def validate_interface(namespace, members, bindings):
         elif native != key or key not in members:
             raise ValueError(f"undeclared binding {namespace}/{key}")
         path = binding["command"]
-        prefix = "adapter" if path == "bindings" else path.partition(" ")[0]
+        prefix = "discovery" if path == "bindings" else path.partition(" ")[0]
         route = binding["implementation"]
         if (prefix != namespace or not route or not route.get("id") or not route.get("mechanism")
                 or "interface" in binding or "interface" in route):

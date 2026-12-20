@@ -60,7 +60,7 @@ def check(home: Path) -> None:
         meta = record["meta"]
         assert meta["harness"] == "claude", meta
         assert meta["binding"] == expected_binding, meta
-        assert meta["implementation"] == ("adapter" if expected_binding == "bindings" else "cli"), meta
+        assert meta["implementation"] == ("discovery" if expected_binding == "bindings" else "cli"), meta
         assert meta["outcome"] == "observed", meta
         return record["result"]
 

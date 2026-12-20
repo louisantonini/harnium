@@ -1,4 +1,4 @@
-"""Read-only adapter bindings inspection leaves no residue."""
+"""Read-only discovery bindings inspection leaves no residue."""
 
 MEMBERS = ["bindings"]
 

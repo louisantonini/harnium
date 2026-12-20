@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 pub const DISCOVERY: Binding = Binding::new(
     "bindings",
     "Report version, implemented bindings and session availability as JSON",
-    "codex --version and adapter registry",
-    &Implementation::adapter(Target::Global(|_args| {
+    "codex --version and harness registry",
+    &Implementation::discovery(Target::Global(|_args| {
         let installed = super::installed()?;
         Ok(Output::Json(report(&installed)))
     })),
@@ -87,6 +87,10 @@ mod tests {
             let r = report(version);
             assert_eq!(r["version_match"], version == TARGET);
             assert_eq!(r["harness"], "codex");
+            assert_eq!(
+                r["interfaces"]["discovery"]["bindings"]["implementation"]["id"],
+                "discovery"
+            );
             assert_no_evidence_fields(&r);
             for binding in super::super::INTERFACES.iter().flat_map(|i| i.bindings()) {
                 let name = binding.name;

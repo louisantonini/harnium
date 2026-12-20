@@ -39,7 +39,7 @@ def check(home, port):
         if args[0] in ("cli launch", "cli logs", "cli stop", "cli.plugin.validate"):
             return p.stdout
         record=json.loads(p.stdout)
-        assert record["meta"]["implementation"] == ("adapter" if args[0] == "bindings" else "cli") and record["meta"]["outcome"]=="observed"
+        assert record["meta"]["implementation"] == ("discovery" if args[0] == "bindings" else "cli") and record["meta"]["outcome"]=="observed"
         return json.dumps(record["result"])
 
     caps = json.loads(cli("bindings"))
@@ -52,7 +52,7 @@ def check(home, port):
     assert "send" not in caps["interfaces"]["cli"]
     assert caps["counts"]["implemented"] == sum(map(len, caps["interfaces"].values()))
     assert caps["counts"]["commands"] == len(caps["commands"])
-    assert set(caps["counts"]) == {"commands", "implemented"}
+    assert set(caps["counts"]) == {"commands", "derived", "implemented", "native"}
     assert invoke(*harnctl, "send").returncode != 0
     assert invoke(*harnctl, "launch").returncode != 0
     assert invoke(*harnctl, "instances").returncode != 0

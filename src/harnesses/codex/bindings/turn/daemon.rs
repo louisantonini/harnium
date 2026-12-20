@@ -1,4 +1,4 @@
-//! Daemon socket transport adapter for Codex turn steering and interruption (`0.179.0`).
+//! Daemon socket transport for Codex turn steering and interruption (`0.179.0`).
 //!
 //! Connects the typed `turn/steer` and `turn/interrupt` RPC definitions in [`super::rpc`] to the
 //! explicit local Unix daemon socket client ([`DaemonClient`]) without auto-starting a daemon or

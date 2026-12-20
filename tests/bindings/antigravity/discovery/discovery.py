@@ -1,4 +1,4 @@
-from adapter_check import check
+from discovery_check import check
 
 MEMBERS = ["bindings"]
 

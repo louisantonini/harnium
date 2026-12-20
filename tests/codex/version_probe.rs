@@ -294,7 +294,7 @@ fn version_probe_isolates_only_version_and_preserves_both_tmpdir_layouts() {
         let rollout_str = rollout_file.to_str().unwrap();
         let proj_str = project_dir.to_str().unwrap();
 
-        // Repeat reads across adapter, rollout, process, and daemon socket interfaces.
+        // Repeat reads across discovery, rollout, process, and daemon socket interfaces.
         for _ in 0..2 {
             let out = run_harnctl(
                 &bin_dir,

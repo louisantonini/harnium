@@ -1,4 +1,4 @@
-"""Check the installed adapter's interface index in an empty home."""
+"""Check the installed harness's discovery interface index in an empty home."""
 import json
 import os
 from pathlib import Path
@@ -16,8 +16,8 @@ def check(harness):
             timeout=20)
         result = json.loads(report)["result"]
         assert result["version_match"] and result["harness"] == harness
-        assert result["interfaces"]["adapter"]["bindings"]["available"]
-        assert result["interfaces"]["adapter"]["bindings"]["native_member"] is None
+        assert result["interfaces"]["discovery"]["bindings"]["available"]
+        assert result["interfaces"]["discovery"]["bindings"]["native_member"] is None
         entries = [entry for group in result["interfaces"].values() for entry in group.values()]
         counts = result["counts"]
         assert counts["derived"] == sum(entry["native_member"] is None for entry in entries)

@@ -1,8 +1,8 @@
-//! Adapter-local integration connecting the Antigravity ACP stdio JSON-RPC 2.0 client
+//! Harness-local integration connecting the Antigravity ACP stdio JSON-RPC 2.0 client
 //! (`interfaces::acp`), typed session protocol (`bindings::acp_session`), and turn/update
 //! aggregator (`bindings::acp_turn`).
 //!
-//! CLI verification is scoped per operation in the adapter registry.
+//! CLI verification is scoped per operation in the harness registry.
 
 use serde_json::{Map, Value, json};
 use std::fmt;
@@ -22,7 +22,7 @@ use super::bindings::acp_turn::{
 };
 use super::interfaces::acp::{AcpClient, Config, Error as RpcError, InitializeResult, Notification};
 
-/// Explicit verification boundary for this adapter integration.
+/// Explicit verification boundary for this harness integration.
 pub const VERIFICATION_SCOPE: &str = "synthetic ACP stdio mock process only (no live Antigravity CLI process, no account/user session access, no TUI synchrony guarantee)";
 
 /// Combined error type across ACP stdio transport, session protocol, and turn aggregation.
@@ -87,7 +87,7 @@ pub struct LoadedTurnResult {
     pub turn: TurnSummary,
 }
 
-/// Adapter-local runtime wiring [`AcpClient`] with typed ACP session operations and
+/// Harness-local runtime wiring [`AcpClient`] with typed ACP session operations and
 /// [`TurnAggregator`].
 pub struct AcpSessionRuntime {
     client: AcpClient,

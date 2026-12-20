@@ -1,4 +1,4 @@
-//! Adapter-local integration connecting the bounded ACP stdio client (`interfaces::acp`) with
+//! Harness-local integration connecting the bounded ACP stdio client (`interfaces::acp`) with
 //! typed `session/request_permission` validation and once-only selection
 //! (`bindings::acp_permission`).
 //!

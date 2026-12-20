@@ -42,7 +42,7 @@ pub(super) fn request(pid: i32, session: &str) -> Result<Output> {
     if pid <= 1 {
         return Err("invalid pid".into());
     }
-    // SAFETY: only a positive single-process ID revalidated by the harness adapter.
+    // SAFETY: only a positive single-process ID revalidated by the harness.
     if unsafe { libc::kill(pid, libc::SIGTERM) } != 0 {
         return Err(std::io::Error::last_os_error().into());
     }

@@ -1,4 +1,4 @@
-"""Scoped Codex adapter verification: trace and PTY launch handoff."""
+"""Scoped Codex harness verification: trace and PTY launch handoff."""
 
 MEMBERS = ['launch.control.model', 'launch.interactive']
 

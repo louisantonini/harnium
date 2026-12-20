@@ -1,4 +1,4 @@
-//! Dedicated adapter-local runtime connecting `bindings::acp_options` to
+//! Dedicated harness-local runtime connecting `bindings::acp_options` to
 //! `acp_runtime::AcpSessionRuntime` for Antigravity CLI (`1.5.31`).
 //!
 //! # Responsibilities
@@ -19,7 +19,7 @@
 //!
 //! # Scope and verification boundary
 //!
-//! CLI verification is scoped per operation in the adapter registry.
+//! CLI verification is scoped per operation in the harness registry.
 
 use serde_json::{Map, Value, json};
 use std::fmt;
@@ -43,7 +43,7 @@ use super::bindings::acp_session::{
 use super::bindings::acp_turn::{SessionUpdate as TurnSessionUpdate, TurnSummary};
 use super::interfaces::acp::{Error as RpcError, Notification};
 
-/// Explicit verification boundary for this adapter options runtime.
+/// Explicit verification boundary for this harness options runtime.
 pub const VERIFICATION_SCOPE: &str = "synthetic ACP stdio mock process only (no live Antigravity CLI process, no account/user session access, no TUI synchrony guarantee)";
 
 /// Combined error type for guarded ACP options/mode operations over [`AcpSessionRuntime`].

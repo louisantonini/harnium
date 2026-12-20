@@ -24,7 +24,7 @@ harnctl --help
 harnctl codex --help
 ```
 
-**Check what’s available before you act.** Each adapter reports commands, inputs, output schemas and runtime requirements as JSON. This example uses `jq`.
+**Check what’s available before you act.** For each harness, `bindings` reports commands, inputs, output schemas and runtime requirements as JSON. This example uses `jq`.
 
 ```sh
 harnctl codex bindings | jq '.result.interfaces["app-server"]["protocol.skills.changed"]
@@ -59,8 +59,8 @@ Claude’s interactive runtime controls require a compatible inspector enabled a
 
 ## Architecture
 
-![A caller sends a command to harnctl. Its Codex adapter requests skills/list from the App Server and returns the skill data as JSON.](architecture.svg)
+![A caller sends a command to harnctl. The Codex binding implementation requests skills/list from the App Server and harnctl returns the skill data as JSON.](architecture.svg)
 
-A caller sends a command to `harnctl`. The CLI selects a binding, the adapter calls the harness and `harnctl` returns JSON.
+A caller sends a command to `harnctl`. The CLI selects a binding, its implementation calls the harness and `harnctl` returns JSON.
 
 See [SPEC.md](SPEC.md) for contracts, compatibility, [verification](SPEC.md#verification) and [cleanup](SPEC.md#cleanup), and [ROADMAP.md](ROADMAP.md) for pinned versions and coverage.

@@ -233,7 +233,7 @@ class CodexVersionProbeMismatchTests(unittest.TestCase):
                     ):
                         before = snapshot(base)
 
-                        # 1. Adapter bindings reports mismatch and marks ExactCli interfaces unavailable.
+                        # 1. Discovery bindings reports mismatch and marks ExactCli interfaces unavailable.
                         caps = invoke_checked(
                             BINARY, None, ["bindings"],
                             env=env, cwd=project, watch_root=base, before=before, layout=layout,
@@ -241,7 +241,7 @@ class CodexVersionProbeMismatchTests(unittest.TestCase):
                         result = caps["result"]
                         self.assertEqual(result["installed_version"], "0.178.0")
                         self.assertIs(result["version_match"], False)
-                        self.assertIs(result["interfaces"]["adapter"]["bindings"]["available"], True)
+                        self.assertIs(result["interfaces"]["discovery"]["bindings"]["available"], True)
                         self.assertIs(result["interfaces"]["cli"]["launch.exec"]["available"], True)
                         for iface in ("rollout", "process", "app-server"):
                             for op, meta in result["interfaces"][iface].items():

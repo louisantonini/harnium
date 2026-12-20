@@ -1,4 +1,4 @@
-"""Read-only adapter bindings inspection leaves no residue."""
+"""Read-only discovery bindings inspection leaves no residue."""
 
 MEMBERS = ["bindings"]
 
@@ -60,8 +60,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert data["meta"]["binding"] == "bindings"
     assert data["meta"]["outcome"] == "observed"
     interfaces = data["result"]["interfaces"]
-    assert "adapter" in interfaces and "app-server" in interfaces
-    assert interfaces["adapter"]["bindings"]["implemented"] is True
+    assert "discovery" in interfaces and "app-server" in interfaces
+    assert interfaces["discovery"]["bindings"]["implemented"] is True
     assert norm_snapshot(root, tmpdir) == before
 
     fail = subprocess.run(
