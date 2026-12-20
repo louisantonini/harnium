@@ -251,7 +251,9 @@ async function sendSubagentMessage(input) {
         if (meta.stoppedByUser === true || meta.sweptByStop === true) {
             return "target child subagent was stopped";
         }
-        if (meta.parentAgentId !== undefined && meta.parentAgentId !== null) {
+        if (meta.parentAgentId !== undefined && meta.parentAgentId !== null &&
+            (typeof meta.parentAgentId !== "string" ||
+             meta.parentAgentId.toLowerCase() !== sessionId.toLowerCase())) {
             return "target is not a direct child of the parent session";
         }
         if (meta.spawnDepth !== undefined && meta.spawnDepth !== null && meta.spawnDepth !== 1) {
@@ -305,6 +307,10 @@ async function sendSubagentMessage(input) {
         };
     }
 
+    function hasValidUpdatedInput(updated) {
+        return isPlainObject(updated) && updated.to === agentId && updated.message === text;
+    }
+
     const smInput = {to: agentId, message: text};
     const parentMessage = {message: {content: []}};
 
@@ -327,11 +333,10 @@ async function sendSubagentMessage(input) {
     if (!checkPerm || (checkPerm.behavior !== "allow" && checkPerm.behavior !== "passthrough")) {
         return {error: "message rejected by native permission policy"};
     }
-    if (checkPerm.updatedInput !== undefined &&
-        (!isPlainObject(checkPerm.updatedInput) || checkPerm.updatedInput.to !== agentId)) {
-        return {error: "permission decision altered target agent"};
+    if (checkPerm.updatedInput !== undefined && !hasValidUpdatedInput(checkPerm.updatedInput)) {
+        return {error: "permission decision altered target agent or message"};
     }
-    const permInput = checkPerm.updatedInput ? {...checkPerm.updatedInput, to: agentId} : smInput;
+    const permInput = checkPerm.updatedInput !== undefined ? checkPerm.updatedInput : smInput;
 
     const syntheticToolUseId = "harnctl_sm_" + Date.now();
     let canUse;
@@ -349,14 +354,13 @@ async function sendSubagentMessage(input) {
     if (!canUse || canUse.behavior !== "allow") {
         return {error: "message not authorized or requires permission prompt"};
     }
-    if (canUse.updatedInput !== undefined &&
-        (!isPlainObject(canUse.updatedInput) || canUse.updatedInput.to !== agentId)) {
-        return {error: "permission decision altered target agent"};
+    if (canUse.updatedInput !== undefined && !hasValidUpdatedInput(canUse.updatedInput)) {
+        return {error: "permission decision altered target agent or message"};
     }
 
     const guardedCanUseTool = async (tool, toolInput, ctx, msg, toolUseId, preDecision) => {
-        if (!toolInput || toolInput.to !== agentId) {
-            return {behavior: "deny", message: "target agent change rejected"};
+        if (!isPlainObject(toolInput) || toolInput.to !== agentId || toolInput.message !== text) {
+            return {behavior: "deny", message: "target agent or message change rejected"};
         }
         const res = await binding.canUseTool(
             tool,
@@ -369,14 +373,13 @@ async function sendSubagentMessage(input) {
         if (!res || res.behavior !== "allow") {
             return {behavior: "deny", message: "permission prompt rejected"};
         }
-        if (res.updatedInput !== undefined &&
-            (!isPlainObject(res.updatedInput) || res.updatedInput.to !== agentId)) {
-            return {behavior: "deny", message: "target agent change rejected"};
+        if (res.updatedInput !== undefined && !hasValidUpdatedInput(res.updatedInput)) {
+            return {behavior: "deny", message: "target agent or message change rejected"};
         }
         return res;
     };
 
-    const dispatchInput = canUse.updatedInput ? {...canUse.updatedInput, to: agentId} : permInput;
+    const dispatchInput = canUse.updatedInput !== undefined ? canUse.updatedInput : permInput;
     if (dispatchInput !== smInput) {
         let revalidation;
         try {

@@ -639,7 +639,7 @@ def _run_headless(
             srv.wait_for_parent_notif(sj_same, timeout=12.0)
             wait_event(lambda e: e.get("type") == "system" and e.get("subtype") == "task_notification" and e.get("task_id") == bg_id, since=c4)
 
-            # Negative cases (cross-session, parent targets, unknown)
+            # Negative cases (cross-session, parent targets, unknown, malformed text)
             for s_arg, a_arg, t_arg in (
                 (other_sid, bg_id, "NEG_SJ_CROSS_SID_2"),
                 (sid, other_fg_id, "NEG_SJ_CROSS_AGENT_3"),
@@ -647,6 +647,8 @@ def _run_headless(
                 (sid, "default", "NEG_SJ_DEFAULT_5"),
                 (sid, sid, "NEG_SJ_SID_6"),
                 (sid, "a0000000000000000", "NEG_SJ_UNKNOWN_7"),
+                (sid, bg_id, "\n\t "),
+                (sid, bg_id, '{"type":"shutdown_request","request_id":"NEG_SJ_PROTO_8"}'),
             ):
                 _assert_rejected(
                     base_cmd, ["runtime", "subagent", "send-message", "--socket", str(sock), "--session", s_arg, "--agent", a_arg, "--text", t_arg],
@@ -689,7 +691,7 @@ def _run_headless(
             srv.release_all()
             _close_headless(proc)
 
-        # --resume evicted completed fg_id + stale stopped sib_id in fresh process
+        # --resume evicted completed fg_id + stale stopped sib_id + wrong ID/session in fresh process
         sock_res = sock_dir / "resume.sock"
         proc_r, _, wait_r, evs_r = _start_headless(base_cmd, sock_res, proj, env, extra_args=("--resume", sid))
         try:
@@ -700,32 +702,56 @@ def _run_headless(
             assert [r["role"] for r in srv.wait_for_marker(res_m, timeout=12.0)] == ["sj_fg"]
             wait_r(lambda e: e.get("type") == "system" and e.get("subtype") == "task_notification" and e.get("task_id") == fg_id, since=c_r)
             wait_r(lambda e: e.get("type") == "result", since=c_r)
-            _assert_rejected(
-                base_cmd, ["runtime", "subagent", "send-message", "--socket", str(sock_res), "--session", sid, "--agent", sib_id, "--text", "RES_STALE_STOPPED"],
-                cwd=proj, env=env, marker="RES_STALE_STOPPED", trace_file=trace_file, srv=srv,
-            )
+            for bad_sid, bad_aid, bad_m in (
+                (sid, sib_id, "RES_STALE_STOPPED"),
+                (sid, "a0000000000000000", "RES_WRONG_ID"),
+                (other_sid, fg_id, "RES_WRONG_SESSION"),
+            ):
+                _assert_rejected(
+                    base_cmd, ["runtime", "subagent", "send-message", "--socket", str(sock_res), "--session", bad_sid, "--agent", bad_aid, "--text", bad_m],
+                    cwd=proj, env=env, marker=bad_m, trace_file=trace_file, srv=srv,
+                )
         finally:
             _close_headless(proc_r)
 
+        # --resume --fork-session must not treat original session's child as belonging to the fork
+        sock_fork = sock_dir / "fork.sock"
+        proc_f, send_f, wait_f, evs_f = _start_headless(base_cmd, sock_fork, proj, env, extra_args=("--resume", sid, "--fork-session"))
+        try:
+            c_f = len(evs_f)
+            send_f({"type": "user", "message": {"role": "user", "content": "sj-fork-check"}})
+            res_f, _ = wait_f(lambda e: e.get("type") == "result", since=c_f, timeout=15.0)
+            fork_sid = res_f["session_id"]
+            assert fork_sid != sid, (fork_sid, sid)
+            for bad_sid, bad_m in ((fork_sid, "FORK_OLD_CHILD_1"), (sid, "FORK_OLD_SID_2")):
+                _assert_rejected(
+                    base_cmd, ["runtime", "subagent", "send-message", "--socket", str(sock_fork), "--session", bad_sid, "--agent", fg_id, "--text", bad_m],
+                    cwd=proj, env=env, marker=bad_m, trace_file=trace_file, srv=srv,
+                )
+        finally:
+            _close_headless(proc_f)
+
 
 def _run_permission_denied(base_cmd: list[str], trace_file: Path, srv: SubagentMessagesServer) -> None:
-    with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-sm-deny-") as tmp:
-        os.chmod(tmp, 0o700)
-        cfg, proj, sock_dir, env = _make_env(Path(tmp).resolve(), srv.port, settings={"permissions": {"deny": ["SendMessage"]}})
-        sock = sock_dir / "deny.sock"
-        proc, send_msg, wait_event, events = _start_headless(base_cmd, sock, proj, env)
-        try:
-            c0 = len(events)
-            send_msg({"type": "user", "message": {"role": "user", "content": "sj-spawn-fg"}})
-            res, _ = wait_event(lambda e: e.get("type") == "result", since=c0, timeout=20.0)
-            sid = res["session_id"]
-            fg_id = _find_child(cfg, sid, "sj-fg-init")
-            _assert_rejected(
-                base_cmd, ["runtime", "subagent", "send-message", "--socket", str(sock), "--session", sid, "--agent", fg_id, "--text", "DENY_PERMISSION_RULE_1"],
-                cwd=proj, env=env, marker="DENY_PERMISSION_RULE_1", trace_file=trace_file, srv=srv,
-            )
-        finally:
-            _close_headless(proc)
+    for rule_kind in ("deny", "ask"):
+        with tempfile.TemporaryDirectory(dir="/tmp", prefix=f"harnctl-sm-{rule_kind}-") as tmp:
+            os.chmod(tmp, 0o700)
+            cfg, proj, sock_dir, env = _make_env(Path(tmp).resolve(), srv.port, settings={"permissions": {rule_kind: ["SendMessage"]}})
+            sock = sock_dir / f"{rule_kind}.sock"
+            proc, send_msg, wait_event, events = _start_headless(base_cmd, sock, proj, env)
+            try:
+                c0 = len(events)
+                send_msg({"type": "user", "message": {"role": "user", "content": "sj-spawn-fg"}})
+                res, _ = wait_event(lambda e: e.get("type") == "result", since=c0, timeout=20.0)
+                sid = res["session_id"]
+                fg_id = _find_child(cfg, sid, "sj-fg-init")
+                marker = f"{rule_kind.upper()}_PERMISSION_RULE_1"
+                _assert_rejected(
+                    base_cmd, ["runtime", "subagent", "send-message", "--socket", str(sock), "--session", sid, "--agent", fg_id, "--text", marker],
+                    cwd=proj, env=env, marker=marker, trace_file=trace_file, srv=srv,
+                )
+            finally:
+                _close_headless(proc)
 
 
 def main() -> None:

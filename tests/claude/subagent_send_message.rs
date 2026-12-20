@@ -264,6 +264,38 @@ fn sends_structured_args_returns_accepted_and_never_leaks_text() {
     assert_eq!(trace_row["binding"], "subagent.send-message");
     assert_eq!(trace_row["outcome"], "dispatched");
 
+    // Leading-hyphen --text is accepted as message text without leaking or clap rejection.
+    let _ = fs::remove_file(&sock);
+    let hyphen_secret = "-SECRET_HYPHEN_PAYLOAD_99";
+    let server2 = spawn_mock_global_inspector(&sock, "2.1.332", 4242, move |_, arg| {
+        assert_eq!(arg["text"], hyphen_secret);
+        json!({"accepted": true, "agent_id": aid})
+    });
+    let hyphen_out = run_harnctl(
+        &dir,
+        &[
+            "runtime",
+            "subagent",
+            "send-message",
+            "--socket",
+            sock.to_str().unwrap(),
+            "--session",
+            sid,
+            "--agent",
+            aid,
+            "--text",
+            hyphen_secret,
+        ],
+    );
+    assert_eq!(server2.join().unwrap().len(), 1);
+    assert!(
+        hyphen_out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&hyphen_out.stderr)
+    );
+    assert!(!String::from_utf8_lossy(&hyphen_out.stdout).contains(hyphen_secret));
+    assert!(!String::from_utf8_lossy(&hyphen_out.stderr).contains(hyphen_secret));
+
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -319,6 +351,7 @@ fn fails_closed_before_dispatch_on_bad_inputs_revision_or_instance() {
         vec!["--socket", sock2.to_str().unwrap(), "--session", sid, "--agent", "../escape", "--text", "hi"],
         vec!["--socket", sock2.to_str().unwrap(), "--session", sid, "--agent", "worker-name", "--text", "hi"],
         vec!["--socket", sock2.to_str().unwrap(), "--session", sid, "--agent", aid, "--text", "   "],
+        vec!["--socket", sock2.to_str().unwrap(), "--session", sid, "--agent", aid, "--text", "\n\t "],
         vec![
             "--socket", sock2.to_str().unwrap(),
             "--instance", &bad_instance,

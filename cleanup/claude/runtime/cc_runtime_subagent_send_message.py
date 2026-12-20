@@ -970,11 +970,14 @@ def check_headless_stream_json_mode(root: Path, project: Path, env: dict, srv: S
         wait_ev(lambda e: e.get("type") == "result", since=first_bg_idx + 1)
         assert srv.marker_roles(bg_marker, since_idx=req_bg0) == ["bg"]
 
-        c4 = len(events)
+        c4, req_sib0 = len(events), srv.snapshot_len()
         send_msg({"type": "control_request", "request_id": "cu_stop_sib", "request": {"subtype": "stop_task", "task_id": sib_id}})
         wait_ev(lambda e: e.get("type") == "control_response" and e.get("response", {}).get("request_id") == "cu_stop_sib", since=c4)
         srv.sib_release.set()
         sib_notif = wait_ev(lambda e: e.get("type") == "system" and e.get("subtype") == "task_notification" and e.get("task_id") == sib_id, since=c4)
+        deadline = time.monotonic() + 12.0
+        while time.monotonic() < deadline and not any(r["role"] == "parent" and sib_id in r["msgs_json"] for r in srv.since(req_sib0)):
+            time.sleep(0.05)
         wait_ev(lambda e: e.get("type") == "result", since=events.index(sib_notif) + 1)
         req_stop = srv.snapshot_len()
         assert_send_rejected(send_child_cmd(project, env, sock=sock_h, session_id=sid_h, agent_id=sib_id, text="CU_MSG_SJ_STOPPED"), "CU_MSG_SJ_STOPPED")
