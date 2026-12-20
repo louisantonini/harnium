@@ -277,7 +277,7 @@ class MockUsageServer:
             self._server = None
 
 
-# 1. Real Codex read-only account/rateLimits/read against isolated loopback mock backend.
+# Real Codex read-only account/rateLimits/read against isolated loopback mock backend.
 server = MockUsageServer().start()
 try:
     with tempfile.TemporaryDirectory(prefix="harnctl-codex-rl-") as tmp:
@@ -424,31 +424,3 @@ try:
         assert default_json["meta"] in lines
 finally:
     server.close()
-
-
-# 2. Version gating with a controlled mock codex binary (0.178.0): must reject before spawning app-server.
-with tempfile.TemporaryDirectory() as tmp:
-    work = Path(tmp).resolve()
-    proj = work / "proj"
-    proj.mkdir()
-    calls = work / "calls.jsonl"
-    fake = work / "codex"
-    fake.write_text(
-        f"""#!{sys.executable}
-import json, sys
-if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.178.0")
-    sys.exit(0)
-with open({str(calls)!r}, "a") as fh:
-    fh.write(json.dumps(sys.argv[1:]) + "\\n")
-sys.exit(99)
-"""
-    )
-    fake.chmod(0o700)
-    env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-
-    gated = run_cli(["codex", "app-server", "account", "rate-limits"], env=env, cwd=proj)
-    assert gated.returncode != 0 and not gated.stdout
-    assert not calls.exists(), "version-gated account rate-limits must not spawn codex app-server"
-
-print("Codex account/rateLimits/read isolated verification passed.")

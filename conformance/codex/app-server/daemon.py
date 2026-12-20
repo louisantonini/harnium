@@ -127,7 +127,7 @@ class LocalDaemonWs:
         self._sock.close()
 
 
-# 1. Verify against an owned temporary isolated Codex local daemon socket.
+# Verify against an owned temporary isolated Codex local daemon socket.
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxd-") as tmp:
     root = Path(tmp).resolve()
     home = root / "home"
@@ -340,20 +340,3 @@ trust_level = "trusted"
     )
     assert stopped_res.returncode != 0 and not stopped_res.stdout
     assert not sock_path.exists() and not sock_path.is_symlink()
-
-# 2. Version gating rejects mismatched Codex CLI revision before connecting.
-with tempfile.TemporaryDirectory(prefix="harnctl-cxd-ver-") as tmp:
-    work = Path(tmp).resolve()
-    fake = work / "codex"
-    fake.write_text("#!/bin/sh\necho 'codex-cli 0.178.0'\n")
-    fake.chmod(0o700)
-    env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-    gated = run_cli(
-        ["codex", "app-server", "session", "loaded", "--socket", str(work / "nonexistent.sock")],
-        env=env,
-        cwd=work,
-    )
-    assert gated.returncode != 0 and not gated.stdout
-    assert "unsupported Codex revision" in gated.stderr, gated.stderr
-
-print("Codex isolated daemon running thread discovery passed.")

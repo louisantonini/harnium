@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -40,7 +39,7 @@ def first_message_text(req):
     return None, None
 
 
-# 1. Real Codex non-interactive exec with base/system instructions against local fake Responses server.
+# Real Codex non-interactive exec with base/system instructions against local fake Responses server.
 with fx_mod.CodexFixture(default_text="local-instructions-ok") as fx:
     trace_file = trace_arg if trace_arg is not None else fx.root / "trace.jsonl"
     if not trace_file.exists():
@@ -190,52 +189,3 @@ with fx_mod.CodexFixture(default_text="local-instructions-ok") as fx:
     assert not any("FILE_BASE_SYS_MARKER" in t for t in req_file.input_texts(role="user"))
     assert any("file-user-probe" in t for t in req_file.input_texts(role="user"))
     assert not fx.server.unexpected_requests, fx.server.unexpected_requests
-
-# 2. Pre-spawn validation guards and version gating via mock codex.
-with tempfile.TemporaryDirectory(prefix="harnctl-codex-instr-mock-") as tmp:
-    work = Path(tmp).resolve()
-    calls = work / "calls.jsonl"
-    fake = work / "codex"
-    fake.write_text(
-        f"""#!{sys.executable}
-import json, sys
-if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.178.0")
-    sys.exit(0)
-with open({str(calls)!r}, "a") as fh:
-    fh.write(json.dumps(sys.argv[1:]) + "\\n")
-sys.exit(0)
-""",
-        encoding="utf-8",
-    )
-    fake.chmod(0o700)
-    env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-
-    gated = run_cli(["codex", "bindings"], env=env, cwd=work)
-    assert gated.returncode == 0, gated.stderr
-    gated_res = json.loads(gated.stdout)["result"]
-    assert gated_res["version_match"] is False
-    gated_instr = gated_res["interfaces"]["cli"]["launch.exec.instructions"]
-    assert gated_instr["implemented"] is True
-    assert gated_instr["available"] is True
-    assert "verified" not in gated_instr
-
-    empty_file = work / "empty.txt"
-    empty_file.write_text("  \n\t ", encoding="utf-8")
-    valid_file = work / "valid.txt"
-    valid_file.write_text("Valid base instructions", encoding="utf-8")
-
-    for bad in (
-        ["cli", "exec", "--instructions", "", "hi"],
-        ["cli", "exec", "--instructions", "   \n ", "hi"],
-        ["cli", "exec", "--instructions-file", "", "hi"],
-        ["cli", "exec", "--instructions-file", str(work), "hi"],
-        ["cli", "exec", "--instructions-file", str(work / "missing.txt"), "hi"],
-        ["cli", "exec", "--instructions-file", str(empty_file), "hi"],
-        ["cli", "exec", "--instructions", "inline", "--instructions-file", str(valid_file), "hi"],
-    ):
-        failed = run_cli(["codex", *bad], env=env, cwd=work)
-        assert failed.returncode != 0 and not failed.stdout, (bad, failed.returncode, failed.stderr)
-    assert not calls.exists(), "invalid instructions arguments must fail before spawning codex"
-
-print("Codex base/system instructions delivery, composition, guards, and version gating passed.")

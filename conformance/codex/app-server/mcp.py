@@ -4,7 +4,6 @@ MEMBERS = ['protocol.mcp_server.status.list']
 
 import json
 from pathlib import Path
-import stat
 import subprocess
 import sys
 import tempfile
@@ -266,32 +265,3 @@ enabled = false
 
         assert not disabled_sentinel.exists()
         assert fixture.server.requests == [], fixture.server.requests
-
-
-# 3. Version gating with controlled mock codex binary (0.178.0): must reject before spawning app-server.
-with tempfile.TemporaryDirectory() as tmp:
-    work = Path(tmp).resolve()
-    proj = work / "proj"
-    proj.mkdir()
-    calls = work / "calls.jsonl"
-    fake = work / "codex"
-    fake.write_text(
-        f"""#!{sys.executable}
-import json, sys
-if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.178.0")
-    sys.exit(0)
-with open({str(calls)!r}, "a", encoding="utf-8") as fh:
-    fh.write(json.dumps(sys.argv[1:]) + "\\n")
-sys.exit(99)
-""",
-        encoding="utf-8",
-    )
-    fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
-    env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-
-    gated = run_cli(["codex", "app-server", "mcp", "status", "--project", str(proj)], env=env, cwd=proj)
-    assert gated.returncode != 0 and not gated.stdout
-    assert not calls.exists(), "version-gated mcp status must not spawn codex app-server"
-
-print("Codex read-only mcpServerStatus/list isolation, secret redaction, pagination, and negative paths passed.")

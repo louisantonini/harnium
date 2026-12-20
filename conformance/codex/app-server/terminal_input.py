@@ -1,6 +1,6 @@
 """Submit to one of two ordinary terminals sharing a disposable Codex home."""
 
-MEMBERS = ["protocol.turn.start", "session.thread.resume.loaded-settings"]
+MEMBERS = ["protocol.turn.start", "session.thread.resume"]
 
 import fcntl
 import json

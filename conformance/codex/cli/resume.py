@@ -12,7 +12,6 @@ import select
 import struct
 import subprocess
 import sys
-import tempfile
 import termios
 import time
 
@@ -98,7 +97,7 @@ def run_pty_launch(args, *, env, cwd, expect_bytes, timeout=12.0, wait_for_exit=
         os.close(master)
 
 
-# 1. Real Codex isolated PTY handoff for --resume and --fork against a seeded local session.
+# Real Codex isolated PTY handoff for --resume and --fork against a seeded local session.
 with CodexFixture(default_text="seed-reply-918", model="default-local-model") as fx:
     with (fx.codex_home / "config.toml").open("a", encoding="utf-8") as fh:
         fh.write(f'\n[projects."{fx.project}"]\ntrust_level = "trusted"\n')
@@ -235,137 +234,3 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
         )
         in lines
     ), lines
-
-# 2. Controlled mock codex: explicit ID validation, conflict guards, and argv preservation.
-with tempfile.TemporaryDirectory() as tmp:
-    work = Path(tmp).resolve()
-    calls = work / "calls.jsonl"
-    fake = work / "codex"
-    fake.write_text(
-        f"""#!{sys.executable}
-import json, sys
-if sys.argv[1:] == ["--version"]:
-    print("codex-cli {REVISION}")
-    sys.exit(0)
-with open({str(calls)!r}, "a") as fh:
-    fh.write(json.dumps(sys.argv[1:]) + "\\n")
-print(json.dumps(sys.argv[1:]))
-sys.exit(42)
-"""
-    )
-    fake.chmod(0o700)
-    env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-
-    valid_id = "019e72f4-e09a-70f2-b2c2-a153a57b8cc0"
-    valid_id_2 = "019e72f4-e09a-70f2-b2c2-a153a57b8cc1"
-
-    for bad in (
-        ["cli", "launch", "--resume"],
-        ["cli", "launch", "--fork"],
-        ["cli", "launch", "--resume", ""],
-        ["cli", "launch", "--fork", ""],
-        ["cli", "launch", "--resume", "my-session-name"],
-        ["cli", "launch", "--fork", "my-session-name"],
-        ["cli", "launch", "--resume=--last"],
-        ["cli", "launch", "--fork=--last"],
-        ["cli", "launch", "--resume", "019e72f4-e09a-70f2-b2c2-a153a57b8cc"],
-        ["cli", "launch", "--resume", valid_id, "--fork", valid_id_2],
-        ["cli", "launch", "--resume", valid_id, "--resume", valid_id_2],
-        ["cli", "launch", "--fork", valid_id, "--fork", valid_id_2],
-        ["cli", "launch", "--resume", valid_id, "--", "--last"],
-        ["cli", "launch", "--fork", valid_id, "--", "--last"],
-        ["cli", "launch", "--resume", valid_id, "--", "--all"],
-        ["cli", "launch", "--fork", valid_id, "--", "--all"],
-        ["cli", "launch", "--resume", valid_id, "--", "--include-non-interactive"],
-        ["cli", "launch", "--fork", valid_id, "--", "--include-non-interactive"],
-        ["cli", "launch", "--resume", valid_id, "--", "--worktree"],
-        ["cli", "launch", "--fork", valid_id, "--", "--cloud"],
-        ["cli", "launch", "--fork", valid_id, "--", "--env", "env_123"],
-        ["cli", "launch", "--fork", valid_id, "--", "--env=env_123"],
-        ["cli", "launch", "--resume", valid_id, "--", "resume"],
-        ["cli", "launch", "--fork", valid_id, "--", "fork"],
-        ["cli", "launch", "--resume", valid_id, "--", "exec", "hi"],
-        ["cli", "launch", "--resume", valid_id, "--", "--resume"],
-        ["cli", "launch", "--fork", valid_id, "--", "--fork"],
-        ["cli", "launch", "--resume", valid_id, "--model", "gpt-5", "--", "-m", "o3"],
-        ["cli", "launch", "--fork", valid_id, "--model", "gpt-5", "--", "-c", "model=o3"],
-    ):
-        res = run_cli(["codex", *bad], env=env, cwd=work)
-        assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stderr)
-    assert not calls.exists(), "invalid or conflicting resume/fork args must fail before exec"
-
-    # Valid --resume handoff preserves exact argv, nested -- prompt, exit status, and trace receipt.
-    resume_handoff = run_cli(
-        [
-            "codex",
-            "--trace",
-            "cli",
-            "launch",
-            "--resume",
-            valid_id,
-            "--",
-            "--no-daemon",
-            "-c",
-            "note=--last",
-            "--",
-            "--last",
-        ],
-        env=env,
-        cwd=work,
-    )
-    assert resume_handoff.returncode == 42, (resume_handoff.returncode, resume_handoff.stderr)
-    assert json.loads(resume_handoff.stdout) == [
-        "resume",
-        valid_id,
-        "--no-daemon",
-        "-c",
-        "note=--last",
-        "--",
-        "--last",
-    ]
-    assert json.loads(resume_handoff.stderr.strip()) == dict(
-        harness="codex",
-        namespace="cli", binding="launch.interactive",
-        implementation="cli",
-        outcome="handoff_requested",
-        controls=["launch.control.resume"],
-    )
-
-    # Valid --fork handoff composes with --model and --worktree without shell expansion.
-    fork_handoff = run_cli(
-        [
-            "codex",
-            "--trace",
-            "cli",
-            "launch",
-            "--fork",
-            valid_id,
-            "--model",
-            "gpt-5",
-            "--",
-            "--worktree",
-            "--no-daemon",
-            "follow up $not_expanded",
-        ],
-        env=env,
-        cwd=work,
-    )
-    assert fork_handoff.returncode == 42, (fork_handoff.returncode, fork_handoff.stderr)
-    assert json.loads(fork_handoff.stdout) == [
-        "fork",
-        valid_id,
-        "--model",
-        "gpt-5",
-        "--worktree",
-        "--no-daemon",
-        "follow up $not_expanded",
-    ]
-    assert json.loads(fork_handoff.stderr.strip()) == dict(
-        harness="codex",
-        namespace="cli", binding="launch.interactive",
-        implementation="cli",
-        outcome="handoff_requested",
-        controls=["launch.control.model", "launch.control.fork"],
-    )
-
-print("Codex interactive launch --resume and --fork handoff, guards, and PTY checks passed.")

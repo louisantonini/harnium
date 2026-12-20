@@ -13,31 +13,31 @@
   },
   "hooks.pre_compact.veto": {
     "source": "hooks/src/events/compact.rs#run_pre; core/src/compact.rs#run_pre_compact_hooks",
-    "description": "Register and confirm a PreCompact command hook via disposable stdio App Server to observe compaction triggers or abort compaction before it runs (synchronous continue: false; no additionalContext)."
+    "description": "Register a PreCompact hook that can block compaction"
   },
   "hooks.pre_tool_use.veto": {
     "source": "hooks/src/events/pre_tool_use.rs#parse_completed; core/src/tools/registry.rs#apply_pre_tool_use",
-    "description": "Register and confirm a PreToolUse command hook (matched on canonical tool_name and compatibility aliases such as Write/Edit for apply_patch and Agent for spawn_agent) that can veto tool calls via permissionDecision: \"deny\", decision: \"block\", exit code 2, or onFailure: \"block\" via disposable stdio App Server."
+    "description": "Register a PreToolUse hook that can block a matching tool invocation"
   },
   "hooks.session_end.observe": {
     "source": "hooks/src/events/session_end.rs#run; core/src/hook_runtime.rs#run_session_end_hooks",
-    "description": "Register and confirm a SessionEnd command hook that observes session teardown (matched against \"other\"; timeout clamped to 1..=3s, default 1s; no veto or context injection) via disposable stdio App Server."
+    "description": "Register a SessionEnd hook for session teardown"
   },
   "hooks.session_start.inject_context": {
     "source": "hooks/src/events/session_start.rs#run; hooks/src/engine/mcp_runner.rs#run_mcp_tool",
-    "description": "Register and confirm a SessionStart command hook that injects additionalContext into model input via disposable stdio App Server."
+    "description": "Provide additionalContext through a SessionStart hook"
   },
   "hooks.subagent_start.observe": {
     "source": "hooks/src/events/session_start.rs#run; core/src/hook_runtime.rs#run_pending_session_start_hooks; hooks/src/schema.rs#SubagentStartCommandInput",
-    "description": "Register and confirm a SubagentStart command hook matched against agent_type via disposable stdio App Server to observe newly spawned or forked subagents (observation only; internal/system subagents skipped)."
+    "description": "Register a SubagentStart hook matched by agent type"
   },
   "hooks.subagent_stop.observe": {
     "source": "hooks/src/events/stop.rs#run; core/src/hook_runtime.rs#run_stop_hooks; hooks/src/schema.rs#SubagentStopCommandInput",
-    "description": "Register and confirm a SubagentStop command hook matched against agent_type via disposable stdio App Server to observe subagent turn completion (observation only; internal/system subagents skipped)."
+    "description": "Register a SubagentStop hook matched by agent type"
   },
   "hooks.user_prompt_submit.inject_context": {
     "source": "hooks/src/events/user_prompt_submit.rs#parse_completed; core/src/hook_runtime.rs#inspect_pending_input",
-    "description": "Register and confirm a UserPromptSubmit command hook that injects additionalContext into model input via disposable stdio App Server."
+    "description": "Provide additionalContext through a UserPromptSubmit hook"
   },
   "protocol.account.auth_status": {
     "source": "client->server getAuthStatus · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAuthStatus",
@@ -101,7 +101,7 @@
   },
   "protocol.account.rate_limits.read": {
     "source": "client->server account/rateLimits/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccountRateLimits",
-    "description": "Read current account rate limit snapshots via disposable stdio App Server"
+    "description": "Read current account rate limit snapshots"
   },
   "protocol.account.rate_limits.updated": {
     "source": "server->client notification account/rateLimits/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::AccountRateLimitsUpdated",
@@ -109,7 +109,7 @@
   },
   "protocol.account.read": {
     "source": "client->server account/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccount",
-    "description": "Read sanitised account and authentication status without tokens, emails, or identifying fields (refreshToken=false) via disposable stdio App Server"
+    "description": "Read account details and authentication status"
   },
   "protocol.account.security_setup.read": {
     "source": "client->server account/securitySetup/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccountSecuritySetup",
@@ -173,7 +173,7 @@
   },
   "protocol.approval.command": {
     "source": "server->client item/commandExecution/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::CommandExecutionRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    "description": "Submit a once-only accept or decline decision for an exact pending ordinary command execution approval request on an already-loaded waitingOnApproval thread (requires --attach and exact payload digest; excludes humanCommand and persistent grants)."
+    "description": "Respond to a command execution approval request"
   },
   "protocol.approval.exec_command": {
     "source": "server->client execCommandApproval · ServerRequest.json#ExecCommandApprovalRequest",
@@ -181,15 +181,15 @@
   },
   "protocol.approval.file_change": {
     "source": "server->client item/fileChange/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    "description": "Submit a once-only accept or decline decision for an exact pending file-change approval request on an already-loaded waitingOnApproval thread (requires --attach and exact payload digest; excludes persistent grants)."
+    "description": "Respond to a file change approval request"
   },
   "protocol.approval.pending": {
     "source": "server->client item/commandExecution/requestApproval + item/fileChange/requestApproval + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::CommandExecutionRequestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    "description": "Observe pending ordinary command or file-change approval requests on an already-loaded waitingOnApproval thread via an explicitly targeted local daemon socket (requires explicit --attach; excludes humanCommand and verification requests)."
+    "description": "Receive pending command execution and file change approval requests on thread subscription"
   },
   "protocol.approval.permissions": {
     "source": "server->client item/permissions/requestApproval + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::PermissionsRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    "description": "Submit a guarded one-time turn-scoped grant or decline reply for an exact pending item/permissions/requestApproval server request on an already-loaded waitingOnApproval thread (requires --attach, exact request/turn/item identity, and rejects persistent or blanket grants)."
+    "description": "Respond to a permission request with granted permissions and scope"
   },
   "protocol.attestation.generate": {
     "source": "server->client attestation/generate (requires capabilities.requestAttestation) · app-server-protocol/src/protocol/common.rs#ServerRequest::AttestationGenerate",
@@ -201,7 +201,7 @@
   },
   "protocol.collaboration_mode.list": {
     "source": "client->server collaborationMode/list (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::CollaborationModeList",
-    "description": "List available collaboration mode presets via disposable stdio App Server (experimentalApi)"
+    "description": "List available collaboration mode presets (experimentalApi)"
   },
   "protocol.command.exec": {
     "source": "client->server command/exec · app-server-protocol/src/protocol/common.rs#ClientRequest::OneOffCommandExec",
@@ -493,7 +493,7 @@
   },
   "protocol.mcp_server.status.list": {
     "source": "client->server mcpServerStatus/list · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerStatusList",
-    "description": "List sanitized status, auth state, tools, and resources of configured MCP servers via project-scoped disposable stdio App Server"
+    "description": "List configured MCP servers, authentication state, tools and resources"
   },
   "protocol.mcp_server.tool.call": {
     "source": "client->server mcpServer/tool/call · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerToolCall",
@@ -505,7 +505,7 @@
   },
   "protocol.model.list": {
     "source": "client->server model/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ModelList",
-    "description": "List available models, pagination cursor, and supported reasoning efforts via disposable stdio App Server"
+    "description": "List models and supported reasoning efforts with cursor pagination"
   },
   "protocol.model.rerouted": {
     "source": "server->client notification model/rerouted · app-server-protocol/src/protocol/common.rs#ServerNotification::ModelRerouted",
@@ -729,11 +729,11 @@
   },
   "protocol.tool.request_user_input": {
     "source": "server->client item/tool/requestUserInput · app-server-protocol/src/protocol/common.rs#ServerRequest::ToolRequestUserInput · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    "description": "Answer an exact pending item/tool/requestUserInput server request on an already-loaded waiting thread via an explicitly targeted local daemon socket (requires explicit --attach and exact payload digest)."
+    "description": "Answer an item/tool/requestUserInput request"
   },
   "protocol.tool.request_user_input.pending": {
     "source": "server->client item/tool/requestUserInput + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::ToolRequestUserInput · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    "description": "Observe pending item/tool/requestUserInput server requests on an already-loaded waiting thread via an explicitly targeted local daemon socket (requires explicit --attach; no policy overrides or implicit rejection)."
+    "description": "Receive pending item/tool/requestUserInput requests on thread subscription"
   },
   "protocol.turn.completed": {
     "source": "server->client notification turn/completed · app-server-protocol/src/protocol/common.rs#ServerNotification::TurnCompleted",
@@ -745,11 +745,11 @@
   },
   "protocol.turn.events": {
     "source": "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe + ServerNotification · app-server-protocol/src/protocol/common.rs#ServerNotification · app-server/src/request_processors/thread_lifecycle.rs#handle_pending_thread_resume_request",
-    "description": "Observe bounded live turn and item notifications for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread"
+    "description": "Receive turn and item notifications for a subscribed thread"
   },
   "protocol.turn.events.stream": {
     "source": "app-server thread/read + thread/turns/list + thread/resume(excludeTurns) + thread/unsubscribe + ServerNotification · app-server-protocol/src/protocol/common.rs#ServerNotification · app-server/src/request_processors/thread_lifecycle.rs#handle_pending_thread_resume_request",
-    "description": "Stream live turn and item notifications as NDJSON for one specified active turn on an explicitly targeted local daemon socket until terminal completion without cold-loading or mutating the thread"
+    "description": "Follow notifications for an active turn through terminal completion"
   },
   "protocol.turn.interrupt": {
     "source": "client->server turn/interrupt · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnInterrupt · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
@@ -769,7 +769,7 @@
   },
   "protocol.turn.start": {
     "source": "client->server turn/start + thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnStart · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    "description": "Start a new conversational turn on an idle loaded thread via an explicitly targeted local daemon socket"
+    "description": "Start a conversational turn on a thread"
   },
   "protocol.turn.started": {
     "source": "server->client notification turn/started · app-server-protocol/src/protocol/common.rs#ServerNotification::TurnStarted",
@@ -777,7 +777,7 @@
   },
   "protocol.turn.status": {
     "source": "app-server client->server thread/read + thread/turns/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadTurnsList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    "description": "Read live thread and turn status, direct input eligibility, subagent parent and attachment owner from a daemon socket without resuming the thread"
+    "description": "Read thread status, turn state, parent and attachment information"
   },
   "protocol.turn.steer": {
     "source": "client->server turn/steer · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnSteer · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
@@ -957,7 +957,7 @@
   },
   "session.event.thread.token_usage.updated": {
     "source": "app-server server->client thread/tokenUsage/updated (via thread/read + thread/resume(excludeTurns) + thread/unsubscribe) · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadTokenUsageUpdated",
-    "description": "Observe bounded live thread/tokenUsage/updated notifications for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread"
+    "description": "Receive thread/tokenUsage/updated notifications"
   },
   "session.event.thread.unarchived": {
     "source": "app-server server->client thread/unarchived · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadUnarchived",
@@ -1021,7 +1021,7 @@
   },
   "session.thread.background_terminals.list": {
     "source": "app-server client->server thread/backgroundTerminals/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadBackgroundTerminalsList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor · tui/src/slash_command.rs#SlashCommand::Ps",
-    "description": "List background terminals belonging to a loaded thread on an explicitly targeted local daemon socket [experimental]"
+    "description": "List background terminals for a loaded thread [experimental]"
   },
   "session.thread.background_terminals.terminate": {
     "source": "app-server client->server thread/backgroundTerminals/terminate · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadBackgroundTerminalsTerminate",
@@ -1029,7 +1029,7 @@
   },
   "session.thread.compact.start": {
     "source": "app-server client->server thread/compact/start + thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadCompactStart · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    "description": "Dispatch context compaction on an explicitly targeted idle loaded thread via a local daemon socket (asynchronous; does not wait for compaction completion)"
+    "description": "Start asynchronous context compaction on a thread"
   },
   "session.thread.delete": {
     "source": "app-server client->server thread/delete · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadDelete · cli/src/main.rs#DeleteCommand · tui/src/slash_command.rs#SlashCommand::Delete",
@@ -1077,11 +1077,11 @@
   },
   "session.thread.items.list": {
     "source": "app-server client->server thread/items/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadItemsList",
-    "description": "Recover a paginated snapshot of persisted items for an exact project and thread ID, optionally scoped to one turn (deferImages/deferOutput require --experimental)"
+    "description": "List persisted items by thread and optional turn with cursor pagination. Deferred images and output require experimentalApi."
   },
   "session.thread.items.read": {
     "source": "app-server client->server thread/items/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadItemsRead",
-    "description": "Recover full persisted item snapshots by item ID for one turn in an exact project and thread [experimental; requires --experimental]"
+    "description": "Read full persisted items by item ID for a turn [experimental]"
   },
   "session.thread.list": {
     "source": "app-server client->server thread/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadList",
@@ -1089,7 +1089,7 @@
   },
   "session.thread.loaded.list": {
     "source": "app-server client->server thread/loaded/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadLoadedList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    "description": "List currently loaded in-memory thread IDs via an explicit socket or the control socket under --codex-home"
+    "description": "List currently loaded thread IDs"
   },
   "session.thread.memory.mode.set": {
     "source": "app-server client->server thread/memoryMode/set · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadMemoryModeSet · tui/src/slash_command.rs#SlashCommand::Memories",
@@ -1109,7 +1109,7 @@
   },
   "session.thread.model.set": {
     "source": "app-server client->server thread/settings/update (model) + thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSettingsUpdate · app-server-protocol/src/protocol/v2/thread.rs#ThreadSettingsUpdateParams · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    "description": "Switch the model for subsequent turns of a loaded thread via a local daemon socket with pre-flight state check and readback confirmation [experimental]"
+    "description": "Switch the model for subsequent turns of a loaded thread [experimental]"
   },
   "session.thread.name.set": {
     "source": "app-server client->server thread/name/set · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSetName · tui/src/slash_command.rs#SlashCommand::Rename",
@@ -1149,7 +1149,7 @@
   },
   "session.thread.read": {
     "source": "app-server client->server thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead",
-    "description": "Read a persisted thread's metadata and optionally its turns by explicit project and exact thread ID"
+    "description": "Read thread metadata and optionally the thread's turns by ID"
   },
   "session.thread.read_state.update": {
     "source": "app-server client->server thread/readState/update · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadReadStateUpdate",
@@ -1185,11 +1185,7 @@
   },
   "session.thread.resume": {
     "source": "app-server client->server thread/resume · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadResume",
-    "description": "Resume a thread on this connection by ID, path or supplied history and return thread settings. Use excludeTurns to omit turns from the response."
-  },
-  "session.thread.resume.loaded-settings": {
-    "source": "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe · app-server-protocol/src/protocol/v2/thread.rs#ThreadResumeResponse",
-    "description": "Read settings returned by a temporary subscription to a loaded thread, without overrides or turn history"
+    "description": "Resume a thread on this connection by ID, path or supplied history and return thread settings. A loaded thread ID with excludeTurns=true returns settings without turn history."
   },
   "session.thread.revert": {
     "source": "app-server client->server thread/revert · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRevert",
@@ -1245,7 +1241,7 @@
   },
   "session.thread.turns.list": {
     "source": "app-server client->server thread/turns/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadTurnsList",
-    "description": "Recover a paginated snapshot of persisted turns for an exact project and thread ID (deferImages/metadata require --experimental)"
+    "description": "List turns by thread with cursor pagination. Deferred images and metadata require experimentalApi."
   },
   "session.thread.unarchive": {
     "source": "app-server client->server thread/unarchive · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadUnarchive · cli/src/main.rs#Subcommand::Unarchive",
@@ -1265,11 +1261,11 @@
   },
   "subagents.protocol.list": {
     "source": "thread/list (client->server) · app-server/src/request_processors/thread_processor.rs",
-    "description": "List subagent threads for an explicit project and parent thread over App Server JSON-RPC (direct children via parentThreadId, or full tree via --descendants / ancestorThreadId)"
+    "description": "List child threads by parent thread ID"
   },
   "subagents.protocol.observe-activity": {
     "source": "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe + item/started + item/completed · protocol/src/items.rs#SubAgentActivityItem",
-    "description": "Observe bounded live subagent lifecycle transitions (subAgentActivity items: started, interacted, interrupted, completed) for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread"
+    "description": "Observe subAgentActivity items for subagent starts, interactions, interruptions and completions"
   },
   "subagents.protocol.observe-calls": {
     "source": "item/started (server->client) · item/completed (server->client) · app-server/src/bespoke_event_handling.rs · protocol/src/items.rs#CollabAgentToolCallItem",

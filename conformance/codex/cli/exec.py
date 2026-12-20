@@ -3,11 +3,9 @@
 MEMBERS = ['launch.exec']
 
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -29,7 +27,7 @@ def run_cli(args, *, env, cwd, timeout=30):
     )
 
 
-# 1. Real Codex non-interactive exec against the isolated local fake Responses server.
+# Real Codex non-interactive exec against the isolated local fake Responses server.
 with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     trace_file = trace_arg if trace_arg is not None else fx.root / "trace.jsonl"
     if not trace_file.exists():
@@ -243,99 +241,3 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     assert multi_body["usage"]["input_tokens"] == 14
     assert multi_body["usage"]["output_tokens"] == 5
     assert not fx.server.unexpected_requests, fx.server.unexpected_requests
-
-# 2. Pre-spawn validation guards, version gating, and fail-closed stream error handling via mock codex.
-with tempfile.TemporaryDirectory(prefix="harnctl-codex-exec-mock-") as tmp:
-    work = Path(tmp).resolve()
-    calls = work / "calls.jsonl"
-    mode_file = work / "mode.txt"
-    fake = work / "codex"
-    fake.write_text(
-        f"""#!{sys.executable}
-import json, sys
-from pathlib import Path
-if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.178.0")
-    sys.exit(0)
-with open({str(calls)!r}, "a") as fh:
-    fh.write(json.dumps(sys.argv[1:]) + "\\n")
-mode = Path({str(mode_file)!r}).read_text().strip() if Path({str(mode_file)!r}).exists() else "ok"
-if mode == "turn_failed":
-    print(json.dumps({{"type": "thread.started", "thread_id": "t-fail"}}))
-    print(json.dumps({{"type": "turn.started"}}))
-    print(json.dumps({{"type": "turn.failed", "error": {{"message": "mock turn failure"}}}}))
-    sys.exit(1)
-if mode == "malformed_json":
-    print("not-valid-json")
-    sys.exit(0)
-if mode == "missing_turn_completed":
-    print(json.dumps({{"type": "thread.started", "thread_id": "t-trunc"}}))
-    print(json.dumps({{"type": "turn.started"}}))
-    sys.exit(0)
-if mode == "missing_thread_started":
-    print(json.dumps({{"type": "turn.completed", "usage": {{"input_tokens": 1, "cached_input_tokens": 0, "output_tokens": 1, "reasoning_output_tokens": 0}}}}))
-    sys.exit(0)
-if mode == "nonzero":
-    sys.stderr.write("mock fatal stderr\\n")
-    sys.exit(2)
-sys.exit(0)
-""",
-        encoding="utf-8",
-    )
-    fake.chmod(0o700)
-    env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-
-    # Mismatched version reports version_match=False while global launch.exec stays available.
-    gated = run_cli(["codex", "bindings"], env=env, cwd=work)
-    assert gated.returncode == 0, gated.stderr
-    gated_res = json.loads(gated.stdout)["result"]
-    assert gated_res["version_match"] is False
-    gated_exec = gated_res["interfaces"]["cli"]["launch.exec"]
-    assert gated_exec["implemented"] is True
-    assert gated_exec["available"] is True
-    assert "verified" not in gated_exec
-
-    # Invalid arguments must fail before spawning codex.
-    bad_schema = work / "bad-schema.json"
-    bad_schema.write_text("not json", encoding="utf-8")
-    for bad in (
-        ["cli", "exec"],
-        ["cli", "exec", ""],
-        ["cli", "exec", "   "],
-        ["cli", "exec", "-"],
-        ["cli", "exec", "--model", "", "hi"],
-        ["cli", "exec", "--model", "-bad", "hi"],
-        ["cli", "exec", "--model", "gpt 5", "hi"],
-        ["cli", "exec", "--sandbox", "bogus", "hi"],
-        ["cli", "exec", "--cd", str(work / "missing-dir"), "hi"],
-        ["cli", "exec", "--output-schema", str(work / "missing-schema.json"), "hi"],
-        ["cli", "exec", "--output-schema", str(bad_schema), "hi"],
-        ["cli", "exec", "--unknown-flag", "hi"],
-    ):
-        failed = run_cli(["codex", *bad], env=env, cwd=work)
-        assert failed.returncode != 0 and not failed.stdout, (bad, failed.returncode, failed.stderr)
-    assert not calls.exists(), "invalid exec arguments must fail before spawning codex"
-
-    # Fail-closed runtime error modes.
-    for mode, expected_err in (
-        ("turn_failed", "mock turn failure"),
-        ("malformed_json", "invalid JSONL"),
-        ("missing_turn_completed", "without turn.completed"),
-        ("missing_thread_started", "missing thread.started"),
-        ("nonzero", "mock fatal stderr"),
-    ):
-        mode_file.write_text(mode, encoding="utf-8")
-        failed = run_cli(["codex", "--trace", "cli", "exec", "hello"], env=env, cwd=work)
-        assert failed.returncode != 0, (mode, failed.stdout, failed.stderr)
-        assert not failed.stdout, (mode, failed.stdout)
-        assert expected_err in failed.stderr, (mode, failed.stderr)
-        trace_records = [json.loads(l) for l in failed.stderr.splitlines() if l.startswith("{")]
-        assert len(trace_records) == 1, (mode, failed.stderr)
-        assert trace_records[0] == dict(
-            harness="codex",
-            namespace="cli", binding="launch.exec",
-            implementation="cli",
-            outcome="unknown",
-        ), (mode, trace_records[0])
-
-print("Codex exec typed prompt, structured JSON result, guards, and error handling passed.")

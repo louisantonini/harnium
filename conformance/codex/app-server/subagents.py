@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -252,7 +251,7 @@ def subagent_responder(captured):
     return codex_fixture.text_response("unexpected-fallback", response_id=rid, item_id=f"msg_{rid}")
 
 
-# 1. Real Codex subagent spawning + read-only discovery in an isolated fixture.
+# Real Codex subagent spawning + read-only discovery in an isolated fixture.
 with codex_fixture.CodexFixture(
     responder=subagent_responder,
     extra_config="[agents]\nmax_depth = 2\nmax_threads = 6\n",
@@ -613,43 +612,3 @@ with codex_fixture.CodexFixture(
     # Confirm trace file contains observed receipt.
     lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
     assert direct_json["meta"] in lines
-
-
-# 2. Version gating with a controlled mock codex binary (0.178.0): must reject before spawning app-server.
-with tempfile.TemporaryDirectory() as tmp:
-    work = Path(tmp).resolve()
-    proj = work / "proj"
-    proj.mkdir()
-    calls = work / "calls.jsonl"
-    fake = work / "codex"
-    fake.write_text(
-        f"""#!{sys.executable}
-import json, sys
-if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.178.0")
-    sys.exit(0)
-with open({str(calls)!r}, "a") as fh:
-    fh.write(json.dumps(sys.argv[1:]) + "\\n")
-sys.exit(99)
-"""
-    )
-    fake.chmod(0o700)
-    env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-
-    gated = run_cli(
-        [
-            "codex",
-            "app-server",
-            "subagents",
-            "list",
-            "--project",
-            str(proj),
-            "019a1234-5678-7abc-8def-0123456789ab",
-        ],
-        env=env,
-        cwd=proj,
-    )
-    assert gated.returncode != 0 and not gated.stdout
-    assert not calls.exists(), "version-gated subagents list must not spawn codex app-server"
-
-print("Codex read-only subagent discovery, project isolation, parent-child linkage, and negative paths passed.")

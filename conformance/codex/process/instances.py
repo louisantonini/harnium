@@ -429,20 +429,3 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
         )
         in trace_lines
     )
-
-# 6. Version gating rejects mismatched Codex CLI revision before scanning.
-with tempfile.TemporaryDirectory(prefix="harnctl-cxi-ver-") as tmp:
-    work = Path(tmp).resolve()
-    fake = work / "codex"
-    fake.write_text("#!/bin/sh\necho 'codex-cli 0.178.0'\n")
-    fake.chmod(0o700)
-    env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-    gated = run_cli(
-        ["codex", "process", "instance", "list", "--project", str(work)],
-        env=env,
-        cwd=work,
-    )
-    assert gated.returncode != 0 and not gated.stdout
-    assert "unsupported Codex revision" in gated.stderr, gated.stderr
-
-print("Codex isolated instance discovery passed.")

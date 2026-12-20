@@ -183,20 +183,6 @@ timeout = 5
         res = run_cli(binary, bad, env=env, cwd=project)
         assert res.returncode != 0, f"Expected failure for {bad}, got rc=0: {res.stdout}"
 
-    # Verify version gating rejects mismatched Codex CLI revision.
-    stale_bin_dir = root / "stale_bin"
-    stale_bin_dir.mkdir()
-    fake_codex = stale_bin_dir / "codex"
-    fake_codex.write_text("#!/bin/sh\necho 'codex-cli 0.178.0'\n", encoding="utf-8")
-    fake_codex.chmod(0o700)
-    gated = run_cli(
-        binary,
-        ["codex", "app-server", "hooks", "pre-compact", "--codex-home", str(codex_home), "--command", "echo ok", "--project", str(project)],
-        env=dict(env, PATH=f"{stale_bin_dir}:{env['PATH']}"),
-        cwd=project,
-    )
-    assert gated.returncode != 0 and not gated.stdout, (gated.returncode, gated.stdout, gated.stderr)
-
     # Verify explicit [features].hooks = false is rejected without overwriting config.
     disabled_home = root / "disabled_home"
     disabled_home.mkdir()

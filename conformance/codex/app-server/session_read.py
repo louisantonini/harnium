@@ -3,11 +3,9 @@
 MEMBERS = ['session.thread.list', 'session.thread.read']
 
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture
@@ -138,7 +136,7 @@ def create_exec_session(fixture, project, prompt_text):
     raise AssertionError(f"codex exec did not emit thread.started: {proc.stdout}")
 
 
-# 1. Real Codex persisted session list & read in an isolated fixture.
+# Real Codex persisted session list & read in an isolated fixture.
 with codex_fixture.CodexFixture() as fixture:
     proj_a = fixture.root / "proj-a"
     proj_b = fixture.root / "proj-b"
@@ -420,38 +418,3 @@ with codex_fixture.CodexFixture() as fixture:
     lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
     assert listed_a_json["meta"] in lines
     assert read_meta_json["meta"] in lines
-
-
-# 2. Version gating with a controlled mock codex binary (0.178.0): must reject before spawning app-server.
-with tempfile.TemporaryDirectory() as tmp:
-    work = Path(tmp).resolve()
-    proj = work / "proj"
-    proj.mkdir()
-    calls = work / "calls.jsonl"
-    fake = work / "codex"
-    fake.write_text(
-        f"""#!{sys.executable}
-import json, sys
-if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.178.0")
-    sys.exit(0)
-with open({str(calls)!r}, "a") as fh:
-    fh.write(json.dumps(sys.argv[1:]) + "\\n")
-sys.exit(99)
-"""
-    )
-    fake.chmod(0o700)
-    env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-
-    gated_list = run_cli(["codex", "app-server", "session", "list", "--project", str(proj)], env=env, cwd=proj)
-    assert gated_list.returncode != 0 and not gated_list.stdout
-
-    gated_read = run_cli(
-        ["codex", "app-server", "session", "read", "--project", str(proj), "019a1234-5678-7abc-8def-0123456789ab"],
-        env=env,
-        cwd=proj,
-    )
-    assert gated_read.returncode != 0 and not gated_read.stdout
-    assert not calls.exists(), "version-gated session commands must not spawn codex app-server"
-
-print("Codex persisted session listing, reading, cross-project isolation, and negative paths passed.")

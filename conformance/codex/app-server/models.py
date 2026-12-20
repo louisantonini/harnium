@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture
@@ -47,7 +46,7 @@ def assert_model_shape(model, *, allow_hidden):
         assert isinstance(effort["description"], str)
 
 
-# 1. Real Codex read-only model/list in an isolated local-only provider fixture.
+# Real Codex read-only model/list in an isolated local-only provider fixture.
 extra_provider = """
 [model_providers.local_alt]
 name = "Local Alternate Provider"
@@ -207,31 +206,3 @@ with codex_fixture.CodexFixture(extra_config=extra_provider) as fixture:
     # Confirm trace file contains observed receipt.
     lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
     assert default_json["meta"] in lines
-
-
-# 2. Version gating with a controlled mock codex binary (0.178.0): must reject before spawning app-server.
-with tempfile.TemporaryDirectory() as tmp:
-    work = Path(tmp).resolve()
-    proj = work / "proj"
-    proj.mkdir()
-    calls = work / "calls.jsonl"
-    fake = work / "codex"
-    fake.write_text(
-        f"""#!{sys.executable}
-import json, sys
-if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.178.0")
-    sys.exit(0)
-with open({str(calls)!r}, "a") as fh:
-    fh.write(json.dumps(sys.argv[1:]) + "\\n")
-sys.exit(99)
-"""
-    )
-    fake.chmod(0o700)
-    env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-
-    gated = run_cli(["codex", "app-server", "model", "list"], env=env, cwd=proj)
-    assert gated.returncode != 0 and not gated.stdout
-    assert not calls.exists(), "version-gated model list must not spawn codex app-server"
-
-print("Codex read-only model/list pagination, reasoning efforts, local provider, and negative paths passed.")

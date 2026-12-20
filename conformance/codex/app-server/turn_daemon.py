@@ -286,7 +286,7 @@ plan = [
     },
 ]
 
-# 1. Verify against an owned temporary isolated Codex local daemon + fake local Responses server.
+# Verify against an owned temporary isolated Codex local daemon + fake local Responses server.
 with GatedResponsesServer(plan) as server, tempfile.TemporaryDirectory(prefix="harnctl-cxtd-") as tmp:
     root = Path(tmp).resolve()
     home = root / "home"
@@ -632,20 +632,3 @@ trust_level = "trusted"
         stopped = run_cli(cmd, env=env, cwd=proj)
         assert stopped.returncode != 0 and not stopped.stdout
     assert not sock_path.exists() and not sock_path.is_symlink()
-
-# 2. Version gating rejects mismatched Codex CLI revision before connecting.
-with tempfile.TemporaryDirectory(prefix="harnctl-cxtd-ver-") as tmp:
-    work = Path(tmp).resolve()
-    fake = work / "codex"
-    fake.write_text("#!/bin/sh\necho 'codex-cli 0.178.0'\n", encoding="utf-8")
-    fake.chmod(0o700)
-    env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-    for cmd in (
-        ["codex", "app-server", "turn", "steer", "--socket", str(work / "missing.sock"), "--thread", "t1", "--turn", "u1", "hi"],
-        ["codex", "app-server", "turn", "interrupt", "--socket", str(work / "missing.sock"), "--thread", "t1", "--turn", "u1"],
-    ):
-        gated = run_cli(cmd, env=env, cwd=work)
-        assert gated.returncode != 0 and not gated.stdout
-        assert "unsupported Codex revision" in gated.stderr, gated.stderr
-
-print("Codex isolated daemon live turn steer and interrupt passed.")

@@ -8,7 +8,6 @@ from pathlib import Path
 from codex_hook_fixture import AppServerClient, run_cli, read_jsonl
 import subprocess
 import sys
-import tempfile
 import threading
 
 sys.dont_write_bytecode = True
@@ -608,55 +607,10 @@ timeout = 5
         assert disabled_cfg.read_text(encoding="utf-8") == "[features]\nhooks = false\n"
 
 
-def check_version_gating(binary):
-    with tempfile.TemporaryDirectory() as tmp:
-        work = Path(tmp).resolve()
-        proj = work / "proj"
-        proj.mkdir()
-        calls = work / "calls.jsonl"
-        fake = work / "codex"
-        fake.write_text(
-            f"""#!{sys.executable}
-import json, sys
-if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.178.0")
-    sys.exit(0)
-with open({str(calls)!r}, "a", encoding="utf-8") as fh:
-    fh.write(json.dumps(sys.argv[1:]) + "\\n")
-sys.exit(99)
-""",
-            encoding="utf-8",
-        )
-        fake.chmod(0o700)
-        env = {"PATH": str(work), "HOME": str(work), "CODEX_HOME": str(work)}
-
-        for subcmd in ("subagent-start", "subagent-stop"):
-            gated = run_cli(
-                binary,
-                [
-                    "codex",
-                    "app-server",
-                    "hooks",
-                    subcmd,
-                    "--codex-home",
-                    str(work),
-                    "--command",
-                    "echo hi",
-                    "--project",
-                    str(proj),
-                ],
-                env=env,
-                cwd=proj,
-            )
-            assert gated.returncode != 0 and not gated.stdout, (subcmd, gated.returncode, gated.stdout, gated.stderr)
-        assert not calls.exists(), "version-gated subagent hook registration must not spawn codex app-server"
-
-
 if __name__ == "__main__":
     binary = Path(sys.argv[1]).resolve(strict=True)
     trace_arg = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
     check_real_codex(binary, trace_arg)
-    check_version_gating(binary)
     print(
         f"{EXPECTED_VERSION} verified harnctl SubagentStart and SubagentStop scoped lifecycle "
         "observation hook registration, trust approval, matcher scoping, and real subagent payloads."

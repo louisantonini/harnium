@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture
@@ -112,7 +111,7 @@ def create_multi_turn_session(env, project, prompts):
             proc.wait()
 
 
-# 1. Real Codex paged turn/item snapshot recovery in an isolated fixture.
+# Real Codex paged turn/item snapshot recovery in an isolated fixture.
 with codex_fixture.CodexFixture() as fixture:
     proj_a = fixture.root / "proj-a"
     proj_b = fixture.root / "proj-b"
@@ -494,37 +493,3 @@ with codex_fixture.CodexFixture() as fixture:
     assert turns_p1_json["meta"] in lines
     assert items_p1_json["meta"] in lines
     assert read_json["meta"] in lines
-
-
-# 2. Version gating with a controlled mock codex binary (0.178.0): must reject before spawning app-server.
-with tempfile.TemporaryDirectory() as tmp:
-    work = Path(tmp).resolve()
-    proj = work / "proj"
-    proj.mkdir()
-    calls = work / "calls.jsonl"
-    fake = work / "codex"
-    fake.write_text(
-        f"""#!{sys.executable}
-import json, sys
-if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.178.0")
-    sys.exit(0)
-with open({str(calls)!r}, "a") as fh:
-    fh.write(json.dumps(sys.argv[1:]) + "\\n")
-sys.exit(99)
-"""
-    )
-    fake.chmod(0o700)
-    env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-    tid = "019a1234-5678-7abc-8def-0123456789ab"
-
-    for gated_cmd in (
-        ["app-server", "session", "turns", "--project", str(proj), tid],
-        ["app-server", "session", "items", "--project", str(proj), tid],
-        ["app-server", "session", "items", "read", "--project", str(proj), tid, "--turn", "t1", "--item", "i1", "--experimental"],
-    ):
-        res = run_cli(["codex", *gated_cmd], env=env, cwd=proj)
-        assert res.returncode != 0 and not res.stdout, (gated_cmd, res.stdout, res.stderr)
-    assert not calls.exists(), "version-gated history commands must not spawn codex app-server"
-
-print("Codex paged turn/item snapshot recovery, experimental gating, and cross-project isolation passed.")

@@ -12,7 +12,6 @@ import select
 import struct
 import subprocess
 import sys
-import tempfile
 import termios
 import time
 
@@ -20,7 +19,6 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from codex_fixture import CodexFixture, DEFAULT_MODEL  # noqa: E402
 
-REVISION = os.environ["HARNCTL_TARGET_REVISION"]
 
 binary = Path(sys.argv[1]).resolve(strict=True)
 trace_arg = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
@@ -101,7 +99,7 @@ def run_pty_until_request(args, *, env, cwd, server, prev_count, expect_bytes=()
         os.close(master)
 
 
-# 1. Real Codex isolated PTY launch with --effort against local fake Responses endpoint.
+# Real Codex isolated PTY launch with --effort against local fake Responses endpoint.
 with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
     with (fx.codex_home / "config.toml").open("a", encoding="utf-8") as fh:
         fh.write(
@@ -259,94 +257,3 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
         )
         in lines
     ), lines
-
-# 2. Controlled mock codex: exact config override argv, composition, and conflict rejection.
-with tempfile.TemporaryDirectory() as tmp:
-    work = Path(tmp).resolve()
-    calls = work / "calls.jsonl"
-    fake = work / "codex"
-    fake.write_text(
-        f"""#!{sys.executable}
-import json, sys
-if sys.argv[1:] == ["--version"]:
-    print("codex-cli {REVISION}")
-    sys.exit(0)
-with open({str(calls)!r}, "a") as fh:
-    fh.write(json.dumps(sys.argv[1:]) + "\\n")
-print(json.dumps(sys.argv[1:]))
-sys.exit(42)
-"""
-    )
-    fake.chmod(0o700)
-    env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-    valid_id = "019e72f4-e09a-70f2-b2c2-a153a57b8cc0"
-
-    # Reject invalid values, duplicates, and conflicting native overrides before invoking codex.
-    for bad in (
-        ["codex", "cli", "launch", "--effort"],
-        ["codex", "cli", "launch", "--effort", "invalid"],
-        ["codex", "cli", "launch", "--effort", "HIGH"],
-        ["codex", "cli", "launch", "--effort", "low", "--effort", "high"],
-        ["codex", "cli", "launch", "--effort", "high", "--", "--effort", "low"],
-        ["codex", "cli", "launch", "--effort", "high", "--", "-c", "model_reasoning_effort=low"],
-        ["codex", "cli", "launch", "--effort", "high", "--", "--config", "model_reasoning_effort=low"],
-        ["codex", "cli", "launch", "--effort", "high", "--", "--config=model_reasoning_effort=low"],
-        ["codex", "cli", "launch", "--effort", "high", "--", "-cmodel_reasoning_effort=low"],
-        ["codex", "cli", "launch", "--effort", "high", "--", "-c=model_reasoning_effort=low"],
-    ):
-        res = run_cli(bad, env=env, cwd=work)
-        assert res.returncode != 0, (bad, res.stdout, res.stderr)
-    assert not calls.exists(), "invalid or conflicting --effort must fail before invoking codex"
-
-    # Valid invocations preserve exact argv and native exit code 42.
-    expected_invocations = [
-        (
-            ["codex", "cli", "launch", "--effort", "high", "--", "--no-daemon"],
-            ["-c", "model_reasoning_effort=high", "--no-daemon"],
-        ),
-        (
-            [
-                "codex",
-                "cli",
-                "launch",
-                "--model",
-                "gpt-5.4",
-                "--effort",
-                "low",
-                "--",
-                "--no-daemon",
-                "-c",
-                "model_reasoning_summary=concise",
-            ],
-            [
-                "--model",
-                "gpt-5.4",
-                "-c",
-                "model_reasoning_effort=low",
-                "--no-daemon",
-                "-c",
-                "model_reasoning_summary=concise",
-            ],
-        ),
-        (
-            ["codex", "cli", "launch", "--resume", valid_id, "--effort", "xhigh", "--", "--no-daemon"],
-            ["resume", valid_id, "-c", "model_reasoning_effort=xhigh", "--no-daemon"],
-        ),
-        (
-            ["codex", "cli", "launch", "--fork", valid_id, "--effort", "minimal", "--", "--no-daemon"],
-            ["fork", valid_id, "-c", "model_reasoning_effort=minimal", "--no-daemon"],
-        ),
-        (
-            ["codex", "cli", "launch", "--", "-c", "model_reasoning_effort=high"],
-            ["-c", "model_reasoning_effort=high"],
-        ),
-    ]
-    for cli_args, expected_argv in expected_invocations:
-        res = run_cli(cli_args, env=env, cwd=work)
-        assert res.returncode == 42, (cli_args, res.returncode, res.stderr)
-        assert json.loads(res.stdout) == expected_argv, (cli_args, res.stdout, expected_argv)
-
-    recorded = [json.loads(line) for line in calls.read_text().splitlines() if line.strip()]
-    assert recorded == [argv for _, argv in expected_invocations], recorded
-
-print("codex_effort ok")

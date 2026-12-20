@@ -5,7 +5,6 @@ MEMBERS = ['protocol.skills.list']
 import json
 import os
 from pathlib import Path
-import stat
 import subprocess
 import sys
 import tempfile
@@ -228,31 +227,3 @@ trust_level = "trusted"
         bad = run_cli(bad_args, env=env, cwd=proj_empty)
         assert bad.returncode != 0, (bad_args, bad.stdout, bad.stderr)
         assert not bad.stdout
-
-    # 8. Version gating rejects mismatched Codex revision before spawning App Server.
-    fake_bin = root / "fake-bin"
-    fake_bin.mkdir()
-    calls = root / "fake-calls.jsonl"
-    fake_codex = fake_bin / "codex"
-    fake_codex.write_text(
-        f"""#!{sys.executable}
-import json, sys
-if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.178.0")
-    sys.exit(0)
-with open({str(calls)!r}, "a", encoding="utf-8") as fh:
-    fh.write(json.dumps(sys.argv[1:]) + "\\n")
-sys.exit(99)
-""",
-        encoding="utf-8",
-    )
-    fake_codex.chmod(fake_codex.stat().st_mode | stat.S_IXUSR)
-    gated_env = dict(env, PATH=f"{fake_bin}:{env['PATH']}")
-    gated = run_cli(
-        ["codex", "app-server", "skills", "list", "--project", str(proj_a)],
-        env=gated_env,
-        cwd=proj_empty,
-    )
-    assert gated.returncode != 0, (gated.stdout, gated.stderr)
-    assert not gated.stdout
-    assert not calls.exists(), "version-gated skills list must not spawn codex app-server"

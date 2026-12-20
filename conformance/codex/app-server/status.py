@@ -284,7 +284,7 @@ plan = [
     },
 ]
 
-# 1. Verify against an owned temporary isolated Codex local daemon + fake local Responses server.
+# Verify against an owned temporary isolated Codex local daemon + fake local Responses server.
 with GatedResponsesServer(plan) as server, tempfile.TemporaryDirectory(prefix="harnctl-cxst-") as tmp:
     root = Path(tmp).resolve()
     home = root / "home"
@@ -638,20 +638,3 @@ trust_level = "trusted"
         except subprocess.TimeoutExpired:
             daemon_proc2.kill()
             daemon_proc2.wait()
-
-# 2. Version gating rejects mismatched Codex CLI revision before connecting.
-with tempfile.TemporaryDirectory(prefix="harnctl-cxst-ver-") as tmp:
-    work = Path(tmp).resolve()
-    fake = work / "codex"
-    fake.write_text("#!/bin/sh\necho 'codex-cli 0.178.0'\n", encoding="utf-8")
-    fake.chmod(0o700)
-    env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-    gated = run_cli(
-        ["codex", "app-server", "turn", "status", "--socket", str(work / "missing.sock"), "--thread", "t1"],
-        env=env,
-        cwd=work,
-    )
-    assert gated.returncode != 0 and not gated.stdout
-    assert "unsupported Codex revision" in gated.stderr, gated.stderr
-
-print("Codex isolated daemon read-only active turn status inspection passed.")

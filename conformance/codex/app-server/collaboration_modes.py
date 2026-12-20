@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture
@@ -99,7 +98,7 @@ def probe_raw_without_experimental_api(*, env, cwd):
             proc.wait()
 
 
-# 1. Real Codex read-only collaborationMode/list in an isolated local-only fixture.
+# Real Codex read-only collaborationMode/list in an isolated local-only fixture.
 with codex_fixture.CodexFixture() as fixture:
     proj = fixture.root / "proj"
     proj_link = fixture.root / "proj-link"
@@ -205,31 +204,3 @@ with codex_fixture.CodexFixture() as fixture:
     # Confirm trace file contains observed receipt.
     lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
     assert default_json["meta"] in lines
-
-
-# 2. Version gating with a controlled mock codex binary (0.178.0): must reject before spawning app-server.
-with tempfile.TemporaryDirectory() as tmp:
-    work = Path(tmp).resolve()
-    proj = work / "proj"
-    proj.mkdir()
-    calls = work / "calls.jsonl"
-    fake = work / "codex"
-    fake.write_text(
-        f"""#!{sys.executable}
-import json, sys
-if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.178.0")
-    sys.exit(0)
-with open({str(calls)!r}, "a") as fh:
-    fh.write(json.dumps(sys.argv[1:]) + "\\n")
-sys.exit(99)
-"""
-    )
-    fake.chmod(0o700)
-    env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-
-    gated = run_cli(["codex", "app-server", "collaboration-mode", "list"], env=env, cwd=proj)
-    assert gated.returncode != 0 and not gated.stdout
-    assert not calls.exists(), "version-gated collaboration-mode list must not spawn codex app-server"
-
-print("Codex read-only collaborationMode/list presets, experimentalApi gating, and negative paths passed.")

@@ -173,7 +173,7 @@ fn settings_args() -> Vec<Arg> {
 }
 
 const THREAD_SETTINGS: Binding = Binding::new(
-    "session.thread.resume.loaded-settings",
+    "session.thread.resume",
     "Read settings returned by a temporary subscription to a loaded thread, without overrides or turn history",
     "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe · app-server-protocol/src/protocol/v2/thread.rs#ThreadResumeResponse",
     &Implementation {
