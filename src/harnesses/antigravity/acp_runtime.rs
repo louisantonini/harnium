@@ -9,18 +9,21 @@ use std::fmt;
 use std::process::{Command, ExitStatus};
 
 use super::bindings::acp_session::{
-    AcpRequest, AcpResponse, AcpSessionError, FilteredSessionList, LoadedSession,
-    METHOD_SESSION_UPDATE, ServerSessionCapabilities, SessionCapability, SessionCloseRequest,
-    SessionCloseResponse, SessionListRequest, SessionListResponse, SessionLoadRequest,
-    SessionLoadResponse, SessionNewRequest, SessionNewResponse, SessionReplayAccumulator,
-    SessionResumeRequest, SessionResumeResponse, WorkspaceFilter,
+    AcpRequest, AcpResponse, AcpSessionError, DEFAULT_MAX_REPLAY_UPDATES, FilteredSessionList,
+    LoadedSession, METHOD_SESSION_UPDATE, ServerSessionCapabilities, SessionCapability,
+    SessionCloseRequest, SessionCloseResponse, SessionListRequest, SessionListResponse,
+    SessionLoadRequest, SessionLoadResponse, SessionNewRequest, SessionNewResponse,
+    SessionReplayAccumulator, SessionResumeRequest, SessionResumeResponse, WorkspaceFilter,
 };
 use super::bindings::acp_turn::{
     AggregatorLimits, CancelNotification, JSONRPC_VERSION, METHOD_SESSION_CANCEL,
     METHOD_SESSION_PROMPT, PromptRequest, RequestId as TurnRequestId, TurnAggregator, TurnError,
     TurnSummary,
 };
-use super::interfaces::acp::{AcpClient, Config, Error as RpcError, InitializeResult, Notification};
+use super::interfaces::acp::{
+    AcpClient, Config, Error as RpcError, InitializeResult, Notification, StreamControl,
+    StreamRequestOutcome,
+};
 
 /// Explicit verification boundary for this harness integration.
 pub const VERIFICATION_SCOPE: &str = "synthetic ACP stdio mock process only (no live Antigravity CLI process, no account/user session access, no TUI synchrony guarantee)";
@@ -171,7 +174,17 @@ impl AcpSessionRuntime {
         &mut self,
         request: &SessionLoadRequest,
     ) -> Result<LoadedSession, AcpRuntimeError> {
-        let (loaded, _raw_notifications) = self.session_load_with_notifications(request)?;
+        self.session_load_with_limit(request, DEFAULT_MAX_REPLAY_UPDATES)
+    }
+
+    /// Execute `session/load` with an explicit replay update bound.
+    pub fn session_load_with_limit(
+        &mut self,
+        request: &SessionLoadRequest,
+        max_updates: usize,
+    ) -> Result<LoadedSession, AcpRuntimeError> {
+        let (loaded, _raw_notifications) =
+            self.session_load_with_notifications_limit(request, max_updates)?;
         Ok(loaded)
     }
 
@@ -268,34 +281,84 @@ impl AcpSessionRuntime {
         &mut self,
         request: &SessionLoadRequest,
     ) -> Result<(LoadedSession, Vec<Notification>), AcpRuntimeError> {
+        self.session_load_with_notifications_limit(request, DEFAULT_MAX_REPLAY_UPDATES)
+    }
+
+    fn session_load_with_notifications_limit(
+        &mut self,
+        request: &SessionLoadRequest,
+        max_updates: usize,
+    ) -> Result<(LoadedSession, Vec<Notification>), AcpRuntimeError> {
         self.capabilities.require(SessionLoadRequest::CAPABILITY)?;
         let params = request.to_params()?;
-        let mut replay = SessionReplayAccumulator::for_load(request)?;
+        let mut replay = SessionReplayAccumulator::for_load_with_limit(request, max_updates)?;
 
         // Clear any stale notifications from earlier operations so replay stays isolated.
         let _ = self.client.drain_notifications();
         let _ = self.client.take_dropped_notifications();
 
-        let raw = self
-            .client
-            .request(SessionLoadRequest::METHOD, Some(params))?;
-        let dropped = self.client.take_dropped_notifications();
-        if dropped > 0 {
-            return Err(AcpRuntimeError::DroppedNotifications {
-                operation: SessionLoadRequest::METHOD,
-                dropped,
-            });
+        let timeout = self.client.config().timeout;
+        let max_other = self.client.config().max_interleaved_messages;
+        let mut notifications = Vec::new();
+        let mut ignored_other_notifications = 0usize;
+        let mut stream_error: Option<AcpRuntimeError> = None;
+
+        let outcome = self.client.request_streaming(
+            SessionLoadRequest::METHOD,
+            Some(params),
+            timeout,
+            |notification| {
+                if notification.method == METHOD_SESSION_UPDATE {
+                    match replay.push_notification(&notification.method, notification.params.as_ref())
+                    {
+                        Ok(()) => {
+                            notifications.push(notification);
+                        }
+                        Err(err @ AcpSessionError::ReplayLimitExceeded { .. }) => {
+                            stream_error = Some(err.into());
+                            return StreamControl::Stop;
+                        }
+                        Err(err) => {
+                            if stream_error.is_none() {
+                                stream_error = Some(err.into());
+                            }
+                        }
+                    }
+                } else {
+                    ignored_other_notifications += 1;
+                    if ignored_other_notifications > max_other {
+                        stream_error = Some(
+                            RpcError::InterleavedMessageLimit {
+                                method: SessionLoadRequest::METHOD.to_string(),
+                                limit: max_other,
+                            }
+                            .into(),
+                        );
+                        return StreamControl::Stop;
+                    }
+                    notifications.push(notification);
+                }
+                StreamControl::Continue
+            },
+        );
+
+        if let Some(err) = stream_error {
+            return Err(err);
         }
 
-        let notifications = self.client.drain_notifications();
-        for notification in &notifications {
-            if notification.method == METHOD_SESSION_UPDATE {
-                replay.push_notification(&notification.method, notification.params.as_ref())?;
+        let raw = match outcome? {
+            StreamRequestOutcome::Completed(raw) => raw,
+            StreamRequestOutcome::StoppedEarly => {
+                return Err(AcpSessionError::InvalidMessage(
+                    "session/load stream stopped unexpectedly".into(),
+                )
+                .into());
             }
-        }
+        };
 
         let response = SessionLoadResponse::from_json(raw)?;
-        let loaded = replay.finish(response)?;
+        let mut loaded = replay.finish(response)?;
+        loaded.ignored_other_notifications = ignored_other_notifications;
         Ok((loaded, notifications))
     }
 

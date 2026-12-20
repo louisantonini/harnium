@@ -347,6 +347,7 @@ pub struct SessionForkResponse {
     pub modes: Option<SessionModeState>,
     pub config_options: Option<Vec<SessionConfigOption>>,
     pub meta: Option<Map<String, Value>>,
+    pub raw: Value,
 }
 
 impl SessionForkResponse {
@@ -421,6 +422,7 @@ impl AcpResponse for SessionForkResponse {
             modes: parsed.modes,
             config_options: parsed.config_options,
             meta: parsed.meta,
+            raw: parsed.raw,
         })
     }
 }
@@ -778,9 +780,10 @@ impl AcpForkWrapper {
         workspace: &WorkspaceFilter,
         target_session_id: &str,
     ) -> Result<(), ForkError> {
+        const MAX_SESSION_LIST_PAGES: usize = 32;
         let mut seen_cursors = HashSet::new();
         let mut cursor = None;
-        for _ in 0..32 {
+        for _ in 0..MAX_SESSION_LIST_PAGES {
             let mut list_req = SessionListRequest::for_workspace(workspace.path());
             if let Some(c) = cursor {
                 list_req = list_req.with_cursor(c);
@@ -827,9 +830,9 @@ impl AcpForkWrapper {
                 }
             }
         }
-        Err(ForkError::InvalidMessage(
-            "ACP session/list search exceeded page limit".into(),
-        ))
+        Err(ForkError::InvalidMessage(format!(
+            "ACP session/list search exceeded {MAX_SESSION_LIST_PAGES}-page limit"
+        )))
     }
 
     /// Verify that `request.session_id` exists in `workspace` via workspace-filtered

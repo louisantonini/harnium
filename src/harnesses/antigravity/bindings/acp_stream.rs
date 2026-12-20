@@ -12,12 +12,12 @@
 //! - Verification is bounded to synthetic ACP stdio mock processes only: no live Antigravity CLI
 //!   process, no account/user session access, and no live TUI synchrony guarantee.
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::fmt;
 use std::time::Duration;
 
 use super::acp_turn::{
-    METHOD_SESSION_PROMPT, PromptRequest, PromptResponse, StopReason, TurnError,
+    METHOD_SESSION_PROMPT, PromptRequest, PromptResponse, PromptUsage, StopReason, TurnError,
 };
 use super::super::interfaces::acp::{
     AcpClient, Error as TransportError, StreamControl, StreamRequestOutcome,
@@ -97,7 +97,7 @@ impl TruncationReason {
 }
 
 /// Typed event emitted during live ACP assistant text streaming.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum StreamEvent {
     /// Live assistant text chunk received before turn completion.
     Chunk {
@@ -111,6 +111,8 @@ pub enum StreamEvent {
         stop_reason: StopReason,
         chunks: usize,
         bytes: usize,
+        usage: Option<PromptUsage>,
+        meta: Option<Map<String, Value>>,
     },
     /// Terminal event emitted when streaming stopped early due to a caller bound.
     Truncated {
@@ -139,13 +141,24 @@ impl StreamEvent {
                 stop_reason,
                 chunks,
                 bytes,
-            } => json!({
-                "event": "complete",
-                "session_id": session_id,
-                "stop_reason": stop_reason.as_str(),
-                "chunks": chunks,
-                "bytes": bytes,
-            }),
+                usage,
+                meta,
+            } => {
+                let mut obj = json!({
+                    "event": "complete",
+                    "session_id": session_id,
+                    "stop_reason": stop_reason.as_str(),
+                    "chunks": chunks,
+                    "bytes": bytes,
+                });
+                if let Some(usage) = usage {
+                    obj["usage"] = usage.raw.clone();
+                }
+                if let Some(meta) = meta {
+                    obj["meta"] = Value::Object(meta.clone());
+                }
+                obj
+            }
             Self::Truncated {
                 session_id,
                 reason,
@@ -339,12 +352,21 @@ where
 
     match outcome? {
         StreamRequestOutcome::Completed(raw_result) => {
+            if let Some(echoed) = raw_result.get("sessionId").and_then(Value::as_str)
+                && echoed != session_id
+            {
+                return Err(StreamError::Protocol(TurnError::MalformedFrame(format!(
+                    "session/prompt response sessionId mismatch: expected `{session_id}`, got `{echoed}`"
+                ))));
+            }
             let response = PromptResponse::from_json(&raw_result)?;
             on_event(StreamEvent::Complete {
                 session_id: session_id.clone(),
                 stop_reason: response.stop_reason.clone(),
                 chunks: emitted_chunks,
                 bytes: emitted_bytes,
+                usage: response.usage.clone(),
+                meta: response.meta.clone(),
             })
             .map_err(StreamError::Sink)?;
             Ok(StreamSummary {

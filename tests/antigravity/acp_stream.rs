@@ -166,6 +166,8 @@ for raw in sys.stdin:
                 stop_reason: StopReason::EndTurn,
                 chunks: 2,
                 bytes: 11,
+                usage: None,
+                meta: None,
             },
         ]
     );

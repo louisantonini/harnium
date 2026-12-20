@@ -142,7 +142,11 @@ pub(super) fn run(m: &ArgMatches) -> Result<Output> {
     if let Some(e) = failure {
         return Err(e);
     }
-    let response = PromptResponse::from_json(&result?)?;
+    let result = result?;
+    if result.get("sessionId").is_some_and(|v| v != &id) {
+        return Err("unexpected ACP session".into());
+    }
+    let response = PromptResponse::from_json(&result)?;
     if client.take_dropped_notifications() != 0 {
         return Err("incomplete ACP response".into());
     }
@@ -154,9 +158,14 @@ pub(super) fn run(m: &ArgMatches) -> Result<Output> {
             text.push_str(part);
         }
     }
-    emit(
-        json!({"event":"turn_completed","session_id":id,"answered":answered,"text":text,"stop_reason":response.stop_reason.as_str()}),
-    )?;
+    let mut completed = json!({"event":"turn_completed","session_id":id,"answered":answered,"text":text,"stop_reason":response.stop_reason.as_str()});
+    if let Some(usage) = response.usage {
+        completed["usage"] = usage.raw;
+    }
+    if let Some(meta) = response.meta {
+        completed["meta"] = serde_json::Value::Object(meta);
+    }
+    emit(completed)?;
     Ok(Output::Streamed)
 }
 

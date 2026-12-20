@@ -50,7 +50,10 @@ fn run(m: &ArgMatches) -> Result<Output> {
             let description = item["description"]
                 .as_str()
                 .ok_or("missing command description")?;
-            Ok(json!({"name": name, "description": description}))
+            let mut obj = item.as_object().cloned().unwrap_or_default();
+            obj.insert("name".into(), json!(name));
+            obj.insert("description".into(), json!(description));
+            Ok(Value::Object(obj))
         })
         .collect::<Result<Vec<_>>>()?;
     Ok(Output::Json(json!({

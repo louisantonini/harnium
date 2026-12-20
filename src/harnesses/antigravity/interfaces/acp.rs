@@ -314,7 +314,11 @@ pub struct RpcError {
 
 impl fmt::Display for RpcError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "RPC error {}: {}", self.code, self.message)
+        write!(f, "RPC error {}: {}", self.code, self.message)?;
+        if let Some(data) = &self.data {
+            write!(f, " (data: {data})")?;
+        }
+        Ok(())
     }
 }
 
@@ -674,6 +678,11 @@ impl AcpClient {
     /// Return the OS process ID of the disposable child process.
     pub fn child_id(&self) -> u32 {
         self.child.id()
+    }
+
+    /// Return the active client configuration and resource bounds.
+    pub fn config(&self) -> &Config {
+        &self.config
     }
 
     /// Return the configured default per-request I/O timeout.

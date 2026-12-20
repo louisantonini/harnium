@@ -3,6 +3,7 @@ pub(super) mod acp_child;
 #[path = "commands.rs"]
 mod commands;
 mod questions;
+mod redact;
 mod steer;
 use super::acp_options::ModelSelectionMethod;
 use crate::core::Binding;
@@ -55,9 +56,25 @@ const TURN_START: Binding = Binding::new(
                     ("size", Shape::Integer),
                 ])),
             ),
+            ("usage_updates", Shape::Nullable(&Shape::Array(&Shape::Any))),
             ("text", Shape::String),
             ("cancel_sent", Shape::Boolean),
             ("cancel_confirmed", Shape::Boolean),
+            ("client_cancel_requested", Shape::Boolean),
+            ("usage", Shape::Nullable(&Shape::Any)),
+            ("response_meta", Shape::Nullable(&Shape::Any)),
+            ("rpc_error", Shape::Nullable(&Shape::Any)),
+            ("settings", Shape::Object(&[])),
+            (
+                "session_state",
+                Shape::Object(&[
+                    ("models", Shape::Nullable(&Shape::Any)),
+                    ("modes", Shape::Nullable(&Shape::Any)),
+                    ("config_options", Shape::Nullable(&Shape::Any)),
+                    ("meta", Shape::Nullable(&Shape::Any)),
+                ]),
+            ),
+            ("updates", Shape::Integer),
         ])),
     });
 
@@ -96,7 +113,16 @@ pub const BINDINGS: &[Binding] = &[
         path: "acp session new",
         args: project_args,
         effect: Effect::Edit,
-        response: Response::Json(Shape::Object(&[("session_id", Shape::String)])),
+        response: Response::Json(Shape::Object(&[
+            ("session_id", Shape::String),
+            ("project", Shape::String),
+            ("model", Shape::Nullable(&Shape::String)),
+            ("mode", Shape::Nullable(&Shape::String)),
+            ("models", Shape::Nullable(&Shape::Any)),
+            ("modes", Shape::Nullable(&Shape::Any)),
+            ("config_options", Shape::Nullable(&Shape::Any)),
+            ("meta", Shape::Nullable(&Shape::Any)),
+        ])),
     }),
     Binding::new(
         "acp.session.list",
@@ -112,45 +138,88 @@ pub const BINDINGS: &[Binding] = &[
             a
         },
         effect: Effect::Read,
-        response: Response::Json(Shape::Object(&[(
-            "sessions",
-            Shape::Array(&Shape::Object(&[
-                ("id", Shape::String),
-                ("cwd", Shape::String),
-            ])),
-        )])),
+        response: Response::Json(Shape::Object(&[
+            ("project", Shape::String),
+            (
+                "sessions",
+                Shape::Array(&Shape::Object(&[
+                    ("id", Shape::String),
+                    ("cwd", Shape::String),
+                    ("title", Shape::Nullable(&Shape::String)),
+                    ("updated_at", Shape::Nullable(&Shape::String)),
+                    ("meta", Shape::Nullable(&Shape::Any)),
+                ])),
+            ),
+            ("excluded_count", Shape::Integer),
+            ("next_cursor", Shape::Nullable(&Shape::String)),
+            ("meta", Shape::Nullable(&Shape::Any)),
+        ])),
     }),
     Binding::new(
         "acp.session.load",
-        "Replay stored updates by ID. Replay fails if the notification buffer overflows. Use session list for discovery.",
+        "Replay stored updates by ID in native order with explicit redaction markers and response metadata. Fails closed if replay limits are exceeded. Use session list for discovery.",
         "agy acp · session/load · session/update",
         &stdio(load),
     )
     .bind(Contract {
         path: "acp session load",
-        args: child_session_args,
+        args: load_session_args,
         effect: Effect::Attach,
         response: Response::Json(Shape::Object(&[
             ("session_id", Shape::String),
+            ("project", Shape::String),
+            ("parent_id", Shape::Nullable(&Shape::String)),
+            ("root_id", Shape::Nullable(&Shape::String)),
             ("agent_text", Shape::String),
             (
                 "tools",
                 Shape::Array(&Shape::Object(&[
+                    ("seq", Shape::Integer),
                     ("event", Shape::String),
                     ("tool_call_id", Shape::String),
                     ("name", Shape::Nullable(&Shape::String)),
                     ("kind", Shape::Nullable(&Shape::String)),
                     ("status", Shape::Nullable(&Shape::String)),
+                    ("redacted", Shape::Boolean),
+                    ("redacted_fields", Shape::Array(&Shape::String)),
                 ])),
             ),
             ("user_text", Shape::String),
             (
                 "chunks",
                 Shape::Array(&Shape::Object(&[
+                    ("seq", Shape::Integer),
                     ("role", Shape::String),
                     ("text", Shape::String),
+                    ("message_id", Shape::Nullable(&Shape::String)),
                 ])),
             ),
+            (
+                "replayed_updates",
+                Shape::Array(&Shape::Object(&[
+                    ("seq", Shape::Integer),
+                    ("session_id", Shape::String),
+                    ("session_update", Shape::String),
+                    ("message_id", Shape::Nullable(&Shape::String)),
+                    ("meta", Shape::Nullable(&Shape::Any)),
+                    ("redacted", Shape::Boolean),
+                    ("redacted_fields", Shape::Array(&Shape::String)),
+                    ("update", Shape::Any),
+                ])),
+            ),
+            ("updates", Shape::Integer),
+            ("ignored_other_notifications", Shape::Integer),
+            ("response", Shape::Any),
+            (
+                "limits",
+                Shape::Object(&[
+                    ("max_updates", Shape::Integer),
+                    ("max_notifications", Shape::Integer),
+                    ("max_interleaved_messages", Shape::Integer),
+                    ("max_line_bytes", Shape::Integer),
+                ]),
+            ),
+            ("truncated", Shape::Boolean),
         ])),
     }),
     TURN_START.input(
@@ -172,6 +241,11 @@ pub const BINDINGS: &[Binding] = &[
         response: Response::Json(Shape::Object(&[
             ("session_id", Shape::String),
             ("parent_id", Shape::String),
+            ("project", Shape::String),
+            ("models", Shape::Nullable(&Shape::Any)),
+            ("modes", Shape::Nullable(&Shape::Any)),
+            ("config_options", Shape::Nullable(&Shape::Any)),
+            ("meta", Shape::Nullable(&Shape::Any)),
         ])),
     }),
     TURN_EVENTS,
@@ -308,17 +382,19 @@ use super::super::{
         AcpOptionsRuntime, ModelReadbackVerification, ReadbackRequest, SetModeGuard, SetModelGuard,
     },
     acp_runtime::AcpSessionRuntime,
-    interfaces::acp::{Config, agy_acp_command},
+    interfaces::acp::{Config, DEFAULT_MAX_INTERLEAVED_MESSAGES, agy_acp_command},
 };
 use super::{
     acp_cancel::{CancelConfig, prompt_with_sigint_cancel},
     acp_fork::{AcpForkWrapper, SessionForkRequest},
     acp_session::{
-        SessionCapability, SessionLoadRequest, SessionNewRequest, SessionResumeRequest,
-        SessionUpdateKind, WorkspaceFilter,
+        DEFAULT_MAX_REPLAY_UPDATES, SessionCapability, SessionLoadRequest, SessionNewRequest,
+        SessionResumeRequest, SessionUpdateKind, WorkspaceFilter,
     },
     acp_stream::{StreamLimits, stream_prompt_text},
-    acp_turn::{ContentBlock, PromptRequest, TurnOutcome},
+    acp_turn::{
+        ContentBlock, DEFAULT_MAX_UPDATES_PER_PHASE, PromptRequest, TerminalFailure, TurnOutcome,
+    },
 };
 use crate::core::{Implementation, Output, Result, Target, contract::*};
 use clap::{Arg, ArgMatches};
@@ -340,6 +416,11 @@ fn child_target_args() -> Vec<Arg> {
 fn child_session_args() -> Vec<Arg> {
     let mut a = session_args();
     a.extend(child_target_args());
+    a
+}
+fn load_session_args() -> Vec<Arg> {
+    let mut a = child_session_args();
+    a.push(option("max-updates", "COUNT"));
     a
 }
 fn arg<'a>(m: &'a ArgMatches, k: &str) -> Result<&'a str> {
@@ -427,31 +508,37 @@ impl Connection {
         Self::open_with_timeout(m, timeout)
     }
     fn open_with_timeout(m: &ArgMatches, timeout: Duration) -> Result<Self> {
-        let (ws, cmd) = workspace(m)?;
-        Self::open_with(ws, cmd, timeout)
+        Self::open_with_config(
+            m,
+            Config {
+                timeout,
+                ..Config::default()
+            },
+        )
     }
-    fn open_with(ws: WorkspaceFilter, cmd: Command, timeout: Duration) -> Result<Self> {
-        let config = Config {
-            timeout,
-            ..Config::default()
-        };
+    fn open_with_config(m: &ArgMatches, config: Config) -> Result<Self> {
+        let (ws, cmd) = workspace(m)?;
+        Self::open_with(ws, cmd, config)
+    }
+    fn open_with(ws: WorkspaceFilter, cmd: Command, config: Config) -> Result<Self> {
         Ok(Self {
             ws,
             runtime: AcpSessionRuntime::connect(cmd, config)?,
         })
     }
-    fn open_for_target(
+    fn open_for_target_with_config(
         m: &ArgMatches,
         session_id: Option<&str>,
-        timeout: Duration,
+        config: Config,
     ) -> Result<(Self, Option<String>)> {
         let (ws, cmd, verified_root) = verify_acp_target(m, session_id)?;
-        Ok((Self::open_with(ws, cmd, timeout)?, verified_root))
+        Ok((Self::open_with(ws, cmd, config)?, verified_root))
     }
     fn require_session(&mut self, id: &str) -> Result<()> {
+        const MAX_SESSION_LIST_PAGES: usize = 32;
         let mut seen = HashSet::new();
         let mut cursor = None;
-        for _ in 0..32 {
+        for _ in 0..MAX_SESSION_LIST_PAGES {
             let page = self.runtime.session_list_for_workspace(&self.ws, cursor)?;
             if page.sessions.iter().any(|s| s.session_id == id) {
                 return Ok(());
@@ -462,7 +549,7 @@ impl Connection {
                 _ => return Err("repeated ACP session cursor".into()),
             }
         }
-        Err("session search exceeded page limit".into())
+        Err(format!("session search exceeded {MAX_SESSION_LIST_PAGES}-page limit").into())
     }
 }
 fn list(m: &ArgMatches) -> Result<Output> {
@@ -473,67 +560,243 @@ fn list(m: &ArgMatches) -> Result<Output> {
     let sessions = page
         .sessions
         .iter()
-        .map(|s| json!({"id":s.session_id,"cwd":s.cwd,"title":s.title,"updated_at":s.updated_at}))
+        .map(|s| {
+            json!({
+                "id": s.session_id,
+                "cwd": s.cwd,
+                "title": s.title,
+                "updated_at": s.updated_at,
+                "meta": s.meta,
+            })
+        })
         .collect::<Vec<_>>();
-    Ok(Output::Json(
-        json!({"project":page.workspace,"sessions":sessions,"next_cursor":page.next_cursor}),
-    ))
+    Ok(Output::Json(json!({
+        "project": page.workspace,
+        "sessions": sessions,
+        "excluded_count": page.excluded_count,
+        "next_cursor": page.next_cursor,
+        "meta": page.meta,
+    })))
 }
 fn create(m: &ArgMatches) -> Result<Output> {
     let mut c = Connection::open(m)?;
     let created = c
         .runtime
         .session_new(&SessionNewRequest::new(c.ws.path()))?;
-    Ok(Output::Json(
-        json!({"session_id":created.session_id,"project":c.ws.path(),"model":created.models.map(|v|v.current_model_id),"mode":created.modes.map(|v|v.current_mode_id)}),
-    ))
+    Ok(Output::Json(json!({
+        "session_id": created.session_id,
+        "project": c.ws.path(),
+        "model": created.models.as_ref().map(|v| v.current_model_id.as_str()),
+        "mode": created.modes.as_ref().map(|v| v.current_mode_id.as_str()),
+        "models": created.raw.get("models"),
+        "modes": created.raw.get("modes"),
+        "config_options": created.raw.get("configOptions"),
+        "meta": created.meta,
+    })))
 }
-fn tool_event(raw: &serde_json::Value, id: &str) -> serde_json::Value {
+fn tool_event(raw: &serde_json::Value, id: &str, seq: Option<usize>) -> serde_json::Value {
     // Keep tool identity and state. Arguments, titles, output and file locations can contain private text.
-    json!({
+    let (_, redacted_fields) = redact::redact_tool_fields(raw);
+    let mut obj = json!({
         "event": raw["sessionUpdate"].as_str(),
         "tool_call_id": id,
         "name": raw["name"].as_str(),
         "kind": raw["kind"].as_str(),
         "status": raw["status"].as_str(),
-    })
+        "redacted": !redacted_fields.is_empty(),
+        "redacted_fields": redacted_fields,
+    });
+    if let Some(seq) = seq {
+        obj["seq"] = json!(seq);
+    }
+    obj
+}
+
+fn replayed_update_json(
+    seq: usize,
+    item: &super::acp_session::SessionUpdate,
+) -> serde_json::Value {
+    match &item.update {
+        SessionUpdateKind::AgentThoughtChunk { content } => {
+            let content_type = match content {
+                super::acp_session::ContentBlock::Text { .. } => "text",
+                super::acp_session::ContentBlock::Other { block_type, .. } => block_type.as_str(),
+            };
+            let mut safe = serde_json::Map::new();
+            safe.insert("sessionUpdate".into(), json!("agent_thought_chunk"));
+            if let Some(mid) = &item.message_id {
+                safe.insert("messageId".into(), json!(mid));
+            }
+            safe.insert(
+                "content".into(),
+                json!({"type": content_type, "redacted": true}),
+            );
+            let mut redacted_fields = vec!["content".to_owned()];
+            if let Some(obj) = item.raw_update.as_object() {
+                let mut extras = obj
+                    .keys()
+                    .filter(|k| !matches!(k.as_str(), "sessionUpdate" | "messageId" | "content"))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                extras.sort();
+                redacted_fields.extend(extras);
+            }
+            let safe_meta = redact::sanitize_meta(item.meta.as_ref(), &mut redacted_fields);
+            redact::normalize_redacted_fields(&mut redacted_fields);
+            json!({
+                "seq": seq,
+                "session_id": item.session_id,
+                "session_update": "agent_thought_chunk",
+                "message_id": item.message_id,
+                "meta": safe_meta,
+                "redacted": true,
+                "redacted_fields": redacted_fields,
+                "redacted_reason": "hidden_reasoning",
+                "update": serde_json::Value::Object(safe),
+            })
+        }
+        SessionUpdateKind::ToolCall { raw, .. } | SessionUpdateKind::ToolCallUpdate { raw, .. } => {
+            let (safe, mut redacted_fields) = redact::redact_tool_fields(raw);
+            let safe_meta = redact::sanitize_meta(item.meta.as_ref(), &mut redacted_fields);
+            redact::normalize_redacted_fields(&mut redacted_fields);
+            let session_update = raw["sessionUpdate"].as_str().unwrap_or(match &item.update {
+                SessionUpdateKind::ToolCall { .. } => "tool_call",
+                _ => "tool_call_update",
+            });
+            json!({
+                "seq": seq,
+                "session_id": item.session_id,
+                "session_update": session_update,
+                "message_id": item.message_id,
+                "meta": safe_meta,
+                "redacted": !redacted_fields.is_empty(),
+                "redacted_fields": redacted_fields,
+                "update": serde_json::Value::Object(safe),
+            })
+        }
+        _ => {
+            let session_update = item
+                .raw_update
+                .get("sessionUpdate")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("unknown");
+            let (safe_update, mut redacted_fields) =
+                redact::sanitize_update(&item.raw_update, session_update);
+            let safe_meta = redact::sanitize_meta(item.meta.as_ref(), &mut redacted_fields);
+            redact::normalize_redacted_fields(&mut redacted_fields);
+            json!({
+                "seq": seq,
+                "session_id": item.session_id,
+                "session_update": session_update,
+                "message_id": item.message_id,
+                "meta": safe_meta,
+                "redacted": !redacted_fields.is_empty(),
+                "redacted_fields": redacted_fields,
+                "update": safe_update,
+            })
+        }
+    }
 }
 
 fn load(m: &ArgMatches) -> Result<Output> {
     let id = arg(m, "session")?;
+    let max_updates = match parse_optional_usize(m, "max-updates")? {
+        Some(0) => return Err("invalid --max-updates: must be at least 1".into()),
+        Some(n) if n > DEFAULT_MAX_REPLAY_UPDATES => {
+            return Err(format!(
+                "invalid --max-updates: exceeds maximum of {DEFAULT_MAX_REPLAY_UPDATES}"
+            )
+            .into());
+        }
+        Some(n) => n,
+        None => DEFAULT_MAX_REPLAY_UPDATES,
+    };
+    let parent_id = m.get_one::<String>("parent").cloned();
+    let load_config = Config {
+        timeout: Duration::from_secs(15),
+        max_notifications: max_updates,
+        max_interleaved_messages: max_updates.saturating_add(256),
+        ..Config::default()
+    };
     let (mut c, verified_root) =
-        Connection::open_for_target(m, Some(id), Duration::from_secs(15))?;
+        Connection::open_for_target_with_config(m, Some(id), load_config)?;
     c.require_session(verified_root.as_deref().unwrap_or(id))?;
     let loaded = c
         .runtime
-        .session_load(&SessionLoadRequest::new(id, c.ws.path()))?;
+        .session_load_with_limit(&SessionLoadRequest::new(id, c.ws.path()), max_updates)?;
+    let cfg = c.runtime.client().config();
+    let limits = json!({
+        "max_updates": loaded.max_updates,
+        "max_notifications": cfg.max_notifications,
+        "max_interleaved_messages": cfg.max_interleaved_messages,
+        "max_line_bytes": cfg.max_line_bytes,
+    });
+    let mut agent_text = String::new();
+    let mut user_text = String::new();
     let chunks = loaded
         .replayed_updates
         .iter()
-        .filter_map(|item| {
+        .enumerate()
+        .filter_map(|(seq, item)| {
+            if item.raw_update.get("thought") == Some(&serde_json::Value::Bool(true))
+                || item.raw_update.pointer("/content/thought")
+                    == Some(&serde_json::Value::Bool(true))
+            {
+                return None;
+            }
             let (role, content) = match &item.update {
                 SessionUpdateKind::AgentMessageChunk { content } => ("assistant", content),
                 SessionUpdateKind::UserMessageChunk { content } => ("user", content),
                 _ => return None,
             };
-            Some(json!({"role": role, "text": content.as_text()?}))
+            let text = content.as_text()?;
+            if role == "assistant" {
+                agent_text.push_str(text);
+            } else {
+                user_text.push_str(text);
+            }
+            Some(json!({
+                "seq": seq,
+                "role": role,
+                "text": text,
+                "message_id": item.message_id,
+            }))
         })
         .collect::<Vec<_>>();
     let tools = loaded
         .replayed_updates
         .iter()
-        .filter_map(|item| match &item.update {
+        .enumerate()
+        .filter_map(|(seq, item)| match &item.update {
             SessionUpdateKind::ToolCall { tool_call_id, raw }
             | SessionUpdateKind::ToolCallUpdate { tool_call_id, raw } => {
-                Some(tool_event(raw, tool_call_id))
+                Some(tool_event(raw, tool_call_id, Some(seq)))
             }
             _ => None,
         })
         .collect::<Vec<_>>();
+    let replayed_updates = loaded
+        .replayed_updates
+        .iter()
+        .enumerate()
+        .map(|(seq, item)| replayed_update_json(seq, item))
+        .collect::<Vec<_>>();
+    let (safe_response, _) = redact::sanitize_json(&loaded.response.raw);
     Ok(Output::Json(json!({
-        "session_id": loaded.session_id, "chunks": chunks, "tools": tools,
-        "agent_text": loaded.agent_text, "user_text": loaded.user_text,
-        "updates": loaded.replayed_updates.len()
+        "session_id": loaded.session_id,
+        "project": c.ws.path(),
+        "parent_id": parent_id,
+        "root_id": verified_root,
+        "chunks": chunks,
+        "tools": tools,
+        "replayed_updates": replayed_updates,
+        "agent_text": agent_text,
+        "user_text": user_text,
+        "updates": loaded.replayed_updates.len(),
+        "ignored_other_notifications": loaded.ignored_other_notifications,
+        "response": safe_response,
+        "limits": limits,
+        "truncated": false,
     })))
 }
 fn fork(m: &ArgMatches) -> Result<Output> {
@@ -548,9 +811,15 @@ fn fork(m: &ArgMatches) -> Result<Output> {
         )?,
         None => server.fork_verified_in_workspace(&SessionForkRequest::new(id, ws.path()), &ws)?,
     };
-    Ok(Output::Json(
-        json!({"session_id":child.child_session_id(),"parent_id":child.parent_session_id(),"project":ws.path()}),
-    ))
+    Ok(Output::Json(json!({
+        "session_id": child.child_session_id(),
+        "parent_id": child.parent_session_id(),
+        "project": ws.path(),
+        "models": child.response.raw.get("models"),
+        "modes": child.response.raw.get("modes"),
+        "config_options": child.response.raw.get("configOptions"),
+        "meta": child.response.meta,
+    })))
 }
 fn configure(
     c: &mut Connection,
@@ -630,8 +899,15 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
     } else {
         None
     };
+    let prompt_config = Config {
+        timeout: Duration::from_secs(120),
+        max_notifications: DEFAULT_MAX_UPDATES_PER_PHASE,
+        max_interleaved_messages: DEFAULT_MAX_UPDATES_PER_PHASE
+            .saturating_add(DEFAULT_MAX_INTERLEAVED_MESSAGES),
+        ..Config::default()
+    };
     let (mut c, verified_root) =
-        Connection::open_for_target(m, session_id, Duration::from_secs(120))?;
+        Connection::open_for_target_with_config(m, session_id, prompt_config)?;
     if !blocks.is_empty()
         && c.runtime
             .initialize_result()
@@ -643,12 +919,18 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
         return Err("server does not support embedded context in prompts".into());
     }
     blocks.push(ContentBlock::text(text));
-    let (id, options) = if let Some(id) = session_id {
+    let (id, options, session_state) = if let Some(id) = session_id {
         c.require_session(verified_root.as_deref().unwrap_or(id))?;
         let resumed = c
             .runtime
             .session_resume(&SessionResumeRequest::new(id, c.ws.path()))?;
-        (id.to_owned(), resumed.config_options)
+        let state = json!({
+            "models": resumed.raw.get("models"),
+            "modes": resumed.raw.get("modes"),
+            "config_options": resumed.raw.get("configOptions"),
+            "meta": resumed.meta,
+        });
+        (id.to_owned(), resumed.config_options, state)
     } else {
         let mut request = SessionNewRequest::new(c.ws.path());
         if m.contains_id("append-system-prompt") {
@@ -668,31 +950,99 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
             )]));
         }
         let created = c.runtime.session_new(&request)?;
-        (created.session_id, created.config_options)
+        let state = json!({
+            "models": created.raw.get("models"),
+            "modes": created.raw.get("modes"),
+            "config_options": created.raw.get("configOptions"),
+            "meta": created.meta,
+        });
+        (created.session_id, created.config_options, state)
     };
     let settings = configure(&mut c, &id, options.unwrap_or_default(), m)?;
     let request = PromptRequest::new(&id, blocks)?;
     let report = prompt_with_sigint_cancel(&mut c.runtime, &request, cancel_config)?;
-    let stop = match &report.turn.outcome {
-        Some(TurnOutcome::Completed(v)) => v.stop_reason.as_str(),
-        Some(TurnOutcome::Cancelled { .. }) => "cancelled",
-        _ => return Err("ACP turn has no successful terminal result".into()),
+    let (stop, usage, response_meta, rpc_error) = match &report.turn.outcome {
+        Some(TurnOutcome::Completed(v)) => (
+            v.stop_reason.as_str(),
+            v.usage.as_ref().map(|u| u.raw.clone()),
+            v.meta.clone(),
+            None,
+        ),
+        Some(TurnOutcome::Cancelled {
+            response,
+            rpc_error,
+            ..
+        }) => (
+            "cancelled",
+            response
+                .as_ref()
+                .and_then(|r| r.usage.as_ref())
+                .map(|u| u.raw.clone()),
+            response.as_ref().and_then(|r| r.meta.clone()),
+            rpc_error
+                .as_ref()
+                .map(|e| json!({"code": e.code, "message": e.message, "data": e.data})),
+        ),
+        Some(TurnOutcome::Failed(TerminalFailure::RpcError(err))) => {
+            return match &err.data {
+                Some(data) => {
+                    Err(format!("ACP session/prompt failed ({err}; data: {data})").into())
+                }
+                None => Err(format!("ACP session/prompt failed ({err})").into()),
+            };
+        }
+        Some(TurnOutcome::Failed(TerminalFailure::UnexpectedEof { request_id })) => {
+            return Err(format!(
+                "ACP session/prompt terminated with unexpected EOF (request {request_id})"
+            )
+            .into());
+        }
+        Some(TurnOutcome::Failed(TerminalFailure::ProtocolViolation(reason))) => {
+            return Err(format!("ACP session/prompt protocol violation: {reason}").into());
+        }
+        None => return Err("ACP turn has no successful terminal result".into()),
     };
+    let include_context = m.get_flag("include-context");
     let context = report
         .turn
         .live
         .usage_updates
         .last()
-        .filter(|_| m.get_flag("include-context"))
-        .and_then(|u| Some(json!({"used": u.used?, "size": u.size?})));
+        .filter(|_| include_context)
+        .and_then(|u| {
+            let mut ctx = json!({"used": u.used?, "size": u.size?});
+            if let Some(cost) = u.raw.get("cost") {
+                ctx["cost"] = cost.clone();
+            }
+            if let Some(meta) = u.raw.get("_meta") {
+                ctx["meta"] = meta.clone();
+            }
+            Some(ctx)
+        });
+    let usage_updates = include_context.then(|| {
+        report
+            .turn
+            .live
+            .usage_updates
+            .iter()
+            .map(|u| redact::sanitize_json(&u.raw).0)
+            .collect::<Vec<_>>()
+    });
     Ok(Output::Json(json!({
         "session_id": id,
         "text": report.turn.live.agent_text,
         "stop_reason": stop,
-        "context": context,
-        "settings":settings,
+        "context": context.map(|v| redact::sanitize_json(&v).0),
+        "usage_updates": usage_updates,
+        "usage": usage.map(|v| redact::sanitize_json(&v).0),
+        "response_meta": response_meta.map(|m| redact::sanitize_json(&serde_json::Value::Object(m)).0),
+        "rpc_error": rpc_error.map(|v| redact::sanitize_json(&v).0),
+        "settings": settings,
+        "session_state": redact::sanitize_json(&session_state).0,
+        "updates": report.turn.live.updates.len(),
         "cancel_sent": report.cancel_sent,
         "cancel_confirmed": report.cancel_confirmed,
+        "client_cancel_requested": report.turn.cancel_requested,
     })))
 }
 fn parse_optional_usize(m: &ArgMatches, k: &str) -> Result<Option<usize>> {
@@ -722,7 +1072,15 @@ fn events(m: &ArgMatches) -> Result<Output> {
         acp_turn::{PromptResponse, SessionUpdate},
     };
     let text = arg(m, "text")?;
-    let mut c = Connection::open(m)?;
+    let mut c = Connection::open_with_config(
+        m,
+        Config {
+            timeout: Duration::from_secs(120),
+            max_interleaved_messages: DEFAULT_MAX_UPDATES_PER_PHASE
+                .saturating_add(DEFAULT_MAX_INTERLEAVED_MESSAGES),
+            ..Config::default()
+        },
+    )?;
     let close = m.get_flag("close");
     if close && !c.runtime.capabilities().supports(SessionCapability::Close) {
         return Err("session close unsupported".into());
@@ -757,30 +1115,99 @@ fn events(m: &ArgMatches) -> Result<Output> {
     let tools = m.get_flag("tools");
     let mut failure = None;
     let mut active = false;
+    let mut update_seq = 0usize;
     let mut observe = |update: super::super::interfaces::acp::SessionUpdate| -> Result<()> {
         if update.session_id.as_deref() != Some(&id) {
             return Ok(());
         }
-        let event = match SessionUpdate::from_json(&update.update)? {
-            SessionUpdate::AgentMessageChunk(_) | SessionUpdate::AgentThoughtChunk(_) => None,
+        let seq = update_seq;
+        update_seq += 1;
+        let parsed = SessionUpdate::from_json(&update.update)?;
+        if !active {
+            emit(json!({"event":"turn_active"}))?;
+            active = true;
+        }
+        let event = match parsed {
+            SessionUpdate::AgentMessageChunk(_) => None,
+            SessionUpdate::AgentThoughtChunk(_) => {
+                let mut redacted_fields = vec!["content".to_owned()];
+                if let Some(obj) = update.update.as_object() {
+                    let mut extras = obj
+                        .keys()
+                        .filter(|k| {
+                            !matches!(k.as_str(), "sessionUpdate" | "messageId" | "content")
+                        })
+                        .cloned()
+                        .collect::<Vec<_>>();
+                    extras.sort();
+                    redacted_fields.extend(extras);
+                }
+                redact::normalize_redacted_fields(&mut redacted_fields);
+                Some(json!({
+                    "event": "agent_thought_chunk",
+                    "seq": seq,
+                    "redacted": true,
+                    "redacted_fields": redacted_fields,
+                    "redacted_reason": "hidden_reasoning",
+                }))
+            }
+            SessionUpdate::UserMessageChunk(_) => {
+                let mut redacted_fields = vec!["content".to_owned()];
+                if let Some(obj) = update.update.as_object() {
+                    let mut extras = obj
+                        .keys()
+                        .filter(|k| {
+                            !matches!(k.as_str(), "sessionUpdate" | "messageId" | "content")
+                        })
+                        .cloned()
+                        .collect::<Vec<_>>();
+                    extras.sort();
+                    redacted_fields.extend(extras);
+                }
+                redact::normalize_redacted_fields(&mut redacted_fields);
+                Some(json!({
+                    "event": "user_message_chunk",
+                    "seq": seq,
+                    "redacted": true,
+                    "redacted_fields": redacted_fields,
+                }))
+            }
             SessionUpdate::ToolCall {
                 tool_call_id, raw, ..
             }
             | SessionUpdate::ToolCallUpdate {
                 tool_call_id, raw, ..
-            } => tools.then(|| tool_event(&raw, &tool_call_id)),
+            } => tools.then(|| tool_event(&raw, &tool_call_id, Some(seq))),
             SessionUpdate::UsageUpdate(v) => {
-                if let (Some(used), Some(size)) = (v.used, v.size) {
-                    emit(json!({"event": "context", "used": used, "size": size}))?;
+                let mut payload = if let (Some(used), Some(size)) = (v.used, v.size) {
+                    json!({"event": "context", "seq": seq, "used": used, "size": size})
+                } else {
+                    json!({"event": "usage_update", "seq": seq, "used": v.used, "size": v.size})
+                };
+                if let Some(cost) = v.raw.get("cost") {
+                    payload["cost"] = redact::sanitize_json(cost).0;
                 }
-                return Ok(());
+                if let Some(meta) = v.raw.get("_meta") {
+                    payload["meta"] = redact::sanitize_json(meta).0;
+                }
+                Some(payload)
             }
-            _ => return Ok(()),
+            SessionUpdate::CurrentModeUpdate { current_mode_id } => Some(json!({
+                "event": "current_mode_update",
+                "seq": seq,
+                "current_mode_id": current_mode_id,
+            })),
+            SessionUpdate::Other { kind, raw } => {
+                let (safe, redacted_fields) = redact::sanitize_update(&raw, &kind);
+                Some(json!({
+                    "event": kind,
+                    "seq": seq,
+                    "redacted": !redacted_fields.is_empty(),
+                    "redacted_fields": redacted_fields,
+                    "update": safe,
+                }))
+            }
         };
-        if !active {
-            emit(json!({"event":"turn_active"}))?;
-            active = true;
-        }
         if let Some(v) = event {
             emit(v)?;
         }
@@ -810,7 +1237,14 @@ fn events(m: &ArgMatches) -> Result<Output> {
         return Err("unexpected ACP session".into());
     }
     let response = PromptResponse::from_json(&result)?;
-    emit(json!({"event":"turn_completed","stop_reason":response.stop_reason.as_str()}))?;
+    let mut completed = json!({"event":"turn_completed","stop_reason":response.stop_reason.as_str()});
+    if let Some(usage) = response.usage {
+        completed["usage"] = redact::sanitize_json(&usage.raw).0;
+    }
+    if let Some(meta) = response.meta {
+        completed["meta"] = redact::sanitize_json(&serde_json::Value::Object(meta)).0;
+    }
+    emit(completed)?;
     if close {
         c.runtime.session_close(&SessionCloseRequest::new(&id))?;
         emit(json!({"event":"session_closed"}))?;
@@ -832,7 +1266,15 @@ fn stream_text(m: &ArgMatches) -> Result<Output> {
     }
     limits.validate()?;
 
-    let mut c = Connection::open_with_timeout(m, limits.timeout)?;
+    let mut c = Connection::open_with_config(
+        m,
+        Config {
+            timeout: limits.timeout,
+            max_interleaved_messages: DEFAULT_MAX_UPDATES_PER_PHASE
+                .saturating_add(DEFAULT_MAX_INTERLEAVED_MESSAGES),
+            ..Config::default()
+        },
+    )?;
     let id = if m.contains_id("session") {
         let id = arg(m, "session")?;
         c.require_session(id)?;
@@ -846,7 +1288,7 @@ fn stream_text(m: &ArgMatches) -> Result<Output> {
     };
     let req = PromptRequest::text(&id, text)?;
     stream_prompt_text(c.runtime.client_mut(), &req, limits, |event| {
-        let item = event.to_json();
+        let item = redact::sanitize_json(&event.to_json()).0;
         if !STREAM_SHAPE.accepts(&item) {
             return Err("unexpected ACP stream event".into());
         }
@@ -1113,6 +1555,40 @@ mod tests {
                 parser.try_get_matches_from(with_brain).is_err(),
                 "{name} must not accept --brain"
             );
+        }
+    }
+
+    #[test]
+    fn contracts_declare_all_emitted_fields() {
+        let shape_keys = |name: &str| -> Vec<&'static str> {
+            let b = BINDINGS.iter().find(|op| op.name == name).unwrap();
+            let Response::Json(crate::core::contract::Shape::Object(fields)) =
+                b.contract.unwrap().response
+            else {
+                panic!("expected Json(Object) for {name}");
+            };
+            fields.iter().map(|(k, _)| *k).collect()
+        };
+
+        let prompt_keys = shape_keys("acp.turn.prompt");
+        for k in ["usage_updates", "settings", "session_state", "usage", "response_meta", "rpc_error", "updates"] {
+            assert!(prompt_keys.contains(&k), "acp.turn.prompt missing {k}");
+        }
+        let new_keys = shape_keys("acp.session.new");
+        for k in ["session_id", "project", "model", "mode", "models", "modes", "config_options", "meta"] {
+            assert!(new_keys.contains(&k), "acp.session.new missing {k}");
+        }
+        let list_keys = shape_keys("acp.session.list");
+        for k in ["project", "sessions", "excluded_count", "next_cursor", "meta"] {
+            assert!(list_keys.contains(&k), "acp.session.list missing {k}");
+        }
+        let fork_keys = shape_keys("acp.session.fork");
+        for k in ["session_id", "parent_id", "project", "models", "modes", "config_options", "meta"] {
+            assert!(fork_keys.contains(&k), "acp.session.fork missing {k}");
+        }
+        let steer_keys = shape_keys("acp.turn.steer");
+        for k in ["usage", "steer_usage", "response_meta", "steer_response_meta", "settings", "session_state", "usage_updates", "updates"] {
+            assert!(steer_keys.contains(&k), "acp.turn.steer missing {k}");
         }
     }
 }

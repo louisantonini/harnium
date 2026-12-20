@@ -29,6 +29,7 @@ ALL_MARKERS = [
     "PROBE_FRESH_RESUME_PROMPT",
     "PROBE_GC_FORK_PROMPT",
     "PROBE_PARENT_PROMPT",
+    "CHILD_SECRET_THOUGHT_M11",
 ]
 
 
@@ -112,6 +113,14 @@ class ScriptedGeminiServer:
                 }]
             return [{"text": "OTHER_PARENT_OK"}]
 
+        if "LARGE_REPLAY_280" in serialized:
+            if fr_count < 135:
+                return [
+                    {"text": "R "},
+                    {"functionCall": {"name": "read_file", "args": {"Path": str(self.child_secret_path)}}},
+                ]
+            return [{"text": "LARGE_REPLAY_DONE"}]
+
         if "GRANDCHILD_PROMPT_M8" in serialized and "CHILD_PROMPT_M4" not in serialized:
             if fr_count == 0:
                 return [{"functionCall": {"name": "read_file", "args": {"Path": str(self.gc_secret_path)}}}]
@@ -119,7 +128,11 @@ class ScriptedGeminiServer:
 
         if "CHILD_PROMPT_M4" in serialized and "SPAWN_CHILD_M3" not in serialized:
             if fr_count == 0:
-                return [{"functionCall": {"name": "read_file", "args": {"Path": str(self.child_secret_path)}}}]
+                return [
+                    {"thought": True, "text": "CHILD_SECRET_THOUGHT_M11"},
+                    {"text": "CHILD_STEP_1 "},
+                    {"functionCall": {"name": "read_file", "args": {"Path": str(self.child_secret_path)}}},
+                ]
             if fr_count == 1:
                 return [{
                     "functionCall": {
@@ -209,6 +222,85 @@ def init_dummy_auth(env: dict[str, str], home: Path) -> None:
 def markers_in(obj) -> list[str]:
     text = obj if isinstance(obj, str) else json.dumps(obj)
     return [m for m in ALL_MARKERS if m in text]
+
+
+def raw_acp_session_load(env: dict[str, str], project: Path, session_id: str) -> tuple[dict, list[dict]]:
+    with subprocess.Popen(
+        ["agy", "acp", "--disable-telemetry"],
+        cwd="/var/empty",
+        env=env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        bufsize=0,
+    ) as proc:
+        try:
+            assert proc.stdin is not None and proc.stdout is not None
+            notes: list[dict] = []
+            for req_id, method, params in (
+                (1, "initialize", {"protocolVersion": 1, "clientCapabilities": {}}),
+                (2, "session/load", {"sessionId": session_id, "cwd": str(project), "mcpServers": []}),
+            ):
+                proc.stdin.write((json.dumps({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params}) + "\n").encode())
+                proc.stdin.flush()
+                deadline = time.monotonic() + 25
+                while time.monotonic() < deadline:
+                    if select.select([proc.stdout], [], [], max(0.05, deadline - time.monotonic()))[0]:
+                        line = proc.stdout.readline().decode()
+                        if not line:
+                            break
+                        msg = json.loads(line)
+                        if msg.get("id") == req_id:
+                            if req_id == 2:
+                                return msg["result"], notes
+                            break
+                        if req_id == 2:
+                            notes.append(msg)
+                else:
+                    raise TimeoutError(f"raw agy acp {method} timed out")
+            raise RuntimeError("raw agy acp session/load ended without response")
+        finally:
+            if proc.stdin:
+                proc.stdin.close()
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+
+
+def assert_matches_native_load_oracle(loaded: dict, oracle_res: dict, oracle_notes: list[dict], *, session_id: str, parent_id: str | None, root_id: str | None) -> None:
+    assert loaded["session_id"] == session_id
+    assert loaded["parent_id"] == parent_id
+    assert loaded["root_id"] == root_id
+    assert loaded["response"] == oracle_res, (loaded["response"], oracle_res)
+    assert loaded["updates"] == len(oracle_notes)
+    replayed = loaded["replayed_updates"]
+    assert len(replayed) == len(oracle_notes)
+    protected_tool_keys = ("args", "content", "locations", "rawInput", "rawOutput", "title")
+    for seq, (actual, raw_note) in enumerate(zip(replayed, oracle_notes)):
+        raw_params = raw_note["params"]
+        raw_update = raw_params["update"]
+        kind = raw_update["sessionUpdate"]
+        assert actual["seq"] == seq
+        assert actual["session_id"] == session_id
+        assert actual["session_update"] == kind
+        assert actual["message_id"] == raw_update.get("messageId")
+        assert actual["meta"] == raw_params.get("_meta"), (actual["meta"], raw_params.get("_meta"))
+        if kind == "agent_thought_chunk":
+            assert actual["redacted"] is True
+            assert actual["redacted_reason"] == "hidden_reasoning"
+            assert "content" in actual["redacted_fields"]
+            assert actual["update"]["content"]["redacted"] is True
+        elif kind in ("tool_call", "tool_call_update"):
+            expected_redacted = sorted(k for k in protected_tool_keys if k in raw_update)
+            assert actual["redacted"] is bool(expected_redacted)
+            assert actual["redacted_fields"] == expected_redacted
+            for k in expected_redacted:
+                assert k not in actual["update"]
+            assert actual["update"]["toolCallId"] == raw_update["toolCallId"]
+        else:
+            assert actual["redacted"] is False
+            assert actual["redacted_fields"] == []
+            assert actual["update"] == raw_update
 
 
 binary = Path(sys.argv[1]).resolve()
@@ -397,20 +489,39 @@ with tempfile.TemporaryDirectory() as work:
         finally:
             dup_reg.unlink()
 
-        # 2. Verified acp.session.load on completed child and grandchild (0 model requests, no parent leakage).
+        # 2. Verified acp.session.load on completed child and grandchild (0 model requests, no parent leakage, exact native oracle parity).
+        oracle_child_res, oracle_child_notes = raw_acp_session_load(env, project, child_id)
+        assert any(n["params"]["update"]["sessionUpdate"] == "agent_thought_chunk" for n in oracle_child_notes), oracle_child_notes
+        assert any(n["params"]["update"]["sessionUpdate"] == "tool_call" for n in oracle_child_notes), oracle_child_notes
+
         req_before = srv.snapshot_len()
         loaded_child = run(cli, "acp", "session", "load", *target_child)
         assert srv.snapshot_len() == req_before
-        assert loaded_child["session_id"] == child_id
+        assert_matches_native_load_oracle(loaded_child, oracle_child_res, oracle_child_notes, session_id=child_id, parent_id=parent_id, root_id=parent_id)
         assert "CHILD_ONLY_REPLY_M6" in loaded_child["agent_text"]
-        assert any(t["name"] == "read_file" and t["status"] == "completed" for t in loaded_child["tools"])
+        assert any(t["name"] == "read_file" and t["status"] == "completed" and t["redacted"] is True for t in loaded_child["tools"])
         assert set(markers_in(loaded_child)) <= {"CHILD_PROMPT_M4", "CHILD_ONLY_REPLY_M6"}, loaded_child
+        assert "CHILD_SECRET_THOUGHT_M11" not in json.dumps(loaded_child)
+        assert "CHILD_ONLY_FILE_M5" not in json.dumps(loaded_child)
+        assert "child_secret.txt" not in json.dumps(loaded_child)
 
         target_gc = ["--project", project, "--parent", child_id, "--session", gc_id]
+        oracle_gc_res, oracle_gc_notes = raw_acp_session_load(env, project, gc_id)
         loaded_gc = run(cli, "acp", "session", "load", *target_gc)
-        assert loaded_gc["session_id"] == gc_id
+        assert_matches_native_load_oracle(loaded_gc, oracle_gc_res, oracle_gc_notes, session_id=gc_id, parent_id=child_id, root_id=parent_id)
         assert "GRANDCHILD_ONLY_REPLY_M10" in loaded_gc["agent_text"]
         assert set(markers_in(loaded_gc)) <= {"GRANDCHILD_PROMPT_M8", "GRANDCHILD_ONLY_REPLY_M10"}, loaded_gc
+        assert "GRANDCHILD_ONLY_FILE_M9" not in json.dumps(loaded_gc)
+        assert "gc_secret.txt" not in json.dumps(loaded_gc)
+
+        # 2b. Real >256-update session/load replay succeeds with exact oracle parity, and --max-updates enforces explicit bounds.
+        large_turn = run(setup_cli, "acp", "turn", "start", "--project", project, "--text", "LARGE_REPLAY_280")
+        large_sid = large_turn["session_id"]
+        oracle_large_res, oracle_large_notes = raw_acp_session_load(env, project, large_sid)
+        assert len(oracle_large_notes) > 256, len(oracle_large_notes)
+        loaded_large = run(cli, "acp", "session", "load", "--project", project, "--session", large_sid)
+        assert_matches_native_load_oracle(loaded_large, oracle_large_res, oracle_large_notes, session_id=large_sid, parent_id=None, root_id=None)
+        run(cli, "acp", "session", "load", "--project", project, "--session", large_sid, "--max-updates", "5", expect_ok=False)
 
         # 3. Verified independent acp.session.fork of completed child BEFORE mutating child via resume.
         forked = run(cli, "acp", "session", "fork", *target_child)

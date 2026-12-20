@@ -51,7 +51,7 @@ pub const METHOD_SESSION_CLOSE: &str = "session/close";
 pub const METHOD_SESSION_UPDATE: &str = "session/update";
 
 /// Default upper bound on replayed `session/update` notifications retained per `session/load`.
-pub const DEFAULT_MAX_REPLAY_UPDATES: usize = 4096;
+pub const DEFAULT_MAX_REPLAY_UPDATES: usize = 65_536;
 
 /// Errors produced by pure ACP session request construction, response validation,
 /// capability gating, workspace filtering, or replay handling.
@@ -650,6 +650,7 @@ pub struct SessionNewResponse {
     pub modes: Option<SessionModeState>,
     pub config_options: Option<Vec<SessionConfigOption>>,
     pub meta: Option<Map<String, Value>>,
+    pub raw: Value,
 }
 
 impl AcpResponse for SessionNewResponse {
@@ -663,6 +664,7 @@ impl AcpResponse for SessionNewResponse {
             modes: optional_modes(obj)?,
             config_options: optional_config_options(obj)?,
             meta: optional_meta(obj, METHOD_SESSION_NEW)?,
+            raw: value,
         })
     }
 }
@@ -745,6 +747,7 @@ pub struct SessionInfo {
     pub title: Option<String>,
     pub updated_at: Option<String>,
     pub meta: Option<Map<String, Value>>,
+    pub raw: Value,
 }
 
 impl SessionInfo {
@@ -758,6 +761,7 @@ impl SessionInfo {
             title: optional_string(obj, "title", "session/list entry")?,
             updated_at: optional_string(obj, "updatedAt", "session/list entry")?,
             meta: optional_meta(obj, "session/list entry")?,
+            raw: value.clone(),
         })
     }
 }
@@ -769,6 +773,7 @@ pub struct FilteredSessionList {
     pub sessions: Vec<SessionInfo>,
     pub excluded_count: usize,
     pub next_cursor: Option<String>,
+    pub meta: Option<Map<String, Value>>,
 }
 
 /// Validated response payload for `session/list`.
@@ -799,6 +804,7 @@ impl SessionListResponse {
             sessions: matched,
             excluded_count,
             next_cursor: self.next_cursor.clone(),
+            meta: self.meta.clone(),
         }
     }
 
@@ -910,6 +916,7 @@ pub struct SessionLoadResponse {
     pub modes: Option<SessionModeState>,
     pub config_options: Option<Vec<SessionConfigOption>>,
     pub meta: Option<Map<String, Value>>,
+    pub raw: Value,
 }
 
 impl SessionLoadResponse {
@@ -938,6 +945,7 @@ impl AcpResponse for SessionLoadResponse {
             modes: optional_modes(obj)?,
             config_options: optional_config_options(obj)?,
             meta: optional_meta(obj, METHOD_SESSION_LOAD)?,
+            raw: value,
         })
     }
 }
@@ -1005,6 +1013,7 @@ pub struct SessionResumeResponse {
     pub modes: Option<SessionModeState>,
     pub config_options: Option<Vec<SessionConfigOption>>,
     pub meta: Option<Map<String, Value>>,
+    pub raw: Value,
 }
 
 impl SessionResumeResponse {
@@ -1033,6 +1042,7 @@ impl AcpResponse for SessionResumeResponse {
             modes: optional_modes(obj)?,
             config_options: optional_config_options(obj)?,
             meta: optional_meta(obj, METHOD_SESSION_RESUME)?,
+            raw: value,
         })
     }
 }
@@ -1283,6 +1293,8 @@ impl SessionUpdateKind {
 pub struct SessionUpdate {
     pub session_id: String,
     pub update: SessionUpdateKind,
+    pub message_id: Option<String>,
+    pub raw_update: Value,
     pub meta: Option<Map<String, Value>>,
 }
 
@@ -1297,10 +1309,18 @@ impl SessionUpdate {
             AcpSessionError::InvalidMessage("session/update params missing `update`".into())
         })?;
         let update = SessionUpdateKind::from_json(update_val)?;
+        let message_id = update_val
+            .as_object()
+            .map(|u| optional_string(u, "messageId", METHOD_SESSION_UPDATE))
+            .transpose()?
+            .flatten()
+            .filter(|s| !s.trim().is_empty());
         let meta = optional_meta(obj, METHOD_SESSION_UPDATE)?;
         Ok(Self {
             session_id,
             update,
+            message_id,
+            raw_update: update_val.clone(),
             meta,
         })
     }
@@ -1358,8 +1378,21 @@ impl SessionReplayAccumulator {
 
     /// Create a replay accumulator matching `request.session_id` with [`DEFAULT_MAX_REPLAY_UPDATES`].
     pub fn for_load(request: &SessionLoadRequest) -> Result<Self, AcpSessionError> {
+        Self::for_load_with_limit(request, DEFAULT_MAX_REPLAY_UPDATES)
+    }
+
+    /// Create a replay accumulator matching `request.session_id` with an explicit update bound.
+    pub fn for_load_with_limit(
+        request: &SessionLoadRequest,
+        max_updates: usize,
+    ) -> Result<Self, AcpSessionError> {
         request.validate()?;
-        Self::new(request.session_id.clone(), DEFAULT_MAX_REPLAY_UPDATES)
+        if max_updates == 0 {
+            return Err(AcpSessionError::InvalidInput(
+                "`max_updates` must be greater than zero".into(),
+            ));
+        }
+        Self::new(request.session_id.clone(), max_updates)
     }
 
     pub fn session_id(&self) -> &str {
@@ -1484,6 +1517,8 @@ impl SessionReplayAccumulator {
             user_text,
             agent_thought_text,
             latest_replayed_mode_id,
+            max_updates: self.max_updates,
+            ignored_other_notifications: 0,
         })
     }
 }
@@ -1498,6 +1533,8 @@ pub struct LoadedSession {
     pub user_text: String,
     pub agent_thought_text: String,
     pub latest_replayed_mode_id: Option<String>,
+    pub max_updates: usize,
+    pub ignored_other_notifications: usize,
 }
 
 fn validate_jsonrpc_version(obj: &Map<String, Value>) -> Result<(), AcpSessionError> {
