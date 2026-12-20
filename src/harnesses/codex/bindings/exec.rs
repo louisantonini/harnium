@@ -47,6 +47,8 @@ fn arguments() -> Vec<Arg> {
                 "Replace base system instructions from a file via `-c model_instructions_file=...`",
             ),
         flag("ephemeral"),
+        option("resume", "SESSION_ID")
+            .help("Resume an existing session by explicit UUID"),
         flag("skip-git-repo-check"),
         flag("strict-config"),
         positional("PROMPT"),
@@ -66,16 +68,24 @@ pub const EXEC: Binding = Binding::new(
     response: Response::Json(RESULT_SHAPE),
 });
 
-pub const CONTROLS: &[Binding] = &[EXEC.input(
+pub const CONTROLS: &[Binding] = &[
+    EXEC.input(
+        "exec.control.resume",
+        "resume",
+        "Resume a saved session by explicit UUID via `codex exec resume <SESSION_ID>`",
+        "exec/src/cli.rs#Command::Resume",
+    ),
+    EXEC.input(
         "launch.exec.instructions", "instructions",
         "Set base system instructions for non-interactive exec. A configured model_instructions_file takes precedence over --instructions. Use --instructions-file to override it.",
         "core/src/config/mod.rs#Config::base_instructions, utils/cli/src/legacy_fields.rs#instructions",
     ),
-EXEC.input(
+    EXEC.input(
         "launch.exec.instructions-file", "instructions-file",
         "Set model_instructions_file for non-interactive exec",
         "utils/cli/src/legacy_fields.rs#model_instructions_file",
-    )];
+    ),
+];
 
 #[cfg(test)]
 fn annotate(receipt: &mut Value, args: &[String]) -> Result<()> {
@@ -200,12 +210,17 @@ fn toml_basic_string(value: &str) -> String {
     out
 }
 
-fn build_command(args: &[String]) -> Result<Command> {
+fn build_command_with_target(args: &[String]) -> Result<(Command, Option<String>)> {
     let matches = parse(args)?;
     let prompt = matches
         .get_one::<String>("PROMPT")
         .ok_or("missing PROMPT")?;
     validate_prompt(prompt)?;
+
+    let resume = matches.get_one::<String>("resume").cloned();
+    if resume.as_deref().is_some_and(|id| !super::is_uuid(id)) {
+        return Err("expected session UUID for --resume".into());
+    }
 
     let mut cmd = Command::new(super::super::NAME);
     cmd.args(["exec", "--json"]);
@@ -249,6 +264,10 @@ fn build_command(args: &[String]) -> Result<Command> {
         cmd.arg("--strict-config");
     }
 
+    if let Some(ref session_id) = resume {
+        cmd.args(["resume", session_id]);
+    }
+
     // Separate native flags from the positional prompt so prompts matching
     // subcommand names (`resume`, `fork`, `review`) or starting with `-` are
     // never parsed as Codex subcommands or options.
@@ -257,7 +276,12 @@ fn build_command(args: &[String]) -> Result<Command> {
     cmd.stdin(Stdio::null());
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
-    Ok(cmd)
+    Ok((cmd, resume))
+}
+
+#[cfg(test)]
+fn build_command(args: &[String]) -> Result<Command> {
+    Ok(build_command_with_target(args)?.0)
 }
 
 fn parse_i64_field(
@@ -426,12 +450,28 @@ fn parse_exec_output(stdout: &str, stderr: &str, status: ExitStatus) -> Result<V
     }))
 }
 
+fn validate_resumed_thread_id(result: &Value, expected: &str) -> Result<()> {
+    let actual = result["thread_id"]
+        .as_str()
+        .ok_or("codex exec resume missing thread_id")?;
+    if !actual.eq_ignore_ascii_case(expected) {
+        return Err(format!(
+            "codex exec resume returned thread_id '{actual}' instead of requested '{expected}'"
+        )
+        .into());
+    }
+    Ok(())
+}
+
 fn run(args: &[String]) -> Result<Output> {
-    let mut cmd = build_command(args)?;
+    let (mut cmd, resume_id) = build_command_with_target(args)?;
     let output = cmd.output()?;
     let stdout = String::from_utf8(output.stdout)?;
     let stderr = String::from_utf8_lossy(&output.stderr);
     let result = parse_exec_output(&stdout, &stderr, output.status)?;
+    if let Some(expected) = resume_id.as_deref() {
+        validate_resumed_thread_id(&result, expected)?;
+    }
     Ok(Output::Json(result))
 }
 
@@ -730,5 +770,75 @@ mod tests {
         let _ = std::fs::remove_file(&empty_file);
         let _ = std::fs::remove_file(&nul_file);
         let _ = std::fs::remove_file(&valid_file);
+    }
+
+    #[test]
+    fn builds_native_exec_resume_command_with_parent_flags_and_prompt() {
+        let dir = std::env::temp_dir();
+        let id = "019e72f4-e09a-70f2-b2c2-a153a57b8cc0";
+        let args_in = s(&[
+            "--resume",
+            id,
+            "--sandbox",
+            "read-only",
+            "--cd",
+            dir.to_str().unwrap(),
+            "--instructions",
+            "Be concise.",
+            "continue the task",
+        ]);
+        let (cmd, resume_id) = build_command_with_target(&args_in).unwrap();
+        assert_eq!(resume_id.as_deref(), Some(id));
+
+        let argv: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(
+            argv,
+            vec![
+                "exec",
+                "--json",
+                "--sandbox",
+                "read-only",
+                "--cd",
+                dir.to_str().unwrap(),
+                "-c",
+                "instructions=\"Be concise.\"",
+                "resume",
+                id,
+                "--",
+                "continue the task",
+            ]
+        );
+
+        let mut receipt = json!({"binding": "launch.exec"});
+        annotate(&mut receipt, &args_in).unwrap();
+        assert_eq!(
+            receipt["controls"],
+            json!(["exec.control.resume", "launch.exec.instructions"])
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_exec_resume_inputs() {
+        let id = "019e72f4-e09a-70f2-b2c2-a153a57b8cc0";
+        assert!(build_command(&s(&["--resume", id, "--ephemeral", "hi"])).is_ok());
+        for bad in [
+            s(&["--resume", "not-a-uuid", "hi"]),
+            s(&["--resume", "--last", "hi"]),
+            s(&["--resume", "", "hi"]),
+        ] {
+            assert!(build_command(&bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn validates_resumed_thread_id_matches_requested_id() {
+        let id = "019e72f4-e09a-70f2-b2c2-a153a57b8cc0";
+        let upper = "019E72F4-E09A-70F2-B2C2-A153A57B8CC0";
+        let other = "019e72f4-e09a-70f2-b2c2-a153a57b8cc1";
+
+        assert!(validate_resumed_thread_id(&json!({"thread_id": id}), id).is_ok());
+        assert!(validate_resumed_thread_id(&json!({"thread_id": upper}), id).is_ok());
+        assert!(validate_resumed_thread_id(&json!({"thread_id": other}), id).is_err());
+        assert!(validate_resumed_thread_id(&json!({}), id).is_err());
     }
 }

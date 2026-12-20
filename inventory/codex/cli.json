@@ -1,4 +1,8 @@
 {
+  "exec.control.resume": {
+    "source": "codex exec resume --help · exec/src/cli.rs#Command::Resume",
+    "description": "Continue a saved thread by UUID in a non-interactive exec invocation"
+  },
   "launch.agents": {
     "source": "cli/src/main.rs#Subcommand::Agents, cli/src/main.rs#AgentsCommand, tui/src/app/agents_overview.rs",
     "description": "Open the interactive agent command center to browse, switch, and manage top-level agent sessions"
