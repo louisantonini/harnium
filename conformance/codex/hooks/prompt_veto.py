@@ -11,8 +11,8 @@ import threading
 
 sys.dont_write_bytecode = True
 
-TARGET = Path(__file__).resolve().parents[2] / "inventory/codex/target.json"
-EXPECTED_VERSION = "codex-cli " + json.loads(TARGET.read_text())["revision"]
+EVENTS = ["hooks.user_prompt_submit.veto"]
+EXPECTED_VERSION = "codex-cli " + os.environ["HARNCTL_TARGET_REVISION"]
 TIMEOUT_SEC = 25
 
 
@@ -496,5 +496,7 @@ if __name__ == "__main__":
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             check(Path(tmp).resolve(), server)
+            with Path(sys.argv[2]).open("a") as trace:
+                print(json.dumps(dict(harness="codex", namespace="hooks", event="hooks.user_prompt_submit.veto")), file=trace)
         finally:
             server.shutdown()

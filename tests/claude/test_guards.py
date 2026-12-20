@@ -201,3 +201,10 @@ class ClaudeGuards(unittest.TestCase):
     def test_stream_json_usage(self):
         with tempfile.TemporaryDirectory() as tmp:
             verify_fail_closed_responses(Path(tmp).resolve())
+
+    def test_contracts(self):
+        subprocess.run([sys.executable, "-B", Path(__file__).with_name("contracts.py"), binary],
+                       check=True, timeout=60)
+
+    def test_observers(self):
+        subprocess.run(["node", Path(__file__).with_name("observers.mjs")], check=True, timeout=30)

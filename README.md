@@ -57,7 +57,12 @@ Each case declares binding IDs in `MEMBERS` or native event IDs in `EVENTS`. Eve
 Report inventory size, implemented bindings, members with checks and passing members independently.
 A member passes when every selected check for it passes against the target revision in the current run.
 Conformance exercises the real interface under test. Dependencies behind that interface may use controlled fixtures.
-[Software tests](tests) cover harnctl behavior with substitute harnesses, simulated protocol peers and invalid inputs.
+
+## Software tests
+
+[Software tests](tests) group integration tests by harness. Shared inventory and conformance runner tests live at the root of the test directory.
+Cargo discovers one integration target per harness. Python unittest discovery includes the CLI fixtures and JavaScript observer tests.
+Software tests check harnctl behavior independently of conformance reporting.
 
 ## Compatibility
 
