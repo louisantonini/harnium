@@ -36,7 +36,8 @@
 - Cite authoritative sources.
 - Distinguish separate invocations.
 - A native binding identifies its inventory entry in `native_member`.
-- A derived binding sets `native_member` to null; it supplies an operation with no direct harness equivalent or a deliberate caller convenience when the native operation is independently available.
+- A derived binding sets `native_member` to null.
+- A derived binding supplies an operation with no direct harness equivalent or a deliberate caller convenience when the native operation is independently available.
 
 ## Fidelity
 
