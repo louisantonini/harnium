@@ -181,7 +181,11 @@ fx_v2, _, v2_child = spawn_child_session(True, "EXEC_V2_PARENT", "EXEC_V2_CHILD"
 try:
     fx_v2.server.clear_requests()
     v2_res = fx_v2.run_cmd([*cli, "cli", "exec", "--strict-config", "--skip-git-repo-check", "--sandbox", "read-only", "--resume", v2_child, "--", "v2-child-resume-rejected"])
-    assert v2_res.returncode != 0 and not v2_res.stdout
+    assert v2_res.returncode != 0
+    v2_doc = json.loads(v2_res.stdout)
+    assert v2_doc["result"]["status"] == "failed", v2_doc
+    assert v2_doc["result"]["exit_code"] != 0, v2_doc
+    assert "resume the parent first" in v2_doc["result"]["error"]["message"], v2_doc
     assert "resume the parent first" in v2_res.stderr, v2_res.stderr
     assert not fx_v2.server.requests
 finally:

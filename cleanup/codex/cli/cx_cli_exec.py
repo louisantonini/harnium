@@ -55,6 +55,18 @@ def responder(req):
     if "abrupt-kill-probe" in req.input_texts(role="user"):
         kill_arrived.set()
         kill_release.wait(timeout=15.0)
+    if "loopback-cleanup-fail-probe" in req.input_texts(role="user"):
+        return [
+            fx_mod.ev_response_created("resp_cleanup_fail"),
+            {
+                "type": "response.failed",
+                "response": {
+                    "id": "resp_cleanup_fail",
+                    "status": "failed",
+                    "error": {"code": "server_error", "message": "cleanup fail probe"},
+                },
+            },
+        ]
     return fx_mod.text_response("cx-cli-exec-ok")
 
 
@@ -292,6 +304,29 @@ with fx_mod.CodexFixture(responder=responder, default_text="cx-cli-exec-ok") as 
     )
     assert res_after_kill.returncode == 0, res_after_kill.stderr
     assert json.loads(res_after_kill.stdout)["result"]["status"] == "completed"
+
+    # 5. Ephemeral loopback failure emits machine-readable failure JSON with nonzero status and zero residue.
+    res_fail = run_cli(
+        [
+            "codex",
+            "cli",
+            "exec",
+            "--ephemeral",
+            "--skip-git-repo-check",
+            "--strict-config",
+            "loopback-cleanup-fail-probe",
+        ],
+        env=fx.env,
+        cwd=fx.project,
+    )
+    assert res_fail.returncode != 0
+    fail_doc = json.loads(res_fail.stdout)
+    assert fail_doc["meta"]["outcome"] == "unknown", fail_doc["meta"]
+    assert fail_doc["result"]["status"] == "failed", fail_doc["result"]
+    assert fail_doc["result"]["exit_code"] != 0, fail_doc["result"]
+    assert fail_doc["result"]["error"]["kind"] == "turn_failed", fail_doc["result"]["error"]
+    assert any(ev.get("type") == "turn.failed" for ev in fail_doc["result"]["events"])
+
     assert set(rollout_files(fx.codex_home).keys()) == rollouts_before_kill
     assert set(fx.project.rglob("*")) == proj_before
     assert (fx.codex_home / "config.toml").read_bytes() == config_before

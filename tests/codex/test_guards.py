@@ -377,9 +377,17 @@ mode = Path({str(mode_file)!r}).read_text().strip() if Path({str(mode_file)!r}).
 if mode == "turn_failed":
     print(json.dumps({{"type": "thread.started", "thread_id": "t-fail"}}))
     print(json.dumps({{"type": "turn.started"}}))
-    print(json.dumps({{"type": "turn.failed", "error": {{"message": "mock turn failure"}}}}))
+    print(json.dumps({{"type": "item.completed", "item": {{"id": "msg-1", "type": "agent_message", "text": "partial"}}}}))
+    print(json.dumps({{"type": "error", "message": "upstream warning"}}))
+    print(json.dumps({{"type": "turn.failed", "error": {{"message": "mock turn failure", "code": "rate_limit"}}}}))
     sys.exit(1)
+if mode == "stream_error":
+    print(json.dumps({{"type": "thread.started", "thread_id": "t-stream-err"}}))
+    print(json.dumps({{"type": "turn.started"}}))
+    print(json.dumps({{"type": "error", "message": "mock stream error"}}))
+    sys.exit(0)
 if mode == "malformed_json":
+    print(json.dumps({{"type": "thread.started", "thread_id": "t-mal"}}))
     print("not-valid-json")
     sys.exit(0)
 if mode == "missing_turn_completed":
@@ -390,7 +398,7 @@ if mode == "missing_thread_started":
     print(json.dumps({{"type": "turn.completed", "usage": {{"input_tokens": 1, "cached_input_tokens": 0, "output_tokens": 1, "reasoning_output_tokens": 0}}}}))
     sys.exit(0)
 if mode == "nonzero":
-    sys.stderr.write("mock fatal stderr\\n")
+    sys.stderr.write("Authorization: Bearer topsecret_tok mock fatal stderr\\n")
     sys.exit(2)
 sys.exit(0)
 """,
@@ -430,19 +438,42 @@ sys.exit(0)
                 assert failed.returncode != 0 and not failed.stdout, (bad, failed.returncode, failed.stderr)
             assert not calls.exists(), "invalid exec arguments must fail before spawning codex"
 
-            # Fail-closed runtime error modes.
-            for mode, expected_err in (
-                ("turn_failed", "mock turn failure"),
-                ("malformed_json", "invalid JSONL"),
-                ("missing_turn_completed", "without turn.completed"),
-                ("missing_thread_started", "missing thread.started"),
-                ("nonzero", "mock fatal stderr"),
+            # Fail-closed runtime error modes preserve native events & failure semantics with nonzero exit.
+            for mode, expected_err, expected_kind, expected_events, expected_exit, expected_tid in (
+                ("turn_failed", "mock turn failure", "turn_failed", 5, 1, "t-fail"),
+                ("stream_error", "mock stream error", "stream_error", 3, 0, "t-stream-err"),
+                ("malformed_json", "invalid JSONL", "invalid_jsonl", 1, 0, "t-mal"),
+                ("missing_turn_completed", "without turn.completed", "incomplete_stream", 2, 0, "t-trunc"),
+                ("missing_thread_started", "missing thread.started", "incomplete_stream", 1, 0, None),
+                ("nonzero", "mock fatal stderr", "process_exit", 0, 2, None),
             ):
                 mode_file.write_text(mode, encoding="utf-8")
                 failed = run_cli(["codex", "--trace", "cli", "exec", "hello"], env=env, cwd=work)
                 assert failed.returncode != 0, (mode, failed.stdout, failed.stderr)
-                assert not failed.stdout, (mode, failed.stdout)
                 assert expected_err in failed.stderr, (mode, failed.stderr)
+                assert "topsecret_tok" not in failed.stdout and "topsecret_tok" not in failed.stderr
+                payload = json.loads(failed.stdout)
+                assert payload["meta"] == dict(
+                    harness="codex",
+                    namespace="cli", binding="launch.exec",
+                    implementation="cli",
+                    outcome="unknown",
+                ), (mode, payload["meta"])
+                res = payload["result"]
+                assert res["status"] == "failed", (mode, res)
+                assert res["exit_code"] == expected_exit, (mode, res)
+                assert res["thread_id"] == expected_tid, (mode, res)
+                assert len(res["events"]) == expected_events, (mode, res)
+                assert res["error"]["kind"] == expected_kind, (mode, res["error"])
+                assert expected_err in res["error"]["message"], (mode, res["error"])
+                if mode == "turn_failed":
+                    assert res["text"] == "partial"
+                    assert res["error"]["native_error"] == {"message": "mock turn failure", "code": "rate_limit"}
+                    assert res["error"]["stream_error"] == {"type": "error", "message": "upstream warning"}
+                if mode == "malformed_json":
+                    assert res["error"]["parse_error"]["line"] == 2
+                if mode == "nonzero":
+                    assert res["error"]["stderr"] == "Authorization: Bearer <redacted> mock fatal stderr"
                 trace_records = [json.loads(l) for l in failed.stderr.splitlines() if l.startswith("{")]
                 assert len(trace_records) == 1, (mode, failed.stderr)
                 assert trace_records[0] == dict(

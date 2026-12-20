@@ -309,7 +309,7 @@ def check_concurrent_clients(driver, thread_id, sock_path, gate, server, env, pr
     def submit(client, text):
         barrier.wait(timeout=5)
         turn = client.call("turn/start", {**params, "input": [{"type": "text", "text": text}]})
-        return turn["turn"]["id"]
+        return turn["turn"]
 
     try:
         # Membership is per connection. Joining the loaded thread leaves the original client subscribed.
@@ -318,8 +318,9 @@ def check_concurrent_clients(driver, thread_id, sock_path, gate, server, env, pr
         assert joined["thread"]["id"] == thread_id
         offset = len(server.requests)
         with ThreadPoolExecutor(max_workers=2) as pool:
-            first, second = pool.map(submit, [driver, peer], sorted(prompts))
-        assert first == second, (first, second)
+            first_turn, second_turn = pool.map(submit, [driver, peer], sorted(prompts))
+        first = first_turn["id"]
+        assert first == second_turn["id"], (first_turn, second_turn)
         for client in (driver, peer):
             assert client.wait_for_turn_event("turn/started", thread_id, first) == "inProgress"
 
@@ -351,6 +352,7 @@ def check_concurrent_clients(driver, thread_id, sock_path, gate, server, env, pr
     result = json.loads(status.stdout)["result"]
     assert result["loaded"] and result["thread_status"] == "idle"
     assert result["latest_turn"] == {"id": first, "status": "completed"}
+    return first_turn
 
 
 concurrent_gate = threading.Event()
@@ -533,6 +535,14 @@ trust_level = "trusted"
             turn1_id = p1["result"]["turn_id"]
             assert turn1_id
             assert p1["result"]["status"] == "inProgress"
+            turn1_native = p1["result"]["response"]["turn"]
+            assert turn1_native["id"] == turn1_id, turn1_native
+            assert turn1_native["status"] == "inProgress", turn1_native
+            assert turn1_native["items"] == [], turn1_native
+            assert turn1_native["itemsView"] == "notLoaded", turn1_native
+            assert turn1_native["rootTurnId"] == p1["result"]["root_turn_id"], turn1_native
+            for key in ("items", "itemsView", "rootTurnId", "clientTurnId", "error", "startedAt", "completedAt", "durationMs"):
+                assert key in turn1_native, (key, turn1_native)
             assert p1["result"]["daemon"]["version"] == REVISION
             assert Path(p1["result"]["daemon"]["codex_home"]).resolve() == codex_home
 
@@ -597,7 +607,11 @@ trust_level = "trusted"
             assert any(token2 in text for text in server.requests[1].input_texts(role="user")), (
                 server.requests[1].input_texts()
             )
-            check_concurrent_clients(driver, thread_id, sock_path, concurrent_gate, server, env, proj, trace_file)
+            native_turn = check_concurrent_clients(driver, thread_id, sock_path, concurrent_gate, server, env, proj, trace_file)
+            assert set(turn1_native.keys()) == set(native_turn.keys()), (turn1_native, native_turn)
+            turn2_native = p2["result"]["response"]["turn"]
+            assert turn2_native["rootTurnId"] == turn2_id, turn2_native
+            assert set(turn2_native.keys()) == set(native_turn.keys()), (turn2_native, native_turn)
             delivered = len(server.requests)
         finally:
             turn1_gate.set()

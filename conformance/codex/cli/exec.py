@@ -238,6 +238,110 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     assert [m["text"] for m in multi_body["messages"]] == ["step one", "final step"], multi_body["messages"]
     assert multi_body["text"] == "final step"
     assert multi_body["message_id"] == multi_body["messages"][-1]["id"]
+    assert multi_body["exit_code"] == 0
+    assert multi_body["signal"] is None
+    assert multi_body["error"] is None
     assert multi_body["usage"]["input_tokens"] == 14
     assert multi_body["usage"]["output_tokens"] == 5
+
+    # Compare multi-message event chronology and field completeness against direct native codex exec --json oracle.
+    fx.server.queue_response(
+        [
+            fx_mod.ev_response_created("resp_oracle_1"),
+            fx_mod.ev_message_item_added("msg_oracle_1", ""),
+            fx_mod.ev_output_text_delta("step one"),
+            fx_mod.ev_assistant_message("step one", "msg_oracle_1"),
+            fx_mod.ev_message_item_added("msg_oracle_2", ""),
+            fx_mod.ev_output_text_delta("final step"),
+            fx_mod.ev_assistant_message("final step", "msg_oracle_2"),
+            fx_mod.ev_completed("resp_oracle_1", input_tokens=14, output_tokens=5),
+        ]
+    )
+    native_ok = fx.exec("multi-message-probe", ephemeral=True, json_output=True)
+    assert native_ok.returncode == 0, native_ok.stderr
+    native_ok_events = [json.loads(line) for line in native_ok.stdout.splitlines() if line.strip()]
+    assert [ev["type"] for ev in multi_body["events"]] == [ev["type"] for ev in native_ok_events], (
+        multi_body["events"],
+        native_ok_events,
+    )
+    assert [
+        ev["item"]["text"]
+        for ev in multi_body["events"]
+        if ev.get("type") == "item.completed" and ev.get("item", {}).get("type") == "agent_message"
+    ] == [
+        ev["item"]["text"]
+        for ev in native_ok_events
+        if ev.get("type") == "item.completed" and ev.get("item", {}).get("type") == "agent_message"
+    ]
+    assert multi_body["usage"] == native_ok_events[-1]["usage"]
+
+    # Real loopback SSE failure preserves complete native events & failure semantics with nonzero status.
+    fail_events = [
+        fx_mod.ev_response_created("resp_fail_1"),
+        fx_mod.ev_message_item_added("msg_fail_1", ""),
+        fx_mod.ev_output_text_delta("before failure"),
+        fx_mod.ev_assistant_message("before failure", "msg_fail_1"),
+        {
+            "type": "response.failed",
+            "response": {
+                "id": "resp_fail_1",
+                "status": "failed",
+                "error": {"code": "rate_limit_exceeded", "message": "synthetic loopback rate limit"},
+            },
+        },
+    ]
+    fx.server.queue_response(fail_events)
+    native_fail = fx.exec("loopback-fail-probe", ephemeral=True, json_output=True)
+    assert native_fail.returncode != 0
+    native_fail_events = [json.loads(line) for line in native_fail.stdout.splitlines() if line.strip()]
+    assert any(ev.get("type") == "turn.failed" for ev in native_fail_events), native_fail_events
+
+    fx.server.queue_response(fail_events)
+    harn_fail = run_cli(
+        [
+            "codex",
+            f"--trace={trace_file}",
+            "cli",
+            "exec",
+            "--ephemeral",
+            "--skip-git-repo-check",
+            "--strict-config",
+            "--sandbox",
+            "read-only",
+            "loopback-fail-probe",
+        ],
+        env=fx.env,
+        cwd=fx.project,
+    )
+    assert harn_fail.returncode != 0, (harn_fail.returncode, harn_fail.stdout, harn_fail.stderr)
+    assert "synthetic loopback rate limit" in harn_fail.stderr, harn_fail.stderr
+    fail_doc = json.loads(harn_fail.stdout)
+    assert fail_doc["meta"] == dict(
+        harness="codex",
+        namespace="cli",
+        binding="launch.exec",
+        implementation="cli",
+        outcome="unknown",
+    ), fail_doc["meta"]
+    fail_body = fail_doc["result"]
+    assert fail_body["status"] == "failed", fail_body
+    assert fail_body["exit_code"] == native_fail.returncode, fail_body
+    assert fail_body["signal"] is None, fail_body
+    assert isinstance(fail_body["thread_id"], str) and fail_body["thread_id"], fail_body
+    assert [m["text"] for m in fail_body["messages"]] == ["before failure"], fail_body["messages"]
+    assert fail_body["text"] == "before failure", fail_body
+    assert [ev["type"] for ev in fail_body["events"]] == [ev["type"] for ev in native_fail_events], (
+        fail_body["events"],
+        native_fail_events,
+    )
+    native_turn_failed = next(ev for ev in native_fail_events if ev.get("type") == "turn.failed")
+    harn_turn_failed = next(ev for ev in fail_body["events"] if ev.get("type") == "turn.failed")
+    assert harn_turn_failed == native_turn_failed
+    assert fail_body["error"]["kind"] == "turn_failed", fail_body["error"]
+    assert fail_body["error"]["native_error"] == native_turn_failed["error"], fail_body["error"]
+    assert fail_body["error"]["stream_error"]["type"] == "error", fail_body["error"]
+    assert "synthetic loopback rate limit" in fail_body["error"]["message"], fail_body["error"]
+
+    trace_lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
+    assert dict(expected_meta, outcome="unknown") in trace_lines, trace_lines
     assert not fx.server.unexpected_requests, fx.server.unexpected_requests

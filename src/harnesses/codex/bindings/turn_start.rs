@@ -34,11 +34,14 @@ const DAEMON_SHAPE: Shape = Shape::Object(&[
     ("platform_os", Shape::String),
 ]);
 
+const TURN_SHAPE: Shape = Shape::Object(&[("id", Shape::String), ("status", Shape::String)]);
+
 pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
     ("thread_id", Shape::String),
     ("turn_id", Shape::String),
     ("root_turn_id", NULLABLE_STRING),
     ("status", Shape::String),
+    ("response", Shape::Object(&[("turn", TURN_SHAPE)])),
     ("daemon", DAEMON_SHAPE),
 ]);
 
@@ -203,12 +206,13 @@ impl TurnStartRequest {
 }
 
 /// Outcome of a dispatched `turn/start` on an idle loaded thread.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TurnStartOutcome {
     pub thread_id: String,
     pub turn_id: String,
     pub root_turn_id: Option<String>,
     pub status: String,
+    pub response: Value,
 }
 
 /// Errors produced when guarding and executing `turn/start` over [`DaemonClient`].
@@ -507,6 +511,7 @@ fn parse_turn_start_response(
         turn_id: turn_id.to_owned(),
         root_turn_id,
         status: status.to_owned(),
+        response: raw.clone(),
     })
 }
 
@@ -533,6 +538,7 @@ pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) 
         "turn_id": outcome.turn_id,
         "root_turn_id": outcome.root_turn_id,
         "status": outcome.status,
+        "response": outcome.response,
         "daemon": daemon_metadata(client),
     })))
 }
@@ -671,10 +677,15 @@ mod tests {
         let ok = json!({
             "turn": {
                 "id": "turn-1",
+                "clientTurnId": "client-1",
                 "rootTurnId": "turn-1",
                 "status": "inProgress",
                 "items": [],
-                "itemsView": "notLoaded"
+                "itemsView": "notLoaded",
+                "error": null,
+                "startedAt": 1700000000,
+                "completedAt": null,
+                "durationMs": null
             }
         });
         let parsed = parse_turn_start_response("thr-1", &ok).unwrap();
@@ -682,16 +693,38 @@ mod tests {
         assert_eq!(parsed.turn_id, "turn-1");
         assert_eq!(parsed.root_turn_id.as_deref(), Some("turn-1"));
         assert_eq!(parsed.status, "inProgress");
+        assert_eq!(parsed.response, ok);
+
+        // Absent optional fields remain absent in `response.turn` (never synthesized).
+        let ok_minimal = json!({
+            "turn": {
+                "id": "turn-2",
+                "items": [],
+                "status": "inProgress"
+            }
+        });
+        let parsed_minimal = parse_turn_start_response("thr-1", &ok_minimal).unwrap();
+        assert_eq!(parsed_minimal.root_turn_id, None);
+        assert_eq!(parsed_minimal.response, ok_minimal);
+        assert!(parsed_minimal.response["turn"].get("rootTurnId").is_none());
+        assert!(parsed_minimal.response["turn"].get("itemsView").is_none());
+        assert!(parsed_minimal.response["turn"].get("clientTurnId").is_none());
+        assert!(parsed_minimal.response["turn"].get("startedAt").is_none());
 
         let ok_null_root = json!({
             "turn": {
-                "id": "turn-2",
+                "id": "turn-2b",
                 "rootTurnId": null,
                 "status": "inProgress"
             }
         });
         let parsed2 = parse_turn_start_response("thr-1", &ok_null_root).unwrap();
         assert_eq!(parsed2.root_turn_id, None);
+        assert_eq!(parsed2.response, ok_null_root);
+        assert_eq!(
+            parsed2.response["turn"].get("rootTurnId"),
+            Some(&Value::Null)
+        );
 
         let completed = json!({
             "turn": {
@@ -744,6 +777,15 @@ mod tests {
             "turn_id": "turn-1",
             "root_turn_id": "turn-1",
             "status": "inProgress",
+            "response": {
+                "turn": {
+                    "id": "turn-1",
+                    "rootTurnId": "turn-1",
+                    "status": "inProgress",
+                    "items": [],
+                    "itemsView": "notLoaded"
+                }
+            },
             "daemon": daemon,
         });
         assert!(RESPONSE_SHAPE.accepts(&ok));
@@ -753,6 +795,12 @@ mod tests {
             "turn_id": "turn-1",
             "root_turn_id": null,
             "status": "inProgress",
+            "response": {
+                "turn": {
+                    "id": "turn-1",
+                    "status": "inProgress"
+                }
+            },
             "daemon": daemon,
         });
         assert!(RESPONSE_SHAPE.accepts(&ok_null_root));
@@ -762,9 +810,24 @@ mod tests {
             "turn_id": "turn-1",
             "root_turn_id": 123,
             "status": "inProgress",
+            "response": {
+                "turn": {
+                    "id": "turn-1",
+                    "status": "inProgress"
+                }
+            },
             "daemon": daemon,
         });
         assert!(!RESPONSE_SHAPE.accepts(&bad));
+
+        let missing_response = json!({
+            "thread_id": "thr-1",
+            "turn_id": "turn-1",
+            "root_turn_id": "turn-1",
+            "status": "inProgress",
+            "daemon": daemon,
+        });
+        assert!(!RESPONSE_SHAPE.accepts(&missing_response));
     }
 
     #[test]

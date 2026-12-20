@@ -279,8 +279,27 @@ pub fn execute(
         // Concurrent clients can append to the same trace. Keep the newline with the JSON.
         trace.write_all(format!("{receipt}\n").as_bytes())?;
     }
-    Ok(match outcome? {
-        Output::Json(value) => Output::Json(serde_json::json!({"meta":meta,"result":value})),
-        native => native,
-    })
+    match outcome {
+        Ok(Output::Json(value)) => Ok(Output::Json(serde_json::json!({"meta":meta,"result":value}))),
+        Ok(native) => Ok(native),
+        Err(err) => {
+            if let Some(failure) = err.downcast_ref::<bindings::exec::ExecFailure>()
+                && op.contract.is_some_and(|c| {
+                    matches!(
+                        c.response,
+                        crate::core::contract::Response::Json(shape) if shape.accepts(&failure.result)
+                    )
+                })
+            {
+                let envelope = serde_json::json!({"meta": meta, "result": failure.result});
+                if let Ok(text) = serde_json::to_string_pretty(&envelope) {
+                    use std::io::Write;
+                    let mut out = std::io::stdout().lock();
+                    let _ = writeln!(out, "{text}");
+                    let _ = out.flush();
+                }
+            }
+            Err(err)
+        }
+    }
 }

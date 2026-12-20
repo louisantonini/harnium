@@ -6,15 +6,18 @@ use crate::core::contract::*;
 use crate::core::{Binding, Implementation, Output, Result, Target};
 use clap::Arg;
 use serde_json::{Value, json};
+use std::fmt;
+use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::ExitStatus;
 
 const SANDBOX_MODES: [&str; 3] = ["read-only", "workspace-write", "danger-full-access"];
+const MAX_STDERR_BYTES: usize = 8192;
 
 const USAGE_SHAPE: Shape = Shape::Object(&[
     ("input_tokens", Shape::Integer),
     ("cached_input_tokens", Shape::Integer),
-    ("cache_write_input_tokens", Shape::Integer),
+    ("cache_write_input_tokens", Shape::Nullable(&Shape::Integer)),
     ("output_tokens", Shape::Integer),
     ("reasoning_output_tokens", Shape::Integer),
 ]);
@@ -25,16 +28,49 @@ const MESSAGE_SHAPE: Shape = Shape::Object(&[
     ("phase", Shape::Nullable(&Shape::String)),
 ]);
 
+const PARSE_ERROR_SHAPE: Shape = Shape::Object(&[
+    ("line", Shape::Integer),
+    ("message", Shape::String),
+]);
+
+const ERROR_SHAPE: Shape = Shape::Object(&[
+    ("kind", Shape::String),
+    ("message", Shape::String),
+    ("native_error", Shape::Any),
+    ("stream_error", Shape::Any),
+    ("stderr", Shape::Nullable(&Shape::String)),
+    ("stderr_truncated", Shape::Boolean),
+    ("parse_error", Shape::Nullable(&PARSE_ERROR_SHAPE)),
+]);
+
 pub const RESULT_SHAPE: Shape = Shape::Object(&[
-    ("thread_id", Shape::String),
+    ("thread_id", Shape::Nullable(&Shape::String)),
     ("status", Shape::String),
+    ("exit_code", Shape::Nullable(&Shape::Integer)),
+    ("signal", Shape::Nullable(&Shape::Integer)),
     ("text", Shape::Nullable(&Shape::String)),
     ("message_id", Shape::Nullable(&Shape::String)),
     ("phase", Shape::Nullable(&Shape::String)),
     ("messages", Shape::Array(&MESSAGE_SHAPE)),
     ("usage", Shape::Nullable(&USAGE_SHAPE)),
+    ("error", Shape::Nullable(&ERROR_SHAPE)),
     ("events", Shape::Array(&Shape::Any)),
 ]);
+
+/// Machine-readable failure payload returned when `codex exec` fails after spawning.
+#[derive(Debug)]
+pub struct ExecFailure {
+    pub message: String,
+    pub result: Value,
+}
+
+impl fmt::Display for ExecFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for ExecFailure {}
 
 fn arguments() -> Vec<Arg> {
     vec![
@@ -311,16 +347,22 @@ fn build_command(args: &[String]) -> Result<std::process::Command> {
     Ok(build_command_with_target(args)?.0)
 }
 
-fn parse_i64_field(
-    obj: &serde_json::Map<String, Value>,
-    key: &str,
-    default: Option<i64>,
-) -> Result<i64> {
+fn parse_i64_field(obj: &serde_json::Map<String, Value>, key: &str) -> Result<i64> {
     match obj.get(key) {
         Some(value) => value
             .as_i64()
             .ok_or_else(|| format!("codex exec usage.{key} must be an integer").into()),
-        None => default.ok_or_else(|| format!("codex exec usage missing {key}").into()),
+        None => Err(format!("codex exec usage missing {key}").into()),
+    }
+}
+
+fn parse_optional_i64_field(obj: &serde_json::Map<String, Value>, key: &str) -> Result<Value> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(Value::Null),
+        Some(value) => value
+            .as_i64()
+            .map(Value::from)
+            .ok_or_else(|| format!("codex exec usage.{key} must be an integer or null").into()),
     }
 }
 
@@ -329,133 +371,169 @@ fn parse_usage(value: &Value) -> Result<Value> {
         .as_object()
         .ok_or("codex exec turn.completed usage must be an object")?;
     Ok(json!({
-        "input_tokens": parse_i64_field(obj, "input_tokens", None)?,
-        "cached_input_tokens": parse_i64_field(obj, "cached_input_tokens", None)?,
-        "cache_write_input_tokens": parse_i64_field(obj, "cache_write_input_tokens", Some(0))?,
-        "output_tokens": parse_i64_field(obj, "output_tokens", None)?,
-        "reasoning_output_tokens": parse_i64_field(obj, "reasoning_output_tokens", None)?,
+        "input_tokens": parse_i64_field(obj, "input_tokens")?,
+        "cached_input_tokens": parse_i64_field(obj, "cached_input_tokens")?,
+        "cache_write_input_tokens": parse_optional_i64_field(obj, "cache_write_input_tokens")?,
+        "output_tokens": parse_i64_field(obj, "output_tokens")?,
+        "reasoning_output_tokens": parse_i64_field(obj, "reasoning_output_tokens")?,
     }))
 }
 
-fn parse_exec_output(stdout: &str, stderr: &str, status: ExitStatus) -> Result<Value> {
-    let mut thread_id: Option<String> = None;
-    let mut messages: Vec<Value> = Vec::new();
-    let mut usage: Option<Value> = None;
-    let mut events: Vec<Value> = Vec::new();
-    let mut turn_completed = false;
-    let mut turn_failed: Option<String> = None;
-    let mut fatal_error: Option<String> = None;
+fn sanitize_stderr(stderr: &str) -> (Option<String>, bool) {
+    let trimmed = stderr.trim();
+    if trimmed.is_empty() {
+        return (None, false);
+    }
+    let sanitized = redact_sensitive_tokens(trimmed);
+    if sanitized.len() <= MAX_STDERR_BYTES {
+        return (Some(sanitized), false);
+    }
+    let mut end = MAX_STDERR_BYTES;
+    while !sanitized.is_char_boundary(end) {
+        end -= 1;
+    }
+    (Some(sanitized[..end].to_owned()), true)
+}
 
-    for (index, raw_line) in stdout.lines().enumerate() {
-        let line = raw_line.trim();
-        if line.is_empty() {
-            continue;
+fn redact_sensitive_tokens(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(idx) = rest.find("Bearer ") {
+        out.push_str(&rest[..idx + "Bearer ".len()]);
+        let after = &rest[idx + "Bearer ".len()..];
+        let tok_end = after
+            .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ',' | ';' | ')' | ']'))
+            .unwrap_or(after.len());
+        if tok_end > 0 {
+            out.push_str("<redacted>");
         }
-        let event: Value = serde_json::from_str(line).map_err(|e| {
-            format!(
-                "codex exec emitted invalid JSONL on line {}: {e}",
-                index + 1
-            )
-        })?;
-        let obj = event
-            .as_object()
-            .ok_or_else(|| format!("codex exec emitted non-object JSONL on line {}", index + 1))?;
-        let kind = obj.get("type").and_then(Value::as_str).ok_or_else(|| {
-            format!(
-                "codex exec JSONL event missing string 'type' on line {}",
-                index + 1
-            )
-        })?;
+        rest = &after[tok_end..];
+    }
+    out.push_str(rest);
+    out
+}
 
-        match kind {
-            "thread.started" => {
-                let id = obj
-                    .get("thread_id")
+fn build_error_value(
+    kind: &str,
+    message: &str,
+    native_error: Value,
+    stream_error: Value,
+    stderr: &str,
+    parse_error: Option<(usize, &str)>,
+) -> Value {
+    let (bounded_stderr, stderr_truncated) = sanitize_stderr(stderr);
+    let parse_error_val = match parse_error {
+        Some((line, msg)) => json!({ "line": line, "message": msg }),
+        None => Value::Null,
+    };
+    json!({
+        "kind": kind,
+        "message": message,
+        "native_error": native_error,
+        "stream_error": stream_error,
+        "stderr": bounded_stderr,
+        "stderr_truncated": stderr_truncated,
+        "parse_error": parse_error_val,
+    })
+}
+
+fn parse_event_line(
+    line: &str,
+    line_no: usize,
+    thread_id: &mut Option<String>,
+    messages: &mut Vec<Value>,
+    usage: &mut Option<Value>,
+    turn_completed: &mut bool,
+    turn_failed: &mut Option<(String, Value)>,
+    stream_error: &mut Option<(String, Value)>,
+) -> Result<Value> {
+    let event: Value = serde_json::from_str(line)
+        .map_err(|e| format!("codex exec emitted invalid JSONL on line {line_no}: {e}"))?;
+    let obj = event
+        .as_object()
+        .ok_or_else(|| format!("codex exec emitted non-object JSONL on line {line_no}"))?;
+    let kind = obj
+        .get("type")
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("codex exec JSONL event missing string 'type' on line {line_no}"))?;
+
+    match kind {
+        "thread.started" => {
+            let id = obj
+                .get("thread_id")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .ok_or("codex exec thread.started missing non-empty thread_id")?;
+            *thread_id = Some(id.to_owned());
+        }
+        "item.completed" => {
+            let item = obj
+                .get("item")
+                .and_then(Value::as_object)
+                .ok_or("codex exec item.completed missing item object")?;
+            if item.get("type").and_then(Value::as_str) == Some("agent_message") {
+                let id = item
+                    .get("id")
                     .and_then(Value::as_str)
                     .filter(|s| !s.is_empty())
-                    .ok_or("codex exec thread.started missing non-empty thread_id")?;
-                thread_id = Some(id.to_owned());
-            }
-            "item.completed" => {
-                let item = obj
-                    .get("item")
-                    .and_then(Value::as_object)
-                    .ok_or("codex exec item.completed missing item object")?;
-                if item.get("type").and_then(Value::as_str) == Some("agent_message") {
-                    let id = item
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .filter(|s| !s.is_empty())
-                        .ok_or("codex exec agent_message missing non-empty id")?;
-                    let text = item
-                        .get("text")
-                        .and_then(Value::as_str)
-                        .ok_or("codex exec agent_message missing text")?;
-                    let phase = match item.get("phase") {
-                        None | Some(Value::Null) => Value::Null,
-                        Some(Value::String(s)) => Value::String(s.clone()),
-                        Some(_) => {
-                            return Err("codex exec agent_message phase must be a string".into());
-                        }
-                    };
-                    messages.push(json!({
-                        "id": id,
-                        "text": text,
-                        "phase": phase,
-                    }));
-                }
-            }
-            "turn.completed" => {
-                turn_completed = true;
-                usage = Some(parse_usage(
-                    obj.get("usage")
-                        .ok_or("codex exec turn.completed missing usage")?,
-                )?);
-            }
-            "turn.failed" => {
-                let message = obj
-                    .get("error")
-                    .and_then(|e| e.get("message"))
+                    .ok_or("codex exec agent_message missing non-empty id")?;
+                let text = item
+                    .get("text")
                     .and_then(Value::as_str)
-                    .unwrap_or("turn failed");
-                turn_failed = Some(message.to_owned());
+                    .ok_or("codex exec agent_message missing text")?;
+                let phase = match item.get("phase") {
+                    None | Some(Value::Null) => Value::Null,
+                    Some(Value::String(s)) => Value::String(s.clone()),
+                    Some(_) => {
+                        return Err("codex exec agent_message phase must be a string".into());
+                    }
+                };
+                messages.push(json!({
+                    "id": id,
+                    "text": text,
+                    "phase": phase,
+                }));
             }
-            "error" => {
-                let message = obj
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .unwrap_or("codex exec stream error");
-                fatal_error = Some(message.to_owned());
-            }
-            _ => {}
         }
-
-        events.push(event);
-    }
-
-    if let Some(message) = turn_failed {
-        return Err(format!("codex exec turn failed: {message}").into());
-    }
-    if !status.success() {
-        if let Some(message) = fatal_error {
-            return Err(format!("codex exec failed ({status}): {message}").into());
+        "turn.completed" => {
+            *turn_completed = true;
+            *usage = Some(parse_usage(
+                obj.get("usage")
+                    .ok_or("codex exec turn.completed missing usage")?,
+            )?);
         }
-        let detail = stderr.trim();
-        if detail.is_empty() {
-            return Err(format!("codex exec failed ({status})").into());
+        "turn.failed" => {
+            let native_err = obj.get("error").cloned().unwrap_or(Value::Null);
+            let message = native_err
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("turn failed")
+                .to_owned();
+            *turn_failed = Some((message, native_err));
         }
-        return Err(format!("codex exec failed ({status}): {detail}").into());
+        "error" => {
+            let message = obj
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("codex exec stream error")
+                .to_owned();
+            *stream_error = Some((message, event.clone()));
+        }
+        _ => {}
     }
-    if let Some(message) = fatal_error
-        && !turn_completed
-    {
-        return Err(format!("codex exec error: {message}").into());
-    }
-    if !turn_completed {
-        return Err("codex exec stream ended without turn.completed".into());
-    }
-    let thread_id = thread_id.ok_or("codex exec stream missing thread.started")?;
 
+    Ok(event)
+}
+
+fn build_result_json(
+    thread_id: Option<&str>,
+    status_str: &str,
+    exit_status: ExitStatus,
+    messages: &[Value],
+    usage: Option<&Value>,
+    error: Value,
+    events: &[Value],
+) -> Value {
     let (text, message_id, phase) = match messages.last() {
         Some(last) => (
             last["text"].clone(),
@@ -464,17 +542,163 @@ fn parse_exec_output(stdout: &str, stderr: &str, status: ExitStatus) -> Result<V
         ),
         None => (Value::Null, Value::Null, Value::Null),
     };
-
-    Ok(json!({
+    json!({
         "thread_id": thread_id,
-        "status": "completed",
+        "status": status_str,
+        "exit_code": exit_status.code(),
+        "signal": exit_status.signal(),
         "text": text,
         "message_id": message_id,
         "phase": phase,
         "messages": messages,
         "usage": usage,
+        "error": error,
         "events": events,
-    }))
+    })
+}
+
+fn parse_exec_output(
+    stdout: &str,
+    stderr: &str,
+    status: ExitStatus,
+) -> std::result::Result<Value, ExecFailure> {
+    let mut thread_id: Option<String> = None;
+    let mut messages: Vec<Value> = Vec::new();
+    let mut usage: Option<Value> = None;
+    let mut events: Vec<Value> = Vec::new();
+    let mut turn_completed = false;
+    let mut turn_failed: Option<(String, Value)> = None;
+    let mut stream_error: Option<(String, Value)> = None;
+    let mut parse_error: Option<(usize, String)> = None;
+
+    for (index, raw_line) in stdout.lines().enumerate() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        match parse_event_line(
+            line,
+            index + 1,
+            &mut thread_id,
+            &mut messages,
+            &mut usage,
+            &mut turn_completed,
+            &mut turn_failed,
+            &mut stream_error,
+        ) {
+            Ok(event) => events.push(event),
+            Err(err) => {
+                parse_error = Some((index + 1, err.to_string()));
+                break;
+            }
+        }
+    }
+
+    let failure = if let Some((line_no, ref err_msg)) = parse_error {
+        Some((
+            "invalid_jsonl",
+            err_msg.clone(),
+            turn_failed
+                .as_ref()
+                .map_or(Value::Null, |(_, v)| v.clone()),
+            stream_error
+                .as_ref()
+                .map_or(Value::Null, |(_, v)| v.clone()),
+            Some((line_no, err_msg.as_str())),
+        ))
+    } else if let Some((ref message, ref native_err)) = turn_failed {
+        Some((
+            "turn_failed",
+            format!("codex exec turn failed: {message}"),
+            native_err.clone(),
+            stream_error
+                .as_ref()
+                .map_or(Value::Null, |(_, v)| v.clone()),
+            None,
+        ))
+    } else if !status.success() {
+        let msg = if let Some((ref message, _)) = stream_error {
+            format!("codex exec failed ({status}): {message}")
+        } else {
+            let (bounded, _) = sanitize_stderr(stderr);
+            match bounded {
+                Some(detail) => format!("codex exec failed ({status}): {detail}"),
+                None => format!("codex exec failed ({status})"),
+            }
+        };
+        Some((
+            "process_exit",
+            msg,
+            Value::Null,
+            stream_error
+                .as_ref()
+                .map_or(Value::Null, |(_, v)| v.clone()),
+            None,
+        ))
+    } else if let Some((ref message, ref event_val)) = stream_error
+        && !turn_completed
+    {
+        Some((
+            "stream_error",
+            format!("codex exec error: {message}"),
+            Value::Null,
+            event_val.clone(),
+            None,
+        ))
+    } else if !turn_completed {
+        Some((
+            "incomplete_stream",
+            "codex exec stream ended without turn.completed".to_owned(),
+            Value::Null,
+            stream_error
+                .as_ref()
+                .map_or(Value::Null, |(_, v)| v.clone()),
+            None,
+        ))
+    } else if thread_id.is_none() {
+        Some((
+            "incomplete_stream",
+            "codex exec stream missing thread.started".to_owned(),
+            Value::Null,
+            stream_error
+                .as_ref()
+                .map_or(Value::Null, |(_, v)| v.clone()),
+            None,
+        ))
+    } else {
+        None
+    };
+
+    if let Some((kind, message, native_error, stream_err_val, parse_err)) = failure {
+        let error_val = build_error_value(
+            kind,
+            &message,
+            native_error,
+            stream_err_val,
+            stderr,
+            parse_err,
+        );
+        let result = build_result_json(
+            thread_id.as_deref(),
+            "failed",
+            status,
+            &messages,
+            usage.as_ref(),
+            error_val,
+            &events,
+        );
+        return Err(ExecFailure { message, result });
+    }
+
+    Ok(build_result_json(
+        thread_id.as_deref(),
+        "completed",
+        status,
+        &messages,
+        usage.as_ref(),
+        Value::Null,
+        &events,
+    ))
 }
 
 fn validate_resumed_thread_id(result: &Value, expected: &str) -> Result<()> {
@@ -501,10 +725,52 @@ fn run(args: &[String]) -> Result<Output> {
             Ok(())
         },
     )?;
-    let stdout = String::from_utf8(stdout_buf)?;
-    let result = parse_exec_output(&stdout, &stderr, status)?;
-    if let Some(expected) = resume_id.as_deref() {
-        validate_resumed_thread_id(&result, expected)?;
+    let stdout = match String::from_utf8(stdout_buf) {
+        Ok(s) => s,
+        Err(e) => {
+            let valid = std::str::from_utf8(&e.as_bytes()[..e.utf8_error().valid_up_to()])
+                .unwrap_or("");
+            let prefix = match valid.rsplit_once('\n') {
+                Some((head, _)) => head,
+                None => "",
+            };
+            let mut partial = parse_exec_output(prefix, &stderr, status)
+                .err()
+                .map(|f| f.result)
+                .unwrap_or_else(|| {
+                    build_result_json(None, "failed", status, &[], None, Value::Null, &[])
+                });
+            let msg = format!(
+                "codex exec emitted invalid UTF-8 on stdout: {}",
+                e.utf8_error()
+            );
+            partial["status"] = json!("failed");
+            partial["error"] =
+                build_error_value("invalid_utf8", &msg, Value::Null, Value::Null, &stderr, None);
+            return Err(Box::new(ExecFailure {
+                message: msg,
+                result: partial,
+            }));
+        }
+    };
+    let mut result = parse_exec_output(&stdout, &stderr, status)?;
+    if let Some(expected) = resume_id.as_deref()
+        && let Err(err) = validate_resumed_thread_id(&result, expected)
+    {
+        let msg = err.to_string();
+        result["status"] = json!("failed");
+        result["error"] = build_error_value(
+            "thread_mismatch",
+            &msg,
+            Value::Null,
+            Value::Null,
+            &stderr,
+            None,
+        );
+        return Err(Box::new(ExecFailure {
+            message: msg,
+            result,
+        }));
     }
     Ok(Output::Json(result))
 }
@@ -642,9 +908,12 @@ mod tests {
         assert_eq!(result["messages"][1]["text"], "All done.");
         assert_eq!(result["usage"]["input_tokens"], 12);
         assert_eq!(result["usage"]["cached_input_tokens"], 4);
-        assert_eq!(result["usage"]["cache_write_input_tokens"], 0);
+        assert_eq!(result["usage"]["cache_write_input_tokens"], Value::Null);
         assert_eq!(result["usage"]["output_tokens"], 6);
         assert_eq!(result["usage"]["reasoning_output_tokens"], 1);
+        assert_eq!(result["exit_code"], 0);
+        assert_eq!(result["signal"], Value::Null);
+        assert_eq!(result["error"], Value::Null);
         assert_eq!(result["events"].as_array().unwrap().len(), 5);
     }
 
@@ -664,6 +933,16 @@ mod tests {
         assert_eq!(result["phase"], Value::Null);
         assert_eq!(result["messages"], json!([]));
         assert_eq!(result["usage"]["cache_write_input_tokens"], 2);
+
+        let stdout_zero = [
+            r#"{"type":"thread.started","thread_id":"019a-zero"}"#,
+            r#"{"type":"turn.started"}"#,
+            r#"{"type":"turn.completed","usage":{"input_tokens":5,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":0,"reasoning_output_tokens":0}}"#,
+        ]
+        .join("\n");
+        let result_zero = parse_exec_output(&stdout_zero, "", ok_status()).unwrap();
+        assert!(RESULT_SHAPE.accepts(&result_zero));
+        assert_eq!(result_zero["usage"]["cache_write_input_tokens"], 0);
     }
 
     #[test]
@@ -671,23 +950,75 @@ mod tests {
         let failed = [
             r#"{"type":"thread.started","thread_id":"t1"}"#,
             r#"{"type":"turn.started"}"#,
-            r#"{"type":"turn.failed","error":{"message":"rate limit exceeded"}}"#,
+            r#"{"type":"item.completed","item":{"id":"m0","type":"agent_message","text":"partial reply","phase":"commentary"}}"#,
+            r#"{"type":"error","message":"upstream rate limit"}"#,
+            r#"{"type":"turn.failed","error":{"message":"rate limit exceeded","code":"rate_limit"}}"#,
         ]
         .join("\n");
-        let err = parse_exec_output(&failed, "", ok_status()).unwrap_err();
-        assert!(err.to_string().contains("rate limit exceeded"));
+        let err = parse_exec_output(&failed, "stderr note", fail_status(1)).unwrap_err();
+        assert!(err.message.contains("rate limit exceeded"));
+        assert!(RESULT_SHAPE.accepts(&err.result));
+        assert_eq!(err.result["thread_id"], "t1");
+        assert_eq!(err.result["status"], "failed");
+        assert_eq!(err.result["exit_code"], 1);
+        assert_eq!(err.result["signal"], Value::Null);
+        assert_eq!(err.result["text"], "partial reply");
+        assert_eq!(err.result["message_id"], "m0");
+        assert_eq!(err.result["messages"].as_array().unwrap().len(), 1);
+        assert_eq!(err.result["events"].as_array().unwrap().len(), 5);
+        assert_eq!(err.result["error"]["kind"], "turn_failed");
+        assert_eq!(
+            err.result["error"]["native_error"],
+            json!({"message": "rate limit exceeded", "code": "rate_limit"})
+        );
+        assert_eq!(
+            err.result["error"]["stream_error"],
+            json!({"type": "error", "message": "upstream rate limit"})
+        );
+        assert_eq!(err.result["error"]["stderr"], "stderr note");
+        assert_eq!(err.result["error"]["stderr_truncated"], false);
 
-        let malformed = "not-json\n";
-        assert!(parse_exec_output(malformed, "", ok_status()).is_err());
+        let partial_malformed = [
+            r#"{"type":"thread.started","thread_id":"t-mal"}"#,
+            "not-json",
+        ]
+        .join("\n");
+        let err_mal = parse_exec_output(&partial_malformed, "", ok_status()).unwrap_err();
+        assert!(RESULT_SHAPE.accepts(&err_mal.result));
+        assert_eq!(err_mal.result["thread_id"], "t-mal");
+        assert_eq!(err_mal.result["events"].as_array().unwrap().len(), 1);
+        assert_eq!(err_mal.result["error"]["kind"], "invalid_jsonl");
+        assert_eq!(err_mal.result["error"]["parse_error"]["line"], 2);
 
-        let missing_turn_completed = r#"{"type":"thread.started","thread_id":"t1"}"#;
-        assert!(parse_exec_output(missing_turn_completed, "", ok_status()).is_err());
+        let missing_turn_completed = [
+            r#"{"type":"thread.started","thread_id":"t1"}"#,
+            r#"{"type":"turn.started"}"#,
+        ]
+        .join("\n");
+        let err_trunc = parse_exec_output(&missing_turn_completed, "", ok_status()).unwrap_err();
+        assert!(RESULT_SHAPE.accepts(&err_trunc.result));
+        assert_eq!(err_trunc.result["thread_id"], "t1");
+        assert_eq!(err_trunc.result["events"].as_array().unwrap().len(), 2);
+        assert_eq!(err_trunc.result["error"]["kind"], "incomplete_stream");
 
         let missing_thread_started = r#"{"type":"turn.completed","usage":{"input_tokens":1,"cached_input_tokens":0,"output_tokens":1,"reasoning_output_tokens":0}}"#;
-        assert!(parse_exec_output(missing_thread_started, "", ok_status()).is_err());
+        let err_no_thread = parse_exec_output(missing_thread_started, "", ok_status()).unwrap_err();
+        assert!(RESULT_SHAPE.accepts(&err_no_thread.result));
+        assert_eq!(err_no_thread.result["thread_id"], Value::Null);
+        assert_eq!(err_no_thread.result["events"].as_array().unwrap().len(), 1);
+        assert_eq!(err_no_thread.result["error"]["kind"], "incomplete_stream");
 
-        let nonzero = parse_exec_output("", "boom", fail_status(1)).unwrap_err();
-        assert!(nonzero.to_string().contains("boom"));
+        let nonzero = parse_exec_output("", "Authorization: Bearer secret_tok boom", fail_status(2)).unwrap_err();
+        assert!(RESULT_SHAPE.accepts(&nonzero.result));
+        assert!(nonzero.message.contains("boom"));
+        assert!(!nonzero.message.contains("secret_tok"));
+        assert_eq!(nonzero.result["exit_code"], 2);
+        assert_eq!(nonzero.result["events"], json!([]));
+        assert_eq!(nonzero.result["error"]["kind"], "process_exit");
+        assert_eq!(
+            nonzero.result["error"]["stderr"],
+            "Authorization: Bearer <redacted> boom"
+        );
     }
 
     #[test]

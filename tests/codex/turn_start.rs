@@ -232,6 +232,23 @@ fn turn_start_guards_idle_thread_and_dispatches_exact_payload() {
     assert_eq!(body["result"]["turn_id"], "turn_new_1");
     assert_eq!(body["result"]["root_turn_id"], "turn_new_1");
     assert_eq!(body["result"]["status"], "inProgress");
+    assert_eq!(
+        body["result"]["response"],
+        json!({
+            "turn": {
+                "id": "turn_new_1",
+                "clientTurnId": null,
+                "rootTurnId": "turn_new_1",
+                "items": [],
+                "itemsView": "notLoaded",
+                "error": null,
+                "status": "inProgress",
+                "startedAt": null,
+                "completedAt": null,
+                "durationMs": null
+            }
+        })
+    );
     assert_eq!(body["result"]["daemon"]["version"], "0.179.0");
     assert_eq!(
         PathBuf::from(body["result"]["daemon"]["socket"].as_str().unwrap()),
@@ -243,6 +260,103 @@ fn turn_start_guards_idle_thread_and_dispatches_exact_payload() {
     let mut expected = body["meta"].clone();
     expected["controls"] = json!([]);
     assert_eq!(trace, expected);
+}
+
+#[test]
+fn turn_start_preserves_native_turn_fields_without_synthesizing_absent_keys() {
+    let dir = TempDir::new("minimal");
+    write_fake_codex(dir.path(), "0.179.0");
+    let sock = dir.path().join("daemon.sock");
+    let sock_str = sock.to_str().unwrap().to_owned();
+
+    let server = spawn_mock_ws_server(&sock, |mut ws| {
+        handle_initialize(&mut ws);
+
+        let read_req = read_json(&mut ws);
+        write_json(
+            &mut ws,
+            &json!({
+                "id": read_req["id"],
+                "result": {
+                    "thread": {
+                        "id": "thr_min_1",
+                        "ephemeral": false,
+                        "status": { "type": "idle" }
+                    }
+                }
+            }),
+        );
+
+        let start_req = read_json(&mut ws);
+        assert_eq!(start_req["method"], "turn/start");
+        write_json(
+            &mut ws,
+            &json!({
+                "id": start_req["id"],
+                "result": {
+                    "turn": {
+                        "id": "turn_min_1",
+                        "items": [{"id": "item_0", "type": "userMessage"}],
+                        "status": "inProgress",
+                        "clientTurnId": "client_42",
+                        "startedAt": 1700000123
+                    }
+                }
+            }),
+        );
+        let _ = ws.close(None);
+    });
+
+    let out = run_harnctl(
+        dir.path(),
+        &[
+            "codex",
+            "app-server",
+            "turn",
+            "start",
+            "--socket",
+            &sock_str,
+            "--thread",
+            "thr_min_1",
+            "minimal fields check",
+        ],
+    );
+    server.join().expect("join mock server");
+
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let body: Value = serde_json::from_slice(&out.stdout).expect("parse stdout json");
+    let turn = body["result"]["response"]["turn"]
+        .as_object()
+        .expect("response.turn object");
+    assert_eq!(
+        turn,
+        json!({
+            "id": "turn_min_1",
+            "items": [{"id": "item_0", "type": "userMessage"}],
+            "status": "inProgress",
+            "clientTurnId": "client_42",
+            "startedAt": 1700000123
+        })
+        .as_object()
+        .unwrap()
+    );
+    for absent_key in [
+        "rootTurnId",
+        "itemsView",
+        "error",
+        "completedAt",
+        "durationMs",
+    ] {
+        assert!(
+            !turn.contains_key(absent_key),
+            "unexpectedly synthesized {absent_key}"
+        );
+    }
+    assert_eq!(body["result"]["root_turn_id"], Value::Null);
 }
 
 #[test]
