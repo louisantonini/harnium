@@ -1,6 +1,6 @@
 """Scoped Codex bounded subagent activity observation verification over an owned temporary isolated daemon."""
 
-MEMBERS = ['subagents.protocol.observe-activity', 'protocol.turn.status', 'protocol.turn.start', 'session.thread.read']
+MEMBERS = ['subagents.protocol.observe-activity', 'protocol.turn.start', 'session.thread.read']
 
 import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

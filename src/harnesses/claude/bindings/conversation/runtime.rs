@@ -72,6 +72,7 @@ pub const MODEL_CHOICES: Binding = Binding::new(
     "Claude TUI · session.host.modelStringsCache.modelStrings, store.getState().settings.availableModels and session.modelSelection",
     IMPLEMENTATION,
 )
+.derived()
 .bind(Contract::read(
     "runtime inspect model.choices",
     target,

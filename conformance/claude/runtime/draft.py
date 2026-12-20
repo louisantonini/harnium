@@ -1,6 +1,6 @@
 """Disposable Claude macOS PTY integration test for draft inspection."""
 
-MEMBERS = ['actions', 'draft', 'draft.cursor', 'draft.edit', 'draft.insert', 'prompt.hold', 'prompt.hold.backspace', 'prompt.submit', 'queue', 'turn.observe', 'turn.status']
+MEMBERS = ['draft', 'draft.cursor', 'prompt.submit', 'queue', 'turn.observe', 'turn.status']
 
 import errno
 import fcntl

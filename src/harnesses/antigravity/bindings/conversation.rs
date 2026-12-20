@@ -41,6 +41,7 @@ pub const BINDINGS: &[Binding] = &[
         "AGY 1.5.31 · <session>/.system_generated/logs/transcript.jsonl",
         &local(metadata),
     )
+    .derived()
     .bind(Contract::read(
         "conversation metadata",
         session_args,

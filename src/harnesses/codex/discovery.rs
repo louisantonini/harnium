@@ -13,6 +13,7 @@ pub const DISCOVERY: Binding = Binding::new(
         Ok(Output::Json(report(&installed)))
     })),
 )
+.derived()
 .bind(Contract::read("bindings", Vec::new, Shape::Object(&[])));
 
 pub(crate) fn report(installed: &str) -> Value {
@@ -62,7 +63,7 @@ mod tests {
             assert!(!obj.contains_key(key), "unexpected legacy key {key}");
         }
         let counts = r["counts"].as_object().unwrap();
-        assert_eq!(counts.len(), 2, "unexpected counts keys: {counts:?}");
+        assert_eq!(counts.len(), 4, "unexpected counts keys: {counts:?}");
         assert!(counts.contains_key("commands") && counts.contains_key("implemented"));
         for (op_name, entry) in r["interfaces"]
             .as_object()

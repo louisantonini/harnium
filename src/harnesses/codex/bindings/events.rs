@@ -138,6 +138,7 @@ pub const TURN_EVENTS: Binding = Binding::new(
         target: Target::Socket(SELECTOR),
     },
 )
+.derived()
 .bind(Contract {
     path: "app-server turn events",
     args: arguments,
@@ -156,6 +157,7 @@ pub const TURN_EVENTS_STREAM: Binding = Binding::new(
         target: Target::Socket(STREAM_SELECTOR),
     },
 )
+.derived()
 .bind(Contract {
     path: "app-server turn events stream",
     args: stream_arguments,

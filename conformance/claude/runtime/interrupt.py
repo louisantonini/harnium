@@ -1,6 +1,6 @@
 """Disposable Claude macOS PTY integration test for guarded turn cancellation."""
 
-MEMBERS = ['turn.active', 'turn.cancel']
+MEMBERS = ['turn.cancel']
 
 import errno
 import fcntl

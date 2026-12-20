@@ -19,6 +19,7 @@ pub const PENDING: Binding = Binding::new(
         target: Target::Socket(daemon::PENDING_SELECTOR),
     },
 )
+.derived()
 .bind(Contract::read(
     "app-server approval pending",
     daemon::pending_args,

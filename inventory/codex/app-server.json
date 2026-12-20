@@ -11,34 +11,6 @@
     "source": "protocol server->client hook/started; app-server-protocol/src/protocol/v2/hook.rs#HookStartedNotification",
     "description": "Receive hook/started App Server notifications with threadId, optional turnId, and running HookRunSummary when public hooks begin executing (executor-scoped hooks omitted)."
   },
-  "hooks.pre_compact.veto": {
-    "source": "hooks/src/events/compact.rs#run_pre; core/src/compact.rs#run_pre_compact_hooks",
-    "description": "Register a PreCompact hook that can block compaction"
-  },
-  "hooks.pre_tool_use.veto": {
-    "source": "hooks/src/events/pre_tool_use.rs#parse_completed; core/src/tools/registry.rs#apply_pre_tool_use",
-    "description": "Register a PreToolUse hook that can block a matching tool invocation"
-  },
-  "hooks.session_end.observe": {
-    "source": "hooks/src/events/session_end.rs#run; core/src/hook_runtime.rs#run_session_end_hooks",
-    "description": "Register a SessionEnd hook for session teardown"
-  },
-  "hooks.session_start.inject_context": {
-    "source": "hooks/src/events/session_start.rs#run; hooks/src/engine/mcp_runner.rs#run_mcp_tool",
-    "description": "Provide additionalContext through a SessionStart hook"
-  },
-  "hooks.subagent_start.observe": {
-    "source": "hooks/src/events/session_start.rs#run; core/src/hook_runtime.rs#run_pending_session_start_hooks; hooks/src/schema.rs#SubagentStartCommandInput",
-    "description": "Register a SubagentStart hook matched by agent type"
-  },
-  "hooks.subagent_stop.observe": {
-    "source": "hooks/src/events/stop.rs#run; core/src/hook_runtime.rs#run_stop_hooks; hooks/src/schema.rs#SubagentStopCommandInput",
-    "description": "Register a SubagentStop hook matched by agent type"
-  },
-  "hooks.user_prompt_submit.inject_context": {
-    "source": "hooks/src/events/user_prompt_submit.rs#parse_completed; core/src/hook_runtime.rs#inspect_pending_input",
-    "description": "Provide additionalContext through a UserPromptSubmit hook"
-  },
   "protocol.account.auth_status": {
     "source": "client->server getAuthStatus · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAuthStatus",
     "description": "Read authentication method, optional token and authentication requirement (deprecated v1)"
@@ -182,10 +154,6 @@
   "protocol.approval.file_change": {
     "source": "server->client item/fileChange/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
     "description": "Respond to a file change approval request"
-  },
-  "protocol.approval.pending": {
-    "source": "server->client item/commandExecution/requestApproval + item/fileChange/requestApproval + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::CommandExecutionRequestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    "description": "Receive pending command execution and file change approval requests on thread subscription"
   },
   "protocol.approval.permissions": {
     "source": "server->client item/permissions/requestApproval + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::PermissionsRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
@@ -731,10 +699,6 @@
     "source": "server->client item/tool/requestUserInput · app-server-protocol/src/protocol/common.rs#ServerRequest::ToolRequestUserInput · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
     "description": "Answer an item/tool/requestUserInput request"
   },
-  "protocol.tool.request_user_input.pending": {
-    "source": "server->client item/tool/requestUserInput + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::ToolRequestUserInput · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    "description": "Receive pending item/tool/requestUserInput requests on thread subscription"
-  },
   "protocol.turn.completed": {
     "source": "server->client notification turn/completed · app-server-protocol/src/protocol/common.rs#ServerNotification::TurnCompleted",
     "description": "Observe notification that a turn has finished with final status and error details."
@@ -742,14 +706,6 @@
   "protocol.turn.diff.updated": {
     "source": "server->client notification turn/diff/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::TurnDiffUpdated",
     "description": "Observe aggregated unified diff updates for the current turn."
-  },
-  "protocol.turn.events": {
-    "source": "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe + ServerNotification · app-server-protocol/src/protocol/common.rs#ServerNotification · app-server/src/request_processors/thread_lifecycle.rs#handle_pending_thread_resume_request",
-    "description": "Receive turn and item notifications for a subscribed thread"
-  },
-  "protocol.turn.events.stream": {
-    "source": "app-server thread/read + thread/turns/list + thread/resume(excludeTurns) + thread/unsubscribe + ServerNotification · app-server-protocol/src/protocol/common.rs#ServerNotification · app-server/src/request_processors/thread_lifecycle.rs#handle_pending_thread_resume_request",
-    "description": "Follow notifications for an active turn through terminal completion"
   },
   "protocol.turn.interrupt": {
     "source": "client->server turn/interrupt · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnInterrupt · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
@@ -778,10 +734,6 @@
   "protocol.turn.started": {
     "source": "server->client notification turn/started · app-server-protocol/src/protocol/common.rs#ServerNotification::TurnStarted",
     "description": "Observe notification that a turn has started executing."
-  },
-  "protocol.turn.status": {
-    "source": "app-server client->server thread/read + thread/turns/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadTurnsList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    "description": "Read thread status, turn state, parent and attachment information"
   },
   "protocol.turn.steer": {
     "source": "client->server turn/steer · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnSteer · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
@@ -1264,12 +1216,12 @@
     "description": "Inject inter-agent ResponseItem::AgentMessage mailbox items (with valid AgentPath author and recipient) into a Multi-Agent V2/V3 subagent thread; experimental, requires native multi-agent tools enabled"
   },
   "subagents.protocol.list": {
-    "source": "thread/list (client->server) · app-server/src/request_processors/thread_processor.rs",
-    "description": "List child threads by parent thread ID"
+    "source": "client->server thread/list · ThreadListParams.parentThreadId, ancestorThreadId",
+    "description": "Filter threads by direct parent or ancestor"
   },
   "subagents.protocol.observe-activity": {
-    "source": "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe + item/started + item/completed · protocol/src/items.rs#SubAgentActivityItem",
-    "description": "Observe subAgentActivity items for subagent starts, interactions, interruptions and completions"
+    "source": "server->client item/started and item/completed · protocol/src/items.rs#SubAgentActivityItem",
+    "description": "Report subagent lifecycle transitions in subAgentActivity items"
   },
   "subagents.protocol.observe-calls": {
     "source": "item/started (server->client) · item/completed (server->client) · app-server/src/bespoke_event_handling.rs · protocol/src/items.rs#CollabAgentToolCallItem",

@@ -99,10 +99,6 @@
     "source": "agy acp · session/new · session/resume · session/prompt · session/update",
     "description": "Receive session updates during a prompt on a new or resumed session"
   },
-  "acp.turn.model": {
-    "source": "agy acp · session/set_config_option (configId=model) before session/prompt",
-    "description": "Select the model family before submitting the prompt"
-  },
   "acp.turn.prompt": {
     "source": "agy acp · session/prompt",
     "description": "Submit a prompt and receive the turn stop reason"

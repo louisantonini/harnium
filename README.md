@@ -27,18 +27,26 @@ harnctl exposes operations. Callers determine their purpose, selection and compo
 
 ## Interfaces and bindings
 
-An interface groups operations under one contract. The `adapter` interface belongs to harnctl. The `process` interface covers host OS process inspection and control.
+An interface groups operations under one contract. The `adapter` and `process` interfaces expose harnctl discovery and host process control respectively.
 
 A binding exposes an operation or command parameter. Its ID is local to the harness and interface. Parameters inherit the parent command’s implementation.
 
-`harnctl <HARNESS> bindings` groups bindings by interface and reports each binding’s access mechanism in `implementation.mechanism`.
+`harnctl <HARNESS> bindings` groups bindings by interface and reports two independent facts.
+
+- `native_member` identifies the corresponding member in that interface. It is null for a derived binding.
+- `implementation.mechanism` identifies how harnctl accesses the target.
 
 Discovery identifies instances or saved sessions. Attachment connects to live execution. Resumption continues a live or saved conversation. A session ID proves neither control nor exclusivity.
 
 ## Inventory and compatibility
 
 [Inventory](inventory) records known operations, parameters, events and responses by interface at each target revision, including members without bindings.
-Distinguish harness interfaces from host OS and harnctl interfaces. Use authoritative sources and declare distinct invocations separately.
+
+**If harnctl disappeared, would this contract still be identifiable in the harness at the pinned revision?**
+
+Only harness-defined contracts belong in inventory, including internal state and file formats. Cite authoritative sources and distinguish separate invocations.
+
+A native binding exposes one such member. A derived binding supplies an operation with no direct harness equivalent. Host primitives such as process signals belong outside the harness inventory.
 
 Each harness has one rolling CLI target in `target.json`, with separate pins for independent packages. Builds and verification use the same pins.
 
@@ -48,7 +56,7 @@ Each interface declares one revision check under `compatibility`. The `cli` and 
 
 ## Verification
 
-[Software tests](tests) verify harnctl’s own behavior.
+[Software tests](tests) verify harnctl’s behavior, including [derived bindings](tests/bindings). Derived bindings count toward neither side of native coverage.
 
 [Conformance](conformance) checks fidelity to the real native interface at the pinned revision. Dependencies may use fixtures. Setup calls earn no credit across interfaces.
 
@@ -60,6 +68,8 @@ Distinguish context offered, delivered to the model and explicitly used. Marker 
 
 Every binding must leave no residue beyond the intended effects of the requested operation, including after disconnection or abnormal termination.
 
-[Cleanup checks](cleanup) verify this independently of conformance. Instrumentation must preserve native behavior for concurrent sessions in the same project, surviving targets and fresh launches.
+[Cleanup checks](cleanup) verify this for native and derived bindings independently of conformance.
+
+Instrumentation must preserve native behavior for concurrent sessions in the same project, surviving targets and fresh launches.
 
 A binding is verified when all its cleanup checks pass in the current run, failing when any fail, and unverified otherwise.

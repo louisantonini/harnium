@@ -64,6 +64,7 @@ pub const TURN_STATUS: Binding = Binding::new(
         target: Target::Socket(SELECTOR),
     },
 )
+.derived()
 .bind(Contract::read("app-server turn status", arguments, RESPONSE_SHAPE));
 
 pub const BINDINGS: &[Binding] = &[TURN_STATUS];

@@ -10,11 +10,14 @@ import tempfile
 
 from suite import ROOT, coverage, discover, execute, exit_status
 sys.path.insert(0, str(ROOT))
-from inventory import INVENTORY, load, report, validate
+from inventory import INVENTORY, load, partition, report, validate
 
 
-def main(*, cleanup):
-    parser = argparse.ArgumentParser(description="Check binding cleanup independently of conformance." if cleanup else __doc__)
+def main(*, suite):
+    cleanup = suite == "cleanup"
+    derived = suite == "bindings"
+    parser = argparse.ArgumentParser(description="Check binding cleanup independently of conformance." if cleanup else
+                                     "Check harnctl-defined bindings." if derived else __doc__)
     parser.add_argument("harness", choices=sorted(p.name for p in INVENTORY.iterdir() if p.is_dir()))
     parser.add_argument("interface", nargs="?")
     parser.add_argument("--binary", type=Path, default=ROOT.parent / "target/debug/harnctl")
@@ -33,14 +36,18 @@ def main(*, cleanup):
     target, interfaces = load(harness)
     caps = report(binary, harness)
     validate(target, interfaces, caps)
-    bindings = caps["interfaces"]
-    root = ROOT.parent / "cleanup" if cleanup else ROOT
-    cases = discover(harness, bindings if cleanup else interfaces, root, bindings=bindings)
-    if cleanup and any(case.events for case in cases):
-        parser.error("cleanup checks require binding IDs")
-    if args.interface and args.interface not in interfaces:
-        parser.error("unknown interface")
-    members = bindings if cleanup else interfaces
+    all_bindings = caps["interfaces"]
+    native, additional = partition(all_bindings)
+    if cleanup:
+        root, bindings = ROOT.parent / "cleanup", all_bindings
+    elif derived:
+        root, bindings = ROOT.parent / "tests" / "bindings", additional
+    else:
+        root, bindings = ROOT, native
+    members = bindings if cleanup or derived else interfaces
+    cases = discover(harness, members, root, bindings=bindings)
+    if args.interface and args.interface not in members:
+        parser.error(f"unknown {suite} interface")
     scope = {ns: set(entries) for ns, entries in members.items() if not args.interface or ns == args.interface}
     selected = [c for c in cases if c.namespace in scope]
     if args.case:
@@ -67,7 +74,7 @@ def main(*, cleanup):
             print(f"{case.name} skipped, requires {missing}", file=sys.stderr)
             return "skipped"
         try:
-            execute(case, harness, target["revision"], binary, caps["interfaces"].get(case.namespace, {}), sdk, child)
+            execute(case, harness, target["revision"], binary, all_bindings.get(case.namespace, {}), sdk, child)
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
             print(f"{case.name} failed: {error}", file=sys.stderr)
             return "failed"
@@ -84,9 +91,18 @@ def main(*, cleanup):
         rows, gaps, counts = cleanup_report(scope, bindings, cases, results)
     else:
         rows, gaps, counts = coverage(scope, bindings, selected, results)
+        if derived:
+            counts = dict(derived=counts["implemented"], with_checks=counts["bindings_with_checks"],
+                          passed=counts["bindings_passed"])
     if args.json:
-        print(json.dumps(dict(harness=harness, target=target, installed=caps["installed_version"],
+        print(json.dumps(dict(suite=suite, harness=harness, target=target, installed=caps["installed_version"],
                               counts=counts, missing_checks=gaps, cases=results, interfaces=rows), indent=2))
+    elif derived:
+        print(f"{harness} {target['revision']} derived bindings (installed {caps['installed_version']})")
+        for namespace, entries in rows.items():
+            for key, row in entries.items():
+                print(f"{namespace:12} {key:55} {row['result']}")
+        print("Derived {derived}  With checks {with_checks}  Passed {passed}".format(**counts))
     elif cleanup:
         print(f"{harness} {target['revision']} cleanup (installed {caps['installed_version']})")
         for namespace, entries in rows.items():
@@ -124,8 +140,8 @@ def cleanup_report(scope, bindings, cases, results):
     return rows, gaps, counts
 
 
-def run_cli(*, cleanup):
+def run_cli(*, suite):
     try:
-        sys.exit(main(cleanup=cleanup))
+        sys.exit(main(suite=suite))
     except (OSError, ValueError, KeyError, SyntaxError, subprocess.SubprocessError) as error:
         sys.exit(str(error))

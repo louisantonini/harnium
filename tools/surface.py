@@ -3,10 +3,11 @@ import argparse
 import json
 from pathlib import Path
 
-from inventory import INVENTORY, ROOT, load, report, validate
+from inventory import INVENTORY, ROOT, load, partition, report, validate
 
 
 def select(interfaces, implemented):
+    implemented, derived = partition(implemented)
     included = {}
     for namespace, members in interfaces.items():
         if namespace == "tui":
@@ -16,9 +17,9 @@ def select(interfaces, implemented):
             key: dict(entry, implemented=key in bindings, command=bindings.get(key, {}).get("command"))
             for key, entry in members.items()
         }
-    counts = dict(known=sum(map(len, included.values())), excluded=len(interfaces.get("tui", {})),
+    counts = dict(derived=sum(map(len, derived.values())), known=sum(map(len, included.values())), excluded=len(interfaces.get("tui", {})),
                   implemented=sum(v["implemented"] for entries in included.values() for v in entries.values()))
-    return dict(counts=counts, interfaces=included, excluded=list(interfaces.get("tui", {})))
+    return dict(counts=counts, interfaces=included, derived=derived, excluded=list(interfaces.get("tui", {})))
 
 
 def main():
@@ -38,11 +39,11 @@ def main():
     if args.json:
         print(json.dumps(results, indent=2))
         return
-    print("Harness    Reference   Installed   Known   Implemented   Excluded")
+    print("Harness    Reference   Installed   Known   Native   Derived   Excluded")
     for name, result in results.items():
         c = result["counts"]
         print(f"{name:10} {result['target']['revision']:11} {result['installed']:11}"
-              f" {c['known']:5} {c['implemented']:13} {c['excluded']:10}")
+              f" {c['known']:5} {c['implemented']:8} {c['derived']:9} {c['excluded']:10}")
     if any(not entry["target"]["complete"] for entry in results.values()):
         print("Provisional inventory.")
 

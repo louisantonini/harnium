@@ -2,7 +2,7 @@ import json
 from child import fixture
 
 REQUIRES = ["account", "child"]
-MEMBERS = ["subagents.list", "subagents.activity"]
+MEMBERS = ['subagents.list']
 
 invoke, parent, child, brain, *_ = fixture()
 target = ["--brain", brain, "--parent", parent]

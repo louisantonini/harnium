@@ -1,6 +1,6 @@
 """Focused isolated Claude integration test for interactive session discovery."""
 
-MEMBERS = ['session.discover', 'session.peer.features']
+MEMBERS = ['session.peer.features']
 
 import errno
 import json

@@ -1,6 +1,0 @@
-{
-  "instance.terminate": {
-    "source": "POSIX SIGTERM · Claude live registry identity and idle status",
-    "description": "Request exit of one idle interactive Claude process by project, session, PID and start time"
-  }
-}

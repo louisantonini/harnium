@@ -1,6 +1,6 @@
 """Scoped Codex live ordinary approval observe and once-only decision verification over an owned temporary isolated daemon."""
 
-MEMBERS = ['protocol.approval.command', 'protocol.approval.file_change', 'protocol.approval.pending']
+MEMBERS = ['protocol.approval.command', 'protocol.approval.file_change']
 
 import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

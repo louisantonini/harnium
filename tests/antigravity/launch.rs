@@ -162,7 +162,7 @@ fn bindings_report_registers_launch_parameter_controls() {
         caps["commands"]["process instance list"],
         "instance.terminal.list"
     );
-    assert_eq!(caps["counts"].as_object().unwrap().len(), 2);
+    assert_eq!(caps["counts"].as_object().unwrap().len(), 4);
     for members in caps["interfaces"].as_object().unwrap().values() {
         for entry in members.as_object().unwrap().values() {
             assert_eq!(entry["implemented"], true);

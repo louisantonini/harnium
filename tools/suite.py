@@ -104,7 +104,7 @@ def execute(case, harness, revision, binary, reference, sdk, child):
             cmd.append(sdk)
         if "child" in case.requires:
             cmd.extend(child)
-        paths = (case.path.parent.parent, ROOT / harness, ROOT)
+        paths = (case.path.parent.parent, case.path.parents[2], ROOT / harness, ROOT)
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, paths)))
         env["HARNCTL_TARGET_REVISION"] = revision
         env.pop("PYTHONOPTIMIZE", None)

@@ -1,5 +1,5 @@
 """Compare a real parent's metadata and latest activity with its recorded steps."""
-MEMBERS = ["session.activity", "session.metadata"]
+MEMBERS = ['session.activity']
 REQUIRES = ["account", "child"]
 
 import json

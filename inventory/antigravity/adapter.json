@@ -1,6 +1,0 @@
-{
-  "bindings": {
-    "source": "harnctl adapter registry",
-    "description": "Report installed revision, commands and binding availability"
-  }
-}

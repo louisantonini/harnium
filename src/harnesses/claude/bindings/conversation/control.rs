@@ -25,6 +25,7 @@ pub const EDIT: Binding = Binding::new(
     "Claude TUI composer · onChange and onChangeCursorOffset",
     IMPLEMENTATION,
 )
+.derived()
 .bind(Contract {
     path: "runtime draft edit",
     args: || {
@@ -126,6 +127,7 @@ pub const SUBAGENTS_OBSERVE: Binding = Binding::new(
     "Claude TUI · store.subscribe and getState().runningSubagents",
     SUBAGENTS_OBSERVE_IMPLEMENTATION,
 )
+.derived()
 .bind(Contract {
     path: "runtime observe subagents",
     args: || {
@@ -146,6 +148,7 @@ pub const HOLD: Binding = Binding::new(
     "Claude TUI · textEntry onKeyDown",
     IMPLEMENTATION,
 )
+.derived()
 .bind(Contract {
     path: "runtime intercept enter",
     args: || {
@@ -167,6 +170,7 @@ pub const HOLD_BACKSPACE: Binding = Binding::new(
     "Claude TUI · textEntry onKeyDown",
     IMPLEMENTATION,
 )
+.derived()
 .bind(Contract {
     path: "runtime intercept backspace",
     args: || {

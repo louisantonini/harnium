@@ -1,6 +1,6 @@
 """Scoped Codex live requestUserInput observe and exact-ID reply verification over an owned temporary isolated daemon."""
 
-MEMBERS = ['protocol.tool.request_user_input', 'protocol.tool.request_user_input.pending']
+MEMBERS = ['protocol.tool.request_user_input']
 
 import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

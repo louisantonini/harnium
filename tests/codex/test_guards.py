@@ -580,7 +580,10 @@ sys.exit(0)
             assert res["installed_version"] == REVISION
             assert res["reference_version"] == REVISION
             assert res["version_match"] is True
-            assert res["counts"] == {"commands": len(res["commands"]), "implemented": sum(map(len, res["interfaces"].values()))}
+            entries = [b for group in res["interfaces"].values() for b in group.values()]
+            native = sum(b["native_member"] is not None for b in entries)
+            assert res["counts"] == dict(commands=len(res["commands"]), implemented=len(entries),
+                                         native=native, derived=len(entries) - native)
             for path, key in res["commands"].items():
                 assert res["interfaces"]["adapter" if path == "bindings" else path.split()[0]][key]["contract"]["command"] == path
             assert res["interfaces"]["adapter"]["bindings"]["implemented"] is True

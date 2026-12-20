@@ -56,6 +56,7 @@ pub const MESSAGE_LINEAGE: Binding = Binding::new(
         target: Target::Global(handle_lineage),
     },
 )
+.derived()
 .bind(Contract::read(
     "transcript message lineage",
     || vec![option("file", "PATH").required(true)],
@@ -73,6 +74,7 @@ pub const TURN_SETTINGS: Binding = Binding::new(
         target: Target::Global(handle_turn_settings),
     },
 )
+.derived()
 .bind(Contract::read(
     "transcript turn settings",
     || vec![option("file", "PATH").required(true)],

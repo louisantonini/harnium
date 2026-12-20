@@ -78,6 +78,7 @@ pub const BINDINGS: &[Binding] = &[
         "AGY 1.5.31 · <child>/.system_generated/logs/transcript.jsonl",
         &local(activity),
     )
+    .derived()
     .bind(Contract::read(
         "conversation subagent activity",
         activity_args,
@@ -99,6 +100,7 @@ pub const HOOKS: &[Binding] = &[Binding::new(
         target: Target::Library(events),
     },
 )
+.derived()
 .bind(Contract {
     path: "hooks subagent events",
     args: || vec![option("root", "ID").required(true)],

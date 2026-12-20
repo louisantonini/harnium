@@ -25,6 +25,7 @@ pub const DISCOVERY: Binding = Binding::new(
         Ok(Output::Json(report(&installed, row.as_ref(), socket, sdk)))
     })),
 )
+.derived()
 .bind(Contract::read(
     "bindings",
     || {

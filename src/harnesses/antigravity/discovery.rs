@@ -12,6 +12,7 @@ pub const DISCOVERY: Binding = Binding::new(
     "agy --version and adapter registry",
     &Implementation::adapter(Target::Global(|_| Ok(Output::Json(report(&installed()?))))),
 )
+.derived()
 .bind(Contract::read("bindings", Vec::new, Shape::Object(&[])));
 
 fn report(version: &str) -> Value {
@@ -57,7 +58,9 @@ mod tests {
         let commands = r["commands"].as_object().expect("commands map");
         assert_eq!(
             r["counts"],
-            json!({"commands": commands.len(), "implemented": reference.clone().count()})
+            json!({"commands": commands.len(), "implemented": reference.clone().count(),
+                   "native": reference.clone().filter(|(_, b)| b["native_member"].is_string()).count(),
+                   "derived": reference.clone().filter(|(_, b)| b["native_member"].is_null()).count()})
         );
         assert!(r.get("counts_provisional").is_none());
         assert!(r.get("hook_checks").is_none());

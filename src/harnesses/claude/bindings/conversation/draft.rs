@@ -39,6 +39,7 @@ pub const INSERT: Binding = Binding::new(
     "Claude TUI composer · onChange and onChangeCursorOffset",
     IMPLEMENTATION,
 )
+.derived()
 .bind(Contract {
     path: "runtime draft insert",
     args: || {

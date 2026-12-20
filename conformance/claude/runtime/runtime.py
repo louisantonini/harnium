@@ -1,6 +1,6 @@
 """Disposable Claude macOS PTY integration test for read-only model choices and effort inspection."""
 
-MEMBERS = ['effort', 'model.choices']
+MEMBERS = ['effort']
 
 import errno
 import fcntl

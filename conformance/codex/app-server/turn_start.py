@@ -1,6 +1,6 @@
 """Scoped Codex live turn start verification over an owned temporary isolated daemon with fake local Responses."""
 
-MEMBERS = ['protocol.turn.start', 'protocol.turn.status']
+MEMBERS = ['protocol.turn.start']
 
 import base64
 from concurrent.futures import ThreadPoolExecutor

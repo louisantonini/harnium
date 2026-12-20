@@ -51,6 +51,10 @@
     "source": "hooks/src/events/post_tool_use.rs#run; core/src/tools/registry.rs#apply_post_tool_use",
     "description": "Inject additionalContext into model input after a tool call completes on PostToolUse (matched on canonical tool_name and compatibility aliases; updatedMCPToolOutput and suppressOutput are rejected)."
   },
+  "hooks.pre_compact.veto": {
+    "source": "hooks/src/events/compact.rs#run_pre; core/src/compact.rs#run_pre_compact_hooks",
+    "description": "PreCompact can block compaction"
+  },
   "hooks.pre_model_request.observe": {
     "source": "hooks/src/events/model_request.rs#run; core/src/hook_runtime/sampling.rs#SamplingRequest::open_attempt",
     "description": "Observe each model sampling or compaction request attempt on PreModelRequest before opening the response stream (matcher ignored; observer-only, stdout is diagnostic only, no veto or context injection)."
@@ -62,6 +66,10 @@
   "hooks.pre_tool_use.rewrite_input": {
     "source": "hooks/src/events/pre_tool_use.rs#latest_updated_input; core/src/tools/registry.rs#apply_pre_tool_use",
     "description": "Rewrite tool call arguments before execution via synchronous PreToolUse permissionDecision: \"allow\" with updatedInput (latest-completing handler wins; supported on Bash/exec, apply_patch, MCP, extension, request_permissions, and environment_info tools; bare allow, ask, continue: false, stopReason, and suppressOutput are rejected)."
+  },
+  "hooks.pre_tool_use.veto": {
+    "source": "hooks/src/events/pre_tool_use.rs#parse_completed; core/src/tools/registry.rs#apply_pre_tool_use",
+    "description": "PreToolUse can block a matching tool invocation"
   },
   "hooks.register.config": {
     "source": "hooks/src/engine/discovery.rs#discover_handlers; config/src/hook_config.rs#HooksFile; features/src/lib.rs#Feature::CodexHooks",
@@ -91,6 +99,14 @@
     "source": "hooks/src/engine/discovery.rs#append_plugin_hook_sources; hooks/src/engine/plugin_trust.rs#PluginHookTrust::verify",
     "description": "Register hooks declared by enabled plugins with ${PLUGIN_ROOT}/${CLAUDE_PLUGIN_ROOT} and ${PLUGIN_DATA}/${CLAUDE_PLUGIN_DATA} expansion and execution-time plugin content fingerprinting (conditional on [features].plugins; disabled under allow_managed_hooks_only)."
   },
+  "hooks.session_end.observe": {
+    "source": "hooks/src/events/session_end.rs#run; core/src/hook_runtime.rs#run_session_end_hooks",
+    "description": "SessionEnd reports session teardown"
+  },
+  "hooks.session_start.inject_context": {
+    "source": "hooks/src/events/session_start.rs#run; hooks/src/engine/mcp_runner.rs#run_mcp_tool",
+    "description": "Provide additionalContext through a SessionStart hook"
+  },
   "hooks.session_start.stop": {
     "source": "hooks/src/events/session_start.rs#parse_completed; core/src/hook_runtime.rs#run_pending_session_start_hooks",
     "description": "Stop turn processing on SessionStart via synchronous JSON continue: false (with optional stopReason) or onFailure: \"block\", preserving any emitted context for later turns."
@@ -111,9 +127,17 @@
     "source": "hooks/src/events/session_start.rs#parse_completed; core/src/hook_runtime.rs#run_pending_session_start_hooks",
     "description": "Inject additionalContext (JSON or plain stdout) into a newly spawned or forked subagent on SubagentStart matched against agent_type (context-injection-only; continue: false is ignored; internal/system subagents skipped)."
   },
+  "hooks.subagent_start.observe": {
+    "source": "hooks/src/events/session_start.rs#run; core/src/hook_runtime.rs#run_pending_session_start_hooks; hooks/src/schema.rs#SubagentStartCommandInput",
+    "description": "SubagentStart reports agent startup and matches by agent type"
+  },
   "hooks.subagent_stop.continue_work": {
     "source": "hooks/src/events/stop.rs#parse_completed; hooks/src/events/stop.rs#StopHookTarget::SubagentStop",
     "description": "Keep a subagent running with a continuation prompt fragment on SubagentStop (matched against agent_type) via synchronous decision: \"block\" with non-empty reason, exit code 2 with stderr prompt, or onFailure: \"block\"."
+  },
+  "hooks.subagent_stop.observe": {
+    "source": "hooks/src/events/stop.rs#run; core/src/hook_runtime.rs#run_stop_hooks; hooks/src/schema.rs#SubagentStopCommandInput",
+    "description": "SubagentStop reports agent completion and matches by agent type"
   },
   "hooks.subagent_stop.stop": {
     "source": "hooks/src/events/stop.rs#parse_completed; hooks/src/engine/output_parser.rs#parse_subagent_stop",
@@ -122,6 +146,10 @@
   "hooks.trust.approve": {
     "source": "hooks/src/engine/discovery.rs#hook_trust_status; app-server/src/config_manager_service.rs#persist_user_edits",
     "description": "Approve a discovered hook's normalized declaration hash and optional plugin content hash via [hooks.state.<key>].trusted_hash and trusted_content_hash (App Server config/batchWrite splits opaque <declaration>/<content> hashes from hooks/list; managed and builtin hooks bypass trust)."
+  },
+  "hooks.user_prompt_submit.inject_context": {
+    "source": "hooks/src/events/user_prompt_submit.rs#parse_completed; core/src/hook_runtime.rs#inspect_pending_input",
+    "description": "Provide additionalContext through a UserPromptSubmit hook"
   },
   "hooks.user_prompt_submit.veto": {
     "source": "hooks/src/events/user_prompt_submit.rs#parse_completed; hooks/src/engine/output_parser.rs#parse_user_prompt_submit",

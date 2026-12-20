@@ -76,6 +76,7 @@ pub const INSPECT: Binding = Binding::new(
     "Claude TUI · store.getState().runningSubagents and tasks",
     IMPLEMENTATION,
 )
+.derived()
 .bind(Contract::read("runtime inspect subagents.details", inputs, INSPECT_SHAPE));
 
 pub fn handles(op: &Binding) -> bool {

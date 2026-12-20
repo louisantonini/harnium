@@ -58,6 +58,7 @@ pub const INSPECT: Binding = Binding::new(
     "Claude TUI · transcript.getSnapshot, session.requestJournal, session.costLedger.modelUsage and turn.getSnapshot",
     IMPLEMENTATION,
 )
+.derived()
 .bind(Contract::read("runtime inspect context.usage", target, SHAPE));
 
 pub fn handles(op: &Binding) -> bool {

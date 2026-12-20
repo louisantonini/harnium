@@ -1,6 +1,6 @@
 """Disposable Claude macOS PTY integration test for live queue and subagent observation."""
 
-MEMBERS = ['queue.observe', 'subagents.observe']
+MEMBERS = ['queue.observe']
 
 import base64
 import errno

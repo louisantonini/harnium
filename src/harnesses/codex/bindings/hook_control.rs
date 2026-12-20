@@ -23,6 +23,7 @@ pub const PRE_TOOL_USE_VETO: Binding = Binding::new(
     "hooks/src/events/pre_tool_use.rs#parse_completed; core/src/tools/registry.rs#apply_pre_tool_use",
     APP_SERVER_PRE_TOOL_USE,
 )
+.derived()
 .bind(Contract {
     path: "app-server hooks pre-tool-use",
     args: session_start_args,
@@ -36,6 +37,7 @@ pub const SESSION_END_OBSERVE: Binding = Binding::new(
     "hooks/src/events/session_end.rs#run; core/src/hook_runtime.rs#run_session_end_hooks",
     APP_SERVER_SESSION_END,
 )
+.derived()
 .bind(Contract {
     path: "app-server hooks session-end",
     args: session_start_args,

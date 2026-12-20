@@ -217,7 +217,8 @@ pub const BINDINGS: &[Binding] = &[
         "model",
         "Select the ACP model family before effort on this connection",
         "agy acp · session/set_config_option (configId=model) before session/prompt",
-    ),
+    )
+    .derived(),
     TURN_START.input(
         "acp.session.mode.config-option",
         "mode",

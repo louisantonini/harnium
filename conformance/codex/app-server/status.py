@@ -1,6 +1,6 @@
 """Scoped Codex active turn status inspection verification over an owned temporary isolated daemon."""
 
-MEMBERS = ['protocol.turn.status', 'session.thread.queue.list']
+MEMBERS = ['session.thread.queue.list']
 
 import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

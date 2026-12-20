@@ -27,6 +27,8 @@ def load(harness, base=INVENTORY):
     for file in sorted(directory.glob("*.json")):
         if file.stem == "target":
             continue
+        if file.stem in {"adapter", "process"}:
+            raise ValueError(f"{file}: reserved non-harness interface")
         entries = json.loads(file.read_text(), object_pairs_hook=unique)
         for key, spec in entries.items():
             if not key or not spec["source"].strip() or not spec["description"].strip():
@@ -53,7 +55,13 @@ def report(binary, harness):
 def validate_interface(namespace, members, bindings):
     commands = {}
     for key, binding in bindings.items():
-        if key not in members or binding["namespace"] != namespace:
+        if binding["namespace"] != namespace or "native_member" not in binding:
+            raise ValueError(f"undeclared binding origin {namespace}/{key}")
+        native = binding["native_member"]
+        if native is None:
+            if key in members:
+                raise ValueError(f"derived binding shadows native member {namespace}/{key}")
+        elif native != key or key not in members:
             raise ValueError(f"undeclared binding {namespace}/{key}")
         path = binding["command"]
         prefix = "adapter" if path == "bindings" else path.partition(" ")[0]
@@ -82,6 +90,16 @@ def validate_interface(namespace, members, bindings):
             raise ValueError(f"invalid parameter {namespace}/{key}")
         inputs.add((path, param))
     return commands
+
+
+def partition(bindings):
+    """Split validated, interface-local bindings without inferring origin from access."""
+    native, derived = {}, {}
+    for namespace, entries in bindings.items():
+        for key, binding in entries.items():
+            bucket = derived if binding["native_member"] is None else native
+            bucket.setdefault(namespace, {})[key] = binding
+    return native, derived
 
 
 def validate(target, interfaces, caps):

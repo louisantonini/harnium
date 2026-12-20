@@ -6,7 +6,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "conformance")]
-from inventory import INVENTORY, load, validate
+from inventory import INVENTORY, load, partition, validate
 from suite import Case, check_trace, coverage, discover, exit_status
 
 
@@ -36,6 +36,17 @@ class Correspondence(unittest.TestCase):
             for members in [{}, {"cli": {"list": {}}}]:
                 with self.assertRaises(ValueError):
                     discover("example", members, root)
+
+    def test_host_and_adapter_interfaces_cannot_enter_inventory(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            (root / "target.json").write_text('{"revision":"1","platform":"test","complete":false}')
+            for name in ("adapter", "process"):
+                path = root / f"{name}.json"
+                path.write_text('{}')
+                with self.assertRaisesRegex(ValueError, "non-harness"):
+                    load(".", root)
+                path.unlink()
 
     def test_duplicate_inventory_key_is_an_error(self):
         with tempfile.TemporaryDirectory() as work:
@@ -113,13 +124,25 @@ class Correspondence(unittest.TestCase):
     def test_access_belongs_to_the_command_implementation(self):
         target = dict(revision="1")
         route = dict(id="local", mechanism="stdio")
-        command = dict(namespace="rpc", command="rpc send", parameter=None, implementation=route,
+        command = dict(native_member="send", namespace="rpc", command="rpc send", parameter=None, implementation=route,
                        contract={"command": "rpc send", "inputs": [{"name": "text"}]})
-        text = dict(command, parameter="text", contract=None)
+        text = dict(command, native_member="send.text", parameter="text", contract=None)
         members = {"rpc": {"send": {}, "send.text": {}}}
         caps = dict(reference_version="1", commands={"rpc send": "send"}, compatibility={"rpc": {"check": "none"}},
                     interfaces={"rpc": {"send": command, "send.text": text}})
         validate(target, members, caps)
+        text["native_member"] = None
+        with self.assertRaisesRegex(ValueError, "shadows"):
+            validate(target, members, caps)
+        del members["rpc"]["send.text"]
+        validate(target, members, caps)
+        native, derived = partition(caps["interfaces"])
+        self.assertEqual(native, {"rpc": {"send": command}})
+        self.assertEqual(derived, {"rpc": {"send.text": text}})
+        text["native_member"] = "send"
+        with self.assertRaisesRegex(ValueError, "undeclared"):
+            validate(target, members, caps)
+        text["native_member"] = None
         text["implementation"] = dict(route, available=None, reason="requires runtime access")
         validate(target, members, caps)
         for invalid in [dict(id="local"), dict(route, interface="RPC over stdio"), dict(route, mechanism="unix-socket")]:
@@ -135,7 +158,7 @@ class Correspondence(unittest.TestCase):
                 (root / f"{ns}.json").write_text('{"list":{"source":"native","description":"List sessions"}}')
             target, interfaces = load(".", root)
             self.assertEqual(set(interfaces), {"sdk", "cli"})
-            entry = dict(namespace="cli", command="cli list", contract={"command": "cli list"},
+            entry = dict(native_member="list", namespace="cli", command="cli list", contract={"command": "cli list"},
                          parameter=None, implementation={"id": "shared", "mechanism": "command"})
             caps = dict(reference_version="1", compatibility={"cli": {"check": "none"}},
                         interfaces={"cli": {"list": entry}}, commands={"cli list": "list"})

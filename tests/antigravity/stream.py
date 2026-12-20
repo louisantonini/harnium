@@ -154,7 +154,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert caps_proc.returncode == 0, caps_proc.stderr
     caps = json.loads(caps_proc.stdout)["result"]
     assert caps["version_match"] is True
-    assert set(caps["counts"]) == {"commands", "implemented"}
+    assert set(caps["counts"]) == {"commands", "implemented", "native", "derived"}
     assert caps["commands"]["acp turn stream"] == "acp.turn.text"
     turn_text = caps["interfaces"]["acp"]["acp.turn.text"]
     assert turn_text["implemented"] is True

@@ -33,6 +33,7 @@ pub const SUBAGENT_START_OBSERVE: Binding = Binding::new(
     "hooks/src/events/session_start.rs#run; core/src/hook_runtime.rs#run_pending_session_start_hooks; hooks/src/schema.rs#SubagentStartCommandInput",
     APP_SERVER_SUBAGENT_START,
 )
+.derived()
 .bind(Contract {
     path: "app-server hooks subagent-start",
     args: matcher_hook_args,
@@ -46,6 +47,7 @@ pub const SUBAGENT_STOP_OBSERVE: Binding = Binding::new(
     "hooks/src/events/stop.rs#run; core/src/hook_runtime.rs#run_stop_hooks; hooks/src/schema.rs#SubagentStopCommandInput",
     APP_SERVER_SUBAGENT_STOP,
 )
+.derived()
 .bind(Contract {
     path: "app-server hooks subagent-stop",
     args: matcher_hook_args,
@@ -64,7 +66,7 @@ pub fn register_subagent_stop(args: &ArgMatches) -> Result<Output> {
 #[cfg(test)]
 mod tests {
     use super::super::{
-        DEFAULT_TIMEOUT_SEC, BINDINGS, RegistrationSpec, extract_user_config_snapshot,
+        BINDINGS, DEFAULT_TIMEOUT_SEC, RegistrationSpec, extract_user_config_snapshot,
         find_registered_hook, hook_state_key_path, parse_listed_hook,
     };
     use super::*;

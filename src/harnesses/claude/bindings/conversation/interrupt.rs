@@ -22,6 +22,7 @@ pub const ACTIVE: Binding = Binding::new(
         target: Target::Socket(include_str!("turn_active.js")),
     },
 )
+.derived()
 .bind(Contract::read(
     "runtime inspect turn.active",
     target,

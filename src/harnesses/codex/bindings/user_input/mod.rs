@@ -19,6 +19,7 @@ pub const PENDING: Binding = Binding::new(
         target: Target::Socket(daemon::PENDING_SELECTOR),
     },
 )
+.derived()
 .bind(Contract::read(
     "app-server user-input pending",
     daemon::pending_args,

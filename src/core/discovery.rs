@@ -21,6 +21,7 @@ pub fn report(
     });
 
     let mut count = 0;
+    let mut native = 0;
     for interface in interfaces {
         report["compatibility"][interface.name] = match interface.revision {
             Revision::Unchecked => json!({"check":"none"}),
@@ -29,6 +30,7 @@ pub fn report(
         };
         for op in interface.bindings() {
             count += 1;
+            native += usize::from(op.native_member.is_some());
             if let Some(contract) = op.contract {
                 report["commands"][contract.path] = json!(op.name);
             }
@@ -55,7 +57,7 @@ pub fn report(
             });
             let namespace = interface.name;
             report["interfaces"][namespace][op.name] = json!({
-                "namespace": namespace,
+                "namespace": namespace, "native_member": op.native_member,
                 "source": op.source, "usage": op.usage,
                 "contract": op.contract.map(|s| s.describe()), "parameter": op.parameter,
                 "command": op.command(),
@@ -67,7 +69,7 @@ pub fn report(
     }
     report["counts"] = json!({
         "commands": report["commands"].as_object().unwrap().len(),
-        "implemented": count
+        "implemented": count, "native": native, "derived": count - native
     });
     report
 }

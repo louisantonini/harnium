@@ -58,6 +58,7 @@ pub const TERMINATE: Binding = Binding::new(
         target: Target::Global(terminate),
     },
 )
+.derived()
 .bind(Contract {
     path: "process instance terminate",
     args: || {
@@ -112,6 +113,7 @@ pub const DISCOVER: Binding = Binding::new(
         target: Target::Global(handle),
     },
 )
+.derived()
 .bind(Contract::read(
     "registry session discover",
     || vec![option("project", "DIR"), option("socket", "PATH")],

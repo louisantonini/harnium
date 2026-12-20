@@ -1,18 +1,10 @@
 {
   "session.activity": {
     "source": "AGY 1.5.31 · <session>/.system_generated/logs/transcript.jsonl",
-    "description": "Read conversation step records from the session transcript"
-  },
-  "session.metadata": {
-    "source": "AGY 1.5.31 · <session>/.system_generated/logs/transcript.jsonl",
-    "description": "Inspect step indices, model names and statuses recorded in a conversation transcript"
-  },
-  "subagents.activity": {
-    "source": "AGY 1.5.31 · <child>/.system_generated/logs/transcript.jsonl",
-    "description": "Read step records from the transcript of a registered child conversation"
+    "description": "Transcript step records including step index, type, status, source, timestamp and model"
   },
   "subagents.list": {
     "source": "AGY 1.5.31 · <parent>/.system_generated/subagents/<child>.json",
-    "description": "List direct children recorded by a parent, including idle agents"
+    "description": "Parent registry entries for direct child conversations, including state and spawn step"
   }
 }

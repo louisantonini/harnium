@@ -10,8 +10,11 @@ class Surface(unittest.TestCase):
     def test_uses_declared_interface_only(self):
         members = {"runtime": {"interactive.rename": {}, "list": {}}, "tui": {"panel": {}},
                    "cli": {"list": {}}}
-        result = select(members, {"cli": {"list": {"command": "cli list"}}})
-        self.assertEqual(result["counts"], dict(known=3, implemented=1, excluded=1))
+        result = select(members, {"cli": {"list": {"command": "cli list", "native_member": "list"}},
+                                  "process": {"list": {"command": "process list", "native_member": None}}})
+        self.assertEqual(result["counts"], dict(known=3, implemented=1, excluded=1, derived=1))
+        self.assertEqual(set(result["derived"]), {"process"})
+        self.assertNotIn("process", result["interfaces"])
         self.assertEqual(set(result["excluded"]), {"panel"})
         self.assertFalse(result["interfaces"]["runtime"]["interactive.rename"]["implemented"])
         self.assertFalse(result["interfaces"]["runtime"]["list"]["implemented"])
