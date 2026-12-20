@@ -344,8 +344,19 @@ with tempfile.TemporaryDirectory() as work:
                 oracle_tools = [u for u in oracle_turn if u["sessionUpdate"] in ("tool_call", "tool_call_update")]
                 assert completed["tool_calls"][0]["name"] == oracle_tools[0]["name"]
                 assert completed["tool_calls"][-1]["status"] == oracle_tools[-1]["status"]
-                assert completed["tool_calls"][-1]["raw_output"] == oracle_tools[-1]["rawOutput"]
-                assert completed["tool_calls"][-1]["content"] == oracle_tools[-1]["content"]
+                assert completed["tool_calls"][-1]["redacted"] is True
+                for raw_key, out_key in (
+                    ("args", "args"),
+                    ("rawInput", "raw_input"),
+                    ("rawOutput", "raw_output"),
+                    ("locations", "locations"),
+                    ("content", "content"),
+                    ("title", "title"),
+                ):
+                    assert out_key not in completed["tool_calls"][-1], completed["tool_calls"][-1]
+                    if raw_key in oracle_tools[-1]:
+                        assert raw_key in completed["tool_calls"][-1]["redacted_fields"], completed["tool_calls"][-1]
+                assert str(target_file) not in json.dumps(completed)
                 oracle_usages = [u for u in oracle_turn if u["sessionUpdate"] == "usage_update"]
                 observed_usages = [u for u in completed["usage_updates"] if u.get("used", 0) > 0]
                 assert len(observed_usages) >= 1 and observed_usages[-1]["used"] == oracle_usages[-1]["used"]
@@ -443,6 +454,10 @@ with tempfile.TemporaryDirectory() as work:
                 assert done["tool_calls"][0]["name"] == oracle_q_tools[0]["name"]
                 assert done["tool_calls"][-1]["status"] == oracle_q_tools[-1]["status"]
                 assert {t["tool_call_id"] for t in done["tool_calls"]} == {q1["tool_call_id"], q2["tool_call_id"]}
+                assert all(
+                    not any(k in t for k in ("args", "raw_input", "raw_output", "locations", "content", "title"))
+                    for t in done["tool_calls"]
+                ), done["tool_calls"]
                 oracle_q_usages = [u for u in oracle_q_turn if u["sessionUpdate"] == "usage_update"]
                 observed_q_usages = [u for u in done["usage_updates"] if u.get("used", 0) > 0]
                 assert len(observed_q_usages) >= 1 and observed_q_usages[-1]["used"] == oracle_q_usages[-1]["used"]

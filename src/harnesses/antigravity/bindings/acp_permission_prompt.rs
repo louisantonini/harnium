@@ -264,7 +264,37 @@ pub(super) fn format_tool_call_payload(raw: &Value, tool_call_id: &str) -> Value
     Value::Object(map)
 }
 
+/// Format a sanitized ACP `tool_call` / `tool_call_update` summary for `turn_completed`,
+/// stripping protected tool payloads and sensitive nested fields while recording explicit omissions.
+fn format_sanitized_tool_call_summary(raw: &Value, tool_call_id: &str) -> Value {
+    let (safe, redacted_fields) = super::acp::redact::redact_tool_fields(raw);
+    let get = |key: &str| safe.get(key).cloned().unwrap_or(Value::Null);
+    let mut map = Map::new();
+    map.insert("tool_call_id".into(), Value::String(tool_call_id.to_owned()));
+    map.insert("session_update".into(), get("sessionUpdate"));
+    map.insert("name".into(), get("name"));
+    map.insert("kind".into(), get("kind"));
+    map.insert("status".into(), get("status"));
+    map.insert("meta".into(), get("_meta"));
+    let mut extra = Map::new();
+    for (k, v) in &safe {
+        if !matches!(
+            k.as_str(),
+            "toolCallId" | "sessionUpdate" | "name" | "kind" | "status" | "_meta"
+        ) {
+            extra.insert(k.clone(), v.clone());
+        }
+    }
+    if !extra.is_empty() {
+        map.insert("extra".into(), Value::Object(extra));
+    }
+    map.insert("redacted".into(), Value::Bool(!redacted_fields.is_empty()));
+    map.insert("redacted_fields".into(), json!(redacted_fields));
+    Value::Object(map)
+}
+
 fn format_usage_update_payload(u: &super::acp_turn::UsageUpdate) -> Map<String, Value> {
+    let (safe, _) = super::acp::redact::sanitize_json(&u.raw);
     let mut map = Map::new();
     map.insert("used".into(), u.used.map(Value::from).unwrap_or(Value::Null));
     map.insert("size".into(), u.size.map(Value::from).unwrap_or(Value::Null));
@@ -277,7 +307,7 @@ fn format_usage_update_payload(u: &super::acp_turn::UsageUpdate) -> Map<String, 
     );
     map.insert(
         "meta".into(),
-        u.raw.get("_meta").cloned().unwrap_or(Value::Null),
+        safe.get("_meta").cloned().unwrap_or(Value::Null),
     );
     map
 }
@@ -368,7 +398,7 @@ pub(super) fn format_turn_summary_fields(
             | SessionUpdate::ToolCallUpdate {
                 tool_call_id, raw, ..
             } => {
-                let mut val = format_tool_call_payload(raw, tool_call_id);
+                let mut val = format_sanitized_tool_call_summary(raw, tool_call_id);
                 if let Some(obj) = val.as_object_mut() {
                     obj.insert("index".into(), json!(idx));
                 }
@@ -376,7 +406,7 @@ pub(super) fn format_turn_summary_fields(
                 tool_calls.push(val);
             }
             SessionUpdate::Other { kind, raw } => {
-                let (safe, redacted_fields) = super::acp::redact::sanitize_json(raw);
+                let (safe, redacted_fields) = super::acp::redact::sanitize_update(raw, kind);
                 let mut entry = json!({
                     "index": idx,
                     "session_update": kind,
@@ -945,6 +975,7 @@ mod tests {
         .unwrap();
         let serialized = completed.to_string();
         assert!(!serialized.contains("HIDDEN_SECRET_THOUGHT"));
+        assert!(!serialized.contains("/tmp/f.txt"));
         assert_eq!(completed["settings"]["model"], "gemini-4-hydrogen");
         assert_eq!(completed["usage"]["totalTokens"], 10);
         assert_eq!(completed["meta"]["trace"], "t1");
@@ -956,8 +987,163 @@ mod tests {
         assert_eq!(completed["updates"][1]["session_update"], "usage_update");
         assert_eq!(completed["updates"][1]["cost"]["currency"], "USD");
         assert_eq!(completed["updates"][2]["session_update"], "tool_call");
+        assert_eq!(completed["updates"][2]["redacted"], true);
+        assert_eq!(completed["updates"][2]["redacted_fields"], json!(["locations"]));
+        assert!(completed["updates"][2].get("locations").is_none());
         assert_eq!(completed["updates"][3]["content"]["text"], "done");
         assert_eq!(completed["tool_calls"].as_array().unwrap().len(), 1);
+        assert_eq!(completed["tool_calls"][0]["redacted"], true);
+        assert_eq!(completed["tool_calls"][0]["redacted_fields"], json!(["locations"]));
         assert_eq!(completed["usage_updates"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn turn_summary_sanitizes_tool_call_and_update_nested_secrets_while_keeping_safe_data() {
+        use super::super::acp_turn::{RequestId as TurnRequestId, TurnAggregator};
+
+        let mut agg = TurnAggregator::for_prompt("sess-tc", TurnRequestId::Integer(1)).unwrap();
+        agg.ingest_frame(&json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "sess-tc",
+                "update": {
+                    "sessionUpdate": "tool_call",
+                    "toolCallId": "tc-1",
+                    "name": "read_file",
+                    "kind": "read",
+                    "status": "in_progress",
+                    "title": "SENSITIVE_TITLE",
+                    "args": {"Path": "/secret/file.txt"},
+                    "rawInput": {"Path": "/secret/file.txt"},
+                    "locations": [{"path": "/secret/file.txt"}],
+                    "_meta": {
+                        "trace": "keep-trace",
+                        "nested": {
+                            "keep": 42,
+                            "apiKey": "SECRET_API_KEY",
+                            "thoughtSignature": "SECRET_THOUGHT_SIG"
+                        }
+                    },
+                    "custom": {
+                        "safeTag": "ok-tag",
+                        "nested": {
+                            "secret": "SECRET_CUSTOM",
+                            "rawOutput": "SECRET_NESTED_OUT",
+                            "safeCount": 3
+                        }
+                    }
+                }
+            }
+        }))
+        .unwrap();
+        agg.ingest_frame(&json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "sess-tc",
+                "update": {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "tc-1",
+                    "name": "read_file",
+                    "kind": "read",
+                    "status": "completed",
+                    "rawOutput": {"body": "SECRET_TOOL_BODY"},
+                    "content": [{"type": "text", "text": "SECRET_TOOL_CONTENT"}],
+                    "_meta": {
+                        "step": "done",
+                        "systemPrompt": "SECRET_SYS_PROMPT"
+                    }
+                }
+            }
+        }))
+        .unwrap();
+        agg.ingest_frame(&json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "sess-tc",
+                "update": {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "tc-clean",
+                    "name": "list_dir",
+                    "kind": "read",
+                    "status": "completed",
+                    "_meta": {"safeMeta": "unchanged"},
+                    "safeFlag": true
+                }
+            }
+        }))
+        .unwrap();
+        agg.ingest_frame(&json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {"stopReason": "end_turn"}
+        }))
+        .unwrap();
+
+        let outcome = PermissionPromptOutcome {
+            result: json!({"stopReason": "end_turn"}),
+            turn: agg.into_summary(),
+            handled_permission: None,
+        };
+        let completed = format_turn_completed_event("sess-tc", &outcome, None).unwrap();
+        let serialized = completed.to_string();
+        for forbidden in [
+            "SENSITIVE_TITLE",
+            "/secret/file.txt",
+            "SECRET_API_KEY",
+            "SECRET_THOUGHT_SIG",
+            "SECRET_CUSTOM",
+            "SECRET_NESTED_OUT",
+            "SECRET_TOOL_BODY",
+            "SECRET_TOOL_CONTENT",
+            "SECRET_SYS_PROMPT",
+        ] {
+            assert!(!serialized.contains(forbidden), "leaked {forbidden}: {serialized}");
+        }
+
+        let calls = completed["tool_calls"].as_array().unwrap();
+        assert_eq!(calls.len(), 3);
+
+        assert_eq!(calls[0]["session_update"], "tool_call");
+        assert_eq!(calls[0]["tool_call_id"], "tc-1");
+        assert_eq!(calls[0]["name"], "read_file");
+        assert_eq!(calls[0]["kind"], "read");
+        assert_eq!(calls[0]["status"], "in_progress");
+        assert_eq!(calls[0]["meta"], json!({"trace": "keep-trace", "nested": {"keep": 42}}));
+        assert_eq!(calls[0]["extra"], json!({"custom": {"safeTag": "ok-tag", "nested": {"safeCount": 3}}}));
+        assert_eq!(calls[0]["redacted"], true);
+        assert_eq!(
+            calls[0]["redacted_fields"],
+            json!([
+                "_meta.nested.apiKey",
+                "_meta.nested.thoughtSignature",
+                "args",
+                "custom.nested.rawOutput",
+                "custom.nested.secret",
+                "locations",
+                "rawInput",
+                "title"
+            ])
+        );
+
+        assert_eq!(calls[1]["session_update"], "tool_call_update");
+        assert_eq!(calls[1]["status"], "completed");
+        assert_eq!(calls[1]["meta"], json!({"step": "done"}));
+        assert_eq!(calls[1]["redacted"], true);
+        assert_eq!(
+            calls[1]["redacted_fields"],
+            json!(["_meta.systemPrompt", "content", "rawOutput"])
+        );
+
+        assert_eq!(calls[2]["session_update"], "tool_call_update");
+        assert_eq!(calls[2]["tool_call_id"], "tc-clean");
+        assert_eq!(calls[2]["meta"], json!({"safeMeta": "unchanged"}));
+        assert_eq!(calls[2]["extra"], json!({"safeFlag": true}));
+        assert_eq!(calls[2]["redacted"], false);
+        assert_eq!(calls[2]["redacted_fields"], json!([]));
+
+        assert_eq!(completed["updates"], completed["tool_calls"]);
     }
 }

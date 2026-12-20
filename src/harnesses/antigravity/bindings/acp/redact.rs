@@ -138,7 +138,7 @@ pub(super) fn normalize_redacted_fields(fields: &mut Vec<String>) {
     fields.dedup();
 }
 
-pub(super) fn redact_tool_fields(raw: &Value) -> (Map<String, Value>, Vec<String>) {
+pub(in super::super) fn redact_tool_fields(raw: &Value) -> (Map<String, Value>, Vec<String>) {
     let mut map = raw.as_object().cloned().unwrap_or_default();
     let mut redacted_fields = Vec::new();
     for &field in PROTECTED_TOOL_FIELDS {
@@ -161,7 +161,7 @@ pub(super) fn redact_tool_fields(raw: &Value) -> (Map<String, Value>, Vec<String
     (sanitized, redacted_fields)
 }
 
-pub(super) fn sanitize_update(raw: &Value, kind: &str) -> (Value, Vec<String>) {
+pub(in super::super) fn sanitize_update(raw: &Value, kind: &str) -> (Value, Vec<String>) {
     let is_tool_like = kind.starts_with("tool_call") || raw.get("toolCallId").is_some();
     let mut redacted_fields = Vec::new();
     let sanitized = sanitize_value_with_paths(raw, "", &mut redacted_fields, is_tool_like);

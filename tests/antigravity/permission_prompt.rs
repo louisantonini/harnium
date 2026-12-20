@@ -974,7 +974,7 @@ fn permission_prompt_preserves_full_fields_chronology_settings_and_redacts_thoug
             "pre_updates": [
                 {"sessionUpdate": "usage_update", "used": 5, "size": 1000, "cost": {"amount": 0.002, "currency": "USD"}, "_meta": {"antigravity": {"turnUsage": {"totalTokens": 5}}}},
                 {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "SECRET_THOUGHT_DO_NOT_LEAK"}},
-                {"sessionUpdate": "tool_call", "toolCallId": "tc-fid-1", "name": "write_file", "status": "in_progress", "kind": "edit", "title": "Write f.txt", "locations": [{"path": "/tmp/f.txt"}]}
+                {"sessionUpdate": "tool_call", "toolCallId": "tc-fid-1", "name": "write_file", "status": "in_progress", "kind": "edit", "title": "Write f.txt", "locations": [{"path": "/tmp/f.txt"}], "_meta": {"trace": "tc-pre", "nested": {"apiKey": "SECRET_TC_API_KEY"}}, "custom": {"safe": "keep-pre", "nested": {"thoughtSignature": "SECRET_TC_SIG"}}}
             ],
             "permission_requests": [{
                 "id": "perm-fid-1",
@@ -999,7 +999,7 @@ fn permission_prompt_preserves_full_fields_chronology_settings_and_redacts_thoug
                 "_meta": {"antigravity": {"autoReview": {"trigger": "force_ask"}}}
             }],
             "post_updates": [
-                {"sessionUpdate": "tool_call_update", "toolCallId": "tc-fid-1", "name": "write_file", "status": "completed", "kind": "edit", "rawOutput": {"written": true}, "content": [{"type": "diff", "path": "/tmp/f.txt", "newText": "ok"}]},
+                {"sessionUpdate": "tool_call_update", "toolCallId": "tc-fid-1", "name": "write_file", "status": "completed", "kind": "edit", "rawOutput": {"written": true}, "content": [{"type": "diff", "path": "/tmp/f.txt", "newText": "ok"}], "_meta": {"step": "done", "secret": "SECRET_POST_META"}},
                 {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "first "}},
                 {"sessionUpdate": "usage_update", "used": 18, "size": 1000, "_meta": {"antigravity": {"turnUsage": {"totalTokens": 18}}}}
             ],
@@ -1086,8 +1086,40 @@ fn permission_prompt_preserves_full_fields_chronology_settings_and_redacts_thoug
     );
     assert_eq!(updates[1]["redacted"], true);
     assert_eq!(done["tool_calls"].as_array().unwrap().len(), 2);
+    assert_eq!(done["tool_calls"][0]["redacted"], true);
+    assert_eq!(
+        done["tool_calls"][0]["redacted_fields"],
+        json!([
+            "_meta.nested.apiKey",
+            "custom.nested.thoughtSignature",
+            "locations",
+            "title"
+        ])
+    );
+    assert_eq!(done["tool_calls"][0]["meta"], json!({"trace": "tc-pre", "nested": {}}));
+    assert_eq!(done["tool_calls"][0]["extra"], json!({"custom": {"safe": "keep-pre", "nested": {}}}));
+    assert!(done["tool_calls"][0].get("locations").is_none());
+    assert!(done["tool_calls"][0].get("title").is_none());
+    assert_eq!(done["tool_calls"][1]["redacted"], true);
+    assert_eq!(
+        done["tool_calls"][1]["redacted_fields"],
+        json!(["_meta.secret", "content", "rawOutput"])
+    );
+    assert_eq!(done["tool_calls"][1]["meta"], json!({"step": "done"}));
+    assert!(done["tool_calls"][1].get("raw_output").is_none());
+    assert!(done["tool_calls"][1].get("content").is_none());
     assert_eq!(done["usage_updates"].as_array().unwrap().len(), 2);
-    assert!(!done.to_string().contains("SECRET_THOUGHT_DO_NOT_LEAK"));
+    let done_str = done.to_string();
+    for forbidden in [
+        "SECRET_THOUGHT_DO_NOT_LEAK",
+        "/tmp/f.txt",
+        "Write f.txt",
+        "SECRET_TC_API_KEY",
+        "SECRET_TC_SIG",
+        "SECRET_POST_META",
+    ] {
+        assert!(!done_str.contains(forbidden), "leaked {forbidden}: {done_str}");
+    }
 
     let (status, stderr) = finish_child(child);
     assert!(status.success(), "stderr: {stderr}");
