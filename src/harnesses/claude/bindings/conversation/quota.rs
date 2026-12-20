@@ -2,11 +2,7 @@ use crate::core::contract::*;
 use crate::core::{Binding, Implementation, Output, Result, Target};
 use clap::Arg;
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
-use std::thread;
 use std::time::Duration;
 
 const INIT_REQUEST_ID: &str = "init-0";
@@ -113,34 +109,26 @@ fn validate_project_dir(raw: &str) -> Result<PathBuf> {
     Ok(canonical)
 }
 
+const NATIVE_ARGS: &[&str] = &[
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--no-session-persistence",
+    "--strict-mcp-config",
+    "--setting-sources",
+    "",
+    "--settings",
+    "{}",
+    "--tools",
+    "",
+];
+
 pub fn handle(args: &[String]) -> Result<Output> {
     let project = parse_args(args)?;
-    let mut cmd = Command::new(super::super::super::NAME);
-    cmd.args([
-        "-p",
-        "--input-format",
-        "stream-json",
-        "--output-format",
-        "stream-json",
-        "--verbose",
-        "--no-session-persistence",
-        "--strict-mcp-config",
-        "--setting-sources",
-        "",
-        "--settings",
-        "{}",
-        "--tools",
-        "",
-    ])
-    .env("DISABLE_AUTOUPDATER", "1")
-    .stdin(Stdio::piped())
-    .stdout(Stdio::piped())
-    .stderr(Stdio::null());
-    if let Some(dir) = &project {
-        cmd.current_dir(dir);
-    }
-
-    let raw_lines = run_get_usage(cmd, TIMEOUT)?;
+    let raw_lines = run_get_usage(project.as_deref(), TIMEOUT)?;
     let response = extract_usage_response(&raw_lines)?;
     let normalized = validate_and_project(response)?;
     Ok(Output::Json(normalized))
@@ -160,70 +148,46 @@ fn control_payload() -> String {
     format!("{init}\n{usage}\n")
 }
 
-fn read_bounded_lines<R: Read>(reader: R, max_bytes: usize) -> std::io::Result<Vec<String>> {
-    let mut limited = BufReader::new(reader.take((max_bytes + 1) as u64));
-    let mut lines = Vec::new();
-    let mut total = 0usize;
-    loop {
-        let mut line = String::new();
-        let n = limited.read_line(&mut line)?;
-        if n == 0 {
-            break;
-        }
-        total += n;
-        if total > max_bytes {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "output exceeded size limit",
-            ));
-        }
-        let trimmed = line.trim();
-        if !trimmed.is_empty() {
-            lines.push(trimmed.to_owned());
-        }
-    }
-    Ok(lines)
-}
-
-fn run_get_usage(mut cmd: Command, timeout: Duration) -> Result<Vec<String>> {
-    let mut child = cmd
-        .spawn()
-        .map_err(|_| "failed to spawn claude for get_usage")?;
-    let deadline = std::time::Instant::now() + timeout;
-    let result = (|| -> Result<Vec<String>> {
-        child
-            .stdin
-            .take()
-            .ok_or("missing child stdin")?
-            .write_all(control_payload().as_bytes())
-            .map_err(|_| "failed to send get_usage control request")?;
-        let stdout = child.stdout.take().ok_or("missing child stdout")?;
-        let (tx, rx) = mpsc::channel();
-        thread::spawn(move || {
-            let _ = tx.send(read_bounded_lines(stdout, MAX_STDOUT_BYTES));
-        });
-        let lines = rx
-            .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
-            .map_err(|_| "claude get_usage timed out")?
-            .map_err(|_| "claude get_usage output exceeded limits or was invalid")?;
-        loop {
-            if let Some(status) = child.try_wait()? {
-                if !status.success() {
-                    return Err("claude get_usage exited with non-zero status".into());
-                }
-                return Ok(lines);
+fn run_get_usage(project: Option<&Path>, timeout: Duration) -> Result<Vec<String>> {
+    let native_args: Vec<String> = NATIVE_ARGS.iter().map(|s| (*s).to_owned()).collect();
+    let payload = control_payload();
+    let mut stdout_buf = Vec::new();
+    let opts = crate::core::supervisor::SupervisorOptions {
+        current_dir: project,
+        envs: &[("DISABLE_AUTOUPDATER", "1")],
+        stdin: Some(payload.as_bytes()),
+        timeout: Some(timeout),
+    };
+    let (status, _stderr) = crate::core::supervisor::drive_supervised_with(
+        &super::super::super::PRINT_SUPERVISOR,
+        &native_args,
+        opts,
+        |chunk| {
+            if stdout_buf.len().saturating_add(chunk.len()) > MAX_STDOUT_BYTES {
+                return Err("claude get_usage output exceeded limits or was invalid".into());
             }
-            if std::time::Instant::now() >= deadline {
-                return Err("claude get_usage timed out".into());
-            }
-            thread::sleep(Duration::from_millis(10));
+            stdout_buf.extend_from_slice(chunk);
+            Ok(())
+        },
+    )
+    .map_err(|err| {
+        if err.to_string() == "timed out" {
+            Box::<dyn std::error::Error>::from("claude get_usage timed out")
+        } else {
+            err
         }
-    })();
-    if result.is_err() {
-        let _ = child.kill();
-        let _ = child.wait();
+    })?;
+    if !status.success() {
+        return Err("claude get_usage exited with non-zero status".into());
     }
-    result
+    let text = std::str::from_utf8(&stdout_buf)
+        .map_err(|_| "claude get_usage output exceeded limits or was invalid")?;
+    Ok(text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect())
 }
 
 fn extract_usage_response(lines: &[String]) -> Result<Value> {

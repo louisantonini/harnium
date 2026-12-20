@@ -2,6 +2,7 @@ use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::Path;
 use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, Instant};
@@ -10,6 +11,14 @@ use std::time::{Duration, Instant};
 pub struct SupervisorSpec {
     pub internal_arg: &'static str,
     pub program: &'static str,
+}
+
+#[derive(Default)]
+pub struct SupervisorOptions<'a> {
+    pub current_dir: Option<&'a Path>,
+    pub envs: &'a [(&'a str, &'a str)],
+    pub stdin: Option<&'a [u8]>,
+    pub timeout: Option<Duration>,
 }
 
 const TERM_GRACE: Duration = Duration::from_millis(250);
@@ -128,6 +137,17 @@ fn cloexec_pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
     Ok((r, w))
 }
 
+fn dup_fd_above_stdio(fd: OwnedFd) -> std::io::Result<OwnedFd> {
+    if fd.as_raw_fd() >= 3 {
+        return Ok(fd);
+    }
+    let new_fd = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 3) };
+    if new_fd < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(unsafe { OwnedFd::from_raw_fd(new_fd) })
+}
+
 fn stdout_is_disconnectable() -> bool {
     let mut st: libc::stat = unsafe { std::mem::zeroed() };
     if unsafe { libc::fstat(libc::STDOUT_FILENO, &mut st) } != 0 {
@@ -196,14 +216,38 @@ impl SupervisorGuard {
         }
     }
 
-    fn wait_normal(&mut self) -> std::io::Result<ExitStatus> {
-        let mut child = self
-            .child
-            .take()
-            .ok_or_else(|| std::io::Error::other("missing supervisor"))?;
-        let status = child.wait();
-        drop(self.life_w.take());
-        status
+    fn wait_normal(&mut self, deadline: Option<Instant>) -> std::io::Result<ExitStatus> {
+        let Some(dl) = deadline else {
+            let mut child = self
+                .child
+                .take()
+                .ok_or_else(|| std::io::Error::other("missing supervisor"))?;
+            let status = child.wait();
+            drop(self.life_w.take());
+            return status;
+        };
+        loop {
+            let status = {
+                let child = self
+                    .child
+                    .as_mut()
+                    .ok_or_else(|| std::io::Error::other("missing supervisor"))?;
+                child.try_wait()?
+            };
+            if let Some(status) = status {
+                self.child = None;
+                drop(self.life_w.take());
+                return Ok(status);
+            }
+            if Instant::now() >= dl {
+                let _ = self.shutdown();
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "timed out",
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 }
 
@@ -218,6 +262,15 @@ impl Drop for SupervisorGuard {
 pub fn drive_supervised(
     spec: &SupervisorSpec,
     native_args: &[String],
+    on_stdout: impl FnMut(&[u8]) -> crate::core::Result<()>,
+) -> crate::core::Result<(ExitStatus, String)> {
+    drive_supervised_with(spec, native_args, SupervisorOptions::default(), on_stdout)
+}
+
+pub fn drive_supervised_with(
+    spec: &SupervisorSpec,
+    native_args: &[String],
+    opts: SupervisorOptions<'_>,
     mut on_stdout: impl FnMut(&[u8]) -> crate::core::Result<()>,
 ) -> crate::core::Result<(ExitStatus, String)> {
     let disconnectable = stdout_is_disconnectable();
@@ -229,14 +282,48 @@ pub fn drive_supervised(
         return Err("terminated by signal".into());
     }
     let (life_r, life_w) = cloexec_pipe()?;
-    let sup = Command::new(std::env::current_exe()?)
-        .arg(spec.internal_arg)
-        .arg(std::process::id().to_string())
+    let stdin_pipe = if opts.stdin.is_some() {
+        let (r, w) = cloexec_pipe()?;
+        Some((dup_fd_above_stdio(r)?, w))
+    } else {
+        None
+    };
+
+    let mut cmd = Command::new(std::env::current_exe()?);
+    cmd.arg(spec.internal_arg);
+    if let Some((ref in_r, _)) = stdin_pipe {
+        cmd.arg(format!("--stdin-fd={}", in_r.as_raw_fd()));
+    }
+    cmd.arg(std::process::id().to_string())
         .args(native_args)
         .stdin(Stdio::from(life_r))
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+        .stderr(Stdio::piped());
+    if let Some(dir) = opts.current_dir {
+        cmd.current_dir(dir);
+    }
+    for &(key, val) in opts.envs {
+        cmd.env(key, val);
+    }
+    if let Some((ref in_r, _)) = stdin_pipe {
+        let in_r_raw = in_r.as_raw_fd();
+        // SAFETY: `fcntl(in_r_raw, F_SETFD, 0)` is async-signal-safe and clears
+        // `FD_CLOEXEC` on our dedicated read pipe end right before `exec`.
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::fcntl(in_r_raw, libc::F_SETFD, 0) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
+
+    let sup = cmd.spawn()?;
+    let stdin_writer_fd = stdin_pipe.map(|(in_r, in_w)| {
+        drop(in_r);
+        in_w
+    });
     let mut guard = SupervisorGuard {
         child: Some(sup),
         life_w: Some(life_w),
@@ -256,7 +343,18 @@ pub fn drive_supervised(
         libc::F_SETFL,
         libc::O_NONBLOCK,
     )?;
+    let stdin_writer = match (stdin_writer_fd, opts.stdin) {
+        (Some(in_w), Some(bytes)) => {
+            let owned = bytes.to_vec();
+            Some(std::thread::spawn(move || {
+                let mut file = std::fs::File::from(in_w);
+                let _ = file.write_all(&owned);
+            }))
+        }
+        _ => None,
+    };
 
+    let deadline = opts.timeout.map(|d| Instant::now() + d);
     let (mut out_eof, mut err_eof) = (false, false);
     let mut stderr_buf = Vec::new();
     let mut abort_err: Option<Box<dyn std::error::Error>> = None;
@@ -284,13 +382,32 @@ pub fn drive_supervised(
         let stdout_idx =
             disconnectable.then(|| push(libc::STDOUT_FILENO, libc::POLLERR | libc::POLLHUP));
 
-        if unsafe { libc::poll(pfds.as_mut_ptr(), n as libc::nfds_t, -1) } < 0 {
+        let poll_timeout_ms = match deadline {
+            Some(dl) => {
+                let rem = dl.saturating_duration_since(Instant::now());
+                if rem.is_zero() {
+                    abort_err = Some("timed out".into());
+                    break;
+                }
+                rem.as_millis().min(i32::MAX as u128).max(1) as libc::c_int
+            }
+            None => -1,
+        };
+        let poll_rc = unsafe { libc::poll(pfds.as_mut_ptr(), n as libc::nfds_t, poll_timeout_ms) };
+        if poll_rc < 0 {
             let err = std::io::Error::last_os_error();
             if err.kind() == std::io::ErrorKind::Interrupted {
                 continue;
             }
             abort_err = Some(err.into());
             break;
+        }
+        if poll_rc == 0 {
+            if deadline.is_some_and(|dl| Instant::now() >= dl) {
+                abort_err = Some("timed out".into());
+                break;
+            }
+            continue;
         }
         if pfds[sig_idx].revents & libc::POLLIN != 0 || SIG_RECEIVED.load(Ordering::Acquire) != 0 {
             abort_err = Some(
@@ -337,9 +454,22 @@ pub fn drive_supervised(
 
     if let Some(err) = abort_err {
         let _ = guard.shutdown();
+        if let Some(handle) = stdin_writer {
+            let _ = handle.join();
+        }
         return Err(err);
     }
-    let status = guard.wait_normal()?;
+    let status = guard.wait_normal(deadline);
+    if let Some(handle) = stdin_writer {
+        let _ = handle.join();
+    }
+    let status = status.map_err(|err| {
+        if err.kind() == std::io::ErrorKind::TimedOut {
+            Box::<dyn std::error::Error>::from("timed out")
+        } else {
+            err.into()
+        }
+    })?;
     Ok((status, String::from_utf8_lossy(&stderr_buf).into_owned()))
 }
 
@@ -798,8 +928,34 @@ pub fn maybe_run(specs: &[SupervisorSpec]) -> Option<ExitCode> {
     Some(run_supervisor(spec.program, args.collect()))
 }
 
+fn parse_stdin_fd(args: &[OsString]) -> std::result::Result<(Option<OwnedFd>, &[OsString]), ()> {
+    let Some(first) = args.first().and_then(|s| s.to_str()) else {
+        return Ok((None, args));
+    };
+    let Some(raw_fd) = first.strip_prefix("--stdin-fd=") else {
+        return Ok((None, args));
+    };
+    let fd: RawFd = raw_fd.parse().map_err(|_| ())?;
+    if fd < 3 || unsafe { libc::fcntl(fd, libc::F_GETFD) } < 0 {
+        return Err(());
+    }
+    // SAFETY: `fd` was verified open above and transferred exclusively from `drive_supervised_with`.
+    let owned = unsafe { OwnedFd::from_raw_fd(fd) };
+    set_fd_flag(
+        owned.as_raw_fd(),
+        libc::F_GETFD,
+        libc::F_SETFD,
+        libc::FD_CLOEXEC,
+    )
+    .map_err(|_| ())?;
+    Ok((Some(owned), &args[1..]))
+}
+
 fn run_supervisor(program: &str, args: Vec<OsString>) -> ExitCode {
-    let Some((ppid_raw, native_args)) = args.split_first() else {
+    let Ok((child_stdin, rest)) = parse_stdin_fd(&args) else {
+        return ExitCode::FAILURE;
+    };
+    let Some((ppid_raw, native_args)) = rest.split_first() else {
         return ExitCode::FAILURE;
     };
     let Some(ppid_str) = ppid_raw.to_str() else {
@@ -842,9 +998,13 @@ fn run_supervisor(program: &str, args: Vec<OsString>) -> ExitCode {
         return ExitCode::FAILURE;
     }
 
+    let stdin_cfg = match child_stdin {
+        Some(fd) => Stdio::from(fd),
+        None => Stdio::null(),
+    };
     let mut cmd = Command::new(program);
     cmd.args(native_args)
-        .stdin(Stdio::null())
+        .stdin(stdin_cfg)
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
     // SAFETY: `pre_exec` only calls async-signal-safe `setpgid(0, 0)`.
@@ -905,6 +1065,16 @@ mod tests {
                 run_supervisor(program, os_args(&[&wrong_ppid.to_string(), "arg", "hi"])),
                 ExitCode::FAILURE
             );
+            // Invalid or closed --stdin-fd fails closed before spawn.
+            for bad_fd in ["--stdin-fd=abc", "--stdin-fd=0", "--stdin-fd=999999"] {
+                assert_eq!(
+                    run_supervisor(
+                        program,
+                        os_args(&[bad_fd, &wrong_ppid.to_string(), "arg"])
+                    ),
+                    ExitCode::FAILURE
+                );
+            }
         }
     }
 
