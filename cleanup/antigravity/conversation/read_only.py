@@ -76,7 +76,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(read("conversation", "activity", *session, parent_id, "--limit", "1")["steps"]) == 1
     listing = read("conversation", "subagent", "list", *parent)
     assert [c["id"] for c in listing["children"]] == [child_id]
-    assert listing["children"][0]["type_name"] == "self"
+    assert listing["children"][0]["descriptor"] == {"type_name": "self", "role": "Worker"}
     child = read("conversation", "subagent", "activity", *parent, "--child", child_id)
     assert child["child"] == child_id and len(child["steps"]) == 2
     transcript = read("conversation", "subagent", "transcript", *scoped)
