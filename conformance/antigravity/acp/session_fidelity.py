@@ -5,6 +5,9 @@ MEMBERS = [
     "acp.session.fork",
     "acp.session.resume",
     "acp.session.available-commands",
+    "acp.session.model",
+    "acp.session.set-model",
+    "acp.session.mode",
 ]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -290,7 +293,76 @@ with tempfile.TemporaryDirectory() as work, _EchoGeminiServer() as srv:
     assert resume_obj["project"] == str(project)
     _assert_matches_native_session(resume_obj, native_res)
 
-    # 6. Negative scoping checks fail closed
+    # 6. acp.session.model, acp.session.set-model, acp.session.mode parity against native oracle
+    oracle_model = _open_native(env, project)
+    try:
+        _rpc_call(oracle_model, 2, "session/resume", {"sessionId": sid, "cwd": str(project), "mcpServers": []})
+        native_set_cfg, _ = _rpc_call(
+            oracle_model, 3, "session/set_config_option",
+            {"sessionId": sid, "configId": "model", "value": "gemini-4-hydrogen"},
+        )
+        native_after_model, _ = _rpc_call(
+            oracle_model, 4, "session/resume", {"sessionId": sid, "cwd": str(project), "mcpServers": []}
+        )
+    finally:
+        _close_native(oracle_model)
+
+    model_ids = [m["modelId"] for m in native_after_model["models"]["availableModels"]]
+    next_model_id = next((mid for mid in model_ids if mid != native_res["models"]["currentModelId"]), model_ids[0])
+    oracle_set_model = _open_native(env, project)
+    try:
+        _rpc_call(oracle_set_model, 2, "session/resume", {"sessionId": sid, "cwd": str(project), "mcpServers": []})
+        native_set_model, _ = _rpc_call(
+            oracle_set_model, 3, "session/set_model", {"sessionId": sid, "modelId": next_model_id}
+        )
+        native_after_set_model, _ = _rpc_call(
+            oracle_set_model, 4, "session/resume", {"sessionId": sid, "cwd": str(project), "mcpServers": []}
+        )
+    finally:
+        _close_native(oracle_set_model)
+
+    current_mode = native_res["modes"]["currentModeId"]
+    next_mode = next(m["id"] for m in native_res["modes"]["availableModes"] if m["id"] != current_mode)
+    oracle_mode = _open_native(env, project)
+    try:
+        _rpc_call(oracle_mode, 2, "session/resume", {"sessionId": sid, "cwd": str(project), "mcpServers": []})
+        native_set_mode, _ = _rpc_call(
+            oracle_mode, 3, "session/set_mode", {"sessionId": sid, "modeId": next_mode}
+        )
+        native_after_mode, _ = _rpc_call(
+            oracle_mode, 4, "session/resume", {"sessionId": sid, "cwd": str(project), "mcpServers": []}
+        )
+    finally:
+        _close_native(oracle_mode)
+
+    h_model = run(cli, "acp", "session", "model", "--project", project, "--session", sid, "--model", "gemini-4-hydrogen")
+    assert h_model["session_id"] == sid and h_model["model"] == "gemini-4-hydrogen"
+    assert h_model["method"] == "session/set_config_option" and h_model["verified"] is True
+    assert h_model["thought_level"] is not None
+    assert h_model["config_options"] == (native_after_model.get("configOptions") or native_set_cfg.get("configOptions"))
+    assert h_model["models"] == native_after_model.get("models")
+    assert h_model["modes"] == native_after_model.get("modes")
+    assert h_model["meta"] == native_set_cfg.get("_meta")
+    assert h_model["readback_meta"] == native_after_model.get("_meta")
+
+    h_set_model = run(cli, "acp", "session", "set-model", "--project", project, "--session", sid, "--model", next_model_id)
+    assert h_set_model["session_id"] == sid and h_set_model["model"] == next_model_id
+    assert h_set_model["method"] == "session/set_model" and h_set_model["verified"] is True
+    assert h_set_model["models"] == native_after_set_model.get("models")
+    assert h_set_model["modes"] == native_after_set_model.get("modes")
+    assert h_set_model["config_options"] == native_after_set_model.get("configOptions")
+    assert h_set_model["meta"] == native_set_model.get("_meta")
+    assert h_set_model["readback_meta"] == native_after_set_model.get("_meta")
+
+    h_mode = run(cli, "acp", "session", "mode", "--project", project, "--session", sid, "--expect", current_mode, "--mode", next_mode)
+    assert h_mode["session_id"] == sid and h_mode["mode"] == next_mode
+    assert h_mode["modes"] == native_after_mode.get("modes")
+    assert h_mode["models"] == native_after_mode.get("models")
+    assert h_mode["config_options"] == native_after_mode.get("configOptions")
+    assert h_mode["meta"] == native_set_mode.get("_meta")
+    assert h_mode["readback_meta"] == native_after_mode.get("_meta")
+
+    # 7. Negative scoping checks fail closed
     for bad in (
         ["acp", "session", "fork", "--project", other, "--session", sid],
         ["acp", "session", "commands", "--project", other, "--session", sid],
