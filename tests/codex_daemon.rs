@@ -303,6 +303,16 @@ fn rejects_missing_stale_non_socket_and_insecure_paths() {
         let _listener = UnixListener::bind(&stale).unwrap();
         fs::set_permissions(&stale, fs::Permissions::from_mode(0o600)).unwrap();
     }
+    // A concurrent process spawn can briefly retain the listener on macOS.
+    // Establish the stale-socket precondition before testing the client.
+    let deadline = Instant::now() + Duration::from_secs(1);
+    loop {
+        match UnixStream::connect(&stale) {
+            Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => break,
+            Ok(_) if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
+            other => panic!("expected a stale socket, got {other:?}"),
+        }
+    }
     let err = DaemonClient::connect(stale.to_str().unwrap(), Config::default())
         .err()
         .expect("stale socket must fail");
