@@ -20,6 +20,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from codex_fixture import CodexFixture  # noqa: E402
 
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
 binary = Path(sys.argv[1]).resolve(strict=True)
 trace_arg = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 
@@ -96,7 +98,7 @@ def run_pty_launch(args, *, env, cwd, expect_bytes, timeout=12.0, wait_for_exit=
         os.close(master)
 
 
-# 1. Real Codex 0.179.0 isolated PTY handoff for --resume and --fork against a seeded local session.
+# 1. Real Codex isolated PTY handoff for --resume and --fork against a seeded local session.
 with CodexFixture(default_text="seed-reply-918", model="default-local-model") as fx:
     with (fx.codex_home / "config.toml").open("a", encoding="utf-8") as fh:
         fh.write(f'\n[projects."{fx.project}"]\ntrust_level = "trusted"\n')
@@ -156,10 +158,10 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
         ],
         env=pty_env,
         cwd=fx.project,
-        expect_bytes=(b"OpenAI Codex (v0.179.0)", b"resume-seed-prompt-742"),
+        expect_bytes=(f"OpenAI Codex (v{REVISION})".encode(), b"resume-seed-prompt-742"),
     )
     assert alive_resume, clean_resume[-500:]
-    assert "OpenAI Codex (v0.179.0)" in clean_resume, clean_resume[-500:]
+    assert f"OpenAI Codex (v{REVISION})" in clean_resume, clean_resume[-500:]
     assert "resume-seed-prompt-742" in clean_resume, clean_resume[-500:]
     assert len(fx.server.requests) == 1, "resume handoff without prompt must not send a model request"
 
@@ -180,10 +182,10 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
         ],
         env=pty_env,
         cwd=fx.project,
-        expect_bytes=(b"OpenAI Codex (v0.179.0)", b"gpt-fork-probe", b"resume-seed-prompt-742"),
+        expect_bytes=(f"OpenAI Codex (v{REVISION})".encode(), b"gpt-fork-probe", b"resume-seed-prompt-742"),
     )
     assert alive_fork, clean_fork[-500:]
-    assert "OpenAI Codex (v0.179.0)" in clean_fork, clean_fork[-500:]
+    assert f"OpenAI Codex (v{REVISION})" in clean_fork, clean_fork[-500:]
     assert "gpt-fork-probe" in clean_fork, clean_fork[-500:]
     assert "resume-seed-prompt-742" in clean_fork, clean_fork[-500:]
     assert len(fx.server.requests) == 1, "fork handoff without prompt must not send a model request"
@@ -243,7 +245,7 @@ with tempfile.TemporaryDirectory() as tmp:
         f"""#!{sys.executable}
 import json, sys
 if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.179.0")
+    print("codex-cli {REVISION}")
     sys.exit(0)
 with open({str(calls)!r}, "a") as fh:
     fh.write(json.dumps(sys.argv[1:]) + "\\n")

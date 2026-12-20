@@ -277,7 +277,7 @@ class MockUsageServer:
             self._server = None
 
 
-# 1. Real Codex 0.179.0 read-only account/rateLimits/read against isolated loopback mock backend.
+# 1. Real Codex read-only account/rateLimits/read against isolated loopback mock backend.
 server = MockUsageServer().start()
 try:
     with tempfile.TemporaryDirectory(prefix="harnctl-codex-rl-") as tmp:

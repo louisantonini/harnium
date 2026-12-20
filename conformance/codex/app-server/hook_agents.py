@@ -1,4 +1,4 @@
-"""Verify Codex 0.179.0 SubagentStart and SubagentStop lifecycle observation hook registration and execution."""
+"""Verify Codex SubagentStart and SubagentStop lifecycle observation hook registration and execution."""
 
 MEMBERS = ['hooks.subagent_start.observe', 'hooks.subagent_stop.observe']
 
@@ -15,7 +15,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture
 
-EXPECTED_VERSION = "codex-cli 0.179.0"
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
+EXPECTED_VERSION = f"codex-cli {REVISION}"
 
 
 def ev_namespaced_call(call_id, namespace, name, arguments):
@@ -441,7 +443,7 @@ timeout = 5
             assert body["event"] == event_name, body
             assert body["trustStatus"] == "untrusted", body
 
-        # 7. Run real isolated Codex 0.179.0 app-server WITHOUT bypass_hook_trust and spawn both
+        # 7. Run real isolated Codex app-server WITHOUT bypass_hook_trust and spawn both
         #    a matching "worker" subagent and a non-matching "explorer" subagent.
         proc = subprocess.Popen(
             ["codex", "app-server", "--listen", "stdio://", "--strict-config"],

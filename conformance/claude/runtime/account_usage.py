@@ -1,4 +1,4 @@
-"""Disposable Claude 2.1.332 macOS PTY integration test for read-only account usage allowance inspection."""
+"""Disposable Claude macOS PTY integration test for read-only account usage allowance inspection."""
 
 MEMBERS = ['account.usage']
 
@@ -22,6 +22,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
 from fixture import harnctl
+
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
 
 requests = []
 response_mode = {"kind": "warning"}
@@ -133,7 +135,7 @@ def launch_claude(home: Path, config: Path, sock: Path, port: int, token: str):
             dict(
                 hasCompletedOnboarding=True,
                 theme="dark",
-                lastOnboardingVersion="2.1.332",
+                lastOnboardingVersion=REVISION,
                 projects={str(home): dict(hasTrustDialogAccepted=True)},
             )
         )

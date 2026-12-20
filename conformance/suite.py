@@ -89,7 +89,7 @@ def check_trace(lines, harness, namespace, reference, expected):
         raise ValueError(f"check did not exercise {sorted(missing)}")
 
 
-def execute(case, harness, binary, reference, sdk, child):
+def execute(case, harness, revision, binary, reference, sdk, child):
     with tempfile.TemporaryDirectory() as tmp:
         trace = Path(tmp) / "trace"
         trace.touch(mode=0o600)
@@ -99,6 +99,7 @@ def execute(case, harness, binary, reference, sdk, child):
         if "child" in case.requires:
             cmd.extend(child)
         env = dict(os.environ, PYTHONPATH=os.pathsep.join((str(case.path.parent.parent), str(ROOT))))
+        env["HARNCTL_TARGET_REVISION"] = revision
         env.pop("PYTHONOPTIMIZE", None)
         subprocess.run(cmd, check=True, env=env, cwd=ROOT.parent, timeout=180, stdout=sys.stderr)
         check_trace(trace.read_text().splitlines(), harness, case.namespace, reference, case.members)

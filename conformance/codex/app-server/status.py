@@ -20,6 +20,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture as fx_mod
 
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
 binary = Path(sys.argv[1]).resolve(strict=True)
 trace_arg = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 
@@ -274,7 +276,7 @@ plan = [
     },
 ]
 
-# 1. Verify against an owned temporary isolated Codex 0.179.0 local daemon + fake local Responses server.
+# 1. Verify against an owned temporary isolated Codex local daemon + fake local Responses server.
 with GatedResponsesServer(plan) as server, tempfile.TemporaryDirectory(prefix="harnctl-cxst-") as tmp:
     root = Path(tmp).resolve()
     home = root / "home"
@@ -369,7 +371,7 @@ trust_level = "trusted"
     assert missing_res.returncode != 0 and not missing_res.stdout
     assert not missing_sock.exists() and not missing_sock.is_symlink()
 
-    # Start owned temporary isolated Codex 0.179.0 daemon.
+    # Start owned temporary isolated Codex daemon.
     sock_path = sock_dir / "daemon.sock"
     daemon_proc = subprocess.Popen(
         ["codex", "app-server", "--listen", f"unix://{sock_path}"],
@@ -463,7 +465,7 @@ trust_level = "trusted"
             assert active_body["result"]["active_flags"] == []
             assert active_body["result"]["active_turn"] == {"id": turn1_id, "status": "inProgress"}
             assert active_body["result"]["latest_turn"] == {"id": turn1_id, "status": "inProgress"}
-            assert active_body["result"]["daemon"]["version"] == "0.179.0"
+            assert active_body["result"]["daemon"]["version"] == REVISION
             assert Path(active_body["result"]["daemon"]["codex_home"]).resolve() == codex_home
 
             # 1c. Release turn_gate, wait for completion, and observe idle + completed latest_turn.

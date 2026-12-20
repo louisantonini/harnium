@@ -16,6 +16,8 @@ import tempfile
 import termios
 import time
 
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
 binary = Path(sys.argv[1]).resolve(strict=True)
 trace_arg = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 
@@ -67,7 +69,7 @@ def run_pty_status(args, *, env, cwd, expect_patterns, timeout=14.0):
                 if b"\x1b[6n" in chunk:
                     os.write(master, b"\x1b[1;1R")
                 clean = ANSI_RE.sub(b"", bytes(output))
-                if stage == 0 and b"OpenAI Codex (v0.179.0)" in clean and b"Ask Codex" in clean:
+                if stage == 0 and f"OpenAI Codex (v{REVISION})".encode() in clean and b"Ask Codex" in clean:
                     stage = 1
                     stage_at = time.monotonic()
                 if stage in (1, 2, 3) and b"Session status" in clean:
@@ -109,7 +111,7 @@ def run_pty_status(args, *, env, cwd, expect_patterns, timeout=14.0):
         os.close(master)
 
 
-# 1. Real Codex 0.179.0 isolated PTY handoff and /status readback (no live model requests).
+# 1. Real Codex isolated PTY handoff and /status readback (no live model requests).
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp).resolve()
     home = root / "home"
@@ -293,7 +295,7 @@ with tempfile.TemporaryDirectory() as tmp:
         f"""#!{sys.executable}
 import json, sys
 if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.179.0")
+    print("codex-cli {REVISION}")
     sys.exit(0)
 with open({str(calls)!r}, "a") as fh:
     fh.write(json.dumps(sys.argv[1:]) + "\\n")

@@ -425,7 +425,7 @@ trust_level = "trusted"
         assert bad_res.returncode != 0 and not bad_res.stdout
     assert not missing_sock.exists() and not missing_sock.is_symlink()
 
-    # 3. Start isolated Codex 0.179.0 App Server daemon.
+    # 3. Start isolated Codex App Server daemon.
     sock_path = sock_dir / "app-server.sock"
     daemon_proc = start_daemon(sock_path, env=env, cwd=proj)
     trace_file = trace_arg if trace_arg is not None else root / "trace.jsonl"

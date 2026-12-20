@@ -1,4 +1,4 @@
-"""Disposable Claude 2.1.332 macOS PTY integration test for live reply inspection."""
+"""Disposable Claude macOS PTY integration test for live reply inspection."""
 
 MEMBERS = ['reply']
 

@@ -1,4 +1,4 @@
-"""Disposable Claude 2.1.332 macOS PTY integration test for live conversation inspection."""
+"""Disposable Claude macOS PTY integration test for live conversation inspection."""
 
 MEMBERS = ['subagents', 'turn.stream']
 

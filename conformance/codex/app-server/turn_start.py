@@ -20,6 +20,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture as fx_mod
 
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
 binary = Path(sys.argv[1]).resolve(strict=True)
 trace_arg = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 
@@ -309,7 +311,7 @@ plan = [
     },
 ]
 
-# 1. Verify against an owned temporary isolated Codex 0.179.0 local daemon + fake local Responses server.
+# 1. Verify against an owned temporary isolated Codex local daemon + fake local Responses server.
 with GatedResponsesServer(plan) as server, tempfile.TemporaryDirectory(prefix="harnctl-cxts-") as tmp:
     root = Path(tmp).resolve()
     home = root / "home"
@@ -468,7 +470,7 @@ trust_level = "trusted"
             turn1_id = p1["result"]["turn_id"]
             assert turn1_id
             assert p1["result"]["status"] == "inProgress"
-            assert p1["result"]["daemon"]["version"] == "0.179.0"
+            assert p1["result"]["daemon"]["version"] == REVISION
             assert Path(p1["result"]["daemon"]["codex_home"]).resolve() == codex_home
 
             assert driver.wait_for_turn_event("turn/started", thread_id, turn1_id) == "inProgress"

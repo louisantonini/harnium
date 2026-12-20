@@ -38,7 +38,7 @@ def assert_preset_shape(preset):
 
 
 def probe_raw_without_experimental_api(*, env, cwd):
-    """Confirm real Codex 0.179.0 rejects collaborationMode/list without experimentalApi."""
+    """Confirm real Codex rejects collaborationMode/list without experimentalApi."""
     proc = subprocess.Popen(
         ["codex", "app-server", "--listen", "stdio://"],
         cwd=cwd,
@@ -99,7 +99,7 @@ def probe_raw_without_experimental_api(*, env, cwd):
             proc.wait()
 
 
-# 1. Real Codex 0.179.0 read-only collaborationMode/list in an isolated local-only fixture.
+# 1. Real Codex read-only collaborationMode/list in an isolated local-only fixture.
 with codex_fixture.CodexFixture() as fixture:
     proj = fixture.root / "proj"
     proj_link = fixture.root / "proj-link"
@@ -182,7 +182,7 @@ with codex_fixture.CodexFixture() as fixture:
         assert parsed["meta"] == default_json["meta"]
         assert parsed["result"]["data"] == presets
 
-    # Verify experimentalApi gating is actually enforced by Codex 0.179.0.
+    # Verify experimentalApi gating is actually enforced by Codex.
     non_exp = probe_raw_without_experimental_api(env=fixture.env, cwd=proj)
     assert "error" in non_exp, non_exp
     assert non_exp["error"]["code"] == -32600, non_exp

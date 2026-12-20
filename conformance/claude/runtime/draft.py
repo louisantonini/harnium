@@ -1,4 +1,4 @@
-"""Disposable Claude 2.1.332 macOS PTY integration test for draft inspection."""
+"""Disposable Claude macOS PTY integration test for draft inspection."""
 
 MEMBERS = ['actions', 'draft', 'draft.cursor', 'draft.edit', 'draft.insert', 'prompt.hold', 'prompt.hold.backspace', 'prompt.submit', 'queue', 'turn.observe', 'turn.status']
 

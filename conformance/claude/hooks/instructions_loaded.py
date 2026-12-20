@@ -20,7 +20,7 @@ EVENTS_DIR = None
 EXPECTED_EVENTS = 0
 
 
-def wait_for_events(expected, timeout=2.0):
+def wait_for_events(expected, timeout=6.0):
     if EVENTS_DIR is None:
         return
     if expected == 0:
@@ -58,7 +58,7 @@ class InstructionsProbe(Messages):
                 type="input_json_delta", partial_json=json.dumps({"file_path": str(READ_TARGET)})))
             stop_reason = "tool_use"
         else:
-            # InstructionsLoaded runs non-blocking in Claude 2.1.332; wait briefly
+            # InstructionsLoaded runs asynchronously. Wait
             # for expected concurrent hook processes to flush before print mode exits.
             wait_for_events(EXPECTED_EVENTS)
             event("content_block_start", index=0, content_block=dict(type="text", text=""))

@@ -1,4 +1,4 @@
-"""Focused isolated Claude 2.1.332 verification for read-only cli.auth.status (logged-out fake home only)."""
+"""Focused isolated Claude verification for read-only cli.auth.status (logged-out fake home only)."""
 
 MEMBERS = ['cli.auth.status']
 
@@ -70,7 +70,7 @@ def run_test(root: Path, port: int) -> None:
             text=True,
         )
 
-    # 1. Verify bindings discovery reports cli.auth.status cleanly on 2.1.332.
+    # 1. Verify bindings discovery reports cli.auth.status cleanly.
     caps_proc = invoke("bindings")
     assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr)
     caps = json.loads(caps_proc.stdout)["result"]

@@ -1,4 +1,4 @@
-"""Disposable Claude 2.1.332 macOS PTY integration test for guarded turn cancellation."""
+"""Disposable Claude macOS PTY integration test for guarded turn cancellation."""
 
 MEMBERS = ['turn.active', 'turn.cancel']
 

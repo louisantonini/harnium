@@ -1,4 +1,4 @@
-"""Disposable Claude 2.1.332 macOS PTY integration test for interactive tool permission approval."""
+"""Disposable Claude macOS PTY integration test for interactive tool permission approval."""
 
 MEMBERS = ['approval', 'approval.resolve']
 

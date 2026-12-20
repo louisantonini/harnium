@@ -112,7 +112,7 @@ def create_multi_turn_session(env, project, prompts):
             proc.wait()
 
 
-# 1. Real Codex 0.179.0 paged turn/item snapshot recovery in an isolated fixture.
+# 1. Real Codex paged turn/item snapshot recovery in an isolated fixture.
 with codex_fixture.CodexFixture() as fixture:
     proj_a = fixture.root / "proj-a"
     proj_b = fixture.root / "proj-b"

@@ -1,4 +1,4 @@
-"""Disposable Claude 2.1.332 macOS PTY integration test for subagents.details inspection."""
+"""Disposable Claude macOS PTY integration test for subagents.details inspection."""
 
 MEMBERS = ['subagents.details']
 
@@ -380,7 +380,7 @@ def run_test(home: Path, port: int) -> None:
         assert legacy.returncode == 0, legacy.stderr
         assert json.loads(legacy.stdout)["result"] == {"running": 0, "subagents": []}
 
-        print("Claude 2.1.332 subagents.details (idle, running, completed, stable IDs, filters, privacy, negative cases) verified.")
+        print("Claude subagents.details (idle, running, completed, stable IDs, filters, privacy, negative cases) verified.")
     finally:
         subagent_release.set()
         if slave != -1:

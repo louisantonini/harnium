@@ -1,4 +1,4 @@
-"""Isolated Claude 2.1.332 verification for safe read-only cli.mcp.get."""
+"""Isolated Claude verification for safe read-only cli.mcp.get."""
 
 MEMBERS = ['cli.mcp.get']
 
@@ -84,7 +84,7 @@ def run_test(home: Path) -> None:
             )
             canary.chmod(0o700)
 
-            # Use real Claude 2.1.332 CLI in isolated home to create local, user, and project configs.
+            # Use real Claude CLI in isolated home to create local, user, and project configs.
             add_local = invoke(
                 "claude",
                 "mcp",

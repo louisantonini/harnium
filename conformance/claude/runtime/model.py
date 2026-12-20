@@ -1,4 +1,4 @@
-"""Disposable Claude 2.1.332 macOS PTY integration test for model inspection and guarded switching."""
+"""Disposable Claude macOS PTY integration test for model inspection and guarded switching."""
 
 MEMBERS = ['model', 'model.set']
 
@@ -21,6 +21,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.dont_write_bytecode = True
 from fixture import harnctl
+
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
 
 requests = []
 hold_next = threading.Event()
@@ -87,7 +89,7 @@ def launch_claude(home: Path, config: Path, sock: Path, port: int, extra_args=()
             dict(
                 hasCompletedOnboarding=True,
                 theme="dark",
-                lastOnboardingVersion="2.1.332",
+                lastOnboardingVersion=REVISION,
                 projects={str(home): dict(hasTrustDialogAccepted=True)},
             )
         )

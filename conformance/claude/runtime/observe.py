@@ -1,4 +1,4 @@
-"""Disposable Claude 2.1.332 macOS PTY integration test for live queue and subagent observation."""
+"""Disposable Claude macOS PTY integration test for live queue and subagent observation."""
 
 MEMBERS = ['queue.observe', 'subagents.observe']
 

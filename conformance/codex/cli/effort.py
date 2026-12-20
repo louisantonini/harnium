@@ -20,6 +20,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from codex_fixture import CodexFixture, DEFAULT_MODEL  # noqa: E402
 
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
 binary = Path(sys.argv[1]).resolve(strict=True)
 trace_arg = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 
@@ -99,7 +101,7 @@ def run_pty_until_request(args, *, env, cwd, server, prev_count, expect_bytes=()
         os.close(master)
 
 
-# 1. Real Codex 0.179.0 isolated PTY launch with --effort against local fake Responses endpoint.
+# 1. Real Codex isolated PTY launch with --effort against local fake Responses endpoint.
 with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
     with (fx.codex_home / "config.toml").open("a", encoding="utf-8") as fh:
         fh.write(
@@ -267,7 +269,7 @@ with tempfile.TemporaryDirectory() as tmp:
         f"""#!{sys.executable}
 import json, sys
 if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.179.0")
+    print("codex-cli {REVISION}")
     sys.exit(0)
 with open({str(calls)!r}, "a") as fh:
     fh.write(json.dumps(sys.argv[1:]) + "\\n")

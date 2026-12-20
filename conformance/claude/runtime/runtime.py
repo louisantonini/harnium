@@ -1,4 +1,4 @@
-"""Disposable Claude 2.1.332 macOS PTY integration test for read-only model choices and effort inspection."""
+"""Disposable Claude macOS PTY integration test for read-only model choices and effort inspection."""
 
 MEMBERS = ['effort', 'model.choices']
 
@@ -20,6 +20,8 @@ import time
 sys.dont_write_bytecode = True
 from fixture import harnctl
 
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
 
 def launch_and_inspect(extra_args=(), extra_env=None, settings=None, check_bindings=False):
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-rt-") as tmp:
@@ -36,7 +38,7 @@ def launch_and_inspect(extra_args=(), extra_env=None, settings=None, check_bindi
                 dict(
                     hasCompletedOnboarding=True,
                     theme="dark",
-                    lastOnboardingVersion="2.1.332",
+                    lastOnboardingVersion=REVISION,
                     projects={str(home): dict(hasTrustDialogAccepted=True)},
                 )
             )

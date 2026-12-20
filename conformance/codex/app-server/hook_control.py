@@ -1,4 +1,4 @@
-"""Verify Codex 0.179.0 PreToolUse veto and SessionEnd observation hook registration and runtime behavior."""
+"""Verify Codex PreToolUse veto and SessionEnd observation hook registration and runtime behavior."""
 
 MEMBERS = ['hooks.pre_tool_use.veto', 'hooks.session_end.observe']
 
@@ -16,7 +16,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture as fx_mod
 
-EXPECTED_VERSION = "codex-cli 0.179.0"
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
+EXPECTED_VERSION = f"codex-cli {REVISION}"
 
 
 def exec_command_events(call_id: str, cmd: str, workdir: str, response_id: str):
@@ -529,7 +531,7 @@ timeout = 5
         assert "^resume$" in config_text, config_text
         assert 'model_provider = "local_mock"' in config_text, config_text
 
-        # 4. Run real isolated Codex 0.179.0 app-server WITHOUT bypass_hook_trust.
+        # 4. Run real isolated Codex app-server WITHOUT bypass_hook_trust.
         proc = subprocess.Popen(
             ["codex", "app-server", "--listen", "stdio://", "--strict-config"],
             cwd=project,

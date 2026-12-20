@@ -20,6 +20,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture as fx_mod
 
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
 binary = Path(sys.argv[1]).resolve(strict=True)
 trace_arg = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 
@@ -284,7 +286,7 @@ plan = [
     },
 ]
 
-# 1. Verify against an owned temporary isolated Codex 0.179.0 local daemon + fake local Responses server.
+# 1. Verify against an owned temporary isolated Codex local daemon + fake local Responses server.
 with GatedResponsesServer(plan) as server, tempfile.TemporaryDirectory(prefix="harnctl-cxtd-") as tmp:
     root = Path(tmp).resolve()
     home = root / "home"
@@ -390,7 +392,7 @@ trust_level = "trusted"
         assert res.returncode != 0 and not res.stdout
     assert not missing_sock.exists() and not missing_sock.is_symlink()
 
-    # Start owned temporary isolated Codex 0.179.0 daemon.
+    # Start owned temporary isolated Codex daemon.
     sock_path = sock_dir / "daemon.sock"
     daemon_proc = subprocess.Popen(
         ["codex", "app-server", "--listen", f"unix://{sock_path}"],
@@ -494,7 +496,7 @@ trust_level = "trusted"
             )
             assert steer_payload["result"]["thread_id"] == thread_id
             assert steer_payload["result"]["turn_id"] == turn1_id
-            assert steer_payload["result"]["daemon"]["version"] == "0.179.0"
+            assert steer_payload["result"]["daemon"]["version"] == REVISION
             assert Path(steer_payload["result"]["daemon"]["codex_home"]).resolve() == codex_home
 
             # Release steer_gate -> observable effect: Codex sends follow-up Responses request containing steer_token.
@@ -571,7 +573,7 @@ trust_level = "trusted"
             assert int_payload["result"]["thread_id"] == thread_id
             assert int_payload["result"]["turn_id"] == turn2_id
             assert int_payload["result"]["terminal_status"] == "interrupted"
-            assert int_payload["result"]["daemon"]["version"] == "0.179.0"
+            assert int_payload["result"]["daemon"]["version"] == REVISION
             assert Path(int_payload["result"]["daemon"]["codex_home"]).resolve() == codex_home
 
             # Observable effect on the thread driver: turn2 completed with status "interrupted".

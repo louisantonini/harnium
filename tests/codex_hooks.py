@@ -1,4 +1,4 @@
-"""Verify native Codex 0.179.0 SessionStart invocation and UserPromptSubmit veto via stdio app-server."""
+"""Verify native Codex SessionStart invocation and UserPromptSubmit veto via stdio app-server."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -11,7 +11,8 @@ import threading
 
 sys.dont_write_bytecode = True
 
-EXPECTED_VERSION = "codex-cli 0.179.0"
+TARGET = Path(__file__).resolve().parents[1] / "inventory/codex/target.json"
+EXPECTED_VERSION = "codex-cli " + json.loads(TARGET.read_text())["revision"]
 TIMEOUT_SEC = 25
 
 

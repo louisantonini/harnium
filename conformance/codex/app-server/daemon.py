@@ -14,6 +14,8 @@ import sys
 import tempfile
 import time
 
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
 binary = Path(sys.argv[1]).resolve(strict=True)
 trace_arg = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 
@@ -125,7 +127,7 @@ class LocalDaemonWs:
         self._sock.close()
 
 
-# 1. Verify against an owned temporary isolated Codex 0.179.0 local daemon socket.
+# 1. Verify against an owned temporary isolated Codex local daemon socket.
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxd-") as tmp:
     root = Path(tmp).resolve()
     home = root / "home"
@@ -239,7 +241,7 @@ trust_level = "trusted"
         )
         assert empty_payload["result"]["threads"] == []
         assert empty_payload["result"]["next_cursor"] is None
-        assert empty_payload["result"]["daemon"]["version"] == "0.179.0"
+        assert empty_payload["result"]["daemon"]["version"] == REVISION
         assert Path(empty_payload["result"]["daemon"]["codex_home"]).resolve() == codex_home
 
         discovered = run_cli(by_home, env=env, cwd=proj)

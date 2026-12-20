@@ -29,7 +29,7 @@ def run_cli(args, *, env, cwd, timeout=30):
     )
 
 
-# 1. Real Codex 0.179.0 non-interactive exec against the isolated local fake Responses server.
+# 1. Real Codex non-interactive exec against the isolated local fake Responses server.
 with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     trace_file = trace_arg if trace_arg is not None else fx.root / "trace.jsonl"
     if not trace_file.exists():

@@ -141,7 +141,7 @@ def create_app_server_session(env, project, prompt_text):
             proc.wait()
 
 
-# Deterministic local responder that drives real Codex 0.179.0 multi_agent_v1 subagent spawning.
+# Deterministic local responder that drives real Codex multi_agent_v1 subagent spawning.
 spawned = {}
 spawned_lock = threading.Lock()
 resp_seq = 0
@@ -252,7 +252,7 @@ def subagent_responder(captured):
     return codex_fixture.text_response("unexpected-fallback", response_id=rid, item_id=f"msg_{rid}")
 
 
-# 1. Real Codex 0.179.0 subagent spawning + read-only discovery in an isolated fixture.
+# 1. Real Codex subagent spawning + read-only discovery in an isolated fixture.
 with codex_fixture.CodexFixture(
     responder=subagent_responder,
     extra_config="[agents]\nmax_depth = 2\nmax_threads = 6\n",

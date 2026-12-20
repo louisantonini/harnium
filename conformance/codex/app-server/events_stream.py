@@ -427,7 +427,7 @@ trust_level = "trusted"
     assert missing_res.returncode != 0 and not missing_res.stdout
     assert not missing_sock.exists() and not missing_sock.is_symlink()
 
-    # 2. Start real isolated Codex 0.179.0 daemon.
+    # 2. Start real isolated Codex daemon.
     sock_path = sock_dir / "daemon.sock"
     daemon_proc = subprocess.Popen(
         ["codex", "app-server", "--listen", f"unix://{sock_path}"],

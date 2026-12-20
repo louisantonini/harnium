@@ -1,4 +1,4 @@
-"""Reusable isolated Codex 0.179.0 test environment and local fake Responses endpoint."""
+"""Reusable isolated Codex test environment and local fake Responses endpoint."""
 from dataclasses import dataclass
 import gzip
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,12 +10,13 @@ import sys
 import tempfile
 import threading
 
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
 try:
     from compression import zstd as _zstd
 except ImportError:  # pragma: no cover - Python < 3.14 fallback
     _zstd = None
 
-TARGET_VERSION = "0.179.0"
 DEFAULT_MODEL = "gpt-5.4"
 
 
@@ -489,7 +490,7 @@ def validate():
     with CodexFixture(default_text="local-codex-ok") as fx:
         version = fx.run("--version")
         assert version.returncode == 0, (version.returncode, version.stderr, version.stdout)
-        assert TARGET_VERSION in version.stdout, version.stdout
+        assert REVISION in version.stdout, version.stdout
 
         # 1. Plain `codex exec` with last-message capture and strict config validation.
         last_message = fx.root / "last-message.txt"
@@ -536,7 +537,7 @@ def validate():
         assert "authorization" not in req2.headers, req2.headers
         assert not (fx.codex_home / "auth.json").exists()
 
-    print(f"Codex {TARGET_VERSION} isolated fixture verified (2 local Responses exec roundtrips, 0 unexpected requests).")
+    print(f"Codex {REVISION} isolated fixture verified (2 local Responses exec roundtrips, 0 unexpected requests).")
 
 
 if __name__ == "__main__":

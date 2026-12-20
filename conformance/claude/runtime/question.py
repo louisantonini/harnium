@@ -1,4 +1,4 @@
-"""Disposable Claude 2.1.332 macOS PTY integration test for AskUserQuestion inspection and answering."""
+"""Disposable Claude macOS PTY integration test for AskUserQuestion inspection and answering."""
 
 MEMBERS = ['question', 'question.answer']
 

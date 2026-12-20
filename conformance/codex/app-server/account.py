@@ -12,6 +12,8 @@ import sys
 import tempfile
 import threading
 
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
 binary = Path(sys.argv[1]).resolve(strict=True)
 trace_arg = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 
@@ -169,7 +171,7 @@ stream_max_retries = 0
     )
 
 
-# 1. Real Codex 0.179.0 account/read in disposable isolated CODEX_HOME with zero network traffic.
+# 1. Real Codex account/read in disposable isolated CODEX_HOME with zero network traffic.
 with NoTrafficSpy() as spy, tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp).resolve()
     home = root / "home"
@@ -330,7 +332,7 @@ with NoTrafficSpy() as spy, tempfile.TemporaryDirectory() as tmp:
     assert parsed_local["meta"] in lines
 
 
-# 2. Controlled mock codex 0.179.0 app-server verifying refreshToken=false and strict sanitisation.
+# 2. Controlled mock codex app-server verifying refreshToken=false and strict sanitisation.
 with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp).resolve()
     proj = work / "proj"
@@ -342,7 +344,7 @@ with tempfile.TemporaryDirectory() as tmp:
         f"""#!{sys.executable}
 import json, pathlib, sys
 if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.179.0")
+    print("codex-cli {REVISION}")
     sys.exit(0)
 if sys.argv[1:] != ["app-server", "--listen", "stdio://"]:
     sys.exit(98)
@@ -354,7 +356,7 @@ for line in sys.stdin:
         print(json.dumps({{
             "id": msg["id"],
             "result": {{
-                "userAgent": "codex/0.179.0",
+                "userAgent": "codex/{REVISION}",
                 "codexHome": {str(work)!r},
                 "platformFamily": "unix",
                 "platformOs": "macos"

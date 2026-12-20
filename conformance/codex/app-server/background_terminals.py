@@ -1,7 +1,7 @@
 """Scoped Codex background terminals list verification over an owned temporary isolated daemon.
 
 Verifies `session.thread.background_terminals.list` read-only against a loaded thread on an
-isolated Codex 0.179.0 App Server daemon socket without starting or stopping real terminals.
+isolated Codex App Server daemon socket without starting or stopping real terminals.
 """
 
 MEMBERS = ['session.thread.background_terminals.list']
@@ -17,6 +17,8 @@ import subprocess
 import sys
 import tempfile
 import time
+
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
 
 binary = Path(sys.argv[1]).resolve(strict=True)
 trace_arg = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
@@ -220,7 +222,7 @@ trust_level = "trusted"
     assert missing_res.returncode != 0 and not missing_res.stdout
     assert not missing_sock.exists() and not missing_sock.is_symlink()
 
-    # 4. Launch an owned temporary isolated Codex 0.179.0 App Server daemon on a private Unix socket.
+    # 4. Launch an owned temporary isolated Codex App Server daemon on a private Unix socket.
     sock_path = sock_dir / "app-server.sock"
     daemon_proc = subprocess.Popen(
         ["codex", "app-server", "--listen", f"unix://{sock_path}"],
@@ -283,7 +285,7 @@ trust_level = "trusted"
         assert payload["result"]["thread_id"] == loaded_tid
         assert payload["result"]["terminals"] == []
         assert payload["result"]["next_cursor"] is None
-        assert payload["result"]["daemon"]["version"] == "0.179.0"
+        assert payload["result"]["daemon"]["version"] == REVISION
         assert Path(payload["result"]["daemon"]["codex_home"]).resolve() == codex_home
 
         # 4b. Explicit pagination flags (--limit, --cursor) succeed on the loaded thread.

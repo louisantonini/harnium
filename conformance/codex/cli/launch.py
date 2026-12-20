@@ -16,6 +16,8 @@ import tempfile
 import termios
 import time
 
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
 binary = Path(sys.argv[1]).resolve(strict=True)
 trace_arg = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 
@@ -201,8 +203,8 @@ trust_level = "trusted"
 
     res = payload["result"]
     assert res["harness"] == "codex"
-    assert res["installed_version"] == "0.179.0"
-    assert res["reference_version"] == "0.179.0"
+    assert res["installed_version"] == REVISION
+    assert res["reference_version"] == REVISION
     assert res["version_match"] is True
     assert res["counts"] == {"commands": len(res["commands"]), "implemented": sum(map(len, res["interfaces"].values()))}
     for path, key in res["commands"].items():
@@ -240,11 +242,11 @@ trust_level = "trusted"
         ["codex", f"--trace={trace_file}", "cli", "launch", "--", "--no-daemon", "--no-alt-screen"],
         env=env,
         cwd=proj,
-        expect_bytes=(b"OpenAI Codex (v0.179.0)", b"default-local-model"),
+        expect_bytes=(f"OpenAI Codex (v{REVISION})".encode(), b"default-local-model"),
         type_after=b"lavender",
     )
     assert alive, clean[-300:]
-    assert "OpenAI Codex (v0.179.0)" in clean, clean[-300:]
+    assert f"OpenAI Codex (v{REVISION})" in clean, clean[-300:]
     assert "default-local-model" in clean, clean[-300:]
     assert "lavender" in clean, clean[-300:]
 
@@ -263,10 +265,10 @@ trust_level = "trusted"
         ],
         env=env,
         cwd=proj,
-        expect_bytes=(b"OpenAI Codex (v0.179.0)", b"gpt-local-probe"),
+        expect_bytes=(f"OpenAI Codex (v{REVISION})".encode(), b"gpt-local-probe"),
     )
     assert alive_model, clean_model[-300:]
-    assert "OpenAI Codex (v0.179.0)" in clean_model, clean_model[-300:]
+    assert f"OpenAI Codex (v{REVISION})" in clean_model, clean_model[-300:]
     assert "gpt-local-probe" in clean_model, clean_model[-300:]
 
     lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]

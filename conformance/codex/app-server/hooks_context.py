@@ -1,4 +1,4 @@
-"""Verify Codex 0.179.0 SessionStart and UserPromptSubmit context-injection hook registration and delivery."""
+"""Verify Codex SessionStart and UserPromptSubmit context-injection hook registration and delivery."""
 
 MEMBERS = ['hooks.session_start.inject_context', 'hooks.user_prompt_submit.inject_context']
 
@@ -12,9 +12,11 @@ import sys
 import tempfile
 import threading
 
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
 sys.dont_write_bytecode = True
 
-EXPECTED_VERSION = "codex-cli 0.179.0"
+EXPECTED_VERSION = f"codex-cli {REVISION}"
 
 
 def write_hook_scripts(codex_home, project):
@@ -316,7 +318,7 @@ timeout = 5
     assert untrusted_res["trustStatus"] == "untrusted", untrusted_res
     assert untrusted_res["key"] != ups_res["key"], (untrusted_res, ups_res)
 
-    # 5. Start real isolated Codex 0.179.0 app-server WITHOUT bypass_hook_trust and verify
+    # 5. Start real isolated Codex app-server WITHOUT bypass_hook_trust and verify
     #    both trusted hooks fire and deliver additionalContext to the local mock Responses endpoint,
     #    while the untrusted hook does NOT run.
     proc = subprocess.Popen(

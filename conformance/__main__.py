@@ -62,7 +62,7 @@ def main():
             print(f"{case.name} skipped, requires {missing}", file=sys.stderr)
             return "skipped"
         try:
-            execute(case, harness, binary, caps["interfaces"].get(case.namespace, {}), sdk, child)
+            execute(case, harness, target["revision"], binary, caps["interfaces"].get(case.namespace, {}), sdk, child)
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
             print(f"{case.name} failed: {error}", file=sys.stderr)
             return "failed"

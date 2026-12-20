@@ -138,7 +138,7 @@ def create_exec_session(fixture, project, prompt_text):
     raise AssertionError(f"codex exec did not emit thread.started: {proc.stdout}")
 
 
-# 1. Real Codex 0.179.0 persisted session list & read in an isolated fixture.
+# 1. Real Codex persisted session list & read in an isolated fixture.
 with codex_fixture.CodexFixture() as fixture:
     proj_a = fixture.root / "proj-a"
     proj_b = fixture.root / "proj-b"

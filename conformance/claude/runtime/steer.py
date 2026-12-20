@@ -1,4 +1,4 @@
-"""Disposable Claude 2.1.332 macOS PTY integration test for true active-turn steering without interrupt/restart."""
+"""Disposable Claude macOS PTY integration test for true active-turn steering without interrupt/restart."""
 
 MEMBERS = ['turn.steer']
 

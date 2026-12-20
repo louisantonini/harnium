@@ -10,6 +10,8 @@ import sys
 import tempfile
 from handoff import acp, terminal
 
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
 binary = Path(sys.argv[1]).resolve()
 cli = [binary, "antigravity", *([f"--trace={Path(sys.argv[2]).resolve()}"] if len(sys.argv) > 2 else [])]
 with tempfile.TemporaryDirectory() as home:
@@ -19,7 +21,7 @@ with tempfile.TemporaryDirectory() as home:
         return subprocess.run([*cli, *args], env=env, cwd=home, capture_output=True, timeout=15)
 
     caps = json.loads(invoke("bindings").stdout)["result"]
-    assert caps["version_match"] and caps["installed_version"] == "1.5.31"
+    assert caps["version_match"] and caps["installed_version"] == REVISION
     assert set(caps["counts"]) == {"commands", "implemented"}
     assert caps["counts"]["commands"] == len(caps["commands"])
     assert caps["counts"]["implemented"] == sum(map(len, caps["interfaces"].values()))

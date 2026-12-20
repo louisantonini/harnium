@@ -1,4 +1,4 @@
-"""Verify Codex 0.179.0 PreCompact hook registration, trust gating, observation, and veto over isolated stdio app-server."""
+"""Verify Codex PreCompact hook registration, trust gating, observation, and veto over isolated stdio app-server."""
 
 MEMBERS = ['hooks.pre_compact.veto']
 
@@ -12,9 +12,11 @@ import sys
 import tempfile
 import threading
 
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
 sys.dont_write_bytecode = True
 
-EXPECTED_VERSION = "codex-cli 0.179.0"
+EXPECTED_VERSION = f"codex-cli {REVISION}"
 
 
 def write_hook_scripts(codex_home, project):
@@ -338,7 +340,7 @@ timeout = 5
     assert untrusted_res["trustStatus"] == "untrusted", untrusted_res
     assert untrusted_res["key"] != pc_res["key"], (untrusted_res, pc_res)
 
-    # 5. Start real isolated Codex 0.179.0 app-server WITHOUT bypass_hook_trust and verify:
+    # 5. Start real isolated Codex app-server WITHOUT bypass_hook_trust and verify:
     #    (a) Veto mode (`continue: false`) stops compaction before calling mock Responses endpoint
     #    (b) Allow mode (plain stdout) observes trigger and completes compaction
     #    (c) Non-matching (^auto$) and untrusted hooks do NOT execute

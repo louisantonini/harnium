@@ -20,6 +20,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex_fixture as fx_mod
 
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
 binary = Path(sys.argv[1]).resolve(strict=True)
 trace_arg = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 
@@ -346,7 +348,7 @@ plan = [
     },
 ]
 
-# 1. Verify against an owned temporary isolated Codex 0.179.0 local daemon + fake local Responses server.
+# 1. Verify against an owned temporary isolated Codex local daemon + fake local Responses server.
 with GatedResponsesServer(plan) as server, tempfile.TemporaryDirectory(prefix="harnctl-cxcp-") as tmp:
     root = Path(tmp).resolve()
     home = root / "home"
@@ -542,7 +544,7 @@ trust_level = "trusted"
             assert payload["result"]["thread_id"] == thread_id
             assert payload["result"]["status"] == "dispatched"
             assert payload["result"]["completed"] is False
-            assert payload["result"]["daemon"]["version"] == "0.179.0"
+            assert payload["result"]["daemon"]["version"] == REVISION
             assert Path(payload["result"]["daemon"]["codex_home"]).resolve() == codex_home
 
             # Confirm dispatch returned BEFORE async compaction finished.

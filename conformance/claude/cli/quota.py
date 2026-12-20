@@ -1,4 +1,4 @@
-"""Isolated Claude 2.1.332 verification for read-only quota retrieval via get_usage control request."""
+"""Isolated Claude verification for read-only quota retrieval via get_usage control request."""
 
 MEMBERS = ['usage']
 
@@ -298,7 +298,7 @@ def verify_fail_closed_responses(root: Path) -> None:
 import json, os, sys
 mode = os.environ.get("MOCK_QUOTA_MODE", "error")
 if sys.argv[1:] == ["--version"]:
-    print("2.1.332 (Claude Code)")
+    print("0.0.0 (Claude Code)")
     sys.exit(0)
 print(json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": "init-0", "response": {}}}))
 if mode == "inconsistent":
@@ -353,7 +353,7 @@ def main() -> None:
         verify_real_cli(root)
         verify_fail_closed_responses(root)
     print(
-        "Claude 2.1.332 get_usage quota read verified: real sandboxed plan windows, "
+        "Claude get_usage quota read verified: real sandboxed plan windows, "
         "no-plan read, input/output safeguards, and fail-closed checks."
     )
 

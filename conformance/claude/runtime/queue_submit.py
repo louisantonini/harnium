@@ -1,4 +1,4 @@
-"""Disposable Claude 2.1.332 macOS PTY integration test for guarded queue submission while busy."""
+"""Disposable Claude macOS PTY integration test for guarded queue submission while busy."""
 
 MEMBERS = ['prompt.queue']
 

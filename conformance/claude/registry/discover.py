@@ -1,4 +1,4 @@
-"""Focused isolated Claude 2.1.332 integration test for interactive session discovery."""
+"""Focused isolated Claude integration test for interactive session discovery."""
 
 MEMBERS = ['session.discover']
 

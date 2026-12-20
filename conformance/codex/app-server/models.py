@@ -47,7 +47,7 @@ def assert_model_shape(model, *, allow_hidden):
         assert isinstance(effort["description"], str)
 
 
-# 1. Real Codex 0.179.0 read-only model/list in an isolated local-only provider fixture.
+# 1. Real Codex read-only model/list in an isolated local-only provider fixture.
 extra_provider = """
 [model_providers.local_alt]
 name = "Local Alternate Provider"

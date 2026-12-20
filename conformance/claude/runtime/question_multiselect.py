@@ -1,4 +1,4 @@
-"""Disposable Claude 2.1.332 macOS PTY integration test for multi-select AskUserQuestion answering."""
+"""Disposable Claude macOS PTY integration test for multi-select AskUserQuestion answering."""
 
 MEMBERS = ['question.answer-multi']
 

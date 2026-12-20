@@ -9,6 +9,8 @@ import subprocess
 import time
 import threading
 
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
+
 
 @contextmanager
 def acp(cli, env, home):
@@ -22,7 +24,7 @@ def acp(cli, env, home):
             assert select.select([proc.stdout], [], [], 10)[0]
             response = json.loads(proc.stdout.readline())
             assert response["id"] == 1
-            assert response["result"]["agentInfo"]["version"] == "1.5.31"
+            assert response["result"]["agentInfo"]["version"] == REVISION
             yield proc
         finally:
             proc.kill()

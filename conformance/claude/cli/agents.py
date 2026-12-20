@@ -1,4 +1,4 @@
-"""Scoped isolated Claude 2.1.332 verification for read-only cli.agents list."""
+"""Scoped isolated Claude verification for read-only cli.agents list."""
 
 MEMBERS = ['cli.agents']
 
