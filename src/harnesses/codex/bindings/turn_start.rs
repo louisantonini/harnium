@@ -80,7 +80,7 @@ pub const BINDINGS: &[Binding] = &[
     TURN_START.input(
         "protocol.turn.start.skill",
         "skill",
-        "Request a skill by name and absolute path alongside the turn text",
+        "Request a skill by name and absolute path. Acceptance alone does not establish delivery of the skill body.",
         "client->server turn/start · app-server-protocol/src/protocol/v2/turn.rs#UserInput::Skill",
     ),
 ];

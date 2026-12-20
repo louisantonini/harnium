@@ -57,6 +57,7 @@ Each case declares binding IDs in `MEMBERS` or native event IDs in `EVENTS`. Eve
 Report inventory size, implemented bindings, members with checks and passing members independently.
 A member passes when every selected check for it passes against the target revision in the current run.
 Conformance exercises the real interface under test. Dependencies behind that interface may use controlled fixtures.
+For context inputs, distinguish what the caller offered, what reached the model request and what the response explicitly used. Marker recovery provides indirect evidence of delivery.
 
 ## Software tests
 

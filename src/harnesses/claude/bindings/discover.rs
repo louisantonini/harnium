@@ -103,7 +103,7 @@ fn terminate(args: &[String]) -> Result<Output> {
 
 pub const DISCOVER: Binding = Binding::new(
     "session.discover",
-    "[--project DIR] [--socket PATH]  Discover live interactive Claude sessions from provider registry metadata",
+    "[--project DIR] [--socket PATH]  Discover registered Claude processes. Status applies to one process. Several processes may share a session ID.",
     "<CLAUDE_CONFIG_DIR>/sessions/*.json · opt-in inspector socket",
     &Implementation {
         id: "sessions-registry",

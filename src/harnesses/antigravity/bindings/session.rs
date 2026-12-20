@@ -39,7 +39,7 @@ pub const BINDINGS: &[Binding] = &[
     super::launch::LAUNCH.input(
         "session.resume",
         "resume",
-        "Resume a previous conversation by ID",
+        "Resume by ID in a new client. Concurrent clients can overwrite intervening turns.",
         "agy --help · --conversation / --resume / -r",
     ),
 ];

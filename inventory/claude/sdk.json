@@ -185,7 +185,7 @@
   },
   "skills.reload": {
     "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.reloadSkills · /reload-skills",
-    "description": "Refresh available skills from disk"
+    "description": "Refresh skills from disk on the caller’s running Query. A session ID alone is insufficient."
   },
   "styles.reload": {
     "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.reloadOutputStyles",

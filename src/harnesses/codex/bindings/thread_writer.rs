@@ -27,7 +27,7 @@ fn arguments() -> Vec<Arg> {
 
 pub const OWNER: Binding = Binding::new(
     "thread.writer.owner",
-    "Identify processes holding an open thread writer lock file. The holder may be an embedded terminal process or a shared daemon serving multiple threads.",
+    "Identify processes holding an open thread writer lock file. The holder may be an embedded terminal process or a shared daemon serving multiple threads. Ownership does not identify the foreground thread.",
     "macOS lsof · <CODEX_HOME>/thread-writer-locks/<thread-id>.lock",
     &Implementation {
         id: "local-process",

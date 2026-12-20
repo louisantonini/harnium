@@ -106,7 +106,7 @@ pub const CONTROLS: &[Binding] = &[
     ),
     control!("cli.model", "model", "Select the initial model"),
     control!("cli.effort", "effort", "Set initial effort"),
-    control!("cli.resume", "resume", "Resume by explicit session ID"),
+    control!("cli.resume", "resume", "Resume by explicit session ID. Independent clients can create divergent branches in the same transcript."),
     control!(
         "cli.fork",
         "fork-session",

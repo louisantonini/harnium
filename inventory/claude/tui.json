@@ -235,6 +235,10 @@
     "source": "/release-notes",
     "description": "Display release notes"
   },
+  "interactive.command.reload-skills": {
+    "source": "/reload-skills",
+    "description": "Refresh skills from disk in the current interactive client"
+  },
   "interactive.command.remote-control": {
     "source": "/remote-control /rc",
     "description": "Connect or disconnect remote access to the current session"

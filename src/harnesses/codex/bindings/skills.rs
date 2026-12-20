@@ -45,7 +45,7 @@ fn list_args() -> Vec<Arg> {
 
 pub const BINDINGS: &[Binding] = &[Binding::new(
     "protocol.skills.list",
-    "List discovered skills for an explicit project directory",
+    "List project skills on a separate App Server. Forced discovery refreshes only that server.",
     "client->server skills/list · app-server-protocol/src/protocol/common.rs#ClientRequest::SkillsList",
     APP_SERVER_LIST,
 )

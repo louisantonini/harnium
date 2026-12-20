@@ -117,7 +117,7 @@ pub const BINDINGS: &[Binding] = &[
     }),
     Binding::new(
         "acp.session.load",
-        "Load a session by ID and replay conversation updates",
+        "Replay stored updates by ID. Replay fails if the notification buffer overflows. Use session list for discovery.",
         "agy acp · session/load · session/update",
         &stdio(load),
     )
@@ -151,7 +151,7 @@ pub const BINDINGS: &[Binding] = &[
     TURN_START.input(
         "acp.session.resume",
         "session",
-        "Resume a session by ID without replaying history",
+        "Resume saved state on a new connection without replay. Other clients can overwrite intervening turns.",
         "agy acp · initialize.agentCapabilities.sessionCapabilities.resume",
     ),
     Binding::new(
@@ -274,7 +274,7 @@ pub const BINDINGS: &[Binding] = &[
     TURN_START.input(
         "acp.turn.prompt.embedded-context",
         "context",
-        "Attach embedded text resources to an ACP prompt",
+        "Attach text resources to this prompt when the server advertises embeddedContext. Persistence across resume is unverified.",
         "agy acp · initialize.agentCapabilities.promptCapabilities.embeddedContext · session/prompt",
     ),
     TURN_EVENTS.input(

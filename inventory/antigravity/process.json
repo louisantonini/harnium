@@ -1,10 +1,10 @@
 {
   "instance.terminal.list": {
     "source": "macOS ps uid/tty/comm and lsof cwd plus open antigravity-cli/presence/<UUID>.lock files",
-    "description": "List same-user AGY processes in the exact working directory and conversation IDs observed on open presence files (macOS)"
+    "description": "List same-user AGY processes in the exact working directory and IDs from open presence files (macOS). Some clients have no presence file."
   },
   "instance.terminate": {
     "source": "POSIX SIGTERM · AGY terminal presence and recorded conversation step",
-    "description": "Request exit of one confirmed idle AGY terminal by project, conversation, PID, tty and completed step"
+    "description": "Request exit by project, conversation, PID, tty and completed step. The caller must verify live inactivity."
   }
 }

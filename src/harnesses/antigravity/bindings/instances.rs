@@ -19,7 +19,7 @@ use crate::harnesses::terminate as signal;
 
 pub const TERMINATE: Binding = Binding::new(
  "instance.terminate",
- "Request exit of one confirmed idle AGY terminal by project, conversation, PID, tty and completed step",
+ "Request exit by project, conversation, PID, tty and completed step. The caller must verify live inactivity.",
  "POSIX SIGTERM · AGY terminal presence and recorded conversation step",
  &Implementation { id:"process-signal",mechanism:crate::core::Mechanism::ProcessSignal,custom:true,target:Target::Library(terminate) },
 ).bind(Contract{
@@ -62,7 +62,7 @@ fn terminate(m: &clap::ArgMatches) -> Result<Output> {
 
 pub const DISCOVER: Binding = Binding::new(
     "instance.terminal.list",
-    "List same-user AGY processes in the exact working directory and conversation IDs observed on open presence files (macOS)",
+    "List same-user AGY processes in the exact working directory and IDs from open presence files (macOS). Some clients have no presence file.",
     "macOS ps uid/tty/comm and lsof cwd plus open antigravity-cli/presence/<UUID>.lock files",
     &Implementation {
         id: "terminal-process",
