@@ -1,4 +1,4 @@
-"""Cleanup check for Codex CLI exec, instructions, and exec resume: no residue, no collateral peer mutation, clean recovery after abrupt termination."""
+"""Cleanup check for Codex CLI exec, instructions, and exec resume: positive outcomes, no residue, no collateral peer mutation, clean recovery after abrupt termination."""
 
 MEMBERS = [
     "launch.exec",
@@ -13,7 +13,7 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
-import time
+import threading
 
 sys.dont_write_bytecode = True
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -47,7 +47,18 @@ def rollout_files(codex_home: Path) -> dict[Path, bytes]:
     return files
 
 
-with fx_mod.CodexFixture(default_text="cx-cli-exec-ok") as fx:
+kill_arrived = threading.Event()
+kill_release = threading.Event()
+
+
+def responder(req):
+    if "abrupt-kill-probe" in req.input_texts(role="user"):
+        kill_arrived.set()
+        kill_release.wait(timeout=15.0)
+    return fx_mod.text_response("cx-cli-exec-ok")
+
+
+with fx_mod.CodexFixture(responder=responder, default_text="cx-cli-exec-ok") as fx:
     trace_file = trace_arg if trace_arg is not None else fx.root / "trace.jsonl"
     if not trace_file.exists():
         trace_file.touch(mode=0o600)
@@ -55,7 +66,7 @@ with fx_mod.CodexFixture(default_text="cx-cli-exec-ok") as fx:
     config_before = (fx.codex_home / "config.toml").read_bytes()
     proj_before = set(fx.project.rglob("*"))
 
-    # 1. Ephemeral launch.exec leaves no session rollout files and no project files.
+    # 1. Ephemeral launch.exec verifies positive completion and leaves no rollout/project/config residue.
     res_eph = run_cli(
         [
             "codex",
@@ -73,14 +84,25 @@ with fx_mod.CodexFixture(default_text="cx-cli-exec-ok") as fx:
         cwd=fx.project,
     )
     assert res_eph.returncode == 0, res_eph.stderr
+    eph_doc = json.loads(res_eph.stdout)
+    assert eph_doc["meta"] == {
+        "harness": "codex",
+        "namespace": "cli",
+        "binding": "launch.exec",
+        "implementation": "cli",
+        "outcome": "dispatched",
+    }, eph_doc["meta"]
+    assert eph_doc["result"]["status"] == "completed", eph_doc["result"]
+    assert eph_doc["result"]["text"] == "cx-cli-exec-ok", eph_doc["result"]
     assert rollout_files(fx.codex_home) == {}, f"ephemeral exec left rollouts: {rollout_files(fx.codex_home).keys()}"
     assert set(fx.project.rglob("*")) == proj_before
     assert (fx.codex_home / "config.toml").read_bytes() == config_before
 
-    # 2. Instructions and instructions-file leave no temp/config residue and do not leak to subsequent exec.
+    # 2. Instructions and instructions-file take positive effect, leave no residue, and do not leak.
     instr_file = fx.root / "custom_instr.txt"
     instr_file.write_text("UNIQUE_CLEANUP_FILE_INSTR_MARKER")
 
+    req_before_instr = len(fx.server.requests)
     res_instr = run_cli(
         [
             "codex",
@@ -98,7 +120,15 @@ with fx_mod.CodexFixture(default_text="cx-cli-exec-ok") as fx:
         cwd=fx.project,
     )
     assert res_instr.returncode == 0, res_instr.stderr
+    instr_doc = json.loads(res_instr.stdout)
+    assert instr_doc["result"]["status"] == "completed", instr_doc["result"]
+    assert any(
+        "UNIQUE_CLEANUP_INLINE_INSTR_MARKER" in text
+        for req in fx.server.requests[req_before_instr:]
+        for text in req.input_texts(role="developer")
+    ), "inline instructions marker did not reach local Responses server"
 
+    req_before_instr_file = len(fx.server.requests)
     res_instr_file = run_cli(
         [
             "codex",
@@ -116,15 +146,21 @@ with fx_mod.CodexFixture(default_text="cx-cli-exec-ok") as fx:
         cwd=fx.project,
     )
     assert res_instr_file.returncode == 0, res_instr_file.stderr
+    instr_file_doc = json.loads(res_instr_file.stdout)
+    assert instr_file_doc["result"]["status"] == "completed", instr_file_doc["result"]
+    assert any(
+        "UNIQUE_CLEANUP_FILE_INSTR_MARKER" in text
+        for req in fx.server.requests[req_before_instr_file:]
+        for text in req.input_texts(role="developer")
+    ), "instructions-file marker did not reach local Responses server"
     assert (fx.codex_home / "config.toml").read_bytes() == config_before
     assert rollout_files(fx.codex_home) == {}
 
-    # Subsequent exec without instructions must not receive previous instruction markers.
+    # Subsequent plain exec (untraced probe) must not receive previous instruction markers.
     req_count_before = len(fx.server.requests)
     res_plain = run_cli(
         [
             "codex",
-            f"--trace={trace_file}",
             "cli",
             "exec",
             "--ephemeral",
@@ -136,47 +172,33 @@ with fx_mod.CodexFixture(default_text="cx-cli-exec-ok") as fx:
         cwd=fx.project,
     )
     assert res_plain.returncode == 0, res_plain.stderr
+    assert json.loads(res_plain.stdout)["result"]["status"] == "completed"
     plain_reqs = str(fx.server.requests[req_count_before:])
     assert "UNIQUE_CLEANUP_INLINE_INSTR_MARKER" not in plain_reqs
     assert "UNIQUE_CLEANUP_FILE_INSTR_MARKER" not in plain_reqs
 
-    # 3. Persistent peer and target threads: exec.control.resume must not mutate peer rollout.
-    res_peer = run_cli(
-        [
-            "codex",
-            f"--trace={trace_file}",
-            "cli",
-            "exec",
-            "--skip-git-repo-check",
-            "--strict-config",
-            "peer-thread-init",
-        ],
-        env=fx.env,
-        cwd=fx.project,
-    )
+    # 3. Seed persistent peer and target threads via untraced native exec; exec.control.resume must not mutate peer rollout.
+    res_peer = fx.exec("peer-thread-init", ephemeral=False, json_output=True)
     assert res_peer.returncode == 0, res_peer.stderr
-    peer_tid = json.loads(res_peer.stdout)["result"]["thread_id"]
+    peer_tid, = [
+        json.loads(line)["thread_id"]
+        for line in res_peer.stdout.splitlines()
+        if line.strip() and json.loads(line).get("type") == "thread.started"
+    ]
     rollouts_after_peer = rollout_files(fx.codex_home)
     peer_rollouts = {k: v for k, v in rollouts_after_peer.items() if peer_tid in str(k)}
     assert peer_rollouts, f"expected peer rollout for {peer_tid}"
 
-    res_target = run_cli(
-        [
-            "codex",
-            f"--trace={trace_file}",
-            "cli",
-            "exec",
-            "--skip-git-repo-check",
-            "--strict-config",
-            "target-thread-init",
-        ],
-        env=fx.env,
-        cwd=fx.project,
-    )
+    res_target = fx.exec("target-thread-init", ephemeral=False, json_output=True)
     assert res_target.returncode == 0, res_target.stderr
-    target_tid = json.loads(res_target.stdout)["result"]["thread_id"]
+    target_tid, = [
+        json.loads(line)["thread_id"]
+        for line in res_target.stdout.splitlines()
+        if line.strip() and json.loads(line).get("type") == "thread.started"
+    ]
     assert target_tid != peer_tid
 
+    req_before_resume = len(fx.server.requests)
     res_resume = run_cli(
         [
             "codex",
@@ -193,18 +215,34 @@ with fx_mod.CodexFixture(default_text="cx-cli-exec-ok") as fx:
         cwd=fx.project,
     )
     assert res_resume.returncode == 0, res_resume.stderr
-    assert json.loads(res_resume.stdout)["result"]["thread_id"] == target_tid
+    resume_doc = json.loads(res_resume.stdout)
+    assert resume_doc["meta"] == {
+        "harness": "codex",
+        "namespace": "cli",
+        "binding": "launch.exec",
+        "implementation": "cli",
+        "outcome": "dispatched",
+    }, resume_doc["meta"]
+    assert resume_doc["result"]["thread_id"] == target_tid
+    assert resume_doc["result"]["status"] == "completed"
+    assert resume_doc["result"]["text"] == "cx-cli-exec-ok"
+    resume_inputs = [
+        t for req in fx.server.requests[req_before_resume:] for t in req.input_texts(role="user")
+    ]
+    assert any("target-thread-init" in t for t in resume_inputs), resume_inputs
+    assert any("target-thread-resumed" in t for t in resume_inputs), resume_inputs
+    assert not any("peer-thread-init" in t for t in resume_inputs), resume_inputs
 
     rollouts_after_resume = rollout_files(fx.codex_home)
     for k, v in peer_rollouts.items():
         assert rollouts_after_resume.get(k) == v, f"peer rollout {k} was mutated by resuming {target_tid}"
 
-    # 4. Abrupt termination (SIGKILL) of an owned cli exec process must not break a fresh exec.
+    # 4. Abrupt termination (SIGKILL) of an owned untraced cli exec process leaves no ephemeral rollout and allows clean recovery.
+    rollouts_before_kill = set(rollout_files(fx.codex_home).keys())
     proc = subprocess.Popen(
         [
             binary,
             "codex",
-            f"--trace={trace_file}",
             "cli",
             "exec",
             "--ephemeral",
@@ -219,15 +257,29 @@ with fx_mod.CodexFixture(default_text="cx-cli-exec-ok") as fx:
         stderr=subprocess.PIPE,
         start_new_session=True,
     )
-    time.sleep(0.2)
-    if proc.poll() is None:
+    try:
+        assert kill_arrived.wait(timeout=15.0), "abrupt-kill-probe did not reach local Responses server"
+        assert proc.poll() is None, "cli exec exited before SIGKILL"
         os.killpg(proc.pid, signal.SIGKILL)
-        proc.wait(timeout=5)
+        rc = proc.wait(timeout=5)
+        assert rc == -signal.SIGKILL, rc
+    finally:
+        kill_release.set()
+        if proc.poll() is None:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait(timeout=5)
+        for pipe in (proc.stdout, proc.stderr):
+            if pipe is not None and not pipe.closed:
+                pipe.close()
+
+    assert set(rollout_files(fx.codex_home).keys()) == rollouts_before_kill
 
     res_after_kill = run_cli(
         [
             "codex",
-            f"--trace={trace_file}",
             "cli",
             "exec",
             "--ephemeral",
@@ -240,9 +292,19 @@ with fx_mod.CodexFixture(default_text="cx-cli-exec-ok") as fx:
     )
     assert res_after_kill.returncode == 0, res_after_kill.stderr
     assert json.loads(res_after_kill.stdout)["result"]["status"] == "completed"
+    assert set(rollout_files(fx.codex_home).keys()) == rollouts_before_kill
+    assert set(fx.project.rglob("*")) == proj_before
+    assert (fx.codex_home / "config.toml").read_bytes() == config_before
+    assert not (fx.codex_home / "auth.json").exists()
+    assert not fx.server.unexpected_requests
 
-    # Verify trace receipts are valid JSONL.
-    trace_lines = [line for line in trace_file.read_text().splitlines() if line.strip()]
-    assert trace_lines, "expected trace receipts"
-    for line in trace_lines:
-        json.loads(line)
+    # Verify trace receipts came only from the 4 cleanup-verified invocations.
+    records = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
+    assert all(r["binding"] == "launch.exec" and r["outcome"] == "dispatched" for r in records), records
+    observed_controls = [tuple(r.get("controls", [])) for r in records]
+    assert observed_controls == [
+        (),
+        ("launch.exec.instructions",),
+        ("launch.exec.instructions-file",),
+        ("exec.control.resume",),
+    ], records
