@@ -54,7 +54,6 @@ pub const DISCOVER: Binding = Binding::new(
         interface: "Claude sessions registry (<CLAUDE_CONFIG_DIR>/sessions/*.json)",
         custom: false,
         target: Target::Global(handle),
-        tested: None,
     },
 )
 .bind(Contract::read(

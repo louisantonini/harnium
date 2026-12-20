@@ -20,7 +20,6 @@ pub const ACTIVE: Binding = Binding::new(
         interface: "Bun inspector over private Unix socket",
         custom: true,
         target: Target::Socket(include_str!("turn_active.js")),
-        tested: None,
     },
 )
 .bind(Contract::read(
@@ -44,7 +43,6 @@ pub const CANCEL: Binding = Binding::new(
         interface: "Bun inspector over private Unix socket",
         custom: true,
         target: Target::Socket(include_str!("interrupt.js")),
-        tested: None,
     },
 )
 .bind(Contract {

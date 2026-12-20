@@ -10,7 +10,6 @@ const QUEUE_SUBMIT_ROUTES: &Implementation = &Implementation {
     interface: "Bun inspector over private Unix socket",
     custom: true,
     target: Target::Socket(include_str!("queue_submit.js")),
-    tested: None,
 };
 
 pub const SUBMIT: Binding = Binding::new(

@@ -257,7 +257,6 @@ mod tests {
     fn readonly_extension_operations_are_implemented_with_contracts() {
         assert_eq!(INVENTORY.len(), 3);
         for op in INVENTORY {
-            assert!(op.implemented(), "op {}", op.name);
             assert!(op.contract.is_some(), "contract {}", op.name);
         }
     }
@@ -290,9 +289,8 @@ mod tests {
             .iter()
             .find(|op| op.name == "extensions.agent.list")
             .expect("extensions.agent.list operation");
-        assert!(op.implemented());
-        assert_eq!(op.implementation.unwrap().id, "cli");
-        assert!(!op.implementation.unwrap().custom);
+        assert_eq!(op.implementation.id, "cli");
+        assert!(!op.implementation.custom);
 
         let spec = op.contract.expect("contract");
         assert_eq!(spec.path, "cli agent list");

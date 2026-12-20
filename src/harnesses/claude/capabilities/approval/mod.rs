@@ -9,7 +9,6 @@ const ROUTES: &Implementation = &Implementation {
     interface: "Bun inspector over private Unix socket",
     custom: true,
     target: Target::Socket(include_str!("approval.js")),
-    tested: None,
 };
 
 fn target() -> Vec<Arg> {

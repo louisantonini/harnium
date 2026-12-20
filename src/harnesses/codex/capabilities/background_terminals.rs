@@ -64,7 +64,6 @@ pub const BACKGROUND_TERMINALS_LIST: Binding = Binding::new(
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket(SELECTOR),
-        tested: None,
     },
 )
 .bind(Contract::read(

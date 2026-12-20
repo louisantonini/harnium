@@ -18,7 +18,6 @@ const APP_SERVER_SUBAGENT_START: &Implementation = &Implementation {
     interface: "App Server (stdio)",
     custom: false,
     target: Target::Library(register_subagent_start),
-    tested: None,
 };
 
 const APP_SERVER_SUBAGENT_STOP: &Implementation = &Implementation {
@@ -26,7 +25,6 @@ const APP_SERVER_SUBAGENT_STOP: &Implementation = &Implementation {
     interface: "App Server (stdio)",
     custom: false,
     target: Target::Library(register_subagent_stop),
-    tested: None,
 };
 
 pub const SUBAGENT_START_OBSERVE: Binding = Binding::new(
@@ -98,8 +96,6 @@ mod tests {
     fn operation_contracts_bind_subagent_observation_only() {
         assert_eq!(SUBAGENT_START_OBSERVE.name, "hooks.subagent_start.observe");
         assert_eq!(SUBAGENT_STOP_OBSERVE.name, "hooks.subagent_stop.observe");
-        assert!(SUBAGENT_START_OBSERVE.implemented());
-        assert!(SUBAGENT_STOP_OBSERVE.implemented());
 
         let start_contract = SUBAGENT_START_OBSERVE.contract.unwrap();
         assert_eq!(start_contract.path, "app-server hooks subagent-start");
@@ -109,9 +105,17 @@ mod tests {
         assert_eq!(stop_contract.path, "app-server hooks subagent-stop");
         assert!(matches!(stop_contract.effect, Effect::Edit));
 
-        assert!(INVENTORY.iter().any(|op| op.name == SUBAGENT_START_OBSERVE.name));
-        assert!(INVENTORY.iter().any(|op| op.name == SUBAGENT_STOP_OBSERVE.name));
-        assert!(INVENTORY.iter().all(|op| op.implemented()));
+        assert!(
+            INVENTORY
+                .iter()
+                .any(|op| op.name == SUBAGENT_START_OBSERVE.name)
+        );
+        assert!(
+            INVENTORY
+                .iter()
+                .any(|op| op.name == SUBAGENT_STOP_OBSERVE.name)
+        );
+        assert!(INVENTORY.iter().all(|op| op.contract.is_some()));
     }
 
     #[test]

@@ -19,7 +19,6 @@ pub const REPLY: Binding = Binding::new(
         interface: "Bun inspector over private Unix socket",
         custom: true,
         target: Target::Socket(include_str!("reply.js")),
-        tested: None,
     },
 )
 .bind(Contract::read(

@@ -45,7 +45,6 @@ pub(super) const APP_SERVER_LIST: &Implementation = &Implementation {
     interface: "App Server (stdio)",
     custom: false,
     target: Target::Library(list),
-    tested: None,
 };
 
 pub(super) fn args() -> Vec<Arg> {

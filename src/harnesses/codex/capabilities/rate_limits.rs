@@ -80,7 +80,6 @@ const APP_SERVER_READ: &Implementation = &Implementation {
     interface: "App Server (stdio)",
     custom: false,
     target: Target::Library(read),
-    tested: None,
 };
 
 fn read_args() -> Vec<Arg> {

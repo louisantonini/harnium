@@ -19,7 +19,6 @@ pub const DISCOVER: Binding = Binding::new(
         interface: "lsof and ps",
         custom: true,
         target: Target::Library(discover),
-        tested: None,
     },
 )
 .bind(Contract::read(

@@ -59,7 +59,6 @@ pub const TURN_STATUS: Binding = Binding::new(
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket(SELECTOR),
-        tested: None,
     },
 )
 .bind(Contract::read("app-server turn status", arguments, RESPONSE_SHAPE));

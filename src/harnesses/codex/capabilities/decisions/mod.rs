@@ -17,7 +17,6 @@ pub const PENDING: Binding = Binding::new(
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket(daemon::PENDING_SELECTOR),
-        tested: None,
     },
 )
 .bind(Contract::read(
@@ -35,7 +34,6 @@ pub const COMMAND: Binding = Binding::new(
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket(daemon::COMMAND_SELECTOR),
-        tested: None,
     },
 )
 .bind(Contract {
@@ -54,7 +52,6 @@ pub const FILE_CHANGE: Binding = Binding::new(
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket(daemon::FILE_CHANGE_SELECTOR),
-        tested: None,
     },
 )
 .bind(Contract {
@@ -94,14 +91,9 @@ mod tests {
             "app-server approval file-change"
         );
         for op in INVENTORY {
-            assert!(op.implemented(), "{} should be implemented", op.name);
             assert!(op.parameter.is_none());
-            assert!(op.implemented());
-            assert_eq!(op.implementation.unwrap().id, "daemon");
-            assert!(matches!(
-                op.implementation.unwrap().target,
-                Target::Socket(_)
-            ));
+            assert_eq!(op.implementation.id, "daemon");
+            assert!(matches!(op.implementation.target, Target::Socket(_)));
         }
     }
 }

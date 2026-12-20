@@ -24,7 +24,6 @@ const STEER_ROUTES: &Implementation = &Implementation {
     interface: "Bun inspector over private Unix socket",
     custom: true,
     target: Target::Socket(include_str!("steer.js")),
-    tested: None,
 };
 
 pub const STEER: Binding = Binding::new(

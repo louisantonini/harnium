@@ -12,7 +12,6 @@ const ROUTE: Implementation = Implementation {
     interface: "workspace .agents/hooks.json",
     custom: false,
     target: Target::Library(create),
-    tested: None,
 };
 
 fn args() -> Vec<clap::Arg> {

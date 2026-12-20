@@ -8,7 +8,6 @@ const ROUTES: &Implementation = &Implementation {
     interface: "Bun inspector over private Unix socket",
     custom: true,
     target: Target::Socket(include_str!("account_usage.js")),
-    tested: None,
 };
 
 const KNOWN_STATUSES: [&str; 3] = ["allowed", "allowed_warning", "rejected"];

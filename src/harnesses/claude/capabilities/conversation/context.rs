@@ -8,7 +8,6 @@ const ROUTES: &Implementation = &Implementation {
     interface: "Bun inspector over private Unix socket",
     custom: true,
     target: Target::Socket(include_str!("context.js")),
-    tested: None,
 };
 
 const OBSERVED_USAGE_SHAPE: Shape = Shape::Object(&[

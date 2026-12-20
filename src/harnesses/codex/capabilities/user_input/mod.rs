@@ -17,7 +17,6 @@ pub const PENDING: Binding = Binding::new(
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket(daemon::PENDING_SELECTOR),
-        tested: None,
     },
 )
 .bind(Contract::read(
@@ -35,7 +34,6 @@ pub const REPLY: Binding = Binding::new(
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket(daemon::REPLY_SELECTOR),
-        tested: None,
     },
 )
 .bind(Contract {
@@ -67,14 +65,9 @@ mod tests {
         );
         assert_eq!(REPLY.contract.unwrap().path, "app-server user-input reply");
         for op in INVENTORY {
-            assert!(op.implemented(), "{} should be implemented", op.name);
             assert!(op.parameter.is_none());
-            assert!(op.implemented());
-            assert_eq!(op.implementation.unwrap().id, "daemon");
-            assert!(matches!(
-                op.implementation.unwrap().target,
-                Target::Socket(_)
-            ));
+            assert_eq!(op.implementation.id, "daemon");
+            assert!(matches!(op.implementation.target, Target::Socket(_)));
         }
     }
 }

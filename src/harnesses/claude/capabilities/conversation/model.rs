@@ -9,7 +9,6 @@ const ROUTES: &Implementation = &Implementation {
     interface: "Bun inspector over private Unix socket",
     custom: true,
     target: Target::Socket(include_str!("model.js")),
-    tested: None,
 };
 
 const INSPECT_SHAPE: Shape = Shape::Object(&[

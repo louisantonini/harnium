@@ -45,7 +45,6 @@ const fn local(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
         interface: "AGY conversation metadata on disk",
         custom: true,
         target: Target::Library(handler),
-        tested: None,
     }
 }
 
@@ -68,7 +67,10 @@ pub const INVENTORY: &[Binding] = &[
     .bind(Contract::read(
         "files subagent list",
         parent_args,
-        Shape::Object(&[("parent", Shape::String), ("children", Shape::Array(&CHILD))]),
+        Shape::Object(&[
+            ("parent", Shape::String),
+            ("children", Shape::Array(&CHILD)),
+        ]),
     )),
     Binding::new(
         "subagents.activity",
@@ -94,7 +96,6 @@ pub const INVENTORY: &[Binding] = &[
             interface: "Native AGY hook JSON on stdin",
             custom: false,
             target: Target::Library(events),
-            tested: None,
         },
     )
     .bind(Contract {

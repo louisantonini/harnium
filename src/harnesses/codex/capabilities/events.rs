@@ -136,7 +136,6 @@ pub const TURN_EVENTS: Binding = Binding::new(
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket(SELECTOR),
-        tested: None,
     },
 )
 .bind(Contract {
@@ -155,7 +154,6 @@ pub const TURN_EVENTS_STREAM: Binding = Binding::new(
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket(STREAM_SELECTOR),
-        tested: None,
     },
 )
 .bind(Contract {
@@ -1422,7 +1420,6 @@ mod tests {
     #[test]
     fn operation_contract_matches_expected_turn_events_shape() {
         assert_eq!(TURN_EVENTS.name, "protocol.turn.events");
-        assert!(TURN_EVENTS.implemented());
         let contract = TURN_EVENTS.contract.unwrap();
         assert_eq!(contract.path, "app-server turn events");
         assert!(matches!(contract.effect, Effect::Observe));
@@ -1596,7 +1593,6 @@ mod tests {
     #[test]
     fn stream_operation_contract_and_argument_validation() {
         assert_eq!(TURN_EVENTS_STREAM.name, "protocol.turn.events.stream");
-        assert!(TURN_EVENTS_STREAM.implemented());
         let contract = TURN_EVENTS_STREAM.contract.unwrap();
         assert_eq!(contract.path, "app-server turn events stream");
         assert!(matches!(contract.effect, Effect::Observe));

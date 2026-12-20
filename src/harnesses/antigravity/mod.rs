@@ -78,7 +78,7 @@ pub fn execute(
     trace: Option<Box<dyn std::io::Write>>,
     matches: Option<&clap::ArgMatches>,
 ) -> Result<Output> {
-    let route = op.require(|_| Ok(true))?;
+    let route = op.implementation;
     let spec = op.contract.ok_or("missing contract")?;
     let result: Result<Output> = (|| {
         if op.name != "capabilities" && installed()? != TARGET {
@@ -164,9 +164,7 @@ fn unique_inventory_and_command_paths() {
         for op in *ops {
             assert!(ids.insert(op.name), "duplicate {}", op.name);
             assert!(!op.source.is_empty() && !op.usage.is_empty());
-            assert!(op.implemented(), "discovery-only binding {} must not remain", op.name);
-            assert_eq!(
-                op.implemented(),
+            assert!(
                 op.contract.is_some() ^ op.parameter.is_some(),
                 "invalid contract/parameter binding for {}",
                 op.name
@@ -190,7 +188,7 @@ fn unique_inventory_and_command_paths() {
     for (_, ops) in GROUPS {
         for op in *ops {
             let Some(spec) = op.contract else { continue };
-            let expected_prefix = match (spec.path, op.implementation.map(|r| r.id)) {
+            let expected_prefix = match (spec.path, Some(op.implementation.id)) {
                 ("capabilities", Some("cli")) => None,
                 (_, Some("cli")) => Some("cli "),
                 (_, Some("acp")) => Some("acp "),

@@ -103,7 +103,6 @@ pub const LIST: Binding = Binding::new(
         interface: "same-user process and control socket inspection",
         custom: true,
         target: Target::Library(discover),
-        tested: None,
     },
 )
 .bind(Contract::read("process instance list", arguments, RESPONSE_SHAPE));

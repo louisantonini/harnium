@@ -58,7 +58,6 @@ const fn acp_stdio(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation
         interface: "ACP stdio",
         custom: false,
         target: Target::Library(handler),
-        tested: None,
     }
 }
 

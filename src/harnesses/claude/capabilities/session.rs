@@ -157,7 +157,6 @@ const fn sdk_impl(handle: fn(&clap::ArgMatches) -> Result<Output>) -> Implementa
         interface: "Claude Agent SDK 0.3.332 via Node",
         custom: false,
         target: Target::Library(handle),
-        tested: None,
     }
 }
 const SDK_LIST: &Implementation = &sdk_impl(crate::harnesses::claude::interfaces::sdk::list);

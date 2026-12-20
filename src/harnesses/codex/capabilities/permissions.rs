@@ -58,7 +58,6 @@ pub const PERMISSIONS: Binding = Binding::new(
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket(SELECTOR),
-        tested: None,
     },
 )
 .bind(Contract {
@@ -725,15 +724,13 @@ mod tests {
     #[test]
     fn operation_contract_binds_daemon_socket_for_permissions() {
         assert_eq!(PERMISSIONS.name, "protocol.approval.permissions");
-        assert!(PERMISSIONS.implemented());
         assert_eq!(
             PERMISSIONS.contract.unwrap().path,
             "app-server approval permissions"
         );
-        assert!(PERMISSIONS.implemented());
-        assert_eq!(PERMISSIONS.implementation.unwrap().id, "daemon");
+        assert_eq!(PERMISSIONS.implementation.id, "daemon");
         assert!(matches!(
-            PERMISSIONS.implementation.unwrap().target,
+            PERMISSIONS.implementation.target,
             Target::Socket(SELECTOR)
         ));
     }

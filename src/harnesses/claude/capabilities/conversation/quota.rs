@@ -55,7 +55,6 @@ const ROUTES: &Implementation = &Implementation {
     interface: "Claude CLI stream-json control request (get_usage)",
     custom: false,
     target: Target::Global(handle),
-    tested: None,
 };
 
 fn quota_args() -> Vec<Arg> {

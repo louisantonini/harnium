@@ -10,7 +10,6 @@ pub(super) const ROUTES: &Implementation = &Implementation {
     interface: "Bun inspector over private Unix socket",
     custom: true,
     target: Target::Socket(include_str!("control.js")),
-    tested: None,
 };
 
 pub(super) fn target() -> Vec<Arg> {
@@ -86,7 +85,6 @@ const QUEUE_OBSERVE_ROUTES: &Implementation = &Implementation {
     interface: "Bun inspector over private Unix socket",
     custom: true,
     target: Target::Socket(include_str!("queue_observe.js")),
-    tested: None,
 };
 
 pub const QUEUE_OBSERVE: Binding = Binding::new(
@@ -120,7 +118,6 @@ const SUBAGENTS_OBSERVE_ROUTES: &Implementation = &Implementation {
     interface: "Bun inspector over private Unix socket",
     custom: true,
     target: Target::Socket(include_str!("subagents_observe.js")),
-    tested: None,
 };
 
 pub const SUBAGENTS_OBSERVE: Binding = Binding::new(

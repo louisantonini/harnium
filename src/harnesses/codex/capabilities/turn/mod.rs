@@ -17,7 +17,6 @@ pub const STEER: Binding = Binding::new(
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket(daemon::STEER_SELECTOR),
-        tested: None,
     },
 )
 .bind(Contract {
@@ -36,7 +35,6 @@ pub const INTERRUPT: Binding = Binding::new(
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket(daemon::INTERRUPT_SELECTOR),
-        tested: None,
     },
 )
 .bind(Contract {
@@ -65,14 +63,9 @@ mod tests {
             "app-server turn interrupt"
         );
         for op in INVENTORY {
-            assert!(op.implemented(), "{} should be implemented", op.name);
             assert!(op.parameter.is_none());
-            assert!(op.implemented());
-            assert_eq!(op.implementation.unwrap().id, "daemon");
-            assert!(matches!(
-                op.implementation.unwrap().target,
-                Target::Socket(_)
-            ));
+            assert_eq!(op.implementation.id, "daemon");
+            assert!(matches!(op.implementation.target, Target::Socket(_)));
         }
     }
 }

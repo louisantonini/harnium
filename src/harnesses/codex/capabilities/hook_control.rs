@@ -8,7 +8,6 @@ const APP_SERVER_PRE_TOOL_USE: &Implementation = &Implementation {
     interface: "App Server (stdio)",
     custom: false,
     target: Target::Library(register_pre_tool_use),
-    tested: None,
 };
 
 const APP_SERVER_SESSION_END: &Implementation = &Implementation {
@@ -16,7 +15,6 @@ const APP_SERVER_SESSION_END: &Implementation = &Implementation {
     interface: "App Server (stdio)",
     custom: false,
     target: Target::Library(register_session_end),
-    tested: None,
 };
 
 pub const PRE_TOOL_USE_VETO: Binding = Binding::new(
@@ -87,14 +85,12 @@ mod tests {
             PRE_TOOL_USE_VETO.contract.unwrap().path,
             "app-server hooks pre-tool-use"
         );
-        assert!(PRE_TOOL_USE_VETO.implemented());
 
         assert_eq!(SESSION_END_OBSERVE.name, "hooks.session_end.observe");
         assert_eq!(
             SESSION_END_OBSERVE.contract.unwrap().path,
             "app-server hooks session-end"
         );
-        assert!(SESSION_END_OBSERVE.implemented());
     }
 
     #[test]

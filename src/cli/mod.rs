@@ -172,12 +172,11 @@ mod tests {
                 assert!(!binding.namespace().is_empty());
                 if let Some(contract) = binding.contract {
                     assert!(commands.insert(contract.path, contract).is_none());
-                    assert!(binding.implemented());
                     assert!(binding.parent.is_none());
                 }
             }
             for binding in (adapter.operations)() {
-                assert_eq!(binding.command().is_some(), binding.implemented());
+                assert!(binding.command().is_some());
                 assert_eq!(binding.parent.is_some(), binding.parameter.is_some());
                 if let Some(parent) = binding.parent {
                     let parser = commands[parent].parser();

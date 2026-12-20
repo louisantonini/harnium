@@ -56,7 +56,6 @@ pub const LOADED_LIST: Binding = Binding::new(
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket("thread/loaded/list"),
-        tested: None,
     },
 )
 .bind(Contract::read("app-server session loaded", arguments, RESPONSE_SHAPE));

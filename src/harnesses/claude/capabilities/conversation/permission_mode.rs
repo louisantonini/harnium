@@ -8,7 +8,6 @@ const ROUTES: &Implementation = &Implementation {
     interface: "Bun inspector over private Unix socket",
     custom: true,
     target: Target::Socket(include_str!("permission_mode.js")),
-    tested: None,
 };
 
 pub const KNOWN_MODES: &[&str] = &[

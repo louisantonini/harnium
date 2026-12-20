@@ -20,7 +20,6 @@ pub fn report(
         "version_match": installed == target,
         "interfaces": {}, "groups": {}, "commands": {}, "reference": {}
     });
-    let mut implemented = 0;
 
     for &(group, entries) in groups {
         if entries.is_empty() {
@@ -32,21 +31,21 @@ pub fn report(
             if let Some(contract) = op.contract {
                 report["commands"][contract.path] = json!(op.name);
             }
-            let implementation = op.implementation.map(|binding| {
-                implemented += 1;
-                let access = access(op, binding);
-                let observation = match op.contract.map(|c| c.effect) {
-                    Some(Effect::Read) if matches!(binding.target, Target::Socket(_)) => Some("snapshot"),
-                    Some(Effect::Observe) => Some("subscription"),
-                    _ => None,
-                };
-                json!({
+            let binding = op.implementation;
+            let access = access(op, binding);
+            let observation = match op.contract.map(|c| c.effect) {
+                Some(Effect::Read) if matches!(binding.target, Target::Socket(_)) => {
+                    Some("snapshot")
+                }
+                Some(Effect::Observe) => Some("subscription"),
+                _ => None,
+            };
+            let implementation = json!({
                     "id": binding.id, "interface": binding.interface, "custom": binding.custom,
                     "access": access.kind, "observation": observation,
                     "requires_instance": matches!(binding.target, Target::Session { .. } | Target::Socket(_)),
                     "available": access.available, "reason": access.reason,
-                })
-            }).unwrap_or(Value::Null);
+            });
             let namespace = op.namespace();
             report["interfaces"][namespace][op.name] = json!(op.command());
             report["reference"][op.name] = json!({
@@ -54,16 +53,15 @@ pub fn report(
                 "group": group, "source": op.source, "usage": op.usage,
                 "contract": op.contract.map(|s| s.describe()), "parameter": op.parameter,
                 "command": op.command(), "interface": implementation["interface"],
-                "implemented": op.implemented(),
-                "available": if op.implemented() { implementation["available"].clone() } else { json!(false) },
+                "implemented": true,
+                "available": access.available,
                 "requires_instance": implementation["requires_instance"], "implementation": implementation
             });
         }
     }
     report["counts"] = json!({
-        
         "commands": report["commands"].as_object().unwrap().len(),
-        "implemented": implemented
+        "implemented": report["reference"].as_object().unwrap().len()
     });
     report
 }

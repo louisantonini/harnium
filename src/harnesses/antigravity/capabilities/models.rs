@@ -61,9 +61,8 @@ mod tests {
     fn operation_contract_is_readonly_native_handoff() {
         let op = &INVENTORY[0];
         assert_eq!(op.name, "models.list");
-        assert!(op.implemented());
-        assert_eq!(op.implementation.unwrap().id, "cli");
-        assert!(!op.implementation.unwrap().custom);
+        assert_eq!(op.implementation.id, "cli");
+        assert!(!op.implementation.custom);
 
         let spec = op.contract.expect("contract");
         assert_eq!(spec.path, "cli model list");

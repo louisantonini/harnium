@@ -60,7 +60,6 @@ pub const TURN_START: Binding = Binding::new(
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket(SELECTOR),
-        tested: None,
     },
 )
 .bind(Contract {

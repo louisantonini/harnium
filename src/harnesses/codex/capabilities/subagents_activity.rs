@@ -68,7 +68,6 @@ pub const DAEMON_ACTIVITY: &Implementation = &Implementation {
     interface: "App Server daemon socket",
     custom: false,
     target: Target::Socket(SELECTOR),
-    tested: None,
 };
 
 pub fn args() -> Vec<Arg> {
@@ -375,7 +374,6 @@ mod tests {
     #[test]
     fn operation_contract_matches_expected_subagents_activity_shape() {
         let op = activity_op();
-        assert!(op.implemented());
         let contract = op.contract.expect("bound contract");
         assert_eq!(contract.path, "app-server subagents activity");
         assert!(matches!(contract.effect, Effect::Observe));

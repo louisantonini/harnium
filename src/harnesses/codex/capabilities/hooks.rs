@@ -36,7 +36,6 @@ const APP_SERVER_SESSION_START: &Implementation = &Implementation {
     interface: "App Server (stdio)",
     custom: false,
     target: Target::Library(register_session_start),
-    tested: None,
 };
 
 const APP_SERVER_USER_PROMPT_SUBMIT: &Implementation = &Implementation {
@@ -44,7 +43,6 @@ const APP_SERVER_USER_PROMPT_SUBMIT: &Implementation = &Implementation {
     interface: "App Server (stdio)",
     custom: false,
     target: Target::Library(register_user_prompt_submit),
-    tested: None,
 };
 
 pub(super) fn hook_registration_args(supports_matcher: bool) -> Vec<Arg> {

@@ -7,7 +7,6 @@ const fn stdio(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
         interface: "ACP stdio",
         custom: false,
         target: Target::Library(handler),
-        tested: None,
     }
 }
 
@@ -849,8 +848,7 @@ mod tests {
             .iter()
             .find(|op| op.name == "acp.session.model")
             .expect("acp.session.model registered in INVENTORY");
-        assert!(op.implemented());
-        assert_eq!(op.implementation.unwrap().id, "acp");
+        assert_eq!(op.implementation.id, "acp");
         let spec = op.contract.expect("acp.session.model has contract");
         assert_eq!(spec.path, "acp session model");
         assert!(matches!(spec.effect, Effect::Edit));

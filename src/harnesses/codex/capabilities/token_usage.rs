@@ -78,7 +78,6 @@ pub const THREAD_TOKEN_USAGE_UPDATED: Binding = Binding::new(
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket(SELECTOR),
-        tested: None,
     },
 )
 .bind(Contract {
@@ -341,7 +340,6 @@ mod tests {
             THREAD_TOKEN_USAGE_UPDATED.name,
             "session.event.thread.token_usage.updated"
         );
-        assert!(THREAD_TOKEN_USAGE_UPDATED.implemented());
         let contract = THREAD_TOKEN_USAGE_UPDATED.contract.unwrap();
         assert_eq!(contract.path, "app-server session token-usage");
         assert!(matches!(contract.effect, Effect::Observe));

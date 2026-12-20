@@ -49,7 +49,6 @@ const fn app_server_impl(handle: fn(&ArgMatches) -> Result<Output>) -> Implement
         interface: "App Server (stdio)",
         custom: false,
         target: Target::Library(handle),
-        tested: None,
     }
 }
 

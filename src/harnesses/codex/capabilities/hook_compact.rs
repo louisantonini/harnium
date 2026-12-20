@@ -20,7 +20,6 @@ pub const APP_SERVER_PRE_COMPACT: &Implementation = &Implementation {
     interface: "App Server (stdio)",
     custom: false,
     target: Target::Library(register_pre_compact),
-    tested: None,
 };
 
 pub fn pre_compact_args() -> Vec<Arg> {

@@ -49,7 +49,6 @@ const APP_SERVER_READ: &Implementation = &Implementation {
     interface: "App Server (stdio)",
     custom: false,
     target: Target::Library(read),
-    tested: None,
 };
 
 pub const INVENTORY: &[Binding] = &[Binding::new(

@@ -500,7 +500,6 @@ mod tests {
             assert!(!ops.is_empty(), "empty group `{group}`");
         }
         for op in GROUPS.iter().flat_map(|(_, ops)| ops.iter()) {
-            assert!(op.implemented(), "unimplemented entry {}", op.name);
             if let Some(contract) = op.contract {
                 assert!(
                     contract.path == "capabilities"
@@ -519,10 +518,7 @@ mod tests {
                 "{}",
                 op.name
             );
-            let mut ids = std::collections::BTreeSet::new();
-            for route in op.implementation.iter().copied() {
-                assert!(ids.insert(route.id));
-            }
+            assert!(!op.implementation.id.is_empty());
             assert!(names.insert(op.name), "duplicate operation {}", op.name);
             assert!(!op.name.is_empty() && !op.name.contains(char::is_whitespace));
             assert!(
@@ -558,7 +554,6 @@ mod tests {
             interface: "App Server",
             custom: false,
             target: Target::Socket("thread/list"),
-            tested: None,
         };
         let (ok, reason) = Access {
             installed: Some("0.178.0"),

@@ -102,7 +102,6 @@ mod tests {
         let mut names = std::collections::BTreeSet::new();
         let mut commands = std::collections::BTreeSet::new();
         for op in operations() {
-            assert!(op.implemented(), "unimplemented entry {}", op.name);
             if let Some(contract) = op.contract {
                 assert!(commands.insert(contract.path));
                 assert!(
@@ -128,11 +127,8 @@ mod tests {
                         .any(|a| a.get_long() == Some(name))
                 );
             }
-            assert_eq!(
-                op.implemented(),
-                op.parameter.is_some() ^ op.contract.is_some()
-            );
-            let route = op.implementation.expect("implemented binding");
+            assert!(op.parameter.is_some() ^ op.contract.is_some());
+            let route = op.implementation;
             assert!(!route.id.is_empty());
             assert!(names.insert(op.name), "duplicate operation {}", op.name);
             assert!(!op.name.is_empty() && !op.name.contains(char::is_whitespace));

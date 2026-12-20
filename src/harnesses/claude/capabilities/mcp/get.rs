@@ -31,7 +31,6 @@ pub(super) const OPERATION: Binding = Binding::new(
         interface: "Claude local MCP config (<CLAUDE_CONFIG_DIR>/.claude.json and .mcp.json; read-only, redacted, no health-check)",
         custom: false,
         target: Target::Global(handle),
-        tested: None,
     },
 )
 .bind(Contract::read(

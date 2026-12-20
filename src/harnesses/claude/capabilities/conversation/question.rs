@@ -10,7 +10,6 @@ const ROUTES: &Implementation = &Implementation {
     interface: "Bun inspector over private Unix socket",
     custom: true,
     target: Target::Socket(include_str!("question.js")),
-    tested: None,
 };
 
 const CHOICE_SHAPE: Shape = Shape::Object(&[
