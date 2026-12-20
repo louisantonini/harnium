@@ -84,6 +84,7 @@ const APP_SERVER_ITEMS_READ: &Implementation = &app_server_impl(read_items);
 fn turns_list_args() -> Vec<Arg> {
     vec![
         option("project", "DIR").required(true),
+        super::frame_limit_arg(),
         positional("THREAD_ID"),
         option("limit", "COUNT"),
         option("cursor", "CURSOR"),
@@ -97,6 +98,7 @@ fn turns_list_args() -> Vec<Arg> {
 fn items_list_args() -> Vec<Arg> {
     vec![
         option("project", "DIR").required(true),
+        super::frame_limit_arg(),
         positional("THREAD_ID"),
         option("turn", "TURN_ID"),
         option("limit", "COUNT"),
@@ -113,6 +115,7 @@ fn items_list_args() -> Vec<Arg> {
 fn items_read_args() -> Vec<Arg> {
     vec![
         option("project", "DIR").required(true),
+        super::frame_limit_arg(),
         positional("THREAD_ID"),
         option("turn", "TURN_ID").required(true),
         option("item", "ITEM_ID")
@@ -191,7 +194,12 @@ pub fn list_turns(args: &ArgMatches) -> Result<Output> {
     let workdir = NeutralWorkdir::new()?;
     let mut cmd = codex_stdio_command(super::super::NAME);
     cmd.current_dir(workdir.path());
-    let response = list_turns_with_command(cmd, Config::default(), &project, &query)?;
+    let response = list_turns_with_command(
+        cmd,
+        super::with_frame_limit(args, Config::default())?,
+        &project,
+        &query,
+    )?;
     Ok(Output::Json(response))
 }
 
@@ -201,7 +209,12 @@ pub fn list_items(args: &ArgMatches) -> Result<Output> {
     let workdir = NeutralWorkdir::new()?;
     let mut cmd = codex_stdio_command(super::super::NAME);
     cmd.current_dir(workdir.path());
-    let response = list_items_with_command(cmd, Config::default(), &project, &query)?;
+    let response = list_items_with_command(
+        cmd,
+        super::with_frame_limit(args, Config::default())?,
+        &project,
+        &query,
+    )?;
     Ok(Output::Json(response))
 }
 
@@ -211,7 +224,12 @@ pub fn read_items(args: &ArgMatches) -> Result<Output> {
     let workdir = NeutralWorkdir::new()?;
     let mut cmd = codex_stdio_command(super::super::NAME);
     cmd.current_dir(workdir.path());
-    let response = read_items_with_command(cmd, Config::default(), &project, &query)?;
+    let response = read_items_with_command(
+        cmd,
+        super::with_frame_limit(args, Config::default())?,
+        &project,
+        &query,
+    )?;
     Ok(Output::Json(response))
 }
 

@@ -50,6 +50,7 @@ pub(super) const APP_SERVER_LIST: &Implementation = &Implementation {
 pub(super) fn args() -> Vec<Arg> {
     vec![
         option("project", "DIR").required(true),
+        super::super::frame_limit_arg(),
         positional("PARENT_THREAD_ID"),
         flag("descendants"),
         option("limit", "COUNT"),
@@ -90,7 +91,7 @@ pub fn list(args: &ArgMatches) -> Result<Output> {
     cmd.current_dir(workdir.path());
     let response = list_with_command(
         cmd,
-        app_server_config(),
+        super::super::with_frame_limit(args, app_server_config())?,
         &project,
         parent_thread_id,
         plan.descendants,

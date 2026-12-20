@@ -78,6 +78,44 @@ def assert_sanitized(res, *, expected, forbidden_substrings=()):
 
 class CodexGuards(unittest.TestCase):
 
+    def test_session_frame_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp).resolve()
+            fake = work / "codex"
+            fake.write_text(f"""#!{sys.executable}
+import json, sys
+if sys.argv[1:] == ["--version"]:
+    print("codex-cli {REVISION}")
+    sys.exit(0)
+for line in sys.stdin:
+    msg = json.loads(line)
+    if "id" not in msg:
+        continue
+    if msg["method"] == "initialize":
+        result = dict(userAgent="codex-mock", codexHome="/tmp/mock", platformFamily="unix", platformOs="macos")
+    elif msg["method"] == "thread/list":
+        assert msg["params"]["useStateDbOnly"] is True
+        assert "maxFrameBytes" not in msg["params"]
+        row = dict(id="thread", preview="x" * (4 << 20), ephemeral=False, modelProvider="mock",
+                   createdAt=1, updatedAt=1, cwd=msg["params"]["cwd"], cliVersion="{REVISION}", turns=[])
+        result = dict(data=[row], nextCursor=None, backwardsCursor=None)
+    else:
+        sys.exit(98)
+    print(json.dumps(dict(id=msg["id"], result=result)), flush=True)
+""")
+            fake.chmod(0o700)
+            env = dict(os.environ, PATH=str(work) + os.pathsep + os.environ["PATH"])
+            args = ["codex", "app-server", "session", "list", "--project", str(work), "--use-state-db-only"]
+            small = run_cli(args, env=env, cwd=work)
+            self.assertNotEqual(small.returncode, 0)
+            self.assertIn("frame exceeded 4194304", small.stderr)
+            for value in ("0", "-1", "abc"):
+                invalid = run_cli([*args, "--max-frame-bytes", value], env=env, cwd=work)
+                self.assertNotEqual(invalid.returncode, 0)
+            large = run_cli([*args, "--max-frame-bytes", str(5 << 20)], env=env, cwd=work)
+            self.assertEqual(large.returncode, 0, large.stderr)
+            self.assertEqual(len(json.loads(large.stdout)["result"]["data"][0]["preview"]), 4 << 20)
+
     def test_account(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp).resolve()

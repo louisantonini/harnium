@@ -58,6 +58,7 @@ const APP_SERVER_READ: &Implementation = &app_server_impl(read);
 fn list_args() -> Vec<Arg> {
     vec![
         option("project", "DIR").required(true),
+        super::frame_limit_arg(),
         option("limit", "COUNT"),
         option("cursor", "CURSOR"),
         option("sort-key", "KEY").value_parser(SORT_KEYS),
@@ -68,12 +69,14 @@ fn list_args() -> Vec<Arg> {
         option("search", "TERM"),
         flag("archived"),
         flag("all-providers"),
+        flag("use-state-db-only").help("List indexed metadata without scanning rollout files"),
     ]
 }
 
 fn read_args() -> Vec<Arg> {
     vec![
         option("project", "DIR").required(true),
+        super::frame_limit_arg(),
         positional("THREAD_ID"),
         flag("include-turns"),
     ]
@@ -102,7 +105,12 @@ pub fn list(args: &ArgMatches) -> Result<Output> {
     let workdir = NeutralWorkdir::new()?;
     let mut cmd = codex_stdio_command(super::super::NAME);
     cmd.current_dir(workdir.path());
-    let response = list_with_command(cmd, Config::default(), &project, params)?;
+    let response = list_with_command(
+        cmd,
+        super::with_frame_limit(args, Config::default())?,
+        &project,
+        params,
+    )?;
     Ok(Output::Json(response))
 }
 
@@ -113,7 +121,13 @@ pub fn read(args: &ArgMatches) -> Result<Output> {
     let workdir = NeutralWorkdir::new()?;
     let mut cmd = codex_stdio_command(super::super::NAME);
     cmd.current_dir(workdir.path());
-    let response = read_with_command(cmd, Config::default(), &project, thread_id, include_turns)?;
+    let response = read_with_command(
+        cmd,
+        super::with_frame_limit(args, Config::default())?,
+        &project,
+        thread_id,
+        include_turns,
+    )?;
     Ok(Output::Json(response))
 }
 
@@ -266,6 +280,10 @@ fn build_list_params(project: &Path, args: &ArgMatches) -> Result<Value> {
 
     if args.get_flag("archived") {
         map.insert("archived".into(), Value::Bool(true));
+    }
+
+    if args.get_flag("use-state-db-only") {
+        map.insert("useStateDbOnly".into(), Value::Bool(true));
     }
 
     if args.get_flag("all-providers") {

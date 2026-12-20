@@ -688,8 +688,10 @@ impl AppServerClient {
     }
 
     fn read_line_until(&mut self, method: &str, deadline: Instant) -> Result<String, Error> {
+        let mut scanned = 0;
         loop {
-            if let Some(newline_pos) = self.read_buf.iter().position(|&b| b == b'\n') {
+            if let Some(offset) = self.read_buf[scanned..].iter().position(|&b| b == b'\n') {
+                let newline_pos = scanned + offset;
                 if newline_pos > self.config.max_line_bytes {
                     return Err(Error::FrameTooLarge {
                         limit: self.config.max_line_bytes,
@@ -740,6 +742,7 @@ impl AppServerClient {
                     method: method.to_string(),
                 });
             }
+            scanned = self.read_buf.len();
             self.read_buf.extend_from_slice(&chunk[..n]);
         }
     }

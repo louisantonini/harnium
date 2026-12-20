@@ -25,7 +25,7 @@ def run_cli(args, *, env, cwd):
     )
 
 
-def create_app_server_session(env, project, prompt_text):
+def create_app_server_session(env, project, prompt_text, *, revert=False):
     """Create one real persisted interactive thread+turn using codex app-server against local mock."""
     proc = subprocess.Popen(
         ["codex", "app-server", "--listen", "stdio://"],
@@ -79,21 +79,25 @@ def create_app_server_session(env, project, prompt_text):
             },
         )
         thread_id = started["thread"]["id"]
-        call(
-            "turn/start",
-            {
-                "threadId": thread_id,
-                "input": [{"type": "text", "text": prompt_text}],
-            },
-        )
-        # Wait until turn/completed notification arrives so the rollout is persisted.
-        while True:
-            line = proc.stdout.readline()
-            if not line:
-                raise RuntimeError("EOF waiting for turn/completed")
-            msg = json.loads(line)
-            if msg.get("method") == "turn/completed":
-                break
+
+        def turn(text):
+            started_turn = call("turn/start", {"threadId": thread_id, "input": [{"type": "text", "text": text}]})
+            turn_id = started_turn["turn"]["id"]
+            for line in proc.stdout:
+                msg = json.loads(line)
+                if msg.get("method") == "turn/completed" and msg["params"]["turn"]["id"] == turn_id:
+                    assert msg["params"]["turn"]["status"] == "completed"
+                    return turn_id
+            raise RuntimeError("EOF waiting for turn/completed")
+
+        turn(prompt_text)
+        if revert:
+            before = turn("discard this turn")
+            updated = call("thread/revert", {"threadId": thread_id, "beforeTurnId": before})["thread"]
+            assert updated["id"] == thread_id
+            assert updated["path"] != started["thread"]["path"]
+            turn("continue after revert")
+            return thread_id, updated["path"]
         return thread_id
     finally:
         try:
@@ -418,3 +422,20 @@ with codex_fixture.CodexFixture() as fixture:
     lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
     assert listed_a_json["meta"] in lines
     assert read_meta_json["meta"] in lines
+
+    # One stable thread ID spans two real rollouts after a revert.
+    project = fixture.root / "reverted"
+    project.mkdir()
+    fixture.server.queue_text("retained")
+    fixture.server.queue_text("discarded")
+    fixture.server.queue_text("continued")
+    tid, current_path = create_app_server_session(fixture.env, project, "retained prompt", revert=True)
+    command = ["codex", "app-server", "session", "list", "--project", str(project), "--all-providers", "--sort-key", "updated_at"]
+    regular = run_cli(command, env=fixture.env, cwd=proj_b)
+    assert regular.returncode == 0, regular.stderr
+    rows = json.loads(regular.stdout)["result"]["data"]
+    assert len({r["path"] for r in rows if r["id"] == tid}) == 2, rows
+    indexed = run_cli([*command, "--use-state-db-only"], env=fixture.env, cwd=proj_b)
+    assert indexed.returncode == 0, indexed.stderr
+    row, = json.loads(indexed.stdout)["result"]["data"]
+    assert (row["id"], row["path"], row["cwd"]) == (tid, current_path, str(project))
