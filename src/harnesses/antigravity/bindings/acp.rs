@@ -1,3 +1,5 @@
+#[path = "commands.rs"]
+mod commands;
 mod questions;
 use super::acp_options::ModelSelectionMethod;
 use crate::core::Binding;
@@ -31,6 +33,8 @@ const TURN_START: Binding = Binding::new(
                 option("effort", "LEVEL"),
                 option("mode", "MODE"),
                 option("append-system-prompt", "INSTRUCTIONS").conflicts_with("session"),
+                Arg::new("context").long("context").num_args(2).value_names(["URI", "TEXT"])
+                    .action(clap::ArgAction::Append).help("Embed the supplied text under this resource URI (repeatable)"),
                 flag("include-context"),
                 option("cancel-grace-ms", "MS"),
             ]);
@@ -76,6 +80,7 @@ const TURN_EVENTS: Binding = Binding::new(
 });
 
 pub const BINDINGS: &[Binding] = &[
+    commands::BINDING,
     Binding::new(
         "acp.session.new",
         "Create an ACP session in a disposable connection. Empty sessions may not persist",
@@ -266,6 +271,12 @@ pub const BINDINGS: &[Binding] = &[
         "Select an advertised reasoning level before submitting the prompt on this connection",
         "agy acp · session/set_config_option · thought_level",
     ),
+    TURN_START.input(
+        "acp.turn.prompt.embedded-context",
+        "context",
+        "Attach embedded text resources to an ACP prompt",
+        "agy acp · initialize.agentCapabilities.promptCapabilities.embeddedContext · session/prompt",
+    ),
     TURN_EVENTS.input(
         "acp.turn.tool-calls",
         "tools",
@@ -301,7 +312,7 @@ use super::{
         SessionUpdateKind, WorkspaceFilter,
     },
     acp_stream::{StreamLimits, stream_prompt_text},
-    acp_turn::{PromptRequest, TurnOutcome},
+    acp_turn::{ContentBlock, PromptRequest, TurnOutcome},
 };
 use crate::core::{Implementation, Output, Result, Target, contract::*};
 use clap::{Arg, ArgMatches};
@@ -542,7 +553,26 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
         }
         None => CancelConfig::default(),
     };
+    let mut blocks = Vec::new();
+    for mut pair in m.get_occurrences::<String>("context").into_iter().flatten() {
+        let uri = pair.next().ok_or("missing context URI")?;
+        let text = pair.next().ok_or("missing context text")?;
+        let resource = ContentBlock::resource_text(uri, text);
+        resource.validate_for_prompt()?;
+        blocks.push(resource);
+    }
     let mut c = Connection::open(m)?;
+    if !blocks.is_empty()
+        && c.runtime
+            .initialize_result()
+            .raw
+            .pointer("/agentCapabilities/promptCapabilities/embeddedContext")
+            .and_then(serde_json::Value::as_bool)
+            != Some(true)
+    {
+        return Err("server does not support embedded context in prompts".into());
+    }
+    blocks.push(ContentBlock::text(text));
     let (id, options) = if m.contains_id("session") {
         let id = arg(m, "session")?;
         c.require_session(id)?;
@@ -572,11 +602,8 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
         (created.session_id, created.config_options)
     };
     let settings = configure(&mut c, &id, options.unwrap_or_default(), m)?;
-    let report = prompt_with_sigint_cancel(
-        &mut c.runtime,
-        &PromptRequest::text(&id, text)?,
-        cancel_config,
-    )?;
+    let request = PromptRequest::new(&id, blocks)?;
+    let report = prompt_with_sigint_cancel(&mut c.runtime, &request, cancel_config)?;
     let stop = match &report.turn.outcome {
         Some(TurnOutcome::Completed(v)) => v.stop_reason.as_str(),
         Some(TurnOutcome::Cancelled { .. }) => "cancelled",

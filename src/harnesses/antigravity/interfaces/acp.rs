@@ -1109,6 +1109,41 @@ impl AcpClient {
         updates
     }
 
+    /// Return the latest buffered snapshot or wait for the first matching notification.
+    /// Used on a dedicated connection with no outstanding requests.
+    pub fn session_snapshot(
+        &mut self,
+        id: &str,
+        kind: &str,
+        timeout: Duration,
+    ) -> Result<Value, Error> {
+        let matches = |u: &SessionUpdate| {
+            u.session_id.as_deref() == Some(id) && u.kind.as_deref() == Some(kind)
+        };
+        if let Some(update) = self.drain_session_updates().into_iter().rev().find(matches) {
+            return Ok(update.update);
+        }
+        let deadline = Instant::now() + timeout;
+        for _ in 0..self.config.max_interleaved_messages {
+            let frame = self.read_line_until(kind, timeout, deadline)?;
+            if frame.trim().is_empty() {
+                continue;
+            }
+            let IncomingMessage::Notification(note) = parse_incoming(frame.trim())? else {
+                return Err(Error::InvalidMessage(format!(
+                    "expected a notification while waiting for {kind}"
+                )));
+            };
+            if let Some(update) = note.as_session_update().filter(matches) {
+                return Ok(update.update);
+            }
+        }
+        Err(Error::InterleavedMessageLimit {
+            method: kind.into(),
+            limit: self.config.max_interleaved_messages,
+        })
+    }
+
     /// Number of notifications evicted because the buffer reached `config.max_notifications`.
     pub fn dropped_notifications(&self) -> usize {
         self.dropped_notifications

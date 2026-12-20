@@ -779,3 +779,33 @@ fn rejects_malformed_jsonrpc_frames() {
         Err(TurnError::MalformedFrame(_))
     ));
 }
+
+#[test]
+fn embedded_text_resource_round_trip_and_validation() {
+    let block = ContentBlock::resource_text("file:///tmp/project/context.txt", "secret marker 123");
+    let json_val = block.to_json();
+    assert_eq!(
+        json_val,
+        json!({
+            "type": "resource",
+            "resource": {
+                "uri": "file:///tmp/project/context.txt",
+                "text": "secret marker 123"
+            }
+        })
+    );
+    let parsed = ContentBlock::from_json(&json_val).expect("parse resource block");
+    assert_eq!(parsed, block);
+    assert!(parsed.validate_for_prompt().is_ok());
+    let blob = json!({"type":"resource","resource":{"uri":"file:///x","blob":"aGk="}});
+    assert_eq!(ContentBlock::from_json(&blob).unwrap().to_json(), blob);
+
+    assert!(matches!(
+        ContentBlock::resource_text("   ", "hello").validate_for_prompt(),
+        Err(TurnError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        ContentBlock::resource_text("file:///tmp/a.txt", "").validate_for_prompt(),
+        Err(TurnError::InvalidInput(_))
+    ));
+}

@@ -149,6 +149,11 @@ pub enum ContentBlock {
         title: Option<String>,
         description: Option<String>,
     },
+    Resource {
+        uri: String,
+        text: String,
+        mime_type: Option<String>,
+    },
     /// Forward-compatible unknown content block preserved losslessly.
     Other {
         block_type: String,
@@ -159,6 +164,14 @@ pub enum ContentBlock {
 impl ContentBlock {
     pub fn text(text: impl Into<String>) -> Self {
         Self::Text { text: text.into() }
+    }
+
+    pub fn resource_text(uri: impl Into<String>, text: impl Into<String>) -> Self {
+        Self::Resource {
+            uri: uri.into(),
+            text: text.into(),
+            mime_type: None,
+        }
     }
 
     pub fn as_text(&self) -> Option<&str> {
@@ -188,6 +201,18 @@ impl ContentBlock {
                 if uri.trim().is_empty() || name.trim().is_empty() {
                     return Err(TurnError::InvalidInput(
                         "prompt resource_link block requires non-empty uri and name".into(),
+                    ));
+                }
+            }
+            Self::Resource { uri, text, .. } => {
+                if uri.trim().is_empty() {
+                    return Err(TurnError::InvalidInput(
+                        "prompt resource block requires non-empty uri".into(),
+                    ));
+                }
+                if text.is_empty() {
+                    return Err(TurnError::InvalidInput(
+                        "prompt resource block requires non-empty text".into(),
                     ));
                 }
             }
@@ -235,6 +260,22 @@ impl ContentBlock {
                 }
                 Value::Object(map)
             }
+            Self::Resource {
+                uri,
+                text,
+                mime_type,
+            } => {
+                let mut resource = Map::new();
+                resource.insert("uri".into(), Value::String(uri.clone()));
+                resource.insert("text".into(), Value::String(text.clone()));
+                if let Some(v) = mime_type {
+                    resource.insert("mimeType".into(), Value::String(v.clone()));
+                }
+                json!({
+                    "type": "resource",
+                    "resource": Value::Object(resource),
+                })
+            }
             Self::Other { raw, .. } => raw.clone(),
         }
     }
@@ -275,6 +316,33 @@ impl ContentBlock {
                     mime_type,
                     title,
                     description,
+                })
+            }
+            "resource" if value.pointer("/resource/blob").is_none() => {
+                let resource = obj
+                    .get("resource")
+                    .and_then(Value::as_object)
+                    .ok_or_else(|| {
+                        TurnError::MalformedFrame(
+                            "resource content block missing object `resource`".into(),
+                        )
+                    })?;
+                let uri =
+                    required_non_empty_str(resource, "uri", "resource content block")?.to_owned();
+                let text = resource
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| {
+                        TurnError::MalformedFrame(
+                            "resource content block missing string `text`".into(),
+                        )
+                    })?
+                    .to_owned();
+                let mime_type = optional_str(resource, "mimeType", "resource content block")?;
+                Ok(Self::Resource {
+                    uri,
+                    text,
+                    mime_type,
                 })
             }
             other => Ok(Self::Other {

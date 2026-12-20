@@ -1,4 +1,6 @@
 """Run CLI checks with isolated ACP peers."""
+import json
+import tempfile
 import os
 from pathlib import Path
 import subprocess
@@ -17,3 +19,51 @@ class AntigravityGuards(unittest.TestCase):
     def test_stream(self):
         subprocess.run([sys.executable, "-B", Path(__file__).with_name("stream.py"), binary],
                        check=True, timeout=60)
+
+    def test_command_snapshots(self):
+        revision = json.loads((root / "inventory/antigravity/target.json").read_text())["revision"]
+        with tempfile.TemporaryDirectory() as work:
+            peer = Path(work) / "agy"
+            peer.write_text(f"#!{sys.executable} -u\n" + r"""
+import json, os, sys
+if "--version" in sys.argv:
+    print(os.environ["REVISION"])
+    sys.exit()
+
+def send(**msg):
+    print(json.dumps(dict(jsonrpc="2.0", **msg)), flush=True)
+
+def update(sid, commands):
+    send(method="session/update", params=dict(sessionId=sid,
+         update=dict(sessionUpdate="available_commands_update", availableCommands=commands)))
+
+init = json.loads(input())
+send(id=init["id"], result=dict(protocolVersion=1, agentCapabilities={},
+     agentInfo=dict(name="Antigravity ACP Server", version=os.environ["REVISION"])))
+req = json.loads(input())
+assert req["method"] == "session/new"
+case = os.environ["CASE"]
+entry = dict(name="target", description="wanted")
+update("foreign", [entry])
+if case == "empty":
+    update("current", [entry])
+    update("current", [])
+send(id=req["id"], result=dict(sessionId="current"))
+if case == "late":
+    update("current", [entry])
+if case == "malformed":
+    update("current", [{}])
+""")
+            peer.chmod(0o700)
+            for case in ("empty", "late", "missing", "malformed"):
+                with self.subTest(case=case):
+                    proc = subprocess.run([binary, "antigravity", "acp", "session", "commands", "--project", work],
+                                          env=dict(PATH=work, HOME=work, CASE=case, REVISION=revision),
+                                          capture_output=True, timeout=10)
+                    if case in ("missing", "malformed"):
+                        self.assertNotEqual(proc.returncode, 0)
+                        self.assertFalse(proc.stdout)
+                    else:
+                        self.assertEqual(proc.returncode, 0, proc.stderr)
+                        commands = json.loads(proc.stdout)["result"]["commands"]
+                        self.assertEqual(commands, [] if case == "empty" else [dict(name="target", description="wanted")])
