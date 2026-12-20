@@ -24,15 +24,15 @@ use super::{
     acp_permission::{
         PermissionDecision, PermissionOutcome, PermissionRequest, RequestId as PermissionRequestId,
     },
-    acp_session::{SessionNewRequest, SessionResumeRequest, WorkspaceFilter},
-    acp_turn::{PromptRequest, TurnError, TurnOutcome},
+    acp_session::{SessionConfigOption, SessionNewRequest, SessionResumeRequest, WorkspaceFilter},
+    acp_turn::{ContentBlock, PromptRequest, SessionUpdate, TurnError, TurnOutcome, TurnSummary},
 };
 use crate::core::{
     Binding, Implementation, Output, Result, Target,
     contract::{Contract, Effect, Response, Shape, option},
 };
 use clap::{Arg, ArgMatches};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::{
     collections::HashSet,
     io::{self, Write},
@@ -45,6 +45,9 @@ pub const MAX_PERMISSION_TIMEOUT_MS: u64 = 600_000;
 
 /// Maximum accepted byte length of one stdin permission decision line.
 pub const MAX_DECISION_LINE_BYTES: usize = 64 * 1024;
+
+/// Maximum inbound notifications buffered during one interactive prompt turn.
+pub const PROMPT_MAX_NOTIFICATIONS: usize = 4096;
 
 const BASE_TURN_TIMEOUT: Duration = Duration::from_secs(120);
 const STREAM_SHAPE: Shape =
@@ -78,6 +81,9 @@ fn permission_prompt_args() -> Vec<Arg> {
         option("session", "ID"),
         option("text", "TEXT").required(true),
         option("timeout-ms", "MILLISECONDS").required(true),
+        option("model", "FAMILY"),
+        option("effort", "LEVEL"),
+        option("mode", "MODE"),
     ]
 }
 
@@ -212,6 +218,216 @@ fn reject_unexpected_option_id(
     Ok(())
 }
 
+/// Format a native ACP `toolCall` / `tool_call` / `tool_call_update` payload without dropping
+/// optional fields or nested metadata.
+pub(super) fn format_tool_call_payload(raw: &Value, tool_call_id: &str) -> Value {
+    let obj = raw.as_object();
+    let get = |key: &str| obj.and_then(|m| m.get(key)).cloned().unwrap_or(Value::Null);
+    let mut map = Map::new();
+    map.insert("tool_call_id".into(), Value::String(tool_call_id.to_owned()));
+    map.insert("session_update".into(), get("sessionUpdate"));
+    map.insert("name".into(), get("name"));
+    map.insert("title".into(), get("title"));
+    map.insert("kind".into(), get("kind"));
+    map.insert("status".into(), get("status"));
+    map.insert("args".into(), get("args"));
+    map.insert("raw_input".into(), get("rawInput"));
+    map.insert("raw_output".into(), get("rawOutput"));
+    map.insert("locations".into(), get("locations"));
+    map.insert("content".into(), get("content"));
+    map.insert("meta".into(), get("_meta"));
+    if let Some(m) = obj {
+        let mut extra = Map::new();
+        for (k, v) in m {
+            if !matches!(
+                k.as_str(),
+                "toolCallId"
+                    | "sessionUpdate"
+                    | "name"
+                    | "title"
+                    | "kind"
+                    | "status"
+                    | "args"
+                    | "rawInput"
+                    | "rawOutput"
+                    | "locations"
+                    | "content"
+                    | "_meta"
+            ) {
+                extra.insert(k.clone(), v.clone());
+            }
+        }
+        if !extra.is_empty() {
+            map.insert("extra".into(), Value::Object(extra));
+        }
+    }
+    Value::Object(map)
+}
+
+fn format_usage_update_payload(u: &super::acp_turn::UsageUpdate) -> Map<String, Value> {
+    let mut map = Map::new();
+    map.insert("used".into(), u.used.map(Value::from).unwrap_or(Value::Null));
+    map.insert("size".into(), u.size.map(Value::from).unwrap_or(Value::Null));
+    map.insert(
+        "cost".into(),
+        u.cost
+            .as_ref()
+            .map(|c| json!({"amount": c.amount, "currency": c.currency}))
+            .unwrap_or(Value::Null),
+    );
+    map.insert(
+        "meta".into(),
+        u.raw.get("_meta").cloned().unwrap_or(Value::Null),
+    );
+    map
+}
+
+fn content_block_type(block: &ContentBlock) -> &str {
+    match block {
+        ContentBlock::Text { .. } => "text",
+        ContentBlock::Image { .. } => "image",
+        ContentBlock::ResourceLink { .. } => "resource_link",
+        ContentBlock::Resource { .. } => "resource",
+        ContentBlock::Other { block_type, .. } => block_type.as_str(),
+    }
+}
+
+/// Format all observable `session/update` notifications and terminal `PromptResponse` metadata
+/// for a completed ACP turn, preserving chronological order and excluding raw hidden reasoning.
+pub(super) fn format_turn_summary_fields(
+    session_id: &str,
+    turn: &TurnSummary,
+    settings: Option<&Value>,
+) -> std::result::Result<Map<String, Value>, TurnError> {
+    let (stop_reason, response) = match &turn.outcome {
+        Some(TurnOutcome::Completed(v)) => (v.stop_reason.as_str(), Some(v)),
+        Some(TurnOutcome::Cancelled { response, .. }) => ("cancelled", response.as_ref()),
+        _ => {
+            return Err(TurnError::MalformedFrame(
+                "ACP turn has no successful terminal result".into(),
+            ));
+        }
+    };
+
+    let mut updates = Vec::with_capacity(turn.live.updates.len());
+    let mut tool_calls = Vec::new();
+    let mut usage_updates = Vec::new();
+    let mut thought_chunks_omitted: usize = 0;
+    let mut thought_bytes_omitted: usize = 0;
+
+    for (idx, update) in turn.live.updates.iter().enumerate() {
+        match update {
+            SessionUpdate::AgentMessageChunk(block) => {
+                updates.push(json!({
+                    "index": idx,
+                    "session_update": "agent_message_chunk",
+                    "content": super::acp::redact::sanitize_json(&block.to_json()).0,
+                }));
+            }
+            SessionUpdate::UserMessageChunk(block) => {
+                updates.push(json!({
+                    "index": idx,
+                    "session_update": "user_message_chunk",
+                    "content": super::acp::redact::sanitize_json(&block.to_json()).0,
+                }));
+            }
+            SessionUpdate::AgentThoughtChunk(block) => {
+                let bytes = block.as_text().map_or(0, str::len);
+                thought_chunks_omitted += 1;
+                thought_bytes_omitted = thought_bytes_omitted.saturating_add(bytes);
+                updates.push(json!({
+                    "index": idx,
+                    "session_update": "agent_thought_chunk",
+                    "redacted": true,
+                    "reason": "hidden_reasoning",
+                    "content_type": content_block_type(block),
+                    "text_bytes": bytes,
+                }));
+            }
+            SessionUpdate::CurrentModeUpdate { current_mode_id } => {
+                updates.push(json!({
+                    "index": idx,
+                    "session_update": "current_mode_update",
+                    "current_mode_id": current_mode_id,
+                }));
+            }
+            SessionUpdate::UsageUpdate(u) => {
+                let mut entry = format_usage_update_payload(u);
+                entry.insert("index".into(), json!(idx));
+                entry.insert(
+                    "session_update".into(),
+                    Value::String("usage_update".into()),
+                );
+                let val = Value::Object(entry);
+                updates.push(val.clone());
+                usage_updates.push(val);
+            }
+            SessionUpdate::ToolCall {
+                tool_call_id, raw, ..
+            }
+            | SessionUpdate::ToolCallUpdate {
+                tool_call_id, raw, ..
+            } => {
+                let mut val = format_tool_call_payload(raw, tool_call_id);
+                if let Some(obj) = val.as_object_mut() {
+                    obj.insert("index".into(), json!(idx));
+                }
+                updates.push(val.clone());
+                tool_calls.push(val);
+            }
+            SessionUpdate::Other { kind, raw } => {
+                let (safe, redacted_fields) = super::acp::redact::sanitize_json(raw);
+                let mut entry = json!({
+                    "index": idx,
+                    "session_update": kind,
+                    "payload": safe,
+                });
+                if !redacted_fields.is_empty() {
+                    entry["redacted"] = json!(true);
+                    entry["redacted_fields"] = json!(redacted_fields);
+                }
+                updates.push(entry);
+            }
+        }
+    }
+
+    let usage = response
+        .and_then(|r| r.usage.as_ref())
+        .map(|u| super::acp::redact::sanitize_json(&u.raw).0)
+        .unwrap_or(Value::Null);
+    let meta = response
+        .and_then(|r| r.meta.as_ref())
+        .map(|m| super::acp::redact::sanitize_json(&Value::Object(m.clone())).0)
+        .unwrap_or(Value::Null);
+
+    let mut out = Map::new();
+    out.insert("event".into(), Value::String("turn_completed".into()));
+    out.insert("session_id".into(), Value::String(session_id.to_owned()));
+    out.insert("stop_reason".into(), Value::String(stop_reason.to_owned()));
+    out.insert("text".into(), Value::String(turn.live.agent_text.clone()));
+    out.insert(
+        "settings".into(),
+        settings.cloned().unwrap_or_else(|| json!({})),
+    );
+    out.insert("usage".into(), usage);
+    out.insert("meta".into(), meta);
+    out.insert("updates".into(), Value::Array(updates));
+    out.insert("tool_calls".into(), Value::Array(tool_calls));
+    out.insert("usage_updates".into(), Value::Array(usage_updates));
+    out.insert(
+        "omitted".into(),
+        json!({
+            "agent_thought_chunk": {
+                "omitted": thought_chunks_omitted > 0,
+                "count": thought_chunks_omitted,
+                "bytes": thought_bytes_omitted,
+                "reason": "hidden_reasoning",
+            }
+        }),
+    );
+    Ok(out)
+}
+
 /// Format an emitted `permission_request` NDJSON event for stdout.
 pub fn format_permission_request_event(request: &PermissionRequest, timeout_ms: u64) -> Value {
     let options = request
@@ -223,6 +439,7 @@ pub fn format_permission_request_event(request: &PermissionRequest, timeout_ms: 
                 "name": opt.name,
                 "kind": opt.kind.as_str(),
                 "selectable_once": opt.is_selectable_once(),
+                "meta": opt.meta.as_ref().map(|m| Value::Object(m.clone())).unwrap_or(Value::Null),
             })
         })
         .collect::<Vec<_>>();
@@ -231,15 +448,10 @@ pub fn format_permission_request_event(request: &PermissionRequest, timeout_ms: 
         "session_id": request.session_id,
         "request_id": request.request_id.to_json(),
         "tool_call_id": request.tool_call.tool_call_id,
-        "tool_call": {
-            "tool_call_id": request.tool_call.tool_call_id,
-            "title": request.tool_call.title,
-            "kind": request.tool_call.kind,
-            "status": request.tool_call.status,
-            "raw_input": request.tool_call.raw_input,
-        },
+        "tool_call": format_tool_call_payload(&request.tool_call.raw, &request.tool_call.tool_call_id),
         "options": options,
         "timeout_ms": timeout_ms,
+        "meta": request.meta.as_ref().map(|m| Value::Object(m.clone())).unwrap_or(Value::Null),
     })
 }
 
@@ -261,6 +473,7 @@ pub fn format_permission_decided_event(handled: &HandledPermission) -> Value {
         "outcome": outcome,
         "option_id": option_id,
         "option_kind": option_kind,
+        "meta": handled.response.meta.as_ref().map(|m| Value::Object(m.clone())).unwrap_or(Value::Null),
     })
 }
 
@@ -268,23 +481,14 @@ pub fn format_permission_decided_event(handled: &HandledPermission) -> Value {
 pub fn format_turn_completed_event(
     session_id: &str,
     outcome: &PermissionPromptOutcome,
+    settings: Option<&Value>,
 ) -> std::result::Result<Value, PermissionClientError> {
-    let stop_reason = match &outcome.turn.outcome {
-        Some(TurnOutcome::Completed(v)) => v.stop_reason.as_str(),
-        Some(TurnOutcome::Cancelled { .. }) => "cancelled",
-        _ => {
-            return Err(PermissionClientError::Turn(TurnError::MalformedFrame(
-                "ACP turn has no successful terminal result".into(),
-            )));
-        }
-    };
-    Ok(json!({
-        "event": "turn_completed",
-        "session_id": session_id,
-        "stop_reason": stop_reason,
-        "text": outcome.turn.live.agent_text,
-        "permission_handled": outcome.handled_permission.is_some(),
-    }))
+    let mut fields = format_turn_summary_fields(session_id, &outcome.turn, settings)?;
+    fields.insert(
+        "permission_handled".into(),
+        Value::Bool(outcome.handled_permission.is_some()),
+    );
+    Ok(Value::Object(fields))
 }
 
 fn emit_stream_event(
@@ -405,6 +609,7 @@ pub fn run_interactive_permission_prompt_with_fd(
     turn_timeout: Duration,
     stdin_fd: RawFd,
     stdout: &mut dyn Write,
+    settings: Option<&Value>,
 ) -> std::result::Result<PermissionPromptOutcome, PermissionClientError> {
     let timeout_ms = permission_timeout.as_millis().min(u64::MAX as u128) as u64;
     let rpc_timeout = turn_timeout.saturating_add(permission_timeout);
@@ -424,15 +629,80 @@ pub fn run_interactive_permission_prompt_with_fd(
         },
     )?;
 
+    if outcome
+        .result
+        .get("sessionId")
+        .is_some_and(|v| v != &prompt.session_id)
+    {
+        return Err(PermissionClientError::Turn(TurnError::MalformedFrame(
+            "session/prompt result sessionId mismatch".into(),
+        )));
+    }
+
     if let Some(handled) = &outcome.handled_permission {
         let decided_event = format_permission_decided_event(handled);
         emit_stream_event(stdout, &decided_event)?;
     }
 
-    let completed_event = format_turn_completed_event(&prompt.session_id, &outcome)?;
+    let completed_event = format_turn_completed_event(&prompt.session_id, &outcome, settings)?;
     emit_stream_event(stdout, &completed_event)?;
 
     Ok(outcome)
+}
+
+fn configure_session_options(
+    runtime: &mut AcpSessionRuntime,
+    id: &str,
+    mut options: Vec<SessionConfigOption>,
+    matches: &ArgMatches,
+) -> Result<Value> {
+    let mut applied = json!({});
+    // Model changes can replace both the allowed levels and the default effort.
+    for (input, key) in [
+        ("model", "model"),
+        ("effort", "thought_level"),
+        ("mode", "mode"),
+    ] {
+        let Some(raw) = matches.get_one::<String>(input).map(String::as_str) else {
+            continue;
+        };
+        if raw.trim().is_empty() {
+            return Err(format!("missing --{input}").into());
+        }
+        let mut matching = options.iter().filter(|o| o.id == key);
+        let option = matching
+            .next()
+            .ok_or_else(|| format!("ACP did not advertise {key}"))?;
+        if matching.next().is_some()
+            || !option
+                .options
+                .as_ref()
+                .and_then(|v| v.as_array())
+                .is_some_and(|choices| choices.iter().any(|entry| entry["value"] == raw))
+        {
+            return Err(format!("unavailable or ambiguous ACP --{input} value").into());
+        }
+        let reply = runtime.client_mut().request(
+            "session/set_config_option",
+            Some(json!({"sessionId": id, "configId": key, "value": raw})),
+        )?;
+        options = reply["configOptions"]
+            .as_array()
+            .ok_or("missing ACP config readback")?
+            .iter()
+            .map(SessionConfigOption::from_json)
+            .collect::<std::result::Result<_, _>>()?;
+        applied[key] = json!(raw);
+        for (k, v) in applied.as_object().unwrap() {
+            let mut matching = options.iter().filter(|o| &o.id == k);
+            if matching.next().and_then(|o| o.current_value.as_ref()) != Some(v)
+                || matching.next().is_some()
+            {
+                return Err(format!("ACP did not confirm {k}").into());
+            }
+        }
+    }
+    Ok(applied)
 }
 
 fn require_session_in_workspace(
@@ -464,20 +734,30 @@ fn run_cli(matches: &ArgMatches) -> Result<Output> {
 
     let config = Config {
         timeout: BASE_TURN_TIMEOUT.saturating_add(permission_timeout),
+        max_notifications: PROMPT_MAX_NOTIFICATIONS,
         ..Config::default()
     };
     let mut runtime = AcpSessionRuntime::connect(cmd, config)?;
 
-    let session_id = if matches.contains_id("session") {
+    let (session_id, config_options) = if matches.contains_id("session") {
         let id = required_arg(matches, "session")?;
         require_session_in_workspace(&mut runtime, &workspace, id)?;
-        runtime.session_resume(&SessionResumeRequest::new(id, workspace.path()))?;
-        id.to_owned()
+        let resumed = runtime.session_resume(&SessionResumeRequest::new(id, workspace.path()))?;
+        (id.to_owned(), resumed.config_options)
     } else {
-        runtime
-            .session_new(&SessionNewRequest::new(workspace.path()))?
-            .session_id
+        let created = runtime.session_new(&SessionNewRequest::new(workspace.path()))?;
+        (created.session_id, created.config_options)
     };
+
+    let settings = configure_session_options(
+        &mut runtime,
+        &session_id,
+        config_options.unwrap_or_default(),
+        matches,
+    )?;
+
+    runtime.client_mut().drain_notifications();
+    let _ = runtime.client_mut().take_dropped_notifications();
 
     let prompt = PromptRequest::text(&session_id, text)?;
     let stdin = io::stdin();
@@ -489,6 +769,7 @@ fn run_cli(matches: &ArgMatches) -> Result<Output> {
         BASE_TURN_TIMEOUT,
         stdin.as_raw_fd(),
         &mut stdout,
+        Some(&settings),
     )?;
 
     Ok(Output::Streamed)
@@ -561,5 +842,122 @@ mod tests {
         assert!(parse_timeout_ms("-5").is_err());
         assert!(parse_timeout_ms("600001").is_err());
         assert!(parse_timeout_ms("abc").is_err());
+    }
+
+    #[test]
+    fn formats_permission_request_with_full_tool_call_options_meta_and_redacts_thoughts() {
+        use super::super::acp_turn::{RequestId as TurnRequestId, TurnAggregator};
+
+        let req = PermissionRequest::from_jsonrpc_request(&json!({
+            "jsonrpc": "2.0",
+            "id": "req-9",
+            "method": "session/request_permission",
+            "params": {
+                "sessionId": "sess-9",
+                "toolCall": {
+                    "sessionUpdate": "tool_call",
+                    "toolCallId": "tc-9",
+                    "name": "write_file",
+                    "title": "Edit f.txt",
+                    "kind": "edit",
+                    "status": "pending",
+                    "args": {"Path": "/tmp/f.txt"},
+                    "rawInput": {"Path": "/tmp/f.txt"},
+                    "rawOutput": {"ok": false},
+                    "locations": [{"path": "/tmp/f.txt", "line": 4}],
+                    "content": [{"type": "diff", "path": "/tmp/f.txt", "newText": "hi"}],
+                    "_meta": {"autoReview": {"approved": false}}
+                },
+                "options": [
+                    {"optionId": "allow", "name": "Allow", "kind": "allow_once", "_meta": {"scope": "once"}},
+                    {"optionId": "deny", "name": "Deny", "kind": "reject_once"}
+                ],
+                "_meta": {"antigravity": {"autoReview": {"trigger": "hook"}}}
+            }
+        }))
+        .unwrap();
+
+        let event = format_permission_request_event(&req, 5000);
+        assert_eq!(event["meta"]["antigravity"]["autoReview"]["trigger"], "hook");
+        assert_eq!(event["tool_call"]["name"], "write_file");
+        assert_eq!(event["tool_call"]["locations"][0]["line"], 4);
+        assert_eq!(event["tool_call"]["content"][0]["type"], "diff");
+        assert_eq!(event["tool_call"]["raw_output"]["ok"], false);
+        assert_eq!(event["tool_call"]["meta"]["autoReview"]["approved"], false);
+        assert_eq!(event["options"][0]["meta"]["scope"], "once");
+        assert!(event["options"][1]["meta"].is_null());
+
+        let mut agg = TurnAggregator::for_prompt("sess-9", TurnRequestId::Integer(1)).unwrap();
+        agg.ingest_frame(&json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "sess-9",
+                "update": {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "HIDDEN_SECRET_THOUGHT"}}
+            }
+        }))
+        .unwrap();
+        agg.ingest_frame(&json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "sess-9",
+                "update": {"sessionUpdate": "usage_update", "used": 10, "size": 100, "cost": {"amount": 0.01, "currency": "USD"}, "_meta": {"antigravity": {"turnUsage": {"totalTokens": 10}}}}
+            }
+        }))
+        .unwrap();
+        agg.ingest_frame(&json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "sess-9",
+                "update": {"sessionUpdate": "tool_call", "toolCallId": "tc-9", "name": "write_file", "status": "completed", "locations": [{"path": "/tmp/f.txt"}]}
+            }
+        }))
+        .unwrap();
+        agg.ingest_frame(&json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "sess-9",
+                "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "done"}}
+            }
+        }))
+        .unwrap();
+        agg.ingest_frame(&json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {"stopReason": "end_turn", "usage": {"inputTokens": 4, "outputTokens": 6, "totalTokens": 10}, "_meta": {"trace": "t1"}}
+        }))
+        .unwrap();
+
+        let summary = agg.into_summary();
+        let outcome = PermissionPromptOutcome {
+            result: json!({"stopReason": "end_turn"}),
+            turn: summary,
+            handled_permission: None,
+        };
+        let completed = format_turn_completed_event(
+            "sess-9",
+            &outcome,
+            Some(&json!({"model": "gemini-4-hydrogen"})),
+        )
+        .unwrap();
+        let serialized = completed.to_string();
+        assert!(!serialized.contains("HIDDEN_SECRET_THOUGHT"));
+        assert_eq!(completed["settings"]["model"], "gemini-4-hydrogen");
+        assert_eq!(completed["usage"]["totalTokens"], 10);
+        assert_eq!(completed["meta"]["trace"], "t1");
+        assert_eq!(completed["omitted"]["agent_thought_chunk"]["omitted"], true);
+        assert_eq!(completed["omitted"]["agent_thought_chunk"]["count"], 1);
+        assert_eq!(completed["omitted"]["agent_thought_chunk"]["bytes"], 21);
+        assert_eq!(completed["updates"][0]["redacted"], true);
+        assert_eq!(completed["updates"][0]["reason"], "hidden_reasoning");
+        assert_eq!(completed["updates"][1]["session_update"], "usage_update");
+        assert_eq!(completed["updates"][1]["cost"]["currency"], "USD");
+        assert_eq!(completed["updates"][2]["session_update"], "tool_call");
+        assert_eq!(completed["updates"][3]["content"]["text"], "done");
+        assert_eq!(completed["tool_calls"].as_array().unwrap().len(), 1);
+        assert_eq!(completed["usage_updates"].as_array().unwrap().len(), 1);
     }
 }

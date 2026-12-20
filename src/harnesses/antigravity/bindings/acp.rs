@@ -3,7 +3,7 @@ pub(super) mod acp_child;
 #[path = "commands.rs"]
 mod commands;
 mod questions;
-mod redact;
+pub(super) mod redact;
 mod steer;
 use super::acp_options::ModelSelectionMethod;
 use crate::core::Binding;

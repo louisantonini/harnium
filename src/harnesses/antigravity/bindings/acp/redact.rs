@@ -176,7 +176,7 @@ pub(super) fn sanitize_meta(
     meta.map(|m| sanitize_value_with_paths(&Value::Object(m.clone()), "meta", redacted_fields, false))
 }
 
-pub(super) fn sanitize_json(value: &Value) -> (Value, Vec<String>) {
+pub(in super::super) fn sanitize_json(value: &Value) -> (Value, Vec<String>) {
     let mut redacted_fields = Vec::new();
     let sanitized = sanitize_value_with_paths(value, "", &mut redacted_fields, false);
     normalize_redacted_fields(&mut redacted_fields);

@@ -139,7 +139,7 @@ for raw_line in sys.stdin:
                 "sessionId": sid,
                 "models": {{"currentModelId": "model-1", "availableModels": []}},
                 "modes": {{"currentModeId": "default", "availableModes": []}},
-                "configOptions": [],
+                "configOptions": scenario.get("config_options", []),
                 "_meta": {{}}
             }}
         }})
@@ -161,23 +161,44 @@ for raw_line in sys.stdin:
                 "sessionId": params.get("sessionId"),
                 "models": {{"currentModelId": "model-1", "availableModels": []}},
                 "modes": {{"currentModeId": "default", "availableModes": []}},
-                "configOptions": []
+                "configOptions": scenario.get("config_options", [])
             }}
+        }})
+    elif method == "session/set_config_option":
+        cfg_id = params.get("configId")
+        val = params.get("value")
+        opts = scenario.get("config_options", [])
+        for entry in opts:
+            if entry.get("id") == cfg_id:
+                entry["currentValue"] = val
+        send({{
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {{"configOptions": opts}}
         }})
     elif method == "session/prompt":
         sid = params.get("sessionId")
+        for upd in scenario.get("pre_updates", []):
+            send({{
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {{"sessionId": sid, "update": upd}}
+            }})
         perm_reqs = scenario.get("permission_requests", [])
         aborted = False
         for perm in perm_reqs:
+            perm_params = {{
+                "sessionId": perm.get("session_id", sid),
+                "toolCall": perm["tool_call"],
+                "options": perm["options"]
+            }}
+            if "_meta" in perm:
+                perm_params["_meta"] = perm["_meta"]
             send({{
                 "jsonrpc": "2.0",
                 "id": perm["id"],
                 "method": "session/request_permission",
-                "params": {{
-                    "sessionId": perm.get("session_id", sid),
-                    "toolCall": perm["tool_call"],
-                    "options": perm["options"]
-                }}
+                "params": perm_params
             }})
             reply_line = sys.stdin.readline()
             if not reply_line:
@@ -191,22 +212,55 @@ for raw_line in sys.stdin:
                 break
         if aborted:
             sys.exit(0)
+        for elicit in scenario.get("elicitation_requests", []):
+            elicit_params = dict(elicit["params"])
+            elicit_params.setdefault("sessionId", sid)
+            send({{
+                "jsonrpc": "2.0",
+                "id": elicit["id"],
+                "method": "elicitation/create",
+                "params": elicit_params
+            }})
+            reply_line = sys.stdin.readline()
+            if not reply_line:
+                log({{"elicitation_reply_eof": True}})
+                aborted = True
+                break
+            reply = json.loads(reply_line)
+            log({{"elicitation_reply": reply}})
+            if "error" in reply:
+                aborted = True
+                break
+        if aborted:
+            sys.exit(0)
+        for upd in scenario.get("post_updates", []):
+            send({{
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {{"sessionId": sid, "update": upd}}
+            }})
         reply_text = scenario.get("reply_text", "completed turn")
-        send({{
-            "jsonrpc": "2.0",
-            "method": "session/update",
-            "params": {{
-                "sessionId": sid,
-                "update": {{
-                    "sessionUpdate": "agent_message_chunk",
-                    "content": {{"type": "text", "text": reply_text}}
+        if reply_text is not None:
+            send({{
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {{
+                    "sessionId": sid,
+                    "update": {{
+                        "sessionUpdate": "agent_message_chunk",
+                        "content": {{"type": "text", "text": reply_text}}
+                    }}
                 }}
-            }}
-        }})
+            }})
+        prompt_result = {{"stopReason": scenario.get("stop_reason", "end_turn")}}
+        if "prompt_usage" in scenario:
+            prompt_result["usage"] = scenario["prompt_usage"]
+        if "prompt_meta" in scenario:
+            prompt_result["_meta"] = scenario["prompt_meta"]
         send({{
             "jsonrpc": "2.0",
             "id": req_id,
-            "result": {{"stopReason": scenario.get("stop_reason", "end_turn")}}
+            "result": prompt_result
         }})
     else:
         send({{
@@ -879,4 +933,461 @@ fn mismatches_persistent_choices_eof_and_second_request_all_fail_closed() {
     assert_eq!(replies[0]["result"]["outcome"]["optionId"], "opt-allow-once");
     assert_eq!(replies[1]["id"], 102);
     assert_eq!(replies[1]["error"]["code"], -32601);
+}
+
+fn sample_config_options() -> Value {
+    json!([
+        {
+            "id": "model",
+            "name": "Model",
+            "category": "model",
+            "type": "select",
+            "currentValue": "gemini-3.1-pro",
+            "options": [{"value": "gemini-3.1-pro"}, {"value": "gemini-4-hydrogen"}]
+        },
+        {
+            "id": "thought_level",
+            "name": "Thinking Level",
+            "category": "thought_level",
+            "type": "select",
+            "currentValue": "high",
+            "options": [{"value": "low"}, {"value": "high"}]
+        },
+        {
+            "id": "mode",
+            "name": "Mode",
+            "category": "mode",
+            "type": "select",
+            "currentValue": "default",
+            "options": [{"value": "default"}, {"value": "plan"}]
+        }
+    ])
+}
+
+#[test]
+fn permission_prompt_preserves_full_fields_chronology_settings_and_redacts_thoughts() {
+    let env = MockEnv::new(
+        "perm-fidelity",
+        json!({
+            "session_id": "sess-fid-1",
+            "config_options": sample_config_options(),
+            "pre_updates": [
+                {"sessionUpdate": "usage_update", "used": 5, "size": 1000, "cost": {"amount": 0.002, "currency": "USD"}, "_meta": {"antigravity": {"turnUsage": {"totalTokens": 5}}}},
+                {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "SECRET_THOUGHT_DO_NOT_LEAK"}},
+                {"sessionUpdate": "tool_call", "toolCallId": "tc-fid-1", "name": "write_file", "status": "in_progress", "kind": "edit", "title": "Write f.txt", "locations": [{"path": "/tmp/f.txt"}]}
+            ],
+            "permission_requests": [{
+                "id": "perm-fid-1",
+                "tool_call": {
+                    "sessionUpdate": "tool_call",
+                    "toolCallId": "tc-fid-1",
+                    "name": "write_file",
+                    "title": "Write f.txt",
+                    "kind": "edit",
+                    "status": "pending",
+                    "args": {"Path": "/tmp/f.txt", "Content": "ok"},
+                    "rawInput": {"Path": "/tmp/f.txt", "Content": "ok"},
+                    "rawOutput": {"staged": true},
+                    "locations": [{"path": "/tmp/f.txt", "line": 1}],
+                    "content": [{"type": "diff", "path": "/tmp/f.txt", "newText": "ok"}],
+                    "_meta": {"autoReview": {"approved": false}}
+                },
+                "options": [
+                    {"optionId": "allow-once", "name": "Allow once", "kind": "allow_once", "_meta": {"scope": "once"}},
+                    {"optionId": "reject-once", "name": "Reject once", "kind": "reject_once"}
+                ],
+                "_meta": {"antigravity": {"autoReview": {"trigger": "force_ask"}}}
+            }],
+            "post_updates": [
+                {"sessionUpdate": "tool_call_update", "toolCallId": "tc-fid-1", "name": "write_file", "status": "completed", "kind": "edit", "rawOutput": {"written": true}, "content": [{"type": "diff", "path": "/tmp/f.txt", "newText": "ok"}]},
+                {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "first "}},
+                {"sessionUpdate": "usage_update", "used": 18, "size": 1000, "_meta": {"antigravity": {"turnUsage": {"totalTokens": 18}}}}
+            ],
+            "reply_text": "second",
+            "prompt_usage": {"inputTokens": 10, "outputTokens": 8, "thoughtTokens": 4, "totalTokens": 18},
+            "prompt_meta": {"turnId": "t-fid-1"}
+        }),
+    );
+
+    let mut child = env
+        .command()
+        .args([
+            "antigravity",
+            "acp",
+            "permission",
+            "prompt",
+            "--project",
+            env.project_dir.to_str().unwrap(),
+            "--model",
+            "gemini-4-hydrogen",
+            "--effort",
+            "low",
+            "--mode",
+            "plan",
+            "--text",
+            "write f.txt",
+            "--timeout-ms",
+            "5000",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    let mut stdin = child.stdin.take().unwrap();
+    let mut reader = BufReader::new(child.stdout.take().unwrap());
+
+    let req = read_json_line(&mut reader);
+    assert_eq!(req["event"], "permission_request");
+    assert_eq!(req["meta"]["antigravity"]["autoReview"]["trigger"], "force_ask");
+    assert_eq!(req["tool_call"]["name"], "write_file");
+    assert_eq!(req["tool_call"]["locations"][0]["line"], 1);
+    assert_eq!(req["tool_call"]["content"][0]["type"], "diff");
+    assert_eq!(req["tool_call"]["raw_output"]["staged"], true);
+    assert_eq!(req["tool_call"]["meta"]["autoReview"]["approved"], false);
+    assert_eq!(req["options"][0]["meta"]["scope"], "once");
+    assert!(req["options"][1]["meta"].is_null());
+
+    writeln!(
+        stdin,
+        "{}",
+        json!({"request_id": "perm-fid-1", "session_id": "sess-fid-1", "tool_call_id": "tc-fid-1", "decision": "allow_once"})
+    )
+    .unwrap();
+    stdin.flush().unwrap();
+    drop(stdin);
+
+    let decided = read_json_line(&mut reader);
+    assert_eq!(decided["event"], "permission_decided");
+    assert_eq!(decided["option_id"], "allow-once");
+
+    let done = read_json_line(&mut reader);
+    assert_eq!(done["event"], "turn_completed");
+    assert_eq!(done["text"], "first second");
+    assert_eq!(done["settings"], json!({"model": "gemini-4-hydrogen", "thought_level": "low", "mode": "plan"}));
+    assert_eq!(done["usage"]["totalTokens"], 18);
+    assert_eq!(done["meta"]["turnId"], "t-fid-1");
+    assert_eq!(done["omitted"]["agent_thought_chunk"], json!({"omitted": true, "count": 1, "bytes": 26, "reason": "hidden_reasoning"}));
+
+    let updates = done["updates"].as_array().unwrap();
+    let kinds: Vec<&str> = updates.iter().map(|u| u["session_update"].as_str().unwrap()).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            "usage_update",
+            "agent_thought_chunk",
+            "tool_call",
+            "tool_call_update",
+            "agent_message_chunk",
+            "usage_update",
+            "agent_message_chunk",
+        ]
+    );
+    assert_eq!(updates[1]["redacted"], true);
+    assert_eq!(done["tool_calls"].as_array().unwrap().len(), 2);
+    assert_eq!(done["usage_updates"].as_array().unwrap().len(), 2);
+    assert!(!done.to_string().contains("SECRET_THOUGHT_DO_NOT_LEAK"));
+
+    let (status, stderr) = finish_child(child);
+    assert!(status.success(), "stderr: {stderr}");
+    assert!(!stderr.contains("SECRET_THOUGHT_DO_NOT_LEAK"));
+}
+
+#[test]
+fn question_prompt_supports_multiselect_decline_cancel_multiple_turns_and_redacts_thoughts() {
+    let env = MockEnv::new(
+        "q-fidelity",
+        json!({
+            "session_id": "sess-q-1",
+            "config_options": sample_config_options(),
+            "pre_updates": [
+                {"sessionUpdate": "usage_update", "used": 4, "size": 1000},
+                {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "SECRET_Q_THOUGHT"}},
+                {"sessionUpdate": "tool_call", "toolCallId": "tc-q-1", "name": "ask_question", "status": "in_progress"}
+            ],
+            "elicitation_requests": [
+                {
+                    "id": "q-req-1",
+                    "params": {
+                        "toolCallId": "tc-q-1",
+                        "elicitationId": "el-1",
+                        "mode": "form",
+                        "message": "The agent has 2 questions.",
+                        "_meta": {"origin": "ask_question"},
+                        "requestedSchema": {
+                            "type": "object",
+                            "properties": {
+                                "q1": {"type": "string", "title": "Color", "oneOf": [{"const": "1", "title": "Blue"}, {"const": "2", "title": "Yellow"}]},
+                                "q1_other": {"type": "string"},
+                                "q2": {"type": "array", "title": "Tags", "items": {"anyOf": [{"const": "1", "title": "Alpha"}, {"const": "2", "title": "Beta"}]}},
+                                "q2_other": {"type": "string"}
+                            }
+                        }
+                    }
+                },
+                {
+                    "id": "q-req-2",
+                    "params": {
+                        "toolCallId": "tc-q-2",
+                        "mode": "form",
+                        "message": "Decline test",
+                        "requestedSchema": {"type": "object", "properties": {"confirm": {"type": "boolean"}}}
+                    }
+                },
+                {
+                    "id": "q-req-3",
+                    "params": {
+                        "elicitationId": "el-url-3",
+                        "mode": "url",
+                        "message": "Open URL",
+                        "url": "https://127.0.0.1:9999/verify"
+                    }
+                }
+            ],
+            "post_updates": [
+                {"sessionUpdate": "tool_call_update", "toolCallId": "tc-q-1", "name": "ask_question", "status": "completed"},
+                {"sessionUpdate": "usage_update", "used": 22, "size": 1000, "_meta": {"antigravity": {"turnUsage": {"totalTokens": 22}}}}
+            ],
+            "reply_text": "all answered",
+            "prompt_usage": {"inputTokens": 12, "outputTokens": 10, "thoughtTokens": 2, "totalTokens": 22},
+            "prompt_meta": {"turnId": "t-q-1"}
+        }),
+    );
+
+    let mut child = env
+        .command()
+        .args([
+            "antigravity",
+            "acp",
+            "question",
+            "prompt",
+            "--project",
+            env.project_dir.to_str().unwrap(),
+            "--model",
+            "gemini-4-hydrogen",
+            "--effort",
+            "low",
+            "--mode",
+            "plan",
+            "--text",
+            "ask me",
+            "--timeout-ms",
+            "5000",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    let mut stdin = child.stdin.take().unwrap();
+    let mut reader = BufReader::new(child.stdout.take().unwrap());
+
+    let q1 = read_json_line(&mut reader);
+    assert_eq!(q1["event"], "question");
+    assert_eq!(q1["request_id"], "q-req-1");
+    assert_eq!(q1["elicitation_id"], "el-1");
+    assert_eq!(q1["meta"]["origin"], "ask_question");
+    writeln!(
+        stdin,
+        "{}",
+        json!({
+            "request_id": "q-req-1",
+            "session_id": "sess-q-1",
+            "tool_call_id": "tc-q-1",
+            "elicitation_id": "el-1",
+            "action": "accept",
+            "content": {"q1": "2", "q2": ["1", "2"], "q2_other": "Gamma"}
+        })
+    )
+    .unwrap();
+    stdin.flush().unwrap();
+
+    let q2 = read_json_line(&mut reader);
+    assert_eq!(q2["request_id"], "q-req-2");
+    writeln!(
+        stdin,
+        "{}",
+        json!({
+            "request_id": "q-req-2",
+            "session_id": "sess-q-1",
+            "tool_call_id": "tc-q-2",
+            "action": "decline"
+        })
+    )
+    .unwrap();
+    stdin.flush().unwrap();
+
+    let q3 = read_json_line(&mut reader);
+    assert_eq!(q3["request_id"], "q-req-3");
+    assert_eq!(q3["mode"], "url");
+    assert_eq!(q3["url"], "https://127.0.0.1:9999/verify");
+    writeln!(
+        stdin,
+        "{}",
+        json!({
+            "request_id": "q-req-3",
+            "session_id": "sess-q-1",
+            "elicitation_id": "el-url-3",
+            "action": "cancel"
+        })
+    )
+    .unwrap();
+    stdin.flush().unwrap();
+    drop(stdin);
+
+    let done = read_json_line(&mut reader);
+    assert_eq!(done["event"], "turn_completed");
+    assert_eq!(done["answered"], true);
+    assert_eq!(done["answered_count"], 3);
+    assert_eq!(done["elicitations"].as_array().unwrap().len(), 3);
+    assert_eq!(done["elicitations"][0]["action"], "accept");
+    assert_eq!(done["elicitations"][1]["action"], "decline");
+    assert_eq!(done["elicitations"][2]["action"], "cancel");
+    assert_eq!(done["settings"], json!({"model": "gemini-4-hydrogen", "thought_level": "low", "mode": "plan"}));
+    assert_eq!(done["usage"]["totalTokens"], 22);
+    assert_eq!(done["meta"]["turnId"], "t-q-1");
+    assert_eq!(done["omitted"]["agent_thought_chunk"], json!({"omitted": true, "count": 1, "bytes": 16, "reason": "hidden_reasoning"}));
+    assert_eq!(done["tool_calls"].as_array().unwrap().len(), 2);
+    assert_eq!(done["usage_updates"].as_array().unwrap().len(), 2);
+    assert!(!done.to_string().contains("SECRET_Q_THOUGHT"));
+
+    let (status, stderr) = finish_child(child);
+    assert!(status.success(), "stderr: {stderr}");
+    assert!(!stderr.contains("SECRET_Q_THOUGHT"));
+
+    let logs = env.read_server_logs();
+    let replies: Vec<&Value> = logs.iter().filter_map(|e| e.get("elicitation_reply")).collect();
+    assert_eq!(replies.len(), 3);
+    assert_eq!(replies[0]["result"]["action"], "accept");
+    assert_eq!(replies[0]["result"]["content"]["q2"], json!(["1", "2"]));
+    assert_eq!(replies[0]["result"]["content"]["q2_other"], "Gamma");
+    assert_eq!(replies[1]["result"], json!({"action": "decline"}));
+    assert_eq!(replies[2]["result"], json!({"action": "cancel"}));
+}
+
+#[test]
+fn question_prompt_negative_guards_fail_closed() {
+    // 1. Duplicate request_id on second elicitation/create fails closed with -32601.
+    let env_dup = MockEnv::new(
+        "q-dup",
+        json!({
+            "session_id": "sess-qd-1",
+            "elicitation_requests": [
+                {
+                    "id": 10,
+                    "params": {
+                        "toolCallId": "tc-1",
+                        "mode": "form",
+                        "requestedSchema": {"type": "object", "properties": {"a": {"type": "string"}}}
+                    }
+                },
+                {
+                    "id": 10,
+                    "params": {
+                        "toolCallId": "tc-2",
+                        "mode": "form",
+                        "requestedSchema": {"type": "object", "properties": {"b": {"type": "string"}}}
+                    }
+                }
+            ]
+        }),
+    );
+    let mut child = env_dup
+        .command()
+        .args([
+            "antigravity",
+            "acp",
+            "question",
+            "prompt",
+            "--project",
+            env_dup.project_dir.to_str().unwrap(),
+            "--text",
+            "dup",
+            "--timeout-ms",
+            "3000",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut reader = BufReader::new(child.stdout.take().unwrap());
+    let _ = read_json_line(&mut reader);
+    writeln!(
+        stdin,
+        "{}",
+        json!({"request_id": 10, "session_id": "sess-qd-1", "tool_call_id": "tc-1", "content": {"a": "ok"}})
+    )
+    .unwrap();
+    stdin.flush().unwrap();
+    drop(stdin);
+    let (status, stderr) = finish_child(child);
+    assert!(!status.success());
+    assert!(stderr.contains("duplicate ACP question request id"), "got: {stderr}");
+    let logs = env_dup.read_server_logs();
+    let replies: Vec<&Value> = logs.iter().filter_map(|e| e.get("elicitation_reply")).collect();
+    assert_eq!(replies.len(), 2);
+    assert_eq!(replies[1]["error"]["code"], -32601);
+
+    // 2. Unrelated project rejects --session before session/resume.
+    let other_project = TempDir::new("q-other-proj");
+    let env_proj = MockEnv::new(
+        "q-proj",
+        json!({
+            "config_options": sample_config_options(),
+            "list_sessions": [{"sessionId": "sess-in-other", "cwd": fs::canonicalize(other_project.path()).unwrap().to_str().unwrap()}]
+        }),
+    );
+    let out = env_proj
+        .command()
+        .args([
+            "antigravity",
+            "acp",
+            "question",
+            "prompt",
+            "--project",
+            env_proj.project_dir.to_str().unwrap(),
+            "--session",
+            "sess-in-other",
+            "--text",
+            "hi",
+            "--timeout-ms",
+            "1000",
+        ])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("session not found in requested project"));
+
+    // 3. Invalid --model fails closed before session/prompt.
+    let out_bad_model = env_proj
+        .command()
+        .args([
+            "antigravity",
+            "acp",
+            "question",
+            "prompt",
+            "--project",
+            env_proj.project_dir.to_str().unwrap(),
+            "--model",
+            "nonexistent-model",
+            "--text",
+            "hi",
+            "--timeout-ms",
+            "1000",
+        ])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(!out_bad_model.status.success());
+    assert!(
+        env_proj
+            .read_server_logs()
+            .iter()
+            .all(|e| e["received"]["method"] != "session/prompt")
+    );
 }
