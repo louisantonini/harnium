@@ -3,6 +3,7 @@ pub mod background_terminals;
 pub mod collaboration_modes;
 pub mod compact;
 pub mod config_reload;
+pub mod context;
 pub mod daemon;
 pub mod decisions;
 pub mod events;

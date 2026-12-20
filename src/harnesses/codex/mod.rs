@@ -33,6 +33,7 @@ pub const INTERFACES: &[Interface] = &[
             bindings::mcp::BINDINGS,
             bindings::skills::BINDINGS,
             bindings::skill_settings::BINDINGS,
+            bindings::context::BINDINGS,
             bindings::config_reload::BINDINGS,
             bindings::turn::BINDINGS,
             bindings::turn_start::BINDINGS,
@@ -101,6 +102,9 @@ pub fn execute(
         Target::Library(handle) => handle(matches.ok_or("missing library options")?),
         Target::Socket(selector) => {
             let parsed = matches.ok_or("missing daemon options")?;
+            let context = bindings::context::handles(selector)
+                .then(|| bindings::context::parse(selector, parsed))
+                .transpose()?;
             if bindings::turn::handles(selector) {
                 bindings::turn::validate_args(selector, parsed)?;
             } else if bindings::turn_start::handles(selector) {
@@ -129,7 +133,7 @@ pub fn execute(
                 bindings::skill_settings::validate_args(selector, parsed)?;
             } else if bindings::config_reload::handles(selector) {
                 bindings::config_reload::validate_args(selector, parsed)?;
-            } else {
+            } else if context.is_none() {
                 bindings::daemon::parse_query(parsed)?;
                 if selector == bindings::daemon::QUEUE {
                     bindings::status::parse_thread_id(parsed)?;
@@ -150,6 +154,7 @@ pub fn execute(
                 .check_cli(installed, "unsupported Codex revision")?;
             let mut config = interfaces::daemon::Config::default();
             if selector == bindings::daemon::QUEUE
+                || context.is_some()
                 || bindings::events::handles(selector)
                 || bindings::token_usage::handles(selector)
                 || bindings::subagents::activity::handles(selector)
@@ -162,6 +167,7 @@ pub fn execute(
             }
             if selector == bindings::daemon::QUEUE
                 || bindings::background_terminals::handles(selector)
+                || context.is_some()
                 || bindings::switch_model::handles(selector)
             {
                 config.experimental_api = true;
@@ -173,7 +179,9 @@ pub fn execute(
             {
                 return Err("daemon identity does not match --codex-home".into());
             }
-            let result = if bindings::turn::handles(selector) {
+            let result = if let Some(request) = context {
+                bindings::context::execute(&mut client, selector, request)
+            } else if bindings::turn::handles(selector) {
                 bindings::turn::execute(&mut client, selector, parsed)
             } else if bindings::turn_start::handles(selector) {
                 bindings::turn_start::execute(&mut client, selector, parsed)
@@ -223,6 +231,11 @@ pub fn execute(
     });
     let status = match &outcome {
         Ok(Output::Streamed) => "streamed",
+        Ok(Output::Json(v))
+            if op.name == "protocol.turn.settings.update" && v["status"] == "targetUnavailable" =>
+        {
+            "observed"
+        }
         Ok(Output::Json(_)) => match op.contract.map(|c| c.effect) {
             Some(crate::core::contract::Effect::Edit | crate::core::contract::Effect::Stop) => {
                 "confirmed"

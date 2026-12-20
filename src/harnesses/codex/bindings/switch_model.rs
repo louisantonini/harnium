@@ -22,7 +22,7 @@ use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
 use std::fmt;
 
-pub const SELECTOR: &str = "thread/settings/update";
+pub const SELECTOR: &str = "thread/settings/update:model";
 
 const STRING_SHAPE: Shape = Shape::String;
 const NULLABLE_STRING: Shape = Shape::Nullable(&STRING_SHAPE);
@@ -313,7 +313,7 @@ pub fn switch_model_daemon(
     let _ = client.drain_notifications();
 
     // 2. Mutate thread model for subsequent turns.
-    let raw_update = client.request_raw(SELECTOR, Some(request.params()))?;
+    let raw_update = client.request_raw("thread/settings/update", Some(request.params()))?;
     parse_empty_update_response(&raw_update)?;
 
     // If a matching thread/settings/updated notification arrived during the RPC, verify it agrees.
