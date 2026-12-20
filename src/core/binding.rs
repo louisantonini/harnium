@@ -30,6 +30,7 @@ pub enum Mechanism {
     UnixSocket,
     Filesystem,
     ProcessInspection,
+    ProcessSignal,
     Library,
 }
 
@@ -43,6 +44,7 @@ impl Mechanism {
             Self::UnixSocket => "unix-socket",
             Self::Filesystem => "filesystem",
             Self::ProcessInspection => "process-inspection",
+            Self::ProcessSignal => "process-signal",
             Self::Library => "library",
         }
     }

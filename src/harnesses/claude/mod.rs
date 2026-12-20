@@ -55,6 +55,11 @@ pub const INTERFACES: &[Interface] = &[
             bindings::discover::PEER_FEATURES,
         ]],
     ),
+    Interface::new(
+        "process",
+        Revision::ExactCli(TARGET),
+        &[&[bindings::discover::TERMINATE]],
+    ),
     Interface::new("config", Revision::Unchecked, &[bindings::mcp::BINDINGS]),
     Interface::new(
         "sdk",

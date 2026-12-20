@@ -90,7 +90,10 @@ pub const INTERFACES: &[Interface] = &[
     Interface::new(
         "process",
         Revision::ExactCli(TARGET),
-        &[&[bindings::instances::DISCOVER]],
+        &[&[
+            bindings::instances::DISCOVER,
+            bindings::instances::TERMINATE,
+        ]],
     ),
     Interface::new(
         "acp",

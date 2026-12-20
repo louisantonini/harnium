@@ -45,6 +45,62 @@ const DISCOVER_SHAPE: Shape = Shape::Object(&[
     ("skipped", SKIPPED_SHAPE),
 ]);
 
+use crate::harnesses::terminate as signal;
+
+pub const TERMINATE: Binding = Binding::new(
+    "instance.terminate",
+    "Request exit of one idle interactive Claude process by project, session, PID and start time",
+    "POSIX SIGTERM · Claude live registry identity and idle status",
+    &Implementation {
+        id: "process-signal",
+        mechanism: crate::core::Mechanism::ProcessSignal,
+        custom: true,
+        target: Target::Global(terminate),
+    },
+)
+.bind(Contract {
+    path: "process instance terminate",
+    args: || {
+        let mut args = signal::arguments();
+        args.push(option("started-at", "MILLIS").required(true));
+        args
+    },
+    effect: Effect::Stop,
+    response: signal::RESPONSE,
+});
+
+fn terminate(args: &[String]) -> Result<Output> {
+    let m = TERMINATE
+        .contract
+        .unwrap()
+        .parser()
+        .no_binary_name(true)
+        .try_get_matches_from(args)?;
+    let pid = signal::pid(&m)?;
+    let sid = m.get_one::<String>("session").unwrap();
+    let started = m.get_one::<String>("started-at").unwrap().parse::<i64>()?;
+    let project = validate_project_dir(m.get_one::<String>("project").unwrap())?;
+    let (sessions, _) = scan_registry(
+        &resolve_sessions_dir()?,
+        None,
+        None,
+        current_uid(),
+        query_live_process,
+    )?;
+    let mut owners = sessions.iter().filter(|s| s.session_id == *sid);
+    let row = owners.next().ok_or("no matching Claude session")?;
+    if owners.next().is_some()
+        || row.pid != pid as u64
+        || Path::new(&row.cwd) != project
+        || row.started_at != Some(started)
+        || row.entrypoint.as_deref() != Some("cli")
+        || row.status.as_deref() != Some("idle")
+    {
+        return Err("expected one matching idle interactive Claude client".into());
+    }
+    signal::request(pid, sid)
+}
+
 pub const DISCOVER: Binding = Binding::new(
     "session.discover",
     "[--project DIR] [--socket PATH]  Discover live interactive Claude sessions from provider registry metadata",

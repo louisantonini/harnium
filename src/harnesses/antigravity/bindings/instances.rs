@@ -15,6 +15,51 @@ const INSTANCE: Shape = Shape::Object(&[
     ),
 ]);
 
+use crate::harnesses::terminate as signal;
+
+pub const TERMINATE: Binding = Binding::new(
+ "instance.terminate",
+ "Request exit of one confirmed idle AGY terminal by project, conversation, PID, tty and completed step",
+ "POSIX SIGTERM · AGY terminal presence and recorded conversation step",
+ &Implementation { id:"process-signal",mechanism:crate::core::Mechanism::ProcessSignal,custom:true,target:Target::Library(terminate) },
+).bind(Contract{
+ path:"process instance terminate",
+ args:||{let mut args=signal::arguments();args.push(option("terminal","TTY").required(true));args.push(option("brain","DIR").required(true));args.push(option("expect-step","INDEX").required(true));args},
+ effect:Effect::Stop,
+ response:signal::RESPONSE
+});
+
+fn terminate(m: &clap::ArgMatches) -> Result<Output> {
+    use super::subagents::{brain_dir, directory, id, read_last_steps};
+    let pid = signal::pid(m)?;
+    let sid = id(m, "session")?;
+    let tty = m.get_one::<String>("terminal").unwrap();
+    let step = m.get_one::<String>("expect-step").unwrap().parse::<u64>()?;
+    let logs = directory(&brain_dir(m)?, &[sid, ".system_generated", "logs"])?;
+    let Output::Json(result) = discover(m)? else {
+        return Err("missing process list".into());
+    };
+    let mut owners = result["instances"].as_array().unwrap().iter().filter(|i| {
+        i["conversation_ids"]
+            .as_array()
+            .is_some_and(|ids| ids.iter().any(|id| id == sid))
+    });
+    let row = owners.next().ok_or("no matching AGY process")?;
+    if owners.next().is_some()
+        || row["pid"] != pid
+        || row["terminal"] != tty.as_str()
+        || row["conversation_ids"] != json!([sid])
+    {
+        return Err("expected one matching AGY terminal".into());
+    }
+    let steps = read_last_steps(&logs, 1)?;
+    let last = steps.back().ok_or("no recorded activity")?;
+    if last["step"] != step || last["type"] != "PLANNER_RESPONSE" || last["status"] != "DONE" {
+        return Err("expected unchanged completed AGY response".into());
+    }
+    signal::request(pid, sid)
+}
+
 pub const DISCOVER: Binding = Binding::new(
     "instance.terminal.list",
     "List same-user AGY processes in the exact working directory and conversation IDs observed on open presence files (macOS)",
