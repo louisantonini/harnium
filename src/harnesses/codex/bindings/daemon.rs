@@ -60,7 +60,43 @@ pub const LOADED_LIST: Binding = Binding::new(
 )
 .bind(Contract::read("app-server session loaded", arguments, RESPONSE_SHAPE));
 
-pub const BINDINGS: &[Binding] = &[LOADED_LIST];
+pub const QUEUE: &str = "thread/queue/list";
+const SUBMISSION: Shape = Shape::Object(&[
+    ("id", Shape::String),
+    ("clientUserMessageId", Shape::String),
+    (
+        "input",
+        Shape::Array(&Shape::Object(&[("type", Shape::String)])),
+    ),
+]);
+
+const QUEUE_LIST: Binding = Binding::new(
+    "session.thread.queue.list",
+    "Read one page of queued inputs for an explicit thread without starting or resuming it",
+    "app-server client->server thread/queue/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadQueueList",
+    &Implementation {
+        id: "daemon",
+        interface: "App Server daemon socket",
+        custom: false,
+        target: Target::Socket(QUEUE),
+    },
+)
+.bind(Contract::read(
+    "app-server session queue list",
+    || {
+        let mut args = arguments();
+        args.push(option("thread", "THREAD_ID").required(true));
+        args
+    },
+    Shape::Object(&[
+        ("thread_id", Shape::String),
+        ("data", Shape::Array(&SUBMISSION)),
+        ("next_cursor", NULLABLE_STRING),
+        ("daemon", DAEMON_SHAPE),
+    ]),
+));
+
+pub const BINDINGS: &[Binding] = &[LOADED_LIST, QUEUE_LIST];
 
 pub fn parse_query(matches: &clap::ArgMatches) -> Result<(Option<&str>, Option<u32>)> {
     let cursor = matches.get_one::<String>("cursor").map(String::as_str);
@@ -89,23 +125,32 @@ pub fn execute(
     selector: &str,
     matches: &clap::ArgMatches,
 ) -> Result<Output> {
-    if selector != "thread/loaded/list" {
-        return Err(format!("unsupported daemon selector `{selector}`").into());
-    }
     let (cursor, limit) = parse_query(matches)?;
-    let loaded = client.thread_loaded_list(cursor, limit)?;
+    let mut payload = match selector {
+        "thread/loaded/list" => {
+            let loaded = client.thread_loaded_list(cursor, limit)?;
+            json!({"threads":loaded.data, "next_cursor":loaded.next_cursor})
+        }
+        QUEUE => {
+            let id = super::status::parse_thread_id(matches)?;
+            let page = client.request_raw(
+                QUEUE,
+                Some(json!({
+                    "threadId": id, "cursor": cursor, "limit": limit,
+                })),
+            )?;
+            json!({"thread_id":id, "data":page["data"], "next_cursor":page["nextCursor"]})
+        }
+        _ => return Err(format!("unsupported daemon selector `{selector}`").into()),
+    };
     let init = client.initialize_response();
-    let payload = json!({
-        "threads": loaded.data,
-        "next_cursor": loaded.next_cursor,
-        "daemon": {
+    payload["daemon"] = json!({
             "socket": client.socket_path().display().to_string(),
             "version": init.version,
             "user_agent": init.user_agent,
             "codex_home": init.codex_home,
             "platform_family": init.platform_family,
             "platform_os": init.platform_os,
-        }
     });
     Ok(Output::Json(payload))
 }

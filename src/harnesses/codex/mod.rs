@@ -117,6 +117,9 @@ pub fn execute(
                 bindings::switch_model::validate_args(selector, parsed)?;
             } else {
                 bindings::daemon::parse_query(parsed)?;
+                if selector == bindings::daemon::QUEUE {
+                    bindings::status::parse_thread_id(parsed)?;
+                }
             }
             let home = bindings::daemon::home_target(parsed)?;
             let discovered = home
@@ -132,7 +135,8 @@ pub fn execute(
                 .revision
                 .check_cli(installed, "unsupported Codex revision")?;
             let mut config = interfaces::daemon::Config::default();
-            if bindings::events::handles(selector)
+            if selector == bindings::daemon::QUEUE
+                || bindings::events::handles(selector)
                 || bindings::token_usage::handles(selector)
                 || bindings::subagents::activity::handles(selector)
                 || bindings::user_input::handles(selector)
@@ -142,7 +146,8 @@ pub fn execute(
                 config.server_request_policy =
                     interfaces::daemon::ServerRequestPolicy::PassiveAbort;
             }
-            if bindings::background_terminals::handles(selector)
+            if selector == bindings::daemon::QUEUE
+                || bindings::background_terminals::handles(selector)
                 || bindings::switch_model::handles(selector)
             {
                 config.experimental_api = true;

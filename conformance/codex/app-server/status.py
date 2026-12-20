@@ -1,6 +1,6 @@
 """Scoped Codex active turn status inspection verification over an owned temporary isolated daemon."""
 
-MEMBERS = ['protocol.turn.status']
+MEMBERS = ['protocol.turn.status', 'session.thread.queue.list']
 
 import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -183,7 +183,7 @@ class LocalDaemonWs:
             raise RuntimeError(f"WS handshake failed: {resp[:120]!r}")
         self._next_id = 1
         self._notifications = []
-        self.call("initialize", {"clientInfo": {"name": "codex-status-test", "version": "0.1.0"}})
+        self.call("initialize", {"capabilities": {"experimentalApi": True}, "clientInfo": {"name": "codex-status-test", "version": "0.1.0"}})
         self.notify("initialized")
 
     def _recv_exact(self, n: int) -> bytes:
@@ -478,6 +478,34 @@ trust_level = "trusted"
             assert active_body["result"]["daemon"]["version"] == REVISION
             assert Path(active_body["result"]["daemon"]["codex_home"]).resolve() == codex_home
 
+            # Read a held turn's queue from another connection without consuming it.
+            def page(*options):
+                result = run_cli(
+                    ["codex", f"--trace={trace_file}", "app-server", "session", "queue", "list",
+                     "--socket", str(sock_path), "--thread", thread_id, *options], env=env, cwd=proj)
+                assert result.returncode == 0, result.stderr
+                row = json.loads(result.stdout)["result"]
+                assert row["thread_id"] == thread_id
+                return row
+
+            assert page()["data"] == []
+            queued = [driver.call("thread/queue/add", {
+                "threadId": thread_id, "clientUserMessageId": marker,
+                "input": [{"type": "text", "text": marker, "text_elements": []}],
+            })["queuedSubmission"] for marker in ("queued-cedar", "queued-olive")]
+            driver.close()
+            first = page("--limit", "1")
+            assert first["next_cursor"]
+            second = page("--cursor", first["next_cursor"], "--limit", "1")
+            assert first["data"] + second["data"] == queued
+            assert second["next_cursor"] is None
+            assert page()["data"] == queued
+            driver = LocalDaemonWs(sock_path)
+            driver.call("thread/resume", {"threadId": thread_id, "excludeTurns": True})
+            for item in queued:
+                driver.call("thread/queue/delete", {"threadId": thread_id, "queuedSubmissionId": item["id"]})
+            assert page()["data"] == []
+
             # 1c. Release turn_gate, wait for completion, and observe idle + completed latest_turn.
             turn_gate.set()
             assert driver.wait_for_turn_event("turn/completed", thread_id, turn1_id) == "completed"
@@ -517,7 +545,9 @@ trust_level = "trusted"
             # 1e. Unknown thread ID and malformed inputs fail cleanly.
             regular_file = root / "not_a_socket"
             regular_file.write_text("plain file", encoding="utf-8")
+            queue = ["app-server", "session", "queue", "list", "--socket", str(sock_path)]
             for bad in (
+                queue, [*queue, "--thread", "bad id"], [*queue, "--thread", thread_id, "--limit", "0"],
                 ["app-server", "turn", "status"],
                 ["app-server", "turn", "status", "--socket", str(sock_path)],
                 ["app-server", "turn", "status", "--socket", str(regular_file), "--thread", thread_id],
