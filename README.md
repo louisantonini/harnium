@@ -40,6 +40,8 @@ Discovery identifies instances or saved sessions. Attachment connects to live ex
 
 ## Inventory and compatibility
 
+The [coverage roadmap](ROADMAP.md) sets implementation priorities and targets.
+
 [Inventory](inventory) records known operations, parameters, events and responses by interface at each target revision, including members without bindings.
 
 **If harnctl disappeared, would this contract still be identifiable in the harness at the pinned revision?**
