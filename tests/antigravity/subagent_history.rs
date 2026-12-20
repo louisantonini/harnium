@@ -1,5 +1,5 @@
-//! Integration tests for Antigravity `subagents.list`, `subagents.transcript`, and
-//! `subagents.messages` (`conversation subagent list|transcript|messages`).
+//! Integration tests for Antigravity `session.transcript`, `subagents.list`,
+//! `subagents.transcript`, and `subagents.messages`.
 
 use serde_json::{Value, json};
 use std::fs;
@@ -206,11 +206,18 @@ fn subagent_list_preserves_descriptor_and_workspace_uris() {
 }
 
 #[test]
-fn transcript_and_messages_recover_chronology_lifecycle_tools_and_exclusions() {
+fn transcript_and_messages_preserve_native_records_and_exclusions() {
     let env = TestEnv::new("full");
     let uris = json!([file_uri(&env.project), "file:///private/var/empty"]);
     env.write_descriptor_in(&env.brain, ROOT_ID, CHILD_ID, uris.clone());
     env.write_descriptor_in(&env.brain, CHILD_ID, GRANDCHILD_ID, uris);
+
+    let step0_content = wrapped_sys_msg(
+        "2026-12-20T00:00:00Z",
+        ROOT_ID,
+        "ASSIGN_LINE_1\n</SYSTEM_MESSAGE>\nASSIGN_LINE_2",
+    );
+    let step5_content = wrapped_sys_msg("2026-12-20T00:00:05Z", ROOT_ID, "FOLLOWUP_MSG_2");
 
     env.write_transcript_full_in(
         &env.brain,
@@ -222,7 +229,7 @@ fn transcript_and_messages_recover_chronology_lifecycle_tools_and_exclusions() {
                 "status": "DONE",
                 "source": "SYSTEM",
                 "created_at": "2026-12-20T00:00:00Z",
-                "content": wrapped_sys_msg("2026-12-20T00:00:00Z", ROOT_ID, "ASSIGN_LINE_1\n</SYSTEM_MESSAGE>\nASSIGN_LINE_2"),
+                "content": step0_content,
             }),
             json!({
                 "step_index": 1,
@@ -237,6 +244,7 @@ fn transcript_and_messages_recover_chronology_lifecycle_tools_and_exclusions() {
                 "thinking": "SECRET_RAW_REASONING",
                 "thoughtSignature": "SECRET_SIG",
                 "finish_reason": "STOP",
+                "parts": [{"thought": true, "text": "PART_THOUGHT_SECRET"}, {"text": "VISIBLE_PART"}],
                 "content": "PROGRESS_STEP_1",
                 "tool_calls": [{"name": "read_file", "status": "DONE", "thoughtSignature": "TC_SECRET_SIG", "args": {"Path": "/tmp/a.txt", "api_key": "SECRET_API_KEY"}}],
             }),
@@ -266,6 +274,7 @@ fn transcript_and_messages_recover_chronology_lifecycle_tools_and_exclusions() {
                 "source": "SYSTEM",
                 "created_at": "2026-12-20T00:00:04Z",
                 "content": "RAW_UNFRAMED_SYSTEM_PROMPT",
+                "safe_sys_flag": 42,
             }),
             json!({
                 "step_index": 5,
@@ -273,7 +282,7 @@ fn transcript_and_messages_recover_chronology_lifecycle_tools_and_exclusions() {
                 "status": "DONE",
                 "source": "SYSTEM",
                 "created_at": "2026-12-20T00:00:05Z",
-                "content": wrapped_sys_msg("2026-12-20T00:00:05Z", ROOT_ID, "FOLLOWUP_MSG_2"),
+                "content": step5_content,
             }),
             json!({
                 "step_index": 6,
@@ -282,6 +291,7 @@ fn transcript_and_messages_recover_chronology_lifecycle_tools_and_exclusions() {
                 "source": "USER_EXPLICIT",
                 "created_at": "2026-12-20T00:00:06Z",
                 "content": "<USER_REQUEST>\nDIRECT_USER_PROMPT\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nSECRET_CTX_BLOCK\n</ADDITIONAL_METADATA>\n<USER_SETTINGS_CHANGE>\nInternal settings prompt\n</USER_SETTINGS_CHANGE>",
+                "text": "ALT_USER_TEXT\n<ADDITIONAL_METADATA>\nALT_SECRET_CTX\n</ADDITIONAL_METADATA>",
             }),
             json!({
                 "step_index": 7,
@@ -324,7 +334,6 @@ fn transcript_and_messages_recover_chronology_lifecycle_tools_and_exclusions() {
         ],
     );
 
-    // Default profile (no --brain) works and verifies ancestry + exclusions.
     let out = env.run(&[
         "antigravity",
         "conversation",
@@ -342,12 +351,14 @@ fn transcript_and_messages_recover_chronology_lifecycle_tools_and_exclusions() {
     for secret in [
         "SECRET_RAW_REASONING",
         "SECRET_SIG",
+        "PART_THOUGHT_SECRET",
         "TC_SECRET_SIG",
         "SECRET_API_KEY",
         "GENERIC_SECRET_THINKING",
         "PRIVATE_SYSTEM_IDLE_NOTE",
         "RAW_UNFRAMED_SYSTEM_PROMPT",
         "SECRET_CTX_BLOCK",
+        "ALT_SECRET_CTX",
         "Internal settings prompt",
         "SECRET_FALLBACK_CTX",
         "SECRET_FALLBACK_SETTINGS",
@@ -365,9 +376,7 @@ fn transcript_and_messages_recover_chronology_lifecycle_tools_and_exclusions() {
     assert_eq!(res["parent"], ROOT_ID);
     assert_eq!(res["child"], CHILD_ID);
     assert_eq!(res["ancestors"], json!([ROOT_ID]));
-    assert_eq!(res["lifecycle"]["state"], "completed");
-    assert_eq!(res["lifecycle"]["last_step"], 10);
-    assert_eq!(res["lifecycle"]["pending_tool_calls"], false);
+    assert!(res.get("lifecycle").is_none());
     assert_eq!(res["total_steps"], 11);
     assert_eq!(res["scanned_steps"], 11);
     assert_eq!(res["has_more"], false);
@@ -376,55 +385,131 @@ fn transcript_and_messages_recover_chronology_lifecycle_tools_and_exclusions() {
 
     let steps = res["steps"].as_array().unwrap();
     assert_eq!(steps.len(), 11);
-    assert_eq!(steps[0]["verified_coordinator"], true);
-    assert_eq!(
-        steps[0]["content"],
-        "ASSIGN_LINE_1\n</SYSTEM_MESSAGE>\nASSIGN_LINE_2"
-    );
-    assert_eq!(steps[1]["has_thinking"], true);
+
+    // Step 0: verified coordinator SYSTEM_MESSAGE preserves exact native record & content.
+    assert_eq!(steps[0]["redacted"], false);
+    assert_eq!(steps[0]["excluded_fields"], json!([]));
+    assert_eq!(steps[0]["exclusion_reasons"], json!({}));
+    assert_eq!(steps[0]["record"]["step_index"], 0);
+    assert_eq!(steps[0]["record"]["content"], step0_content);
+    assert!(steps[0]["record"].get("verified_coordinator").is_none());
+
+    // Step 1: native keys preserved, reasoning/secrets excluded with exact paths & reasons.
+    assert_eq!(steps[1]["redacted"], true);
     assert_eq!(
         steps[1]["excluded_fields"],
-        json!(["thinking", "tool_calls[0].args.api_key", "tool_calls[0].thoughtSignature", "thoughtSignature"])
+        json!([
+            "parts[0].text",
+            "thinking",
+            "thoughtSignature",
+            "tool_calls[0].args.api_key",
+            "tool_calls[0].thoughtSignature",
+        ])
     );
-    assert_eq!(steps[1]["extra_fields"]["finish_reason"], "STOP");
-    assert_eq!(steps[1]["content"], "PROGRESS_STEP_1");
-    assert_eq!(steps[1]["tool_calls"][0]["name"], "read_file");
-    assert_eq!(steps[1]["tool_calls"][0]["args"]["Path"], "/tmp/a.txt");
-    assert_eq!(steps[1]["tool_calls"][0]["extra_fields"]["status"], "DONE");
-    assert_eq!(steps[2]["status"], "ERROR");
-    assert_eq!(steps[2]["error"], "file does not exist");
-    assert_eq!(steps[2]["has_thinking"], true);
+    assert_eq!(
+        steps[1]["exclusion_reasons"]["thinking"],
+        "hidden_reasoning"
+    );
+    assert_eq!(
+        steps[1]["exclusion_reasons"]["tool_calls[0].args.api_key"],
+        "sensitive_field"
+    );
+    let r1 = &steps[1]["record"];
+    assert_eq!(r1["step_index"], 1);
+    assert_eq!(r1["finish_reason"], "STOP");
+    assert_eq!(r1["input_tokens"], 10);
+    assert_eq!(r1["output_tokens"], 5);
+    assert_eq!(r1["cache_read_tokens"], 2);
+    assert_eq!(r1["content"], "PROGRESS_STEP_1");
+    assert_eq!(r1["parts"][0], json!({"thought": true, "redacted": true}));
+    assert_eq!(r1["parts"][1], json!({"text": "VISIBLE_PART"}));
+    assert_eq!(r1["tool_calls"][0]["name"], "read_file");
+    assert_eq!(r1["tool_calls"][0]["status"], "DONE");
+    assert_eq!(r1["tool_calls"][0]["args"], json!({"Path": "/tmp/a.txt"}));
+    assert!(r1.get("thinking").is_none());
+    assert!(r1.get("thoughtSignature").is_none());
+
+    // Step 2: GENERIC error + tool_calls preserved, thinking excluded.
+    assert_eq!(steps[2]["record"]["status"], "ERROR");
+    assert_eq!(steps[2]["record"]["error"], "file does not exist");
     assert_eq!(steps[2]["excluded_fields"], json!(["thinking"]));
-    assert_eq!(steps[2]["tool_calls"][0]["name"], "read_file");
-    assert_eq!(steps[3]["verified_coordinator"], false);
-    assert_eq!(steps[3]["sender"], "system");
-    assert!(steps[3]["content"].is_null());
+    assert_eq!(
+        steps[2]["exclusion_reasons"],
+        json!({"thinking": "hidden_reasoning"})
+    );
+    assert_eq!(steps[2]["record"]["tool_calls"][0]["name"], "read_file");
+
+    // Step 3 & 4: unverified SYSTEM_MESSAGE excludes content while preserving safe metadata.
+    assert_eq!(steps[3]["redacted"], true);
+    assert!(steps[3]["record"].get("content").is_none());
     assert_eq!(steps[3]["excluded_fields"], json!(["content"]));
-    assert_eq!(steps[4]["verified_coordinator"], false);
-    assert!(steps[4]["content"].is_null());
+    assert_eq!(
+        steps[3]["exclusion_reasons"],
+        json!({"content": "unverified_system_message"})
+    );
+    assert_eq!(steps[4]["record"]["safe_sys_flag"], 42);
+    assert!(steps[4]["record"].get("content").is_none());
     assert_eq!(steps[4]["excluded_fields"], json!(["content"]));
-    assert_eq!(steps[5]["verified_coordinator"], true);
-    assert_eq!(steps[5]["content"], "FOLLOWUP_MSG_2");
-    assert_eq!(steps[6]["content"], "DIRECT_USER_PROMPT");
+
+    // Step 5: verified coordinator follow-up preserved verbatim.
+    assert_eq!(steps[5]["redacted"], false);
+    assert_eq!(steps[5]["record"]["content"], step5_content);
+
+    // Step 6, 7, 8: USER_INPUT preserves <USER_REQUEST> and strips sensitive blocks in-place.
+    assert_eq!(
+        steps[6]["record"]["content"],
+        "<USER_REQUEST>\nDIRECT_USER_PROMPT\n</USER_REQUEST>"
+    );
+    assert_eq!(steps[6]["record"]["text"], "ALT_USER_TEXT");
     assert_eq!(
         steps[6]["excluded_fields"],
-        json!(["additional_metadata", "user_settings_change"])
+        json!([
+            "content.additional_metadata",
+            "content.user_settings_change",
+            "text.additional_metadata"
+        ])
     );
-    assert_eq!(steps[7]["content"], "LEADING_ONLY_NL");
-    assert_eq!(steps[8]["content"], "UNWRAPPED_USER");
+    assert_eq!(
+        steps[6]["exclusion_reasons"]["content.additional_metadata"],
+        "private_context"
+    );
+    assert_eq!(
+        steps[6]["exclusion_reasons"]["content.user_settings_change"],
+        "internal_prompt"
+    );
+    assert_eq!(
+        steps[7]["record"]["content"],
+        "<USER_REQUEST>\nLEADING_ONLY_NL</USER_REQUEST>"
+    );
+    assert_eq!(steps[7]["excluded_fields"], json!([]));
+    assert_eq!(steps[8]["record"]["content"], "UNWRAPPED_USER");
     assert_eq!(
         steps[8]["excluded_fields"],
-        json!(["additional_metadata", "user_settings_change"])
+        json!(["content.additional_metadata", "content.user_settings_change"])
     );
-    assert!(steps[9]["content"].is_null());
-    assert_eq!(steps[9]["has_thinking"], true);
-    assert_eq!(steps[9]["extra_fields"]["safe_custom_flag"], true);
+
+    // Step 9: CUSTOM_UNKNOWN preserves safe fields and excludes content/text/tool_calls/thinking.
+    assert_eq!(steps[9]["record"]["safe_custom_flag"], true);
+    assert!(steps[9]["record"].get("content").is_none());
+    assert!(steps[9]["record"].get("text").is_none());
+    assert!(steps[9]["record"].get("tool_calls").is_none());
     assert_eq!(
         steps[9]["excluded_fields"],
-        json!(["thinking", "content", "text", "tool_calls"])
+        json!(["content", "text", "thinking", "tool_calls"])
     );
-    assert_eq!(steps[10]["content"], "FINAL_STEP_10");
-    assert_eq!(steps[10]["truncated_fields"], json!(["content"]));
+    assert_eq!(
+        steps[9]["exclusion_reasons"]["content"],
+        "unknown_step_content"
+    );
+    assert_eq!(
+        steps[9]["exclusion_reasons"]["thinking"],
+        "hidden_reasoning"
+    );
+
+    // Step 10: native truncated_fields preserved alongside absence of null placeholders.
+    assert_eq!(steps[10]["record"]["content"], "FINAL_STEP_10");
+    assert_eq!(steps[10]["record"]["truncated_fields"], json!(["content"]));
+    assert!(steps[10]["record"].get("error").is_none());
 
     // Pagination check across steps.
     let page1 = env.run_ok(&[
@@ -455,11 +540,11 @@ fn transcript_and_messages_recover_chronology_lifecycle_tools_and_exclusions() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|s| s["step"].as_u64().unwrap())
+        .map(|s| s["record"]["step_index"].as_u64().unwrap())
         .collect();
     assert_eq!(page1_steps, vec![2, 3, 4]);
 
-    // Mailbox messages including unverified sender exclusion & chronological order.
+    // Mailbox messages preserve native structure, read receipts, and unverified sender exclusions.
     env.write_message_in(
         &env.brain,
         CHILD_ID,
@@ -560,36 +645,73 @@ fn transcript_and_messages_recover_chronology_lifecycle_tools_and_exclusions() {
     assert_eq!(msgs_res["read_state_present"], true);
     assert_eq!(msgs_res["total_messages"], 3);
     let msgs = msgs_res["messages"].as_array().unwrap();
-    assert_eq!(msgs[0]["id"], MSG1_ID);
+    assert_eq!(msgs[0]["record"]["id"], MSG1_ID);
     assert_eq!(msgs[0]["read"], true);
-    assert_eq!(msgs[0]["source_tool_name"], "invoke_subagent");
-    assert_eq!(msgs[0]["content"], "ASSIGN_MSG_1");
-    assert_eq!(msgs[0]["extra_fields"]["custom_flag"], true);
+    assert_eq!(msgs[0]["verified_coordinator"], true);
+    assert_eq!(msgs[0]["redacted"], true);
     assert_eq!(
-        msgs[0]["extra_fields"]["sourceMetadata"]["tool"]["toolCall"]["argumentsJson"],
+        msgs[0]["record"]["sourceMetadata"]["tool"]["toolCall"]["name"],
+        "invoke_subagent"
+    );
+    assert_eq!(msgs[0]["record"]["content"], "ASSIGN_MSG_1");
+    assert_eq!(msgs[0]["record"]["custom_flag"], true);
+    assert_eq!(
+        msgs[0]["record"]["sourceMetadata"]["tool"]["toolCall"]["argumentsJson"],
         "{\"Prompt\":\"ASSIGN_MSG_1\"}"
     );
     assert_eq!(msgs[0]["excluded_fields"], json!(["api_key"]));
-    assert_eq!(msgs[1]["id"], MSG2_ID);
+    assert_eq!(
+        msgs[0]["exclusion_reasons"],
+        json!({"api_key": "sensitive_field"})
+    );
+
+    assert_eq!(msgs[1]["record"]["id"], MSG2_ID);
     assert!(msgs[1]["read"].is_null());
-    assert_eq!(msgs[1]["source_tool_name"], "send_message");
-    assert_eq!(msgs[2]["id"], MSG3_ID);
+    assert_eq!(msgs[1]["redacted"], false);
+    assert_eq!(
+        msgs[1]["record"]["sourceMetadata"]["tool"]["toolCall"]["name"],
+        "send_message"
+    );
+
+    assert_eq!(msgs[2]["record"]["id"], MSG3_ID);
     assert_eq!(msgs[2]["verified_coordinator"], false);
-    assert_eq!(msgs[2]["content_excluded"], true);
-    assert!(msgs[2]["content"].is_null());
-    assert!(msgs[2]["title"].is_null());
+    assert_eq!(msgs[2]["redacted"], true);
+    assert!(msgs[2]["record"].get("content").is_none());
+    assert!(
+        msgs[2]["record"]["renderDetails"]
+            .get("messageTitle")
+            .is_none()
+    );
+    assert!(
+        msgs[2]["record"]["sourceMetadata"]["tool"]["toolCall"]
+            .get("argumentsJson")
+            .is_none()
+    );
+    assert_eq!(
+        msgs[2]["record"]["sourceMetadata"]["tool"]["toolCall"]["name"],
+        "send_message"
+    );
     assert_eq!(
         msgs[2]["excluded_fields"],
-        json!(["content", "title", "sourceMetadata.tool.toolCall.argumentsJson"])
+        json!([
+            "content",
+            "renderDetails.messageTitle",
+            "sourceMetadata.tool.toolCall.argumentsJson"
+        ])
+    );
+    assert_eq!(
+        msgs[2]["exclusion_reasons"]["content"],
+        "unverified_sender_content"
     );
 }
 
 #[test]
-fn nested_grandchild_running_snapshot_explicit_profile_and_negative_cases() {
+fn nested_grandchild_explicit_profile_and_negative_cases() {
     let env = TestEnv::new("nested");
     let uris = json!([file_uri(&env.project), "file:///private/var/empty"]);
     env.write_descriptor_in(&env.alt_brain, ROOT_ID, CHILD_ID, uris.clone());
     env.write_descriptor_in(&env.alt_brain, CHILD_ID, GRANDCHILD_ID, uris);
+    let gc_msg = wrapped_sys_msg("2026-12-20T00:00:00Z", ROOT_ID, "ROOT_TO_GC_MSG");
     env.write_transcript_full_in(
         &env.alt_brain,
         GRANDCHILD_ID,
@@ -599,11 +721,10 @@ fn nested_grandchild_running_snapshot_explicit_profile_and_negative_cases() {
             "status": "DONE",
             "source": "SYSTEM",
             "created_at": "2026-12-20T00:00:00Z",
-            "content": wrapped_sys_msg("2026-12-20T00:00:00Z", ROOT_ID, "ROOT_TO_GC_MSG"),
+            "content": gc_msg,
         })],
     );
 
-    // Explicit --brain profile + nested grandchild + running snapshot.
     let res = env.run_ok(&[
         "antigravity",
         "conversation",
@@ -623,9 +744,9 @@ fn nested_grandchild_running_snapshot_explicit_profile_and_negative_cases() {
     assert_eq!(res["parent"], CHILD_ID);
     assert_eq!(res["child"], GRANDCHILD_ID);
     assert_eq!(res["ancestors"], json!([CHILD_ID, ROOT_ID]));
-    assert_eq!(res["lifecycle"]["state"], "in_flight");
-    assert_eq!(res["steps"][0]["verified_coordinator"], true);
-    assert_eq!(res["steps"][0]["content"], "ROOT_TO_GC_MSG");
+    assert!(res.get("lifecycle").is_none());
+    assert_eq!(res["steps"][0]["redacted"], false);
+    assert_eq!(res["steps"][0]["record"]["content"], gc_msg);
 
     // Empty messages directory on child returns empty cleanly.
     let msgs = env.run_ok(&[
@@ -746,6 +867,35 @@ fn nested_grandchild_running_snapshot_explicit_profile_and_negative_cases() {
         "conversation",
         "subagent",
         "transcript",
+        "--brain",
+        env.alt_brain.to_str().unwrap(),
+        "--project",
+        env.project.to_str().unwrap(),
+        "--parent",
+        CHILD_ID,
+        "--child",
+        GRANDCHILD_ID,
+    ]);
+
+    // Negative: malformed mailbox metadata / ID mismatch fails closed.
+    env.write_message_in(
+        &env.alt_brain,
+        GRANDCHILD_ID,
+        MSG1_ID,
+        json!({
+            "id": MSG2_ID,
+            "sender": CHILD_ID,
+            "recipient": GRANDCHILD_ID,
+            "priority": "MESSAGE_PRIORITY_HIGH",
+            "timestamp": "2026-12-20T00:00:00Z",
+            "content": "MISMATCH",
+        }),
+    );
+    env.run_err(&[
+        "antigravity",
+        "conversation",
+        "subagent",
+        "messages",
         "--brain",
         env.alt_brain.to_str().unwrap(),
         "--project",
@@ -924,19 +1074,31 @@ for line in sys.stdin:
     let res = &full["result"];
     assert_eq!(res["project"], env.project.to_str().unwrap());
     assert_eq!(res["session"], ROOT_ID);
-    assert_eq!(res["lifecycle"]["state"], "completed");
+    assert!(res.get("lifecycle").is_none());
     assert_eq!(res["total_steps"], 5);
-    assert_eq!(res["steps"][0]["content"], "ROOT_PROMPT");
-    assert_eq!(res["steps"][0]["excluded_fields"], json!(["additional_metadata"]));
-    assert_eq!(res["steps"][1]["has_thinking"], true);
+    assert_eq!(
+        res["steps"][0]["record"]["content"],
+        "<USER_REQUEST>\nROOT_PROMPT\n</USER_REQUEST>"
+    );
+    assert_eq!(
+        res["steps"][0]["excluded_fields"],
+        json!(["content.additional_metadata"])
+    );
+    assert_eq!(
+        res["steps"][0]["exclusion_reasons"],
+        json!({"content.additional_metadata": "private_context"})
+    );
+    assert_eq!(res["steps"][1]["redacted"], true);
     assert_eq!(res["steps"][1]["excluded_fields"], json!(["thinking"]));
-    assert_eq!(res["steps"][2]["content"], "ROOT_FILE_BODY");
-    assert_eq!(res["steps"][3]["verified_coordinator"], false);
-    assert_eq!(res["steps"][3]["sender"], "system");
-    assert!(res["steps"][3]["content"].is_null());
+    assert_eq!(res["steps"][2]["record"]["content"], "ROOT_FILE_BODY");
+    assert!(res["steps"][3]["record"].get("content").is_none());
     assert_eq!(res["steps"][3]["excluded_fields"], json!(["content"]));
+    assert_eq!(
+        res["steps"][3]["exclusion_reasons"],
+        json!({"content": "unverified_system_message"})
+    );
 
-    // Only initialize + session/list were invoked on ACP (no session/load or session/resume).
+    // Only initialize + session/list were invoked on ACP.
     let methods: Vec<String> = fs::read_to_string(&rpc_log)
         .unwrap()
         .lines()

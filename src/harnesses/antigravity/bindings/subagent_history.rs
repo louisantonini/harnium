@@ -3,9 +3,7 @@ use super::super::acp::acp_child::{
     verify_child_ancestry, verify_project_and_neutral,
 };
 use super::super::acp::verify_root_session_in_project;
-use super::{
-    LIMIT, directory, id, local, parse_u64_arg, reader, validate_opt_str,
-};
+use super::{LIMIT, directory, id, local, parse_u64_arg, reader, validate_opt_str};
 use crate::core::{Binding, Output, Result, contract::*};
 use clap::{Arg, ArgMatches};
 use serde_json::{Map, Value, json};
@@ -23,64 +21,20 @@ const MAX_PAGE_LIMIT: usize = 1024;
 
 const SYS_PREFIX: &str = "The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.";
 
-const TOOL_CALL: Shape = Shape::Object(&[
-    ("id", Shape::Nullable(&Shape::String)),
-    ("name", Shape::String),
-    ("args", Shape::Any),
-    ("extra_fields", Shape::Any),
-]);
-
 const TRANSCRIPT_STEP: Shape = Shape::Object(&[
-    ("step", Shape::Integer),
-    ("type", Shape::String),
-    ("status", Shape::String),
-    ("source", Shape::String),
-    ("created_at", Shape::String),
-    ("model", Shape::Nullable(&Shape::String)),
-    ("input_tokens", Shape::Nullable(&Shape::Integer)),
-    ("output_tokens", Shape::Nullable(&Shape::Integer)),
-    ("cache_read_tokens", Shape::Nullable(&Shape::Integer)),
-    ("sender", Shape::Nullable(&Shape::String)),
-    ("priority", Shape::Nullable(&Shape::String)),
-    ("message_timestamp", Shape::Nullable(&Shape::String)),
-    ("verified_coordinator", Shape::Nullable(&Shape::Boolean)),
-    ("content", Shape::Nullable(&Shape::String)),
-    ("tool_calls", Shape::Array(&TOOL_CALL)),
-    ("error", Shape::Nullable(&Shape::String)),
-    ("has_thinking", Shape::Boolean),
-    ("truncated_fields", Shape::Array(&Shape::String)),
+    ("redacted", Shape::Boolean),
     ("excluded_fields", Shape::Array(&Shape::String)),
-    ("extra_fields", Shape::Any),
-]);
-
-const LIFECYCLE: Shape = Shape::Object(&[
-    ("state", Shape::String),
-    ("last_step", Shape::Nullable(&Shape::Integer)),
-    ("last_step_type", Shape::Nullable(&Shape::String)),
-    ("last_step_status", Shape::Nullable(&Shape::String)),
-    ("pending_tool_calls", Shape::Boolean),
-    ("latest_model", Shape::Nullable(&Shape::String)),
+    ("exclusion_reasons", Shape::Object(&[])),
+    ("record", Shape::Object(&[])),
 ]);
 
 const MAILBOX_MESSAGE: Shape = Shape::Object(&[
-    ("id", Shape::String),
-    ("sender", Shape::String),
-    ("recipient", Shape::String),
-    ("priority", Shape::String),
-    ("timestamp", Shape::String),
-    ("title", Shape::Nullable(&Shape::String)),
-    ("content", Shape::Nullable(&Shape::String)),
-    ("verified_coordinator", Shape::Boolean),
-    ("content_excluded", Shape::Boolean),
     ("read", Shape::Nullable(&Shape::Boolean)),
-    ("content_kind", Shape::Nullable(&Shape::String)),
-    ("source_conversation_id", Shape::Nullable(&Shape::String)),
-    ("root_conversation_id", Shape::Nullable(&Shape::String)),
-    ("source_step_index", Shape::Nullable(&Shape::Integer)),
-    ("source_tool_call_id", Shape::Nullable(&Shape::String)),
-    ("source_tool_name", Shape::Nullable(&Shape::String)),
+    ("verified_coordinator", Shape::Boolean),
+    ("redacted", Shape::Boolean),
     ("excluded_fields", Shape::Array(&Shape::String)),
-    ("extra_fields", Shape::Any),
+    ("exclusion_reasons", Shape::Object(&[])),
+    ("record", Shape::Object(&[])),
 ]);
 
 fn scoped_child_args() -> Vec<Arg> {
@@ -116,7 +70,7 @@ fn scoped_root_args() -> Vec<Arg> {
 
 pub(in super::super) const ROOT_TRANSCRIPT: Binding = Binding::new(
     "session.transcript",
-    "Read scoped full transcript steps for a verified root conversation, including running snapshots, ordered planner outputs, tool calls/results and lifecycle",
+    "Read scoped full transcript steps for a verified root conversation, preserving sanitized native step records and explicit exclusions",
     "AGY 1.5.31 · <root>/.system_generated/logs/transcript_full.jsonl",
     &local(root_transcript),
 )
@@ -126,7 +80,6 @@ pub(in super::super) const ROOT_TRANSCRIPT: Binding = Binding::new(
     Shape::Object(&[
         ("project", Shape::String),
         ("session", Shape::String),
-        ("lifecycle", LIFECYCLE),
         ("offset", Shape::Integer),
         ("limit", Shape::Integer),
         ("total_steps", Shape::Nullable(&Shape::Integer)),
@@ -141,7 +94,7 @@ pub(in super::super) const ROOT_TRANSCRIPT: Binding = Binding::new(
 
 pub(super) const TRANSCRIPT: Binding = Binding::new(
     "subagents.transcript",
-    "Read scoped full transcript steps for a verified child conversation, including running snapshots, ordered planner outputs, tool calls/results, lifecycle and verifiable coordinator messages",
+    "Read scoped full transcript steps for a verified child conversation, preserving sanitized native step records and verifiable coordinator messages",
     "AGY 1.5.31 · <child>/.system_generated/logs/transcript_full.jsonl",
     &local(transcript),
 )
@@ -154,11 +107,6 @@ pub(super) const TRANSCRIPT: Binding = Binding::new(
         ("parent", Shape::String),
         ("child", Shape::String),
         ("ancestors", Shape::Array(&Shape::String)),
-        ("registry_state", Shape::String),
-        ("spawn_step", Shape::Nullable(&Shape::Integer)),
-        ("type_name", Shape::Nullable(&Shape::String)),
-        ("role", Shape::Nullable(&Shape::String)),
-        ("lifecycle", LIFECYCLE),
         ("offset", Shape::Integer),
         ("limit", Shape::Integer),
         ("total_steps", Shape::Nullable(&Shape::Integer)),
@@ -199,30 +147,6 @@ pub(super) const MESSAGES: Binding = Binding::new(
     ]),
 ));
 
-pub(super) fn extract_descriptor_meta(
-    v: &Value,
-) -> Result<(Option<&str>, Option<&str>, Option<Vec<&str>>)> {
-    let (type_name, role) = match v.get("subagentDescriptor") {
-        None | Some(Value::Null) => (None, None),
-        Some(Value::Object(map)) => (
-            validate_opt_str(map.get("typeName"), "subagentDescriptor.typeName")?,
-            validate_opt_str(map.get("role"), "subagentDescriptor.role")?,
-        ),
-        Some(_) => return Err("invalid AGY subagentDescriptor".into()),
-    };
-    let workspace_uris = match v.get("workspaceUris") {
-        None | Some(Value::Null) => None,
-        Some(Value::Array(items)) => Some(
-            items
-                .iter()
-                .map(|item| item.as_str().ok_or("invalid AGY workspaceUris entry"))
-                .collect::<std::result::Result<Vec<_>, _>>()?,
-        ),
-        Some(_) => return Err("invalid AGY workspaceUris".into()),
-    };
-    Ok((type_name, role, workspace_uris))
-}
-
 struct ScopedTarget<'a> {
     project: String,
     brain: PathBuf,
@@ -230,7 +154,6 @@ struct ScopedTarget<'a> {
     child: &'a str,
     root: String,
     ancestors: Vec<String>,
-    descriptor: Value,
     offset: usize,
     limit: usize,
 }
@@ -271,49 +194,21 @@ fn verify_scoped_target(m: &ArgMatches) -> Result<ScopedTarget<'_>> {
         child,
         root: verified.root,
         ancestors: verified.ancestors,
-        descriptor: verified.descriptor,
         offset,
         limit,
     })
 }
 
-fn optional_u64(v: &Value, key: &str) -> Result<Option<u64>> {
-    match v.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(val) => val
-            .as_u64()
-            .map(Some)
-            .ok_or_else(|| format!("invalid AGY integer field `{key}`").into()),
-    }
-}
-
-fn optional_error_string(v: &Value) -> Result<Option<String>> {
-    match v.get("error") {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::String(s)) => Ok(Some(s.clone())),
-        Some(other) => Ok(Some(other.to_string())),
-    }
-}
-
-fn string_array(v: &Value, key: &str) -> Result<Vec<String>> {
-    match v.get(key) {
-        None | Some(Value::Null) => Ok(Vec::new()),
-        Some(Value::Array(items)) => items
-            .iter()
-            .map(|item| {
-                item.as_str()
-                    .map(str::to_owned)
-                    .ok_or_else(|| format!("invalid AGY string array element in `{key}`").into())
-            })
-            .collect(),
-        Some(_) => Err(format!("invalid AGY array field `{key}`").into()),
-    }
-}
-
-fn push_unique(list: &mut Vec<String>, item: impl Into<String>) {
-    let s = item.into();
-    if !list.iter().any(|existing| existing == &s) {
-        list.push(s);
+fn record_exclusion(
+    excluded: &mut Vec<String>,
+    reasons: &mut Map<String, Value>,
+    path: impl Into<String>,
+    reason: &'static str,
+) {
+    let path = path.into();
+    if !reasons.contains_key(&path) {
+        excluded.push(path.clone());
+        reasons.insert(path, Value::String(reason.to_owned()));
     }
 }
 
@@ -324,25 +219,32 @@ fn normalize_key(key: &str) -> String {
         .collect()
 }
 
-fn is_sensitive_key(key: &str, val: &Value) -> bool {
+fn sensitive_field_reason(key: &str, val: &Value) -> Option<&'static str> {
     let norm = normalize_key(key);
     if matches!(
         norm.as_str(),
         "thinking"
             | "thought"
             | "thoughtsignature"
+            | "thinkingsignature"
             | "reasoning"
             | "reasoningcontent"
             | "encryptedcontent"
             | "redactedthinking"
-            | "authorization"
+    ) {
+        return Some("hidden_reasoning");
+    }
+    if matches!(
+        norm.as_str(),
+        "authorization"
             | "cookie"
             | "cookies"
             | "token"
-    ) {
-        return true;
-    }
-    if norm.contains("apikey")
+            | "credentials"
+            | "systemprompt"
+            | "systeminstruction"
+            | "toolsecret"
+    ) || norm.contains("apikey")
         || norm.contains("secret")
         || norm.contains("password")
         || norm.contains("passwd")
@@ -351,13 +253,11 @@ fn is_sensitive_key(key: &str, val: &Value) -> bool {
         || norm.contains("accesskey")
         || norm.contains("sessionkey")
         || norm.contains("bearer")
+        || ((norm.ends_with("token") || norm.ends_with("tokens")) && val.is_string())
     {
-        return true;
+        return Some("sensitive_field");
     }
-    if (norm.ends_with("token") || norm.ends_with("tokens")) && val.is_string() {
-        return true;
-    }
-    false
+    None
 }
 
 fn is_content_bearing_key(key: &str) -> bool {
@@ -380,33 +280,80 @@ fn is_content_bearing_key(key: &str) -> bool {
             | "rawinput"
             | "rawoutput"
             | "output"
+            | "toolcalls"
     )
+}
+
+fn is_hidden_reasoning_block(map: &Map<String, Value>) -> bool {
+    map.get("thought") == Some(&Value::Bool(true))
+        || matches!(
+            map.get("type").and_then(Value::as_str),
+            Some("thinking" | "redacted_thinking")
+        )
+}
+
+fn join_path(prefix: &str, segment: &str) -> String {
+    if prefix.is_empty() {
+        segment.to_owned()
+    } else {
+        format!("{prefix}.{segment}")
+    }
 }
 
 fn sanitize_value(
     val: &Value,
     path: &str,
     excluded: &mut Vec<String>,
-    restrict_content: bool,
+    reasons: &mut Map<String, Value>,
+    restrict_reason: Option<&'static str>,
 ) -> Value {
     match val {
         Value::Object(map) => {
+            if is_hidden_reasoning_block(map) {
+                let mut had_child = false;
+                for (k, v) in map {
+                    if !matches!(k.as_str(), "type" | "thought") && !v.is_null() {
+                        record_exclusion(
+                            excluded,
+                            reasons,
+                            join_path(path, k),
+                            "hidden_reasoning",
+                        );
+                        had_child = true;
+                    }
+                }
+                if !had_child {
+                    let marker = if path.is_empty() { "thought" } else { path };
+                    record_exclusion(excluded, reasons, marker, "hidden_reasoning");
+                }
+                let mut redacted = Map::new();
+                if let Some(block_type) = map.get("type").and_then(Value::as_str) {
+                    redacted.insert("type".into(), json!(block_type));
+                }
+                if map.get("thought") == Some(&Value::Bool(true)) {
+                    redacted.insert("thought".into(), json!(true));
+                }
+                redacted.insert("redacted".into(), json!(true));
+                return Value::Object(redacted);
+            }
+
             let mut out = Map::new();
             for (k, v) in map {
-                let child_path = if path.is_empty() {
-                    k.clone()
-                } else {
-                    format!("{path}.{k}")
-                };
-                if is_sensitive_key(k, v) || (restrict_content && is_content_bearing_key(k)) {
+                let child_path = join_path(path, k);
+                let field_reason = sensitive_field_reason(k, v).or_else(|| {
+                    restrict_reason.filter(|_| is_content_bearing_key(k))
+                });
+                if let Some(reason) = field_reason {
                     if !v.is_null() {
-                        push_unique(excluded, child_path);
+                        record_exclusion(excluded, reasons, child_path, reason);
+                        continue;
                     }
+                    out.insert(k.clone(), Value::Null);
                     continue;
                 }
                 out.insert(
                     k.clone(),
-                    sanitize_value(v, &child_path, excluded, restrict_content),
+                    sanitize_value(v, &child_path, excluded, reasons, restrict_reason),
                 );
             }
             Value::Object(out)
@@ -416,91 +363,18 @@ fn sanitize_value(
                 .iter()
                 .enumerate()
                 .map(|(i, item)| {
-                    sanitize_value(item, &format!("{path}[{i}]"), excluded, restrict_content)
+                    sanitize_value(
+                        item,
+                        &format!("{path}[{i}]"),
+                        excluded,
+                        reasons,
+                        restrict_reason,
+                    )
                 })
                 .collect(),
         ),
         other => other.clone(),
     }
-}
-
-fn collect_extra_fields(
-    obj: &Map<String, Value>,
-    handled: &[&str],
-    path_prefix: &str,
-    excluded: &mut Vec<String>,
-    restrict_content: bool,
-) -> Map<String, Value> {
-    let mut extra = Map::new();
-    for (k, v) in obj {
-        if handled.contains(&k.as_str()) {
-            continue;
-        }
-        let full_path = if path_prefix.is_empty() {
-            k.clone()
-        } else {
-            format!("{path_prefix}.{k}")
-        };
-        if is_sensitive_key(k, v) || (restrict_content && is_content_bearing_key(k)) {
-            if !v.is_null() {
-                push_unique(excluded, full_path);
-            }
-            continue;
-        }
-        extra.insert(
-            k.clone(),
-            sanitize_value(v, &full_path, excluded, restrict_content),
-        );
-    }
-    extra
-}
-
-fn parse_tool_calls(v: &Value, excluded: &mut Vec<String>) -> Result<Vec<Value>> {
-    match v.get("tool_calls") {
-        None | Some(Value::Null) => Ok(Vec::new()),
-        Some(Value::Array(items)) => {
-            let mut out = Vec::with_capacity(items.len());
-            for (idx, item) in items.iter().enumerate() {
-                let obj = item.as_object().ok_or("invalid AGY tool_calls entry")?;
-                let name = obj
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.is_empty())
-                    .ok_or("AGY tool_calls entry missing name")?;
-                let call_id = validate_opt_str(obj.get("id"), "tool_calls[].id")?;
-                let args = match obj.get("args") {
-                    None => Value::Null,
-                    Some(raw_args) => {
-                        sanitize_value(raw_args, &format!("tool_calls[{idx}].args"), excluded, false)
-                    }
-                };
-                let extra_fields = collect_extra_fields(
-                    obj,
-                    &["id", "name", "args"],
-                    &format!("tool_calls[{idx}]"),
-                    excluded,
-                    false,
-                );
-                out.push(json!({
-                    "id": call_id,
-                    "name": name,
-                    "args": args,
-                    "extra_fields": extra_fields,
-                }));
-            }
-            Ok(out)
-        }
-        Some(_) => Err("invalid AGY tool_calls array".into()),
-    }
-}
-
-struct ParsedSystemMessage {
-    sender: Option<String>,
-    priority: Option<String>,
-    message_timestamp: Option<String>,
-    verified_coordinator: bool,
-    content: Option<String>,
-    excluded: bool,
 }
 
 fn parse_message_envelope(inner: &str) -> Option<(&str, &str, &str, &str)> {
@@ -511,14 +385,17 @@ fn parse_message_envelope(inner: &str) -> Option<(&str, &str, &str, &str)> {
     let sender = sender_tok.strip_prefix("sender=")?;
     let (prio_tok, rest) = rest.split_once(' ')?;
     let priority = prio_tok.strip_prefix("priority=")?;
-    let content = rest.strip_prefix("content=")?;
+    let _content = rest.strip_prefix("content=")?;
     if timestamp.is_empty() || sender.is_empty() || priority.is_empty() {
         return None;
     }
-    Some((timestamp, sender, priority, content))
+    Some((timestamp, sender, priority, _content))
 }
 
-fn parse_system_message(raw: &str, ancestors: &[String]) -> ParsedSystemMessage {
+fn is_verified_coordinator_system_message(raw: &str, ancestors: &[String]) -> bool {
+    if ancestors.is_empty() {
+        return false;
+    }
     let after_prefix = raw
         .strip_prefix(SYS_PREFIX)
         .map(str::trim_start)
@@ -535,35 +412,7 @@ fn parse_system_message(raw: &str, ancestors: &[String]) -> ParsedSystemMessage 
                 .and_then(parse_message_envelope)
         })
         .flatten();
-
-    match parsed {
-        Some((ts, sender, priority, body)) if ancestors.iter().any(|a| a == sender) => {
-            ParsedSystemMessage {
-                sender: Some(sender.to_owned()),
-                priority: Some(priority.to_owned()),
-                message_timestamp: Some(ts.to_owned()),
-                verified_coordinator: true,
-                content: Some(body.to_owned()),
-                excluded: false,
-            }
-        }
-        Some((ts, sender, priority, _)) => ParsedSystemMessage {
-            sender: (sender == "system").then(|| "system".to_owned()),
-            priority: Some(priority.to_owned()),
-            message_timestamp: Some(ts.to_owned()),
-            verified_coordinator: false,
-            content: None,
-            excluded: true,
-        },
-        None => ParsedSystemMessage {
-            sender: None,
-            priority: None,
-            message_timestamp: None,
-            verified_coordinator: false,
-            content: None,
-            excluded: true,
-        },
-    }
+    matches!(parsed, Some((_, sender, _, _)) if ancestors.iter().any(|a| a == sender))
 }
 
 fn strip_tag_blocks(
@@ -571,8 +420,10 @@ fn strip_tag_blocks(
     open_tag: &str,
     close_tag: &str,
     sibling_open_tags: &[&str],
-    reason: &str,
+    exclusion_path: &str,
+    reason: &'static str,
     excluded: &mut Vec<String>,
+    reasons: &mut Map<String, Value>,
 ) -> String {
     let mut out = String::with_capacity(input.len());
     let mut rest = input;
@@ -599,31 +450,46 @@ fn strip_tag_blocks(
     }
     out.push_str(rest);
     if stripped {
-        push_unique(excluded, reason);
+        record_exclusion(excluded, reasons, exclusion_path, reason);
     }
     out
 }
 
-fn strip_wrapper_blocks(raw: &str, excluded: &mut Vec<String>) -> String {
+fn strip_wrapper_blocks(
+    raw: &str,
+    field: &str,
+    excluded: &mut Vec<String>,
+    reasons: &mut Map<String, Value>,
+) -> String {
     let s = strip_tag_blocks(
         raw,
         "<ADDITIONAL_METADATA>",
         "</ADDITIONAL_METADATA>",
         &["<USER_SETTINGS_CHANGE>"],
-        "additional_metadata",
+        &format!("{field}.additional_metadata"),
+        "private_context",
         excluded,
+        reasons,
     );
     strip_tag_blocks(
         &s,
         "<USER_SETTINGS_CHANGE>",
         "</USER_SETTINGS_CHANGE>",
         &["<ADDITIONAL_METADATA>"],
-        "user_settings_change",
+        &format!("{field}.user_settings_change"),
+        "internal_prompt",
         excluded,
+        reasons,
     )
 }
 
-fn extract_user_input(raw: &str, excluded: &mut Vec<String>) -> String {
+fn sanitize_user_input_text(
+    raw: &str,
+    field: &str,
+    excluded: &mut Vec<String>,
+    reasons: &mut Map<String, Value>,
+) -> String {
+    let before = excluded.len();
     if let Some(start) = raw.find("<USER_REQUEST>") {
         let after_open = start + "<USER_REQUEST>".len();
         let search = &raw[after_open..];
@@ -640,226 +506,125 @@ fn extract_user_input(raw: &str, excluded: &mut Vec<String>) -> String {
             .map(|(pos, _)| pos)
             .or_else(|| search.find("</USER_REQUEST>"));
         if let Some(end_rel) = end_rel {
-            let end = after_open + end_rel;
-            let head = strip_wrapper_blocks(&raw[..start], excluded);
+            let end_with_close = after_open + end_rel + "</USER_REQUEST>".len();
+            let head = strip_wrapper_blocks(&raw[..start], field, excluded, reasons);
             if !head.trim().is_empty() {
-                push_unique(excluded, "system_prefix");
+                let marker = if head.trim_start().starts_with(SYS_PREFIX) {
+                    format!("{field}.system_prefix")
+                } else {
+                    format!("{field}.unrecognized_wrapper")
+                };
+                record_exclusion(excluded, reasons, marker, "internal_prompt");
             }
-            let inner = &raw[after_open..end];
-            let body = inner.strip_prefix('\n').unwrap_or(inner);
-            let body = body.strip_suffix('\n').unwrap_or(body);
-            let body = strip_wrapper_blocks(body, excluded);
-            let tail = strip_wrapper_blocks(&raw[end + "</USER_REQUEST>".len()..], excluded);
+            let req_block =
+                strip_wrapper_blocks(&raw[start..end_with_close], field, excluded, reasons);
+            let tail = strip_wrapper_blocks(&raw[end_with_close..], field, excluded, reasons);
             if !tail.trim().is_empty() {
-                push_unique(excluded, "unrecognized_wrapper");
+                record_exclusion(
+                    excluded,
+                    reasons,
+                    format!("{field}.unrecognized_wrapper"),
+                    "internal_prompt",
+                );
             }
-            return body;
+            return if excluded.len() == before {
+                raw.to_owned()
+            } else {
+                req_block
+            };
         }
     }
-    let before_len = excluded.len();
-    let cleaned = strip_wrapper_blocks(raw, excluded);
+
+    let cleaned = strip_wrapper_blocks(raw, field, excluded, reasons);
     let cleaned = if let Some(rest) = cleaned.strip_prefix(SYS_PREFIX) {
-        push_unique(excluded, "system_prefix");
+        record_exclusion(
+            excluded,
+            reasons,
+            format!("{field}.system_prefix"),
+            "internal_prompt",
+        );
         rest.trim_start()
     } else {
         cleaned.as_str()
     };
-    if excluded.len() == before_len {
+    if excluded.len() == before {
         raw.to_owned()
     } else {
         cleaned.trim_matches('\n').to_owned()
     }
 }
 
-fn parse_transcript_step(v: &Value, ancestors: &[String]) -> Result<Value> {
-    let obj = v.as_object().ok_or("invalid AGY transcript step object")?;
-    let step_num = v["step_index"]
+fn sanitize_transcript_step(v: &Value, ancestors: &[String]) -> Result<Value> {
+    if !v.is_object() {
+        return Err("invalid AGY transcript step object".into());
+    }
+    let _step_num = v["step_index"]
         .as_u64()
         .ok_or("invalid AGY transcript step_index")?;
     let step_type = v["type"].as_str().ok_or("invalid AGY transcript type")?;
-    let status = v["status"].as_str().ok_or("invalid AGY transcript status")?;
-    let source = v["source"].as_str().ok_or("invalid AGY transcript source")?;
-    let created_at = v["created_at"]
+    let _status = v["status"].as_str().ok_or("invalid AGY transcript status")?;
+    let _source = v["source"].as_str().ok_or("invalid AGY transcript source")?;
+    let _created_at = v["created_at"]
         .as_str()
         .ok_or("invalid AGY transcript created_at")?;
-    let model = validate_opt_str(v.get("model"), "model")?;
-    let input_tokens = optional_u64(v, "input_tokens")?;
-    let output_tokens = optional_u64(v, "output_tokens")?;
-    let cache_read_tokens = optional_u64(v, "cache_read_tokens")?;
-    let error = optional_error_string(v)?;
-    let truncated_fields = string_array(v, "truncated_fields")?;
-    let has_thinking = v.get("thinking").is_some_and(|t| !t.is_null());
 
-    let mut excluded_fields: Vec<String> = Vec::new();
-    if has_thinking {
-        push_unique(&mut excluded_fields, "thinking");
-    }
-    let mut sender: Option<String> = None;
-    let mut priority: Option<String> = None;
-    let mut message_timestamp: Option<String> = None;
-    let mut verified_coordinator: Option<bool> = None;
-    let mut tool_calls: Vec<Value> = Vec::new();
-    let content: Option<String>;
-    let mut handled_keys: Vec<&'static str> = vec![
-        "step_index",
-        "type",
-        "status",
-        "source",
-        "created_at",
-        "model",
-        "input_tokens",
-        "output_tokens",
-        "cache_read_tokens",
-        "error",
-        "truncated_fields",
-        "thinking",
-        "content",
-    ];
-    let mut restrict_content = false;
-    let mut extra_text: Option<String> = None;
-
-    match step_type {
-        "PLANNER_RESPONSE" | "CORTEX_STEP_TYPE_PLANNER_RESPONSE" => {
-            content = validate_opt_str(v.get("content"), "content")?.map(str::to_owned);
-            tool_calls = parse_tool_calls(v, &mut excluded_fields)?;
-            handled_keys.push("tool_calls");
+    let restrict_reason = match step_type {
+        "PLANNER_RESPONSE"
+        | "CORTEX_STEP_TYPE_PLANNER_RESPONSE"
+        | "GENERIC"
+        | "CORTEX_STEP_TYPE_GENERIC" => None,
+        "USER_INPUT" | "CORTEX_STEP_TYPE_USER_INPUT" => {
+            validate_opt_str(v.get("content"), "content")?;
+            validate_opt_str(v.get("text"), "text")?;
+            None
         }
         "SYSTEM_MESSAGE" | "CORTEX_STEP_TYPE_SYSTEM_MESSAGE" => {
             let raw = validate_opt_str(v.get("content"), "content")?.unwrap_or("");
-            let parsed = parse_system_message(raw, ancestors);
-            sender = parsed.sender;
-            priority = parsed.priority;
-            message_timestamp = parsed.message_timestamp;
-            verified_coordinator = Some(parsed.verified_coordinator);
-            content = parsed.content;
-            if parsed.excluded {
-                push_unique(&mut excluded_fields, "content");
-                restrict_content = true;
-                if v.get("tool_calls").is_some_and(|t| !t.is_null()) {
-                    push_unique(&mut excluded_fields, "tool_calls");
-                }
-                if v.get("text").is_some_and(|t| !t.is_null()) {
-                    push_unique(&mut excluded_fields, "text");
-                }
-                handled_keys.extend(["tool_calls", "text"]);
+            if is_verified_coordinator_system_message(raw, ancestors) {
+                None
             } else {
-                tool_calls = parse_tool_calls(v, &mut excluded_fields)?;
-                handled_keys.push("tool_calls");
+                Some("unverified_system_message")
             }
         }
-        "USER_INPUT" | "CORTEX_STEP_TYPE_USER_INPUT" => {
-            let raw_content = validate_opt_str(v.get("content"), "content")?;
-            let raw_text = validate_opt_str(v.get("text"), "text")?;
-            let primary = raw_content.or(raw_text);
-            content = primary.map(|s| extract_user_input(s, &mut excluded_fields));
-            if let (Some(c), Some(t)) = (raw_content, raw_text)
-                && t != c
-            {
-                extra_text = Some(extract_user_input(t, &mut excluded_fields));
-            }
-            handled_keys.push("text");
-            if v.get("tool_calls").is_some_and(|t| !t.is_null()) {
-                tool_calls = parse_tool_calls(v, &mut excluded_fields)?;
-            }
-            handled_keys.push("tool_calls");
-        }
-        "GENERIC" | "CORTEX_STEP_TYPE_GENERIC" => {
-            content = validate_opt_str(v.get("content"), "content")?.map(str::to_owned);
-            tool_calls = parse_tool_calls(v, &mut excluded_fields)?;
-            handled_keys.push("tool_calls");
-        }
-        _ => {
-            content = None;
-            restrict_content = true;
-            if v.get("content").is_some_and(|c| !c.is_null()) {
-                push_unique(&mut excluded_fields, "content");
-            }
-            if v.get("text").is_some_and(|t| !t.is_null()) {
-                push_unique(&mut excluded_fields, "text");
-            }
-            if v.get("tool_calls").is_some_and(|t| !t.is_null()) {
-                push_unique(&mut excluded_fields, "tool_calls");
-            }
-            handled_keys.extend(["text", "tool_calls"]);
-        }
-    }
+        _ => Some("unknown_step_content"),
+    };
 
-    let mut extra_fields = collect_extra_fields(
-        obj,
-        &handled_keys,
+    let mut excluded_fields: Vec<String> = Vec::new();
+    let mut exclusion_reasons: Map<String, Value> = Map::new();
+    let mut record = sanitize_value(
+        v,
         "",
         &mut excluded_fields,
-        restrict_content,
+        &mut exclusion_reasons,
+        restrict_reason,
     );
-    if let Some(t) = extra_text {
-        extra_fields.insert("text".to_owned(), Value::String(t));
+
+    if matches!(step_type, "USER_INPUT" | "CORTEX_STEP_TYPE_USER_INPUT")
+        && let Some(obj) = record.as_object_mut()
+    {
+        for field in ["content", "text"] {
+            if let Some(Value::String(raw)) = obj.get(field).cloned() {
+                let sanitized = sanitize_user_input_text(
+                    &raw,
+                    field,
+                    &mut excluded_fields,
+                    &mut exclusion_reasons,
+                );
+                obj.insert(field.to_owned(), Value::String(sanitized));
+            }
+        }
     }
 
     let step = json!({
-        "step": step_num,
-        "type": step_type,
-        "status": status,
-        "source": source,
-        "created_at": created_at,
-        "model": model,
-        "input_tokens": input_tokens,
-        "output_tokens": output_tokens,
-        "cache_read_tokens": cache_read_tokens,
-        "sender": sender,
-        "priority": priority,
-        "message_timestamp": message_timestamp,
-        "verified_coordinator": verified_coordinator,
-        "content": content,
-        "tool_calls": tool_calls,
-        "error": error,
-        "has_thinking": has_thinking,
-        "truncated_fields": truncated_fields,
+        "redacted": !excluded_fields.is_empty(),
         "excluded_fields": excluded_fields,
-        "extra_fields": extra_fields,
+        "exclusion_reasons": exclusion_reasons,
+        "record": record,
     });
     if !TRANSCRIPT_STEP.accepts(&step) {
         return Err("invalid AGY full transcript step".into());
     }
     Ok(step)
-}
-
-fn summarize_lifecycle(last: Option<&Value>, latest_model: Option<String>) -> Value {
-    let Some(last) = last else {
-        return json!({
-            "state": "empty",
-            "last_step": null,
-            "last_step_type": null,
-            "last_step_status": null,
-            "pending_tool_calls": false,
-            "latest_model": null,
-        });
-    };
-    let last_type = last["type"].as_str().unwrap_or("");
-    let last_status = last["status"].as_str().unwrap_or("");
-    let is_planner = matches!(
-        last_type,
-        "PLANNER_RESPONSE" | "CORTEX_STEP_TYPE_PLANNER_RESPONSE"
-    );
-    let is_done = last_status == "DONE";
-    let has_tools = last["tool_calls"]
-        .as_array()
-        .is_some_and(|calls| !calls.is_empty());
-    let pending_tool_calls = (is_planner && has_tools) || (!is_done && last_status != "ERROR");
-    let state = if is_planner && is_done && !has_tools {
-        "completed"
-    } else if last_status == "ERROR" {
-        "error"
-    } else {
-        "in_flight"
-    };
-    json!({
-        "state": state,
-        "last_step": last["step"],
-        "last_step_type": last_type,
-        "last_step_status": last_status,
-        "pending_tool_calls": pending_tool_calls,
-        "latest_model": latest_model,
-    })
 }
 
 struct TranscriptPage {
@@ -870,7 +635,6 @@ struct TranscriptPage {
     next_offset: Option<u64>,
     truncated: bool,
     truncation_reason: Option<&'static str>,
-    lifecycle: Value,
 }
 
 fn read_transcript_page(
@@ -885,8 +649,6 @@ fn read_transcript_page(
     let mut bytes_read: u64 = 0;
     let mut scanned_steps: usize = 0;
     let mut page: Vec<Value> = Vec::with_capacity(limit.min(DEFAULT_PAGE_LIMIT));
-    let mut last_step: Option<Value> = None;
-    let mut latest_model: Option<String> = None;
     let mut cap_reason: Option<&'static str> = None;
 
     loop {
@@ -908,19 +670,14 @@ fn read_transcript_page(
             break;
         }
         let raw: Value = serde_json::from_slice(&buf)?;
-        let step = parse_transcript_step(&raw, ancestors)?;
+        let step = sanitize_transcript_step(&raw, ancestors)?;
         bytes_read = next_bytes;
-        if let Some(model) = step["model"].as_str() {
-            latest_model = Some(model.to_owned());
-        }
         if scanned_steps >= offset && page.len() < limit {
-            page.push(step.clone());
+            page.push(step);
         }
-        last_step = Some(step);
         scanned_steps += 1;
     }
 
-    let lifecycle = summarize_lifecycle(last_step.as_ref(), latest_model);
     if let Some(reason) = cap_reason {
         if offset >= scanned_steps {
             return Err(format!(
@@ -937,7 +694,6 @@ fn read_transcript_page(
             next_offset: (end < scanned_steps).then_some(end as u64),
             truncated: true,
             truncation_reason: Some(reason),
-            lifecycle,
         });
     }
 
@@ -951,7 +707,6 @@ fn read_transcript_page(
         next_offset: has_more.then_some(end as u64),
         truncated: has_more,
         truncation_reason: has_more.then_some("page"),
-        lifecycle,
     })
 }
 
@@ -984,7 +739,6 @@ fn root_transcript(m: &ArgMatches) -> Result<Output> {
     Ok(Output::Json(json!({
         "project": project,
         "session": session,
-        "lifecycle": res.lifecycle,
         "offset": offset,
         "limit": limit,
         "total_steps": res.total_steps,
@@ -1009,7 +763,6 @@ fn transcript(m: &ArgMatches) -> Result<Output> {
         MAX_TRANSCRIPT_LINES,
         MAX_TRANSCRIPT_BYTES,
     )?;
-    let (type_name, role, _) = extract_descriptor_meta(&scoped.descriptor)?;
 
     Ok(Output::Json(json!({
         "project": scoped.project,
@@ -1017,11 +770,6 @@ fn transcript(m: &ArgMatches) -> Result<Output> {
         "parent": scoped.parent,
         "child": scoped.child,
         "ancestors": scoped.ancestors,
-        "registry_state": scoped.descriptor["state"].as_str(),
-        "spawn_step": scoped.descriptor["spawnStepIndex"].as_u64(),
-        "type_name": type_name,
-        "role": role,
-        "lifecycle": res.lifecycle,
         "offset": scoped.offset,
         "limit": scoped.limit,
         "total_steps": res.total_steps,
@@ -1062,7 +810,37 @@ fn load_read_receipts(dir: &Path) -> Result<(bool, HashMap<String, bool>)> {
     Ok((true, map))
 }
 
-fn parse_mailbox_message(
+fn validate_message_metadata(v: &Value) -> Result<()> {
+    match v.get("renderDetails") {
+        None | Some(Value::Null) | Some(Value::Object(_)) => {}
+        Some(_) => return Err("invalid AGY message renderDetails".into()),
+    }
+    match v.get("sourceMetadata") {
+        None | Some(Value::Null) => {}
+        Some(Value::Object(meta)) => {
+            if let Some(step) = meta.get("stepIndex")
+                && !step.is_null()
+                && step.as_u64().is_none()
+            {
+                return Err("invalid AGY integer field `stepIndex`".into());
+            }
+            match meta.get("tool") {
+                None | Some(Value::Null) => {}
+                Some(Value::Object(tool)) => match tool.get("toolCall") {
+                    None | Some(Value::Null) | Some(Value::Object(_)) => {}
+                    Some(_) => {
+                        return Err("invalid AGY message sourceMetadata.tool.toolCall".into());
+                    }
+                },
+                Some(_) => return Err("invalid AGY message sourceMetadata.tool".into()),
+            }
+        }
+        Some(_) => return Err("invalid AGY message sourceMetadata".into()),
+    }
+    Ok(())
+}
+
+fn sanitize_mailbox_message(
     path: &Path,
     msg_id: &str,
     child: &str,
@@ -1077,7 +855,9 @@ fn parse_mailbox_message(
         return Err("oversized AGY message file".into());
     }
     let v: Value = serde_json::from_slice(&data)?;
-    let obj = v.as_object().ok_or("invalid AGY mailbox message object")?;
+    if !v.is_object() {
+        return Err("invalid AGY mailbox message object".into());
+    }
     if v["id"].as_str() != Some(msg_id) {
         return Err("AGY message ID mismatch".into());
     }
@@ -1088,176 +868,39 @@ fn parse_mailbox_message(
         .as_str()
         .filter(|s| !s.is_empty())
         .ok_or("AGY message missing sender")?;
-    let priority = v["priority"]
+    v["priority"]
         .as_str()
         .filter(|s| !s.is_empty())
         .ok_or("AGY message missing priority")?;
-    let timestamp = v["timestamp"]
+    v["timestamp"]
         .as_str()
         .filter(|s| !s.is_empty())
         .ok_or("AGY message missing timestamp")?;
+    validate_message_metadata(&v)?;
 
     let verified_coordinator = ancestors.iter().any(|a| a == sender);
+    if verified_coordinator && v["content"].as_str().is_none() {
+        return Err("AGY message missing content string".into());
+    }
+
     let mut excluded_fields: Vec<String> = Vec::new();
-    let mut extra_fields = collect_extra_fields(
-        obj,
-        &[
-            "id",
-            "sender",
-            "recipient",
-            "priority",
-            "timestamp",
-            "content",
-            "renderDetails",
-            "sourceMetadata",
-        ],
+    let mut exclusion_reasons: Map<String, Value> = Map::new();
+    let restrict_reason = (!verified_coordinator).then_some("unverified_sender_content");
+    let record = sanitize_value(
+        &v,
         "",
         &mut excluded_fields,
-        !verified_coordinator,
+        &mut exclusion_reasons,
+        restrict_reason,
     );
 
-    let (content, title, content_excluded): (Option<&str>, Option<&str>, bool) =
-        if verified_coordinator {
-            let body = v["content"]
-                .as_str()
-                .ok_or("AGY message missing content string")?;
-            let title = match v.get("renderDetails") {
-                None | Some(Value::Null) => None,
-                Some(Value::Object(map)) => {
-                    let extra_render = collect_extra_fields(
-                        map,
-                        &["messageTitle"],
-                        "renderDetails",
-                        &mut excluded_fields,
-                        false,
-                    );
-                    if !extra_render.is_empty() {
-                        extra_fields
-                            .insert("renderDetails".to_owned(), Value::Object(extra_render));
-                    }
-                    validate_opt_str(map.get("messageTitle"), "renderDetails.messageTitle")?
-                }
-                Some(_) => return Err("invalid AGY message renderDetails".into()),
-            };
-            (Some(body), title, false)
-        } else {
-            push_unique(&mut excluded_fields, "content");
-            push_unique(&mut excluded_fields, "title");
-            match v.get("renderDetails") {
-                None | Some(Value::Null) => {}
-                Some(Value::Object(map)) => {
-                    for (k, val) in map {
-                        if k != "messageTitle" && !val.is_null() {
-                            push_unique(&mut excluded_fields, format!("renderDetails.{k}"));
-                        }
-                    }
-                }
-                Some(_) => return Err("invalid AGY message renderDetails".into()),
-            }
-            (None, None, true)
-        };
-
-    let (
-        content_kind,
-        source_conversation_id,
-        root_conversation_id,
-        source_step_index,
-        source_tool_call_id,
-        source_tool_name,
-    ) = match v.get("sourceMetadata") {
-        None | Some(Value::Null) => (None, None, None, None, None, None),
-        Some(Value::Object(meta)) => {
-            let restrict = !verified_coordinator;
-            let mut extra_source = collect_extra_fields(
-                meta,
-                &[
-                    "contentKind",
-                    "conversationId",
-                    "rootConversationId",
-                    "stepIndex",
-                    "tool",
-                ],
-                "sourceMetadata",
-                &mut excluded_fields,
-                restrict,
-            );
-            let tool_call = match meta.get("tool") {
-                None | Some(Value::Null) => None,
-                Some(Value::Object(tool_obj)) => {
-                    let mut extra_tool = collect_extra_fields(
-                        tool_obj,
-                        &["toolCall"],
-                        "sourceMetadata.tool",
-                        &mut excluded_fields,
-                        restrict,
-                    );
-                    let tc_opt = match tool_obj.get("toolCall") {
-                        None | Some(Value::Null) => None,
-                        Some(Value::Object(tc)) => {
-                            let extra_tc = collect_extra_fields(
-                                tc,
-                                &["id", "name"],
-                                "sourceMetadata.tool.toolCall",
-                                &mut excluded_fields,
-                                restrict,
-                            );
-                            if !extra_tc.is_empty() {
-                                extra_tool.insert("toolCall".to_owned(), Value::Object(extra_tc));
-                            }
-                            Some(tc)
-                        }
-                        Some(_) => return Err("invalid AGY message sourceMetadata.tool.toolCall".into()),
-                    };
-                    if !extra_tool.is_empty() {
-                        extra_source.insert("tool".to_owned(), Value::Object(extra_tool));
-                    }
-                    tc_opt
-                }
-                Some(_) => return Err("invalid AGY message sourceMetadata.tool".into()),
-            };
-            if !extra_source.is_empty() {
-                extra_fields.insert("sourceMetadata".to_owned(), Value::Object(extra_source));
-            }
-            (
-                validate_opt_str(meta.get("contentKind"), "sourceMetadata.contentKind")?,
-                validate_opt_str(meta.get("conversationId"), "sourceMetadata.conversationId")?,
-                validate_opt_str(
-                    meta.get("rootConversationId"),
-                    "sourceMetadata.rootConversationId",
-                )?,
-                optional_u64(&Value::Object(meta.clone()), "stepIndex")?,
-                tool_call
-                    .map(|tc| validate_opt_str(tc.get("id"), "toolCall.id"))
-                    .transpose()?
-                    .flatten(),
-                tool_call
-                    .map(|tc| validate_opt_str(tc.get("name"), "toolCall.name"))
-                    .transpose()?
-                    .flatten(),
-            )
-        }
-        Some(_) => return Err("invalid AGY message sourceMetadata".into()),
-    };
-
     let item = json!({
-        "id": msg_id,
-        "sender": sender,
-        "recipient": child,
-        "priority": priority,
-        "timestamp": timestamp,
-        "title": title,
-        "content": content,
-        "verified_coordinator": verified_coordinator,
-        "content_excluded": content_excluded,
         "read": read_map.get(msg_id).copied(),
-        "content_kind": content_kind,
-        "source_conversation_id": source_conversation_id,
-        "root_conversation_id": root_conversation_id,
-        "source_step_index": source_step_index,
-        "source_tool_call_id": source_tool_call_id,
-        "source_tool_name": source_tool_name,
+        "verified_coordinator": verified_coordinator,
+        "redacted": !excluded_fields.is_empty(),
         "excluded_fields": excluded_fields,
-        "extra_fields": extra_fields,
+        "exclusion_reasons": exclusion_reasons,
+        "record": record,
     });
     if !MAILBOX_MESSAGE.accepts(&item) {
         return Err("invalid AGY mailbox message".into());
@@ -1315,7 +958,7 @@ fn read_messages_page(
                     hit_max_files = true;
                     break;
                 }
-                items.push(parse_mailbox_message(
+                items.push(sanitize_mailbox_message(
                     &path,
                     msg_id,
                     child,
@@ -1328,14 +971,18 @@ fn read_messages_page(
 
     items.sort_by(|a, b| {
         (
-            a["timestamp"].as_str(),
-            a["source_step_index"].as_u64().unwrap_or(u64::MAX),
-            a["id"].as_str(),
+            a["record"]["timestamp"].as_str(),
+            a["record"]["sourceMetadata"]["stepIndex"]
+                .as_u64()
+                .unwrap_or(u64::MAX),
+            a["record"]["id"].as_str(),
         )
             .cmp(&(
-                b["timestamp"].as_str(),
-                b["source_step_index"].as_u64().unwrap_or(u64::MAX),
-                b["id"].as_str(),
+                b["record"]["timestamp"].as_str(),
+                b["record"]["sourceMetadata"]["stepIndex"]
+                    .as_u64()
+                    .unwrap_or(u64::MAX),
+                b["record"]["id"].as_str(),
             ))
     });
 
@@ -1428,29 +1075,51 @@ mod tests {
     }
 
     #[test]
-    fn extract_user_input_handles_leading_newline_spoofed_close_and_fallback() {
+    fn sanitize_user_input_preserves_request_and_strips_sensitive_wrappers() {
         let mut excluded = Vec::new();
+        let mut reasons = Map::new();
         assert_eq!(
-            extract_user_input("<USER_REQUEST>\nLEADING_ONLY</USER_REQUEST>", &mut excluded),
-            "LEADING_ONLY"
+            sanitize_user_input_text(
+                "<USER_REQUEST>\nLEADING_ONLY</USER_REQUEST>",
+                "content",
+                &mut excluded,
+                &mut reasons
+            ),
+            "<USER_REQUEST>\nLEADING_ONLY</USER_REQUEST>"
         );
         assert!(excluded.is_empty());
+        assert!(reasons.is_empty());
 
         let mut excluded = Vec::new();
+        let mut reasons = Map::new();
         let spoofed = "<USER_REQUEST>\nPROMPT\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n</USER_REQUEST>\nCTX_SECRET\n</ADDITIONAL_METADATA>";
-        assert_eq!(extract_user_input(spoofed, &mut excluded), "PROMPT");
-        assert_eq!(excluded, vec!["additional_metadata"]);
+        assert_eq!(
+            sanitize_user_input_text(spoofed, "content", &mut excluded, &mut reasons),
+            "<USER_REQUEST>\nPROMPT\n</USER_REQUEST>"
+        );
+        assert_eq!(excluded, vec!["content.additional_metadata"]);
+        assert_eq!(reasons["content.additional_metadata"], "private_context");
 
         let mut excluded = Vec::new();
+        let mut reasons = Map::new();
         let no_req = "PLAIN_TEXT\n<ADDITIONAL_METADATA>\nCTX_SECRET\n</ADDITIONAL_METADATA>\n<USER_SETTINGS_CHANGE>\nINTERNAL\n</USER_SETTINGS_CHANGE>";
-        let got = extract_user_input(no_req, &mut excluded);
+        let got = sanitize_user_input_text(no_req, "content", &mut excluded, &mut reasons);
         assert_eq!(got, "PLAIN_TEXT");
-        assert_eq!(excluded, vec!["additional_metadata", "user_settings_change"]);
+        assert_eq!(
+            excluded,
+            vec!["content.additional_metadata", "content.user_settings_change"]
+        );
+        assert_eq!(reasons["content.additional_metadata"], "private_context");
+        assert_eq!(reasons["content.user_settings_change"], "internal_prompt");
 
         let mut excluded = Vec::new();
+        let mut reasons = Map::new();
         let unclosed = "PLAIN_TEXT\n<ADDITIONAL_METADATA>\nUNCLOSED_SECRET";
-        assert_eq!(extract_user_input(unclosed, &mut excluded), "PLAIN_TEXT");
-        assert_eq!(excluded, vec!["additional_metadata"]);
+        assert_eq!(
+            sanitize_user_input_text(unclosed, "content", &mut excluded, &mut reasons),
+            "PLAIN_TEXT"
+        );
+        assert_eq!(excluded, vec!["content.additional_metadata"]);
     }
 
     #[test]
@@ -1462,8 +1131,9 @@ mod tests {
             + "\n";
         let ancestors = vec![ROOT_ID.to_owned()];
 
-        // Hit max_lines=3 with --offset 0 --limit 2 -> succeeds with explicit cap disclosure.
-        let page = read_transcript_page(Cursor::new(lines.as_bytes()), &ancestors, 0, 2, 3, 1024 * 1024).unwrap();
+        let page =
+            read_transcript_page(Cursor::new(lines.as_bytes()), &ancestors, 0, 2, 3, 1024 * 1024)
+                .unwrap();
         assert_eq!(page.page.len(), 2);
         assert_eq!(page.scanned_steps, 3);
         assert_eq!(page.total_steps, None);
@@ -1472,13 +1142,21 @@ mod tests {
         assert!(page.truncated);
         assert_eq!(page.truncation_reason, Some("max_lines"));
 
-        // --offset >= scanned_steps fails closed rather than pretending EOF.
-        assert!(read_transcript_page(Cursor::new(lines.as_bytes()), &ancestors, 3, 2, 3, 1024 * 1024).is_err());
+        assert!(
+            read_transcript_page(Cursor::new(lines.as_bytes()), &ancestors, 3, 2, 3, 1024 * 1024)
+                .is_err()
+        );
 
-        // Hit max_bytes before EOF -> explicit max_bytes truncation.
         let two_lines_len = lines.lines().take(2).map(|l| l.len() + 1).sum::<usize>() as u64;
-        let byte_capped =
-            read_transcript_page(Cursor::new(lines.as_bytes()), &ancestors, 0, 1, 100, two_lines_len).unwrap();
+        let byte_capped = read_transcript_page(
+            Cursor::new(lines.as_bytes()),
+            &ancestors,
+            0,
+            1,
+            100,
+            two_lines_len,
+        )
+        .unwrap();
         assert_eq!(byte_capped.page.len(), 1);
         assert_eq!(byte_capped.scanned_steps, 2);
         assert_eq!(byte_capped.total_steps, None);

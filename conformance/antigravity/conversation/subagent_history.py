@@ -245,16 +245,16 @@ with tempfile.TemporaryDirectory() as work:
 
             inflight_t = invoke(cli, "conversation", "subagent", "transcript",
                                 "--project", project, "--parent", parent_id, "--child", child_id)
-            assert inflight_t["lifecycle"]["state"] == "in_flight", inflight_t["lifecycle"]
-            assert inflight_t["steps"][0]["type"] == "SYSTEM_MESSAGE"
-            assert inflight_t["steps"][0]["verified_coordinator"] is True
-            assert inflight_t["steps"][0]["content"] == "MARKER_CHILD_ASSIGN"
+            assert "lifecycle" not in inflight_t, inflight_t
+            assert inflight_t["steps"][0]["record"]["type"] == "SYSTEM_MESSAGE"
+            assert inflight_t["steps"][0]["redacted"] is False
+            assert "MARKER_CHILD_ASSIGN" in inflight_t["steps"][0]["record"]["content"]
 
             inflight_m = invoke(cli, "conversation", "subagent", "messages",
                                 "--project", project, "--parent", parent_id, "--child", child_id)
             assert inflight_m["total_messages"] == 1
-            assert inflight_m["messages"][0]["content"] == "MARKER_CHILD_ASSIGN"
-            assert inflight_m["messages"][0]["source_tool_name"] == "invoke_subagent"
+            assert inflight_m["messages"][0]["record"]["content"] == "MARKER_CHILD_ASSIGN"
+            assert inflight_m["messages"][0]["record"]["sourceMetadata"]["tool"]["toolCall"]["name"] == "invoke_subagent"
         finally:
             srv.child_release.set()
             stdout, stderr = parent_proc.communicate(timeout=45)
@@ -304,64 +304,66 @@ with tempfile.TemporaryDirectory() as work:
                         extra_forbidden=("MARKER_GC_REPLY",))
         assert full_t["root"] == parent_id and full_t["parent"] == parent_id and full_t["child"] == child_id
         assert full_t["ancestors"] == [parent_id]
-        assert full_t["lifecycle"]["state"] == "completed"
+        assert "lifecycle" not in full_t
         assert full_t["total_steps"] == full_t["scanned_steps"] == len(native_tf)
         assert full_t["truncated"] is False and full_t["truncation_reason"] is None
-        known_step_keys = {
-            "step_index", "type", "status", "source", "created_at", "model",
-            "input_tokens", "output_tokens", "cache_read_tokens", "error",
-            "truncated_fields", "thinking", "content", "text", "tool_calls",
-        }
         for got, raw in zip(full_t["steps"], native_tf, strict=True):
-            assert got["step"] == raw["step_index"]
-            assert got["type"] == raw["type"]
-            assert got["status"] == raw["status"]
-            assert got["source"] == raw["source"]
-            assert got["created_at"] == raw["created_at"]
-            assert got["model"] == raw.get("model")
-            assert got["input_tokens"] == raw.get("input_tokens")
-            assert got["output_tokens"] == raw.get("output_tokens")
-            assert got["cache_read_tokens"] == raw.get("cache_read_tokens")
-            assert got["truncated_fields"] == (raw.get("truncated_fields") or [])
+            rec = got["record"]
+            top_excluded = {f for f in got["excluded_fields"] if "." not in f and "[" not in f}
+            assert set(raw.keys()) == set(rec.keys()) | top_excluded
+            assert got["redacted"] is bool(got["excluded_fields"])
+            assert set(got["excluded_fields"]) == set(got["exclusion_reasons"].keys())
+            for k in ("step_index", "type", "status", "source", "created_at", "model",
+                      "input_tokens", "output_tokens", "cache_read_tokens", "error", "truncated_fields"):
+                if k in raw:
+                    assert rec[k] == raw[k], (k, rec, raw)
+                else:
+                    assert k not in rec
             expected_thinking = raw.get("thinking") is not None
-            assert got["has_thinking"] is expected_thinking
             assert ("thinking" in got["excluded_fields"]) is expected_thinking
-            raw_calls = raw.get("tool_calls") or []
-            assert len(got["tool_calls"]) == len(raw_calls)
-            for gc, rc in zip(got["tool_calls"], raw_calls, strict=True):
-                assert gc["name"] == rc["name"]
-                assert gc["args"] == rc.get("args")
-            assert set(raw.keys()) <= (known_step_keys | set(got["excluded_fields"]) | set(got["extra_fields"]))
+            if expected_thinking:
+                assert got["exclusion_reasons"]["thinking"] == "hidden_reasoning"
+                assert "thinking" not in rec
+            if raw["type"] in ("PLANNER_RESPONSE", "GENERIC"):
+                for k, v in raw.items():
+                    if k not in ("thinking", "thoughtSignature") and k not in top_excluded:
+                        assert rec[k] == v, (k, rec, raw)
 
         # Distinct planner outputs preserved (not collapsed across tool boundaries or turns).
-        planner_contents = [s["content"] for s in full_t["steps"] if s["type"] == "PLANNER_RESPONSE"]
+        planner_contents = [s["record"].get("content") for s in full_t["steps"] if s["record"]["type"] == "PLANNER_RESPONSE"]
         assert len(planner_contents) >= 4, planner_contents
         for marker in ("MARKER_CHILD_PROG_1", "MARKER_CHILD_PROG_2", "MARKER_CHILD_FINAL_1", "MARKER_CHILD_AFTER_USER"):
             assert any(marker in (c or "") for c in planner_contents), (marker, planner_contents)
-        assert any(s["has_thinking"] and "thinking" in s["excluded_fields"] for s in full_t["steps"] if s["type"] == "PLANNER_RESPONSE")
+        assert any("thinking" in s["excluded_fields"] for s in full_t["steps"] if s["record"]["type"] == "PLANNER_RESPONSE")
 
         # Tool calls & untruncated full output + tool error preserved.
-        tool_steps = [s for s in full_t["steps"] if s["tool_calls"]]
-        assert tool_steps[0]["tool_calls"][0]["name"] == "read_file"
-        assert tool_steps[0]["tool_calls"][0]["args"]["Path"] == str(big_file)
-        assert any("BIG_CONTENT_" + ("B" * 6500) in (s["content"] or "") for s in full_t["steps"] if s["type"] == "GENERIC")
-        err_steps = [s for s in full_t["steps"] if s["type"] == "GENERIC" and s["status"] == "ERROR"]
-        assert err_steps and err_steps[0]["error"]
+        tool_steps = [s for s in full_t["steps"] if s["record"].get("tool_calls")]
+        assert tool_steps[0]["record"]["tool_calls"][0]["name"] == "read_file"
+        assert tool_steps[0]["record"]["tool_calls"][0]["args"]["Path"] == str(big_file)
+        assert any("BIG_CONTENT_" + ("B" * 6500) in (s["record"].get("content") or "") for s in full_t["steps"] if s["record"]["type"] == "GENERIC")
+        err_steps = [s for s in full_t["steps"] if s["record"]["type"] == "GENERIC" and s["record"]["status"] == "ERROR"]
+        assert err_steps and err_steps[0]["record"].get("error")
 
-        # Verifiable coordinator SYSTEM_MESSAGEs exposed; sender=system excluded with metadata intact.
-        sys_steps = [s for s in full_t["steps"] if s["type"] == "SYSTEM_MESSAGE"]
-        verified_sys = [s for s in sys_steps if s["verified_coordinator"]]
-        unverified_sys = [s for s in sys_steps if not s["verified_coordinator"]]
-        assert any(s["content"] == "MARKER_CHILD_ASSIGN" for s in verified_sys), verified_sys
-        assert any(s["content"] == "MARKER_SM_FOLLOWUP" for s in verified_sys), verified_sys
-        assert unverified_sys and all(s["content"] is None and "content" in s["excluded_fields"] for s in unverified_sys)
+        # Verifiable coordinator SYSTEM_MESSAGEs preserve native content; sender=system excluded with metadata intact.
+        sys_steps = [s for s in full_t["steps"] if s["record"]["type"] == "SYSTEM_MESSAGE"]
+        verified_sys = [s for s in sys_steps if not s["redacted"]]
+        unverified_sys = [s for s in sys_steps if s["redacted"]]
+        assert any("MARKER_CHILD_ASSIGN" in s["record"]["content"] for s in verified_sys), verified_sys
+        assert any("MARKER_SM_FOLLOWUP" in s["record"]["content"] for s in verified_sys), verified_sys
+        assert unverified_sys and all(
+            "content" not in s["record"]
+            and "content" in s["excluded_fields"]
+            and s["exclusion_reasons"]["content"] == "unverified_system_message"
+            for s in unverified_sys
+        )
 
         # Direct USER_INPUT stripped internal wrappers while recovering user prompt.
-        user_steps = [s for s in full_t["steps"] if s["type"] == "USER_INPUT"]
+        user_steps = [s for s in full_t["steps"] if s["record"]["type"] == "USER_INPUT"]
         assert len(user_steps) == 1
-        assert "MARKER_DIRECT_USER" in (user_steps[0]["content"] or "")
-        assert "additional_metadata" in user_steps[0]["excluded_fields"]
-        assert "user_settings_change" in user_steps[0]["excluded_fields"]
+        assert "MARKER_DIRECT_USER" in (user_steps[0]["record"].get("content") or "")
+        assert "content.additional_metadata" in user_steps[0]["excluded_fields"]
+        assert "content.user_settings_change" in user_steps[0]["excluded_fields"]
+        assert user_steps[0]["exclusion_reasons"]["content.additional_metadata"] == "private_context"
 
         # Pagination reassembly equals full transcript.
         paged_steps = []
@@ -379,44 +381,38 @@ with tempfile.TemporaryDirectory() as work:
             offset = page["next_offset"]
         assert paged_steps == full_t["steps"]
 
-        # Verify subagents.messages matches native mailbox files + read.json, including sourceMetadata.
+        # Verify subagents.messages matches native mailbox files + read.json verbatim (sanitized).
         full_m = invoke(cli, "conversation", "subagent", "messages",
                         "--project", project, "--parent", parent_id, "--child", child_id,
                         extra_forbidden=("MARKER_GC_REPLY",))
         assert full_m["read_state_present"] is True
         assert full_m["total_messages"] == full_m["scanned_messages"] == len(native_msgs) >= 3, full_m["messages"]
         assert full_m["truncation_reason"] is None
-        known_msg_keys = {"id", "sender", "recipient", "priority", "timestamp", "content", "renderDetails", "sourceMetadata"}
         for got, raw in zip(full_m["messages"], native_msgs, strict=True):
-            assert got["id"] == raw["id"]
-            assert got["sender"] == raw["sender"]
-            assert got["recipient"] == raw["recipient"]
-            assert got["priority"] == raw["priority"]
-            assert got["timestamp"] == raw["timestamp"]
-            assert got["read"] == native_read.get(got["id"])
-            sm = raw.get("sourceMetadata") or {}
-            tc = sm.get("tool", {}).get("toolCall", {})
-            assert got["content_kind"] == sm.get("contentKind")
-            assert got["source_conversation_id"] == sm.get("conversationId")
-            assert got["root_conversation_id"] == sm.get("rootConversationId")
-            assert got["source_step_index"] == sm.get("stepIndex")
-            assert got["source_tool_call_id"] == tc.get("id")
-            assert got["source_tool_name"] == tc.get("name")
+            rec = got["record"]
+            top_excluded = {f for f in got["excluded_fields"] if "." not in f and "[" not in f}
+            assert set(raw.keys()) == set(rec.keys()) | top_excluded
+            assert got["redacted"] is bool(got["excluded_fields"])
+            assert set(got["excluded_fields"]) == set(got["exclusion_reasons"].keys())
+            assert got["read"] == native_read.get(raw["id"])
+            for k in ("id", "sender", "recipient", "priority", "timestamp"):
+                assert rec[k] == raw[k]
             if got["verified_coordinator"]:
-                assert got["content"] == raw["content"]
-                assert got["title"] == raw.get("renderDetails", {}).get("messageTitle")
-                if "argumentsJson" in tc:
-                    assert got["extra_fields"]["sourceMetadata"]["tool"]["toolCall"]["argumentsJson"] == tc["argumentsJson"]
+                assert rec == raw
+                assert got["redacted"] is False
             else:
-                assert got["content"] is None and got["title"] is None and got["content_excluded"] is True
-                assert {"content", "title"}.issubset(got["excluded_fields"])
-            assert set(raw.keys()) <= (known_msg_keys | set(got["excluded_fields"]) | set(got["extra_fields"]))
+                assert "content" not in rec
+                assert "content" in got["excluded_fields"]
+                assert got["exclusion_reasons"]["content"] == "unverified_sender_content"
+                if raw.get("renderDetails") and "messageTitle" in raw["renderDetails"]:
+                    assert "messageTitle" not in rec.get("renderDetails", {})
+                    assert "renderDetails.messageTitle" in got["excluded_fields"]
         verified_msgs = [m for m in full_m["messages"] if m["verified_coordinator"]]
         excluded_msgs = [m for m in full_m["messages"] if not m["verified_coordinator"]]
-        assert [m["content"] for m in verified_msgs] == ["MARKER_CHILD_ASSIGN", "MARKER_SM_FOLLOWUP"]
-        assert [m["source_tool_name"] for m in verified_msgs] == ["invoke_subagent", "send_message"]
+        assert [m["record"]["content"] for m in verified_msgs] == ["MARKER_CHILD_ASSIGN", "MARKER_SM_FOLLOWUP"]
+        assert [m["record"]["sourceMetadata"]["tool"]["toolCall"]["name"] for m in verified_msgs] == ["invoke_subagent", "send_message"]
         assert excluded_msgs and all(
-            m["sender"] == "system" and m["content"] is None and m["content_excluded"] is True
+            m["record"]["sender"] == "system" and "content" not in m["record"] and m["redacted"] is True
             for m in excluded_msgs
         )
 
@@ -429,10 +425,10 @@ with tempfile.TemporaryDirectory() as work:
                       "--brain", alt_brain, "--project", project, "--parent", child_id, "--child", gc_id)
         assert gc_t["root"] == parent_id and gc_t["parent"] == child_id and gc_t["child"] == gc_id
         assert gc_t["ancestors"] == [child_id, parent_id]
-        assert gc_t["steps"][0]["content"] == "MARKER_GC_ASSIGN"
-        assert gc_t["steps"][1]["content"] == "MARKER_GC_REPLY"
+        assert "MARKER_GC_ASSIGN" in gc_t["steps"][0]["record"]["content"]
+        assert gc_t["steps"][1]["record"]["content"] == "MARKER_GC_REPLY"
 
-        # 3b. Privacy negatives on cloned alt_brain: unverified message argumentsJson and non-planner thinking.
+        # 3b. Privacy & unknown-step negatives on cloned alt_brain.
         priv_msg_id = "ffffffff-ffff-4fff-8fff-ffffffffffff"
         gc_msg_dir = alt_brain / gc_id / ".system_generated/messages"
         gc_msg_dir.mkdir(parents=True, exist_ok=True)
@@ -449,18 +445,28 @@ with tempfile.TemporaryDirectory() as work:
         priv_m = invoke(setup_cli, "conversation", "subagent", "messages",
                         "--brain", alt_brain, "--project", project, "--parent", child_id, "--child", gc_id,
                         extra_forbidden=("PRIV_UNVERIFIED_TITLE", "PRIV_UNVERIFIED_CONTENT", "PRIV_UNVERIFIED_ARG"))
-        priv_row = [m for m in priv_m["messages"] if m["id"] == priv_msg_id][0]
+        priv_row = [m for m in priv_m["messages"] if m["record"]["id"] == priv_msg_id][0]
         assert "sourceMetadata.tool.toolCall.argumentsJson" in priv_row["excluded_fields"]
+        assert priv_row["exclusion_reasons"]["sourceMetadata.tool.toolCall.argumentsJson"] == "unverified_sender_content"
         with (alt_brain / gc_id / ".system_generated/logs/transcript_full.jsonl").open("a") as f:
             f.write(json.dumps({
                 "step_index": 99, "type": "GENERIC", "status": "DONE", "source": "MODEL",
                 "created_at": "2026-12-20T00:00:10Z", "thinking": "PRIV_GENERIC_THOUGHT", "content": "OK",
             }) + "\n")
+            f.write(json.dumps({
+                "step_index": 100, "type": "CUSTOM_UNKNOWN", "status": "DONE", "source": "SYSTEM",
+                "created_at": "2026-12-20T00:00:11Z", "content": "PRIV_UNKNOWN_CONTENT",
+                "tool_calls": [{"name": "x", "args": {"Secret": "PRIV_UNKNOWN_TOOL"}}], "safe_flag": True,
+            }) + "\n")
         priv_t = invoke(setup_cli, "conversation", "subagent", "transcript",
                         "--brain", alt_brain, "--project", project, "--parent", child_id, "--child", gc_id,
-                        extra_forbidden=("PRIV_GENERIC_THOUGHT",))
-        assert priv_t["steps"][-1]["has_thinking"] is True
-        assert "thinking" in priv_t["steps"][-1]["excluded_fields"]
+                        extra_forbidden=("PRIV_GENERIC_THOUGHT", "PRIV_UNKNOWN_CONTENT", "PRIV_UNKNOWN_TOOL"))
+        assert "thinking" in priv_t["steps"][-2]["excluded_fields"]
+        assert priv_t["steps"][-2]["exclusion_reasons"]["thinking"] == "hidden_reasoning"
+        assert priv_t["steps"][-1]["record"]["safe_flag"] is True
+        assert "content" not in priv_t["steps"][-1]["record"]
+        assert "tool_calls" not in priv_t["steps"][-1]["record"]
+        assert priv_t["steps"][-1]["exclusion_reasons"]["content"] == "unknown_step_content"
 
         # 4. Negative cases: unrelated project, wrong parent, symlinked brain/project, malformed JSONL, --limit 0.
         invoke(setup_cli, "conversation", "subagent", "transcript",

@@ -228,8 +228,8 @@ with tempfile.TemporaryDirectory() as work:
                 time.sleep(0.05)
             inflight = invoke(cli, "conversation", "transcript", "--project", project, "--session", root_id)
             assert inflight["session"] == root_id
-            assert inflight["lifecycle"]["state"] in ("in_flight", "completed"), inflight["lifecycle"]
-            assert "ROOT_START_PROMPT" in (inflight["steps"][0]["content"] or "")
+            assert "lifecycle" not in inflight
+            assert "ROOT_START_PROMPT" in (inflight["steps"][0]["record"].get("content") or "")
         finally:
             srv.root_release.set()
             _, stderr = root_proc.communicate(timeout=45)
@@ -259,49 +259,48 @@ with tempfile.TemporaryDirectory() as work:
         native_tf = [json.loads(l) for l in tf_path.read_text(encoding="utf-8").splitlines() if l.strip()]
         assert full_t["project"] == str(project)
         assert full_t["session"] == root_id
-        assert full_t["lifecycle"]["state"] == "completed"
+        assert "lifecycle" not in full_t
         assert full_t["total_steps"] == full_t["scanned_steps"] == len(native_tf)
         assert full_t["truncated"] is False and full_t["truncation_reason"] is None
 
-        known_step_keys = {
-            "step_index", "type", "status", "source", "created_at", "model",
-            "input_tokens", "output_tokens", "cache_read_tokens", "error",
-            "truncated_fields", "thinking", "content", "text", "tool_calls",
-        }
         for got, raw in zip(full_t["steps"], native_tf, strict=True):
-            assert got["step"] == raw["step_index"]
-            assert got["type"] == raw["type"]
-            assert got["status"] == raw["status"]
-            assert got["source"] == raw["source"]
-            assert got["created_at"] == raw["created_at"]
-            assert got["model"] == raw.get("model")
-            assert got["input_tokens"] == raw.get("input_tokens")
-            assert got["output_tokens"] == raw.get("output_tokens")
-            assert got["cache_read_tokens"] == raw.get("cache_read_tokens")
-            assert got["truncated_fields"] == (raw.get("truncated_fields") or [])
+            rec = got["record"]
+            top_excluded = {f for f in got["excluded_fields"] if "." not in f and "[" not in f}
+            assert set(raw.keys()) == set(rec.keys()) | top_excluded
+            assert got["redacted"] is bool(got["excluded_fields"])
+            assert set(got["excluded_fields"]) == set(got["exclusion_reasons"].keys())
+            for k in ("step_index", "type", "status", "source", "created_at", "model",
+                      "input_tokens", "output_tokens", "cache_read_tokens", "error", "truncated_fields"):
+                if k in raw:
+                    assert rec[k] == raw[k], (k, rec, raw)
+                else:
+                    assert k not in rec
             expected_thinking = raw.get("thinking") is not None
-            assert got["has_thinking"] is expected_thinking
             assert ("thinking" in got["excluded_fields"]) is expected_thinking
-            raw_calls = raw.get("tool_calls") or []
-            assert len(got["tool_calls"]) == len(raw_calls)
-            for gc, rc in zip(got["tool_calls"], raw_calls, strict=True):
-                assert gc["name"] == rc["name"]
-                assert gc["args"] == rc.get("args")
-            assert set(raw.keys()) <= (known_step_keys | set(got["excluded_fields"]) | set(got["extra_fields"]))
+            if expected_thinking:
+                assert got["exclusion_reasons"]["thinking"] == "hidden_reasoning"
+                assert "thinking" not in rec
+            if raw["type"] in ("PLANNER_RESPONSE", "GENERIC"):
+                for k, v in raw.items():
+                    if k not in ("thinking", "thoughtSignature") and k not in top_excluded:
+                        assert rec[k] == v, (k, rec, raw)
 
-        planner_contents = [s["content"] for s in full_t["steps"] if s["type"] == "PLANNER_RESPONSE"]
+        planner_contents = [s["record"].get("content") for s in full_t["steps"] if s["record"]["type"] == "PLANNER_RESPONSE"]
         for marker in ("ROOT_PROG_1", "ROOT_PROG_2", "ROOT_FINAL_1", "ROOT_FINAL_2"):
             assert any(marker in (c or "") for c in planner_contents), (marker, planner_contents)
-        assert any("ROOT_BIG_" + ("R" * 6500) in (s["content"] or "") for s in full_t["steps"] if s["type"] == "GENERIC")
-        assert any(s["type"] == "GENERIC" and s["status"] == "ERROR" and s["error"] for s in full_t["steps"])
-        user_steps = [s for s in full_t["steps"] if s["type"] == "USER_INPUT"]
+        assert any("ROOT_BIG_" + ("R" * 6500) in (s["record"].get("content") or "") for s in full_t["steps"] if s["record"]["type"] == "GENERIC")
+        assert any(s["record"]["type"] == "GENERIC" and s["record"]["status"] == "ERROR" and s["record"].get("error") for s in full_t["steps"])
+        user_steps = [s for s in full_t["steps"] if s["record"]["type"] == "USER_INPUT"]
         assert len(user_steps) == 2
-        assert "ROOT_START_PROMPT" in (user_steps[0]["content"] or "")
-        assert "ROOT_FOLLOWUP_PROMPT" in (user_steps[1]["content"] or "")
-        assert "additional_metadata" in user_steps[1]["excluded_fields"]
-        sys_steps = [s for s in full_t["steps"] if s["type"] == "SYSTEM_MESSAGE"]
+        assert "ROOT_START_PROMPT" in (user_steps[0]["record"].get("content") or "")
+        assert "ROOT_FOLLOWUP_PROMPT" in (user_steps[1]["record"].get("content") or "")
+        assert "content.additional_metadata" in user_steps[1]["excluded_fields"]
+        assert user_steps[1]["exclusion_reasons"]["content.additional_metadata"] == "private_context"
+        sys_steps = [s for s in full_t["steps"] if s["record"]["type"] == "SYSTEM_MESSAGE"]
         assert sys_steps and all(
-            s["verified_coordinator"] is False and s["content"] is None and "content" in s["excluded_fields"]
+            "content" not in s["record"]
+            and "content" in s["excluded_fields"]
+            and s["exclusion_reasons"]["content"] == "unverified_system_message"
             for s in sys_steps
         )
 

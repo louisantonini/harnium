@@ -23,7 +23,6 @@ pub(in super::super) struct ChildTarget<'a> {
 pub(in super::super) struct VerifiedChildAncestry {
     pub root: String,
     pub ancestors: Vec<String>,
-    pub descriptor: Value,
 }
 
 fn validate_safe_dir(raw: &str, label: &str) -> Result<PathBuf> {
@@ -289,7 +288,7 @@ pub(in super::super) fn verify_child_ancestry(
     target: &ChildTarget<'_>,
     neutral: &WorkspaceFilter,
 ) -> Result<VerifiedChildAncestry> {
-    let descriptor = verify_child_descriptor(&target.brain, target.parent, child, ws, neutral)?;
+    verify_child_descriptor(&target.brain, target.parent, child, ws, neutral)?;
     let direct_parents = find_parents_of(&target.brain, child)?;
     if direct_parents.len() != 1 || direct_parents[0] != target.parent {
         return Err("ambiguous or mismatched parent for child session".into());
@@ -321,7 +320,6 @@ pub(in super::super) fn verify_child_ancestry(
     Ok(VerifiedChildAncestry {
         root: cur,
         ancestors,
-        descriptor,
     })
 }
 
