@@ -22,6 +22,17 @@ def select(interfaces, implemented):
     return dict(counts=counts, interfaces=included, derived=derived, excluded=list(interfaces.get("tui", {})))
 
 
+def coverage(native, known):
+    return f"{native / known:.1%}" if known else "n/a"
+
+
+def interface_rows(interfaces):
+    for name, members in interfaces.items():
+        native = sum(member["implemented"] for member in members.values())
+        known = len(members)
+        yield f"{name:23} {known:5} {native:7} {coverage(native, known):>9}"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     harnesses = sorted(p.name for p in INVENTORY.iterdir() if p.is_dir())
@@ -39,11 +50,16 @@ def main():
     if args.json:
         print(json.dumps(results, indent=2))
         return
-    print("Harness    Reference   Installed   Known   Native   Derived   Excluded")
+    print(f"{'Harness':12} {'Reference':11} {'Installed':11} Known  Native  Coverage  Derived  TUI excluded")
     for name, result in results.items():
         c = result["counts"]
-        print(f"{name:10} {result['target']['revision']:11} {result['installed']:11}"
-              f" {c['known']:5} {c['implemented']:8} {c['derived']:9} {c['excluded']:10}")
+        print(f"{name:12} {result['target']['revision']:11} {result['installed']:11}"
+              f" {c['known']:5} {c['implemented']:7} {coverage(c['implemented'], c['known']):>9}"
+              f" {c['derived']:8} {c['excluded']:13}")
+    for name, result in results.items():
+        print(f"\n{name + ' interface':23} Known  Native  Coverage")
+        for row in interface_rows(result["interfaces"]):
+            print(row)
     if any(not entry["target"]["complete"] for entry in results.values()):
         print("Provisional inventory.")
 

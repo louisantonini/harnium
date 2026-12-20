@@ -3,10 +3,19 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from surface import select
+from surface import interface_rows, select
 
 
 class Surface(unittest.TestCase):
+    def test_interface_coverage_counts_only_native_members(self):
+        members = {"cli": {"list": {}, "send": {}, "get": {}}, "sdk": {"list": {}},
+                   "empty": {}, "tui": {"panel": {}}}
+        result = select(members, {"cli": {"list": {"native_member": "list"},
+                                          "summary": {"native_member": None}}})
+        rows = [row.split() for row in interface_rows(result["interfaces"])]
+        self.assertEqual(rows, [["cli", "3", "1", "33.3%"], ["sdk", "1", "0", "0.0%"],
+                                ["empty", "0", "0", "n/a"]])
+
     def test_uses_declared_interface_only(self):
         members = {"runtime": {"interactive.rename": {}, "list": {}}, "tui": {"panel": {}},
                    "cli": {"list": {}}}
