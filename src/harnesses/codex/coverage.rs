@@ -1,7 +1,8 @@
 use super::{Access, GROUPS, NAME, TARGET};
 use crate::core::contract::*;
-use crate::core::{CONTRACT_VERSION, Implementation, Operation, Output, Target};
-use serde_json::{Map, Value, json};
+use crate::core::inventory;
+use crate::core::{Implementation, Operation, Output, Target};
+use serde_json::{Value, json};
 
 // Evidence is pinned independently of the rolling target. Changing TARGET cannot renew it.
 const TESTED: &str = "0.179.0";
@@ -17,24 +18,13 @@ pub const CAPABILITIES: Operation = Operation::new(
 )
 .bind(Contract::read("capabilities", Vec::new, Shape::Object(&[])));
 
-fn describe(op: &Operation, group: &str, installed: &str) -> Value {
-    let mut available = Some(false);
-    let mut verified = false;
-    let mut routes = Vec::new();
-    for route in op.implementation.iter().copied() {
+pub(crate) fn report(installed: &str) -> Value {
+    let mut result = inventory::report(NAME, installed, TARGET, GROUPS, |_, route| {
         let (eligible, reason) = Access {
             installed: Some(installed),
             socket: None,
         }
         .eligible(route);
-        let evidence = route.tested.as_ref();
-        if available != Some(true) && eligible != Some(false) {
-            available = eligible;
-        }
-        let checked = installed == TARGET
-            && evidence.is_some_and(|e| e.version == installed)
-            && cfg!(all(target_os = "macos", target_arch = "aarch64"));
-        verified |= checked;
         let target = match route.target {
             Target::Global(_) => "global",
             Target::Library(_) if route.id == "local-process" => "process",
@@ -42,85 +32,22 @@ fn describe(op: &Operation, group: &str, installed: &str) -> Value {
             Target::Session { .. } => "listed_instance",
             Target::Socket(_) => "app_server",
         };
-        routes.push(json!({
-            "id": route.id, "interface": route.interface, "custom": route.custom,
-            "access": target, "observation": Value::Null,
-            "requires_instance": matches!(route.target, Target::Session { .. } | Target::Socket(_)),
-            "tested_version": evidence.map(|e| e.version),
-            "test": evidence.map(|e| e.test), "scope": evidence.map(|e| e.scope),
-            "verified": checked, "available": eligible, "reason": reason,
-        }));
-    }
-    let interface = match routes.as_slice() {
-        [one] => one["interface"].clone(),
-        _ => Value::Null,
-    };
-    let requires_instance = op
-        .implemented()
-        .then(|| routes.iter().all(|r| r["requires_instance"] == true));
-    json!({
-        "group": group, "source": op.source, "usage": op.usage,
-        "contract": op.contract.map(|s| s.describe()), "parameter": op.parameter,
-        "command": op.command(),
-        "interface": interface, "implemented": op.implemented(),
-        "verified": verified, "available": available,
-        "requires_instance": requires_instance, "implementations": routes
-    })
-}
-
-pub(crate) fn report(installed: &str) -> Value {
-    let mut operations = Map::new();
-    let mut reference = Map::new();
-    let mut groups = Map::new();
-    for &(group, entries) in GROUPS {
-        let total = groups
-            .get(group)
-            .and_then(Value::as_u64)
-            .unwrap_or_default()
-            + entries.len() as u64;
-        groups.insert(group.into(), json!(total));
-        for op in entries {
-            if let Some(contract) = op.contract {
-                operations.insert(contract.path.into(), json!(op.name));
-            }
-            reference.insert(op.name.into(), describe(op, group, installed));
+        inventory::Access {
+            kind: target,
+            available: eligible,
+            reason,
         }
-    }
-    let mut access = Map::new();
-    for (name, entry) in &reference {
-        for route in entry["implementations"].as_array().unwrap() {
-            let key = route["access"].as_str().unwrap();
-            let status = access.entry(key).or_insert_with(|| json!({}));
-            if route["verified"] == true || status.get(name).is_none() {
-                status[name] = route["verified"].clone();
-            }
-        }
-    }
-    let verified = reference
-        .values()
-        .filter(|entry| entry["verified"] == true)
-        .count();
-    json!({
-        "contract_version": CONTRACT_VERSION, "harness": NAME,
-        "installed_version": installed, "reference_version": TARGET,
-        "version_match": installed == TARGET, "coverage": "minimal",
-        "counts_provisional": true,
-        "counts": {
-            "known": reference.len(),
-            "commands": operations.len(),
-            "implemented": reference.values().filter(|v| v["implemented"] == true).count(),
-            "verified": verified
-        },
-        "verification_by_access": access, "groups": groups, "commands": operations, "reference": reference,
-        "checked_hooks": [],
-        "hook_checks": [],
-        "tested_platform": "macOS arm64", "tested_version": TESTED,
+    });
+    let Value::Object(details) = json!({
+        "tested_version": TESTED,
         "limits": [
             "Discovery can list same-user processes. Live thread control requires a compatible App Server socket and a loaded thread.",
             "Verification covers the version, platform and fixture recorded on each route. Launch hooks apply to the child process.",
             "Sources describe the reference revision (rust-v0.179.0). Discovery is incomplete."
         ]
-    })
+    }) else { unreachable!() };
+    result.as_object_mut().unwrap().extend(details);
+    result
 }
 
 #[cfg(test)]

@@ -1,7 +1,8 @@
 use super::{Access, GROUPS, NAME, TARGET};
 use crate::core::contract::*;
-use crate::core::{CONTRACT_VERSION, Implementation, Operation, Output, Target};
-use serde_json::{Map, Value, json};
+use crate::core::inventory;
+use crate::core::{Implementation, Operation, Output, Target};
+use serde_json::{Value, json};
 
 // Evidence is pinned independently of the rolling target. Changing TARGET cannot renew it.
 const TESTED: &str = "2.1.332";
@@ -112,66 +113,6 @@ pub const CAPABILITIES: Operation = Operation::new(
     Shape::Object(&[]),
 ));
 
-fn describe(
-    op: &Operation,
-    group: &str,
-    installed: &str,
-    instance: Option<&Value>,
-    socket: Option<bool>,
-    sdk: Option<bool>,
-) -> Value {
-    let mut available = Some(false);
-    let mut verified = false;
-    let mut routes = Vec::new();
-    for route in op.implementation.iter().copied() {
-        let (eligible, reason) = Access {
-            row: instance,
-            installed: Some(installed),
-            socket,
-            sdk,
-        }
-        .eligible(route);
-        let evidence = route.tested.as_ref();
-        if available != Some(true) && eligible != Some(false) {
-            available = eligible;
-        }
-        let checked = installed == TARGET
-            && evidence.is_some_and(|e| e.version == installed)
-            && cfg!(all(target_os = "macos", target_arch = "aarch64"));
-        verified |= checked;
-        let target = match route.target {
-            Target::Global(_) => "global",
-            Target::Library(_) => "sdk_package",
-            Target::Session { .. } => "listed_instance",
-            Target::Socket(_) => "interactive_socket",
-        };
-        routes.push(json!({
-            "id":route.id, "interface":route.interface, "custom":route.custom,
-            "access":target, "observation":match op.contract.map(|c|c.effect){Some(Effect::Read) if matches!(route.target,Target::Socket(_))=>Some("snapshot"),Some(Effect::Observe)=>Some("subscription"),_=>None},
-            "requires_instance":matches!(route.target,Target::Session{..}|Target::Socket(_)),
-            "tested_version":evidence.map(|e|e.version),
-            "test":evidence.map(|e|e.test), "scope":evidence.map(|e|e.scope),
-            "verified":checked, "available":eligible, "reason":reason,
-        }));
-    }
-    let interface = match routes.as_slice() {
-        [one] => one["interface"].clone(),
-        _ => Value::Null,
-    };
-    let requires_instance = op
-        .implemented()
-        .then(|| routes.iter().all(|r| r["requires_instance"] == true));
-    let entry = json!({
-        "group":group, "source":op.source, "usage":op.usage,
-        "contract":op.contract.map(|s|s.describe()), "parameter":op.parameter,
-        "command":op.command(),
-        "interface":interface, "implemented":op.implemented(),
-        "verified":verified, "available":available,
-        "requires_instance":requires_instance, "implementations":routes
-    });
-    entry
-}
-
 fn report(
     installed: &str,
     instance: Option<&Value>,
@@ -181,40 +122,26 @@ fn report(
     let tested = installed == TESTED
         && installed == TARGET
         && cfg!(all(target_os = "macos", target_arch = "aarch64"));
-    let mut operations = Map::new();
-    let mut reference = Map::new();
-    let mut groups = Map::new();
-    for &(group, entries) in GROUPS {
-        let total = groups
-            .get(group)
-            .and_then(Value::as_u64)
-            .unwrap_or_default()
-            + entries.len() as u64;
-        groups.insert(group.into(), json!(total));
-        for op in entries {
-            if let Some(contract) = op.contract {
-                operations.insert(contract.path.into(), json!(op.name));
-            }
-            reference.insert(
-                op.name.into(),
-                describe(op, group, installed, instance, socket, sdk),
-            );
+    let mut result = inventory::report(NAME, installed, TARGET, GROUPS, |_, route| {
+        let (eligible, reason) = Access {
+            row: instance,
+            installed: Some(installed),
+            socket,
+            sdk,
         }
-    }
-    let mut access = Map::new();
-    for (name, entry) in &reference {
-        for route in entry["implementations"].as_array().unwrap() {
-            let key = route["access"].as_str().unwrap();
-            let status = access.entry(key).or_insert_with(|| json!({}));
-            if route["verified"] == true || status.get(name).is_none() {
-                status[name] = route["verified"].clone();
-            }
+        .eligible(route);
+        let target = match route.target {
+            Target::Global(_) => "global",
+            Target::Library(_) => "sdk_package",
+            Target::Session { .. } => "listed_instance",
+            Target::Socket(_) => "interactive_socket",
+        };
+        inventory::Access {
+            kind: target,
+            available: eligible,
+            reason,
         }
-    }
-    let verified = reference
-        .values()
-        .filter(|entry| entry["verified"] == true)
-        .count();
+    });
     let mut checked_hooks = Vec::new();
     if tested {
         for &(event, _, _) in HOOKS {
@@ -223,18 +150,13 @@ fn report(
             }
         }
     }
-    json!({
-        "contract_version":CONTRACT_VERSION,"harness":NAME,"installed_version":installed,"reference_version":TARGET,
-        "version_match":installed==TARGET,"coverage":"partial","interface":"native CLI, optional Agent SDK and opt-in Bun inspection",
-        "counts_provisional":true,
-        "counts":{"known":reference.len(),"commands":operations.len(),"implemented":reference.values().filter(|v|v["implemented"]==true).count(),"verified":verified},
-        "verification_by_access":access, "groups":groups, "commands":operations,"reference":reference,
+    let Value::Object(details) = json!({
         "instance_id":instance.and_then(|row|row["id"].as_str()),
         "checked_hooks":checked_hooks,
         "hook_checks":HOOKS.iter().map(|(name,scope,test)|json!({
             "event":name,"scope":scope,"test":test,"verified":tested,"command":"launch","implementation":"cli"
         })).collect::<Vec<_>>(),
-        "tested_platform":"macOS arm64","tested_version":TESTED,
+        "tested_version":TESTED,
         "limits":[
             "Verification is scoped to the exercised implementation and fixture. Access summaries cover implemented routes only.",
             "Sources describe the reference revision. Discovery is incomplete.",
@@ -245,7 +167,9 @@ fn report(
             "Interactive session discovery reads the Claude sessions registry and cannot attach to sessions started without an opt-in --inspect-socket.",
             "SDK query methods require an SDK session."
         ]
-    })
+    }) else { unreachable!() };
+    result.as_object_mut().unwrap().extend(details);
+    result
 }
 
 #[cfg(test)]
@@ -590,11 +514,8 @@ mod tests {
         assert_eq!(entry["implemented"], true);
         assert_eq!(entry["available"], true);
         assert_eq!(entry["verified"], expected_verified);
-        assert_eq!(entry["implementations"][0]["id"], "sessions-registry");
-        assert_eq!(
-            entry["implementations"][0]["test"],
-            "tests/claude_discover.py"
-        );
+        assert_eq!(entry["implementation"]["id"], "sessions-registry");
+        assert_eq!(entry["implementation"]["test"], "tests/claude_discover.py");
 
         let other = report("other", None, None, None);
         assert_eq!(other["reference"]["session.discover"]["verified"], false);
@@ -609,10 +530,10 @@ mod tests {
         assert_eq!(entry["implemented"], true);
         assert_eq!(entry["available"], true);
         assert_eq!(entry["verified"], expected_verified);
-        assert_eq!(entry["implementations"][0]["id"], "cli");
-        assert_eq!(entry["implementations"][0]["test"], "tests/claude_auth.py");
+        assert_eq!(entry["implementation"]["id"], "cli");
+        assert_eq!(entry["implementation"]["test"], "tests/claude_auth.py");
         assert_eq!(
-            entry["implementations"][0]["scope"],
+            entry["implementation"]["scope"],
             "logged-out isolated fake home"
         );
 
@@ -631,11 +552,8 @@ mod tests {
             entry["verified"],
             cfg!(all(target_os = "macos", target_arch = "aarch64"))
         );
-        assert_eq!(entry["implementations"][0]["id"], "cli");
-        assert_eq!(
-            entry["implementations"][0]["test"],
-            "tests/claude_agents.py"
-        );
+        assert_eq!(entry["implementation"]["id"], "cli");
+        assert_eq!(entry["implementation"]["test"], "tests/claude_agents.py");
 
         let other = report("other", None, None, None);
         assert_eq!(other["reference"]["cli.agents"]["verified"], false);
@@ -655,7 +573,7 @@ mod tests {
         );
         assert_eq!(print_entry["contract"]["effect"], "submit");
         assert_eq!(print_entry["contract"]["output"]["mode"], "json");
-        assert_eq!(print_entry["implementations"][0]["id"], "cli");
+        assert_eq!(print_entry["implementation"]["id"], "cli");
 
         let stream_entry = &current["reference"]["cli.print.stream"];
         assert_eq!(stream_entry["command"], "print stream");
@@ -667,11 +585,10 @@ mod tests {
         );
         assert_eq!(stream_entry["contract"]["effect"], "submit");
         assert_eq!(stream_entry["contract"]["output"]["mode"], "ndjson");
-        assert_eq!(stream_entry["implementations"][0]["id"], "cli");
+        assert_eq!(stream_entry["implementation"]["id"], "cli");
 
         let other = report("other", None, None, None);
         assert_eq!(other["reference"]["cli.print"]["verified"], false);
         assert_eq!(other["reference"]["cli.print.stream"]["verified"], false);
     }
-
 }

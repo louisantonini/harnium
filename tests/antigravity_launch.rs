@@ -184,15 +184,13 @@ fn capabilities_report_registers_launch_parameter_controls() {
             entry["contract"].is_null(),
             "{op_id} contract should be null"
         );
-        let routes = entry["implementations"]
-            .as_array()
-            .expect("implementations");
-        assert_eq!(routes.len(), 1, "{op_id} route count");
-        assert_eq!(routes[0]["id"], "cli");
-        assert_eq!(routes[0]["verified"], false);
-        assert!(routes[0]["test"].is_null());
-        assert!(routes[0]["tested_version"].is_null());
-        assert!(routes[0]["scope"].is_null());
+        let route = &entry["implementation"];
+        assert!(route.is_object());
+        assert_eq!(route["id"], "cli");
+        assert_eq!(route["verified"], false);
+        assert!(route["test"].is_null());
+        assert!(route["tested_version"].is_null());
+        assert!(route["scope"].is_null());
     }
 
     let inputs = caps["reference"]["launch.interactive"]["contract"]["inputs"]

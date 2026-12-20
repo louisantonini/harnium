@@ -61,11 +61,11 @@ def main():
     by_test = {}
     sdk_tests = set()
     for key, entry in caps["reference"].items():
-        for route in entry["implementations"]:
-            if route["verified"]:
-                if route["access"] == "sdk_package":
-                    sdk_tests.add(route["test"])
-                by_test.setdefault(route["test"], set()).add((key, route["id"]))
+        route = entry["implementation"]
+        if route and route["verified"]:
+            if route["access"] == "sdk_package":
+                sdk_tests.add(route["test"])
+            by_test.setdefault(route["test"], set()).add((key, route["id"]))
     for hook in caps.get("hook_checks", []):
         if hook["verified"]:
             by_test.setdefault(hook["test"], set()).add(("hook." + hook["event"], hook["implementation"]))

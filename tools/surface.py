@@ -34,13 +34,15 @@ def select(caps, rules):
     checks = {}
     for check in caps.get("hook_checks", []):
         owner = ref[caps["commands"][check["command"]]]
-        binding = next(route for route in owner["implementations"] if route["id"] == check["implementation"])
+        binding = owner["implementation"]
+        if not binding or binding["id"] != check["implementation"]:
+            raise ValueError(f"Unknown hook implementation for {check['event']}")
         checks.setdefault("hook." + check["event"], []).append(dict(binding, verified=check["verified"]))
     for key, entry in ref.items():
         if key in excluded or (key.startswith("interactive.") and key not in retained):
             omitted[key] = excluded.get(key, "Interactive interface")
             continue
-        routes = [*entry["implementations"], *checks.get(key, [])]
+        routes = [entry["implementation"]] if entry["implementation"] else checks.get(key, [])
         included[key] = dict(group=entry["group"], source=entry["source"],
                              command=entry.get("command"), implemented=bool(routes),
                              verified=caps["version_match"] and any(r["verified"] for r in routes),

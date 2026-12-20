@@ -276,11 +276,11 @@ fn capabilities_distinguishes_native_account_wide_list_from_acp_project_list_and
     assert_eq!(conv["contract"]["effect"], "read");
     assert_eq!(conv["contract"]["command"], "conversations list");
     assert_eq!(
-        conv["implementations"][0]["reason"],
+        conv["implementation"]["reason"],
         "requires runtime access"
     );
-    assert!(conv["implementations"][0]["test"].is_null());
-    assert!(conv["implementations"][0]["tested_version"].is_null());
+    assert!(conv["implementation"]["test"].is_null());
+    assert!(conv["implementation"]["tested_version"].is_null());
 
     let conv_inputs = conv["contract"]["inputs"].as_array().unwrap();
     assert!(

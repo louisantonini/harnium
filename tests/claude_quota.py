@@ -268,8 +268,8 @@ def verify_real_cli(root: Path) -> None:
         assert usage_cap["verified"] is True, usage_cap
         assert usage_cap["available"] is True, usage_cap
         assert usage_cap["command"] == "account usage", usage_cap
-        assert usage_cap["implementations"][0]["id"] == "cli", usage_cap
-        assert usage_cap["implementations"][0]["test"] == "tests/claude_quota.py", usage_cap
+        assert usage_cap["implementation"]["id"] == "cli", usage_cap
+        assert usage_cap["implementation"]["test"] == "tests/claude_quota.py", usage_cap
 
         # 4. Help and strict input/scope safeguards fail closed.
         help_res = run_sandboxed(["account", "usage", "--help"], cwd=project, env=no_plan_env)

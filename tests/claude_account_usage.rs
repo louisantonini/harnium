@@ -139,7 +139,7 @@ fn capabilities_exposes_account_usage_contract() {
     assert_eq!(entry["contract"]["effect"], "read");
     assert_eq!(entry["contract"]["command"], "inspect account.usage");
     assert_eq!(
-        entry["implementations"][0]["test"],
+        entry["implementation"]["test"],
         "tests/claude_account_usage.py"
     );
 

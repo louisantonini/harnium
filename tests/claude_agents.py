@@ -87,7 +87,7 @@ def check(home: Path) -> None:
     assert ref["command"] == "agents", ref
     assert ref["implemented"] is True, ref
     assert ref["available"] is True, ref
-    assert ref["implementations"][0]["id"] == "cli", ref
+    assert ref["implementation"]["id"] == "cli", ref
 
     # Empty disposable home returns [] and matches native `claude agents --json`.
     assert compare() == []

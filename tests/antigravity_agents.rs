@@ -333,15 +333,13 @@ fn capabilities_reports_implemented_unverified_readonly_handoff_contracts() {
             Some(0)
         );
 
-        let routes = entry["implementations"]
-            .as_array()
-            .expect("implementations array");
-        assert_eq!(routes.len(), 1);
-        assert_eq!(routes[0]["id"], "cli");
-        assert_eq!(routes[0]["verified"], false);
-        assert!(routes[0]["test"].is_null());
-        assert!(routes[0]["tested_version"].is_null());
-        assert!(routes[0]["scope"].is_null());
+        let route = &entry["implementation"];
+        assert!(route.is_object());
+        assert_eq!(route["id"], "cli");
+        assert_eq!(route["verified"], false);
+        assert!(route["test"].is_null());
+        assert!(route["tested_version"].is_null());
+        assert!(route["scope"].is_null());
     }
 
     let mismatch = FakeAgyFixture::new("caps-mismatch");

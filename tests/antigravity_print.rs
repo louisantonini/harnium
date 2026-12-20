@@ -258,12 +258,12 @@ fn capabilities_reports_print_contract_and_scoped_evidence() {
     assert_eq!(entry["available"], true);
     assert_eq!(entry["command"], "print");
     assert_eq!(
-        entry["implementations"][0]["test"],
+        entry["implementation"]["test"],
         "tests/antigravity_account.py"
     );
-    assert_eq!(entry["implementations"][0]["tested_version"], "1.5.31");
+    assert_eq!(entry["implementation"]["tested_version"], "1.5.31");
     assert_eq!(
-        entry["implementations"][0]["scope"],
+        entry["implementation"]["scope"],
         "authenticated disposable workspace, text output with 40s timeout"
     );
 

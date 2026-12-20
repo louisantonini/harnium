@@ -68,7 +68,7 @@ def run_test(home: Path) -> None:
             assert ref["implemented"] is True, ref
             assert ref["available"] is True, ref
             assert ref["command"] == "mcp get", ref
-            assert ref["implementations"][0]["id"] == "local-config", ref
+            assert ref["implementation"]["id"] == "local-config", ref
 
             help_proc = invoke(binary, "claude", "--trace", "mcp", "get", "--help")
             assert help_proc.returncode == 0 and "Usage:" in help_proc.stdout and not help_proc.stderr

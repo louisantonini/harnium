@@ -385,7 +385,7 @@ def run_test(home: Path, port: int) -> None:
         assert cap["implemented"] is True, cap
         assert cap["verified"] is True, cap
         assert cap["available"] is None, cap
-        assert cap["implementations"][0]["observation"] == "subscription", cap
+        assert cap["implementation"]["observation"] == "subscription", cap
         # Negative cases before launch
         assert invoke("observe", subcmd).returncode != 0
         assert invoke("observe", subcmd, "--socket", str(sock)).returncode != 0
