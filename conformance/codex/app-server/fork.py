@@ -429,6 +429,72 @@ def next_rid():
         return f"resp_fork_{seq[0]}"
 
 
+RECEIPT_KEYS = {
+    "thread_id",
+    "forked_from_id",
+    "parent_thread_id",
+    "can_accept_direct_input",
+    "ephemeral",
+    "exclude_turns",
+    "turn_count",
+    "project",
+    "path",
+    "model_provider",
+    "thread_status",
+    "exclusions",
+    "daemon",
+}
+
+
+def reconstruct_native_response(result: dict) -> dict:
+    return {k: v for k, v in result.items() if k not in RECEIPT_KEYS}
+
+
+def assert_thread_matches_oracle(actual_thread: dict, oracle_thread: dict, exclusions: list):
+    """Compare harnctl thread against independent native thread/read oracle."""
+    assert set(actual_thread.keys()) == set(oracle_thread.keys()), (
+        set(actual_thread.keys()) ^ set(oracle_thread.keys())
+    )
+    for key in oracle_thread:
+        if key != "turns":
+            assert actual_thread[key] == oracle_thread[key], (key, actual_thread[key], oracle_thread[key])
+
+    actual_turns = actual_thread["turns"]
+    oracle_turns = oracle_thread["turns"]
+    assert len(actual_turns) == len(oracle_turns), (len(actual_turns), len(oracle_turns))
+    observed_exclusions = set()
+    for t_idx, (at, ot) in enumerate(zip(actual_turns, oracle_turns)):
+        assert set(at.keys()) == set(ot.keys()), (t_idx, set(at.keys()) ^ set(ot.keys()))
+        for tk in ot:
+            if tk != "items":
+                assert at[tk] == ot[tk], (t_idx, tk, at[tk], ot[tk])
+        assert len(at["items"]) == len(ot["items"]), (t_idx, len(at["items"]), len(ot["items"]))
+        for i_idx, (ai, oi) in enumerate(zip(at["items"], ot["items"])):
+            if oi.get("type") == "reasoning" and oi.get("content"):
+                assert "content" not in ai, ai
+                expected_keys = set(oi.keys()) - {"content"}
+                assert set(ai.keys()) == expected_keys, (t_idx, i_idx, set(ai.keys()) ^ expected_keys)
+                for ik in expected_keys:
+                    assert ai[ik] == oi[ik], (t_idx, i_idx, ik, ai[ik], oi[ik])
+                observed_exclusions.add((t_idx, ot["id"], i_idx, oi["id"], "reasoning", "content", len(oi["content"])))
+            else:
+                assert ai == oi, (t_idx, i_idx, ai, oi)
+
+    actual_exclusions = {
+        (
+            e["turn_index"],
+            e["turn_id"],
+            e["item_index"],
+            e["item_id"],
+            e["item_type"],
+            e["field"],
+            e["omitted_count"],
+        )
+        for e in exclusions
+    }
+    assert actual_exclusions == observed_exclusions, (actual_exclusions, observed_exclusions)
+
+
 def responder(captured):
     body_str = json.dumps(captured.body or {})
     outputs = captured.function_call_outputs()
@@ -484,7 +550,22 @@ def responder(captured):
             return fx_mod.text_response("fork-ephem-reply-334", response_id=rid, item_id=f"msg_{rid}"), None
         if "SOURCE_VERIFY_335" in body_str:
             return fx_mod.text_response("source-verify-reply-335", response_id=rid, item_id=f"msg_{rid}"), None
-        return fx_mod.text_response("root-seed-reply-111", response_id=rid, item_id=f"msg_{rid}"), None
+        if "FORK_ROOT_REPEAT_222" in body_str:
+            return fx_mod.text_response("root-repeat-reply-222", response_id=rid, item_id=f"msg_{rid}"), None
+        return [
+            fx_mod.ev_response_created(rid),
+            {
+                "type": "response.output_item.done",
+                "item": {
+                    "type": "reasoning",
+                    "id": "rs_root_1",
+                    "summary": [{"type": "summary_text", "text": "root-visible-summary-111"}],
+                    "content": [{"type": "reasoning_text", "text": "HIDDEN_REASONING_SENTINEL_111"}],
+                },
+            },
+            fx_mod.ev_assistant_message("root-seed-reply-111", item_id=f"msg_{rid}"),
+            fx_mod.ev_completed(rid),
+        ], None
 
     return fx_mod.text_response(f"ok-{rid}", response_id=rid, item_id=f"msg_{rid}"), None
 
@@ -556,6 +637,12 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         try:
             root_tid = ws.call("thread/start", {"cwd": str(proj_a), "ephemeral": False})["thread"]["id"]
             root_turn1 = start_turn_and_wait(sock_v1, root_tid, "FORK_ROOT_SEED_111", env_v1, proj_a)
+            root_turn2 = start_turn_and_wait(
+                sock_v1, root_tid, "FORK_ROOT_REPEAT_222", env_v1, proj_a, previous_turn_id=root_turn1
+            )
+            root_turn3 = start_turn_and_wait(
+                sock_v1, root_tid, "FORK_ROOT_REPEAT_222", env_v1, proj_a, previous_turn_id=root_turn2
+            )
 
             peer_tid = ws.call("thread/start", {"cwd": str(proj_b), "ephemeral": False})["thread"]["id"]
             start_turn_and_wait(sock_v1, peer_tid, "BETA_PEER_SEED_222", env_v1, proj_b)
@@ -573,6 +660,7 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         assert cross.returncode != 0 and not cross.stdout, cross.stderr
         assert "does not belong to the requested project" in cross.stderr, cross.stderr
         assert str(proj_b) not in cross.stderr, cross.stderr
+        assert "BETA_PEER_SEED_222" not in cross.stderr, cross.stderr
 
         # Ephemeral source thread is rejected cleanly.
         ephem_src_err = run_cli(
@@ -582,6 +670,16 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         )
         assert ephem_src_err.returncode != 0 and not ephem_src_err.stdout, ephem_src_err.stderr
         assert "ephemeral" in ephem_src_err.stderr.lower(), ephem_src_err.stderr
+
+        # Non-existent valid UUID fails closed cleanly.
+        missing_tid = "019a0000-0000-7000-8000-000000000000"
+        missing_err = run_cli(
+            ["codex", "app-server", "session", "fork", "--socket", str(sock_v1), "--thread", missing_tid],
+            env=env_v1,
+            cwd=proj_a,
+        )
+        assert missing_err.returncode != 0 and not missing_err.stdout, missing_err.stderr
+        assert missing_err.stderr.strip(), missing_err.stderr
 
         # Fork root_tid with explicit --project and --model.
         fork_root_res = run_cli(
@@ -605,6 +703,9 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         )
         assert fork_root_res.returncode == 0, fork_root_res.stderr
         assert not fork_root_res.stderr
+        assert "HIDDEN_REASONING_SENTINEL_111" not in fork_root_res.stdout
+        assert "HIDDEN_REASONING_SENTINEL_111" not in fork_root_res.stderr
+
         fork_root_json = json.loads(fork_root_res.stdout)
         assert fork_root_json["meta"] == dict(
             harness="codex",
@@ -621,28 +722,105 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         assert fr["can_accept_direct_input"] is True
         assert fr["ephemeral"] is False
         assert fr["exclude_turns"] is False
-        assert fr["turn_count"] >= 1
-        assert "FORK_ROOT_SEED_111" in json.dumps(fr["turns"])
-        assert "root-seed-reply-111" in json.dumps(fr["turns"])
+        assert fr["turn_count"] == 3
         assert Path(fr["project"]).resolve() == proj_a
         assert fr["path"] and Path(fr["path"]).is_file()
         assert fr["thread_status"] == "idle"
         assert fr["daemon"]["version"] == REVISION
+        assert fr["model"] == fx_mod.DEFAULT_MODEL
+
+        # Verify explicit reasoning exclusion + safe summary preservation + repeated turn chronology.
+        assert len(fr["exclusions"]) == 1, fr["exclusions"]
+        excl = fr["exclusions"][0]
+        assert excl["location"] == "thread.turns[0].items[1].content", excl
+        assert excl["field"] == "content", excl
+        assert excl["reason"] == "hidden_reasoning", excl
+        assert excl["turn_index"] == 0, excl
+        assert excl["turn_id"] == root_turn1, excl
+        assert excl["item_index"] == 1, excl
+        assert excl["item_id"] == "rs_root_1", excl
+        assert excl["item_type"] == "reasoning", excl
+        assert excl["omitted_count"] == 1, excl
+
+        turns = fr["thread"]["turns"]
+        assert [t["id"] for t in turns] == [root_turn1, root_turn2, root_turn3], turns
+        assert turns[0]["items"][1]["summary"] == ["root-visible-summary-111"], turns[0]["items"][1]
+        assert "content" not in turns[0]["items"][1], turns[0]["items"][1]
+        # Repeated identical turns preserve multiplicity and exact ordering.
+        assert turns[1]["items"][0]["content"][0]["text"] == "FORK_ROOT_REPEAT_222"
+        assert turns[1]["items"][1]["text"] == "root-repeat-reply-222"
+        assert turns[2]["items"][0]["content"][0]["text"] == "FORK_ROOT_REPEAT_222"
+        assert turns[2]["items"][1]["text"] == "root-repeat-reply-222"
+
+        # Independent native oracle comparison:
+        # 1) Read-only thread/read on the forked thread itself verifies exact Thread + history fidelity.
+        # 2) Direct thread/fork on root_tid verifies top-level ThreadForkResponse schema & fields.
+        ws = LocalDaemonWs(sock_v1)
+        try:
+            oracle_read = ws.call("thread/read", {"threadId": fork_root_tid, "includeTurns": True})["thread"]
+            assert_thread_matches_oracle(fr["thread"], oracle_read, fr["exclusions"])
+
+            oracle_fork = ws.call(
+                "thread/fork",
+                {"threadId": root_tid, "ephemeral": False, "model": fx_mod.DEFAULT_MODEL},
+            )
+            reconstructed = reconstruct_native_response(fr)
+            assert set(reconstructed.keys()) == set(oracle_fork.keys()), (
+                set(reconstructed.keys()) ^ set(oracle_fork.keys())
+            )
+            for top_key in oracle_fork:
+                if top_key != "thread":
+                    assert reconstructed[top_key] == oracle_fork[top_key], (
+                        top_key,
+                        reconstructed[top_key],
+                        oracle_fork[top_key],
+                    )
+        finally:
+            ws.close()
 
         # Direct input on fork delivers inherited history + new prompt.
         server.clear_requests()
-        start_turn_and_wait(sock_v1, fork_root_tid, "FORK_FOLLOWUP_333", env_v1, proj_a, previous_turn_id=root_turn1)
+        start_turn_and_wait(sock_v1, fork_root_tid, "FORK_FOLLOWUP_333", env_v1, proj_a, previous_turn_id=root_turn3)
         fork_req_blob = json.dumps(server.requests[-1].body["input"])
         assert "FORK_ROOT_SEED_111" in fork_req_blob, fork_req_blob
         assert "root-seed-reply-111" in fork_req_blob, fork_req_blob
+        assert "FORK_ROOT_REPEAT_222" in fork_req_blob, fork_req_blob
         assert "FORK_FOLLOWUP_333" in fork_req_blob, fork_req_blob
 
         # Source isolation: subsequent turn on root_tid sees NO fork followup prompt.
         server.clear_requests()
-        start_turn_and_wait(sock_v1, root_tid, "SOURCE_VERIFY_335", env_v1, proj_a, previous_turn_id=root_turn1)
+        start_turn_and_wait(sock_v1, root_tid, "SOURCE_VERIFY_335", env_v1, proj_a, previous_turn_id=root_turn3)
         src_req_blob = json.dumps(server.requests[-1].body["input"])
         assert "FORK_FOLLOWUP_333" not in src_req_blob, src_req_blob
         assert "fork-followup-reply-333" not in src_req_blob, src_req_blob
+
+        # Caller-selected filtering: persisted fork with --exclude-turns omits turns explicitly.
+        excl_fork_res = run_cli(
+            [
+                "codex",
+                f"--trace={trace_file}",
+                "app-server",
+                "session",
+                "fork",
+                "--socket",
+                str(sock_v1),
+                "--project",
+                str(proj_a),
+                "--thread",
+                root_tid,
+                "--exclude-turns",
+            ],
+            env=env_v1,
+            cwd=proj_a,
+        )
+        assert excl_fork_res.returncode == 0, excl_fork_res.stderr
+        exf = json.loads(excl_fork_res.stdout)["result"]
+        assert exf["ephemeral"] is False
+        assert exf["exclude_turns"] is True
+        assert exf["turn_count"] == 0 and exf["thread"]["turns"] == []
+        assert exf["exclusions"] == []
+        assert exf["path"] and Path(exf["path"]).is_file()
+        assert exf["forked_from_id"] == root_tid
 
         # Ephemeral fork works (auto-sets excludeTurns: true) and accepts direct input.
         ephem_fork_res = run_cli(
@@ -654,7 +832,8 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         ef = json.loads(ephem_fork_res.stdout)["result"]
         assert ef["ephemeral"] is True
         assert ef["exclude_turns"] is True
-        assert ef["turn_count"] == 0 and ef["turns"] == []
+        assert ef["turn_count"] == 0 and ef["thread"]["turns"] == []
+        assert ef["exclusions"] == []
         assert ef["path"] is None
         assert ef["can_accept_direct_input"] is True
         server.clear_requests()
@@ -695,8 +874,15 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         assert v1f["forked_from_id"] == v1_child
         assert v1f["parent_thread_id"] is None
         assert v1f["can_accept_direct_input"] is True
-        assert "V1_CHILD_WORK_444" in json.dumps(v1f["turns"])
-        assert "v1-child-reply-444" in json.dumps(v1f["turns"])
+        assert "V1_CHILD_WORK_444" in json.dumps(v1f["thread"]["turns"])
+        assert "v1-child-reply-444" in json.dumps(v1f["thread"]["turns"])
+
+        ws = LocalDaemonWs(sock_v1)
+        try:
+            v1_oracle = ws.call("thread/read", {"threadId": v1f["thread_id"], "includeTurns": True})["thread"]
+            assert_thread_matches_oracle(v1f["thread"], v1_oracle, v1f["exclusions"])
+        finally:
+            ws.close()
 
         server.clear_requests()
         start_turn_and_wait(sock_v1, v1f["thread_id"], "V1_FORK_FOLLOWUP_445", env_v1, proj_a, previous_turn_id=v1_child_turn)
@@ -759,6 +945,8 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         assert v2rf["parent_thread_id"] is None
         assert v2rf["can_accept_direct_input"] is True
         assert v2rf["thread_status"] == "idle"
+        assert v2rf["thread"]["sessionId"] == v2rf["thread_id"]
+        assert v2rf["thread"]["forkedFromId"] == v2_child
 
         # Direct input on the running child's fork succeeds immediately, even while original V2 child is gated!
         server.clear_requests()
@@ -809,7 +997,14 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         assert v2cf["can_accept_direct_input"] is True
         assert v2cf["thread_status"] == "idle"
         assert v2cf["turn_count"] >= 1
-        assert "v2-running-child-reply-555" in json.dumps(v2cf["turns"]), v2cf["turns"]
+        assert "v2-running-child-reply-555" in json.dumps(v2cf["thread"]["turns"]), v2cf["thread"]["turns"]
+
+        ws = LocalDaemonWs(sock_v2_cold)
+        try:
+            v2_oracle = ws.call("thread/read", {"threadId": v2cf["thread_id"], "includeTurns": True})["thread"]
+            assert_thread_matches_oracle(v2cf["thread"], v2_oracle, v2cf["exclusions"])
+        finally:
+            ws.close()
 
         # Direct input works on the cold child fork without ever resuming the parent!
         server.clear_requests()
