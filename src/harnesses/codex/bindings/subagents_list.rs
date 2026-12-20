@@ -377,6 +377,7 @@ where
         .ok_or("app-server thread/list response missing `data` array")?;
 
     let mut parent_by_id: HashMap<&str, &str> = HashMap::with_capacity(data.len());
+    let mut paths_by_id: HashMap<&str, Vec<Option<&str>>> = HashMap::with_capacity(data.len());
     for entry in data {
         let thread = entry
             .as_object()
@@ -422,8 +423,32 @@ where
 
         validate_subagent_source(thread, parent_id)?;
 
-        if parent_by_id.insert(id, parent_id).is_some() {
-            return Err("app-server returned duplicate subagent thread IDs".into());
+        let rollout_path = match thread.get("path") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(p)) if !p.is_empty() => Some(p.as_str()),
+            Some(_) => {
+                return Err("app-server returned a subagent thread with invalid `path`".into());
+            }
+        };
+
+        if let Some(&prev_parent) = parent_by_id.get(id) {
+            if prev_parent != parent_id {
+                return Err(
+                    "app-server returned duplicate subagent thread ID with conflicting `parentThreadId`"
+                        .into(),
+                );
+            }
+            let prev_paths = paths_by_id.get_mut(id).expect("tracked paths for seen id");
+            let Some(cur_path) = rollout_path else {
+                return Err("app-server returned duplicate subagent thread IDs".into());
+            };
+            if prev_paths.iter().any(|p| p.is_none() || *p == Some(cur_path)) {
+                return Err("app-server returned duplicate subagent thread IDs".into());
+            }
+            prev_paths.push(Some(cur_path));
+        } else {
+            parent_by_id.insert(id, parent_id);
+            paths_by_id.insert(id, vec![rollout_path]);
         }
     }
 
@@ -884,6 +909,94 @@ mod tests {
         .unwrap_err()
         .to_string();
         assert!(err.contains("cyclic subagent parent chain"), "{err}");
+    }
+
+    #[test]
+    fn allows_reverted_duplicate_ids_only_with_distinct_paths_and_consistent_scope() {
+        let proj_a = TempDir::new("codex-sub-rev-a");
+        let proj_b = TempDir::new("codex-sub-rev-b");
+        let parent = "019a1234-5678-7abc-8def-012345678900";
+        let other_parent = "019a1234-5678-7abc-8def-012345678901";
+        let child = "019a1234-5678-7abc-8def-012345678910";
+        let grandchild = "019a1234-5678-7abc-8def-012345678920";
+        let no_resolve = |_: &str| -> Result<Option<String>> { Ok(None) };
+
+        let mut rev1 = sample_subagent(child, parent, proj_a.path(), 1);
+        rev1["path"] = json!("/tmp/codex/sessions/2026/12/20/rollout-1-child.jsonl");
+        let mut rev2 = sample_subagent(child, parent, proj_a.path(), 1);
+        rev2["path"] = json!("/tmp/codex/sessions/2026/12/20/rollout-2-child_rev.jsonl");
+
+        // Distinct rollout paths for a reverted child in the same project and parent are preserved.
+        let reverted_ok = validate_subagents_response(
+            proj_a.path(),
+            parent,
+            true,
+            json!({
+                "data": [rev1.clone(), rev2.clone(), sample_subagent(grandchild, child, proj_a.path(), 2)],
+                "nextCursor": null,
+                "backwardsCursor": null,
+            }),
+            no_resolve,
+        )
+        .unwrap();
+        assert!(RESPONSE_SHAPE.accepts(&reverted_ok));
+        assert_eq!(reverted_ok["data"].as_array().unwrap().len(), 3);
+
+        // Identical rollout paths for the same ID are still rejected.
+        let dup_same_path = validate_subagents_response(
+            proj_a.path(),
+            parent,
+            false,
+            json!({ "data": [rev1.clone(), rev1.clone()], "nextCursor": null, "backwardsCursor": null }),
+            no_resolve,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(dup_same_path.contains("duplicate subagent thread IDs"), "{dup_same_path}");
+
+        // Duplicate IDs missing `path` are rejected.
+        let dup_no_path = validate_subagents_response(
+            proj_a.path(),
+            parent,
+            false,
+            json!({
+                "data": [sample_subagent(child, parent, proj_a.path(), 1), rev2.clone()],
+                "nextCursor": null,
+                "backwardsCursor": null,
+            }),
+            no_resolve,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(dup_no_path.contains("duplicate subagent thread IDs"), "{dup_no_path}");
+
+        // Conflicting parentThreadId across duplicate IDs in --descendants mode is rejected.
+        let mut rev_other_parent = sample_subagent(child, other_parent, proj_a.path(), 1);
+        rev_other_parent["path"] = json!("/tmp/codex/sessions/2026/12/20/rollout-3-child.jsonl");
+        let conflict_err = validate_subagents_response(
+            proj_a.path(),
+            parent,
+            true,
+            json!({ "data": [rev1.clone(), rev_other_parent], "nextCursor": null, "backwardsCursor": null }),
+            no_resolve,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(conflict_err.contains("conflicting `parentThreadId`"), "{conflict_err}");
+
+        // Duplicate ID with second row outside project is rejected.
+        let mut rev_other_proj = sample_subagent(child, parent, proj_b.path(), 1);
+        rev_other_proj["path"] = json!("/tmp/codex/sessions/2026/12/20/rollout-4-child.jsonl");
+        let cross_err = validate_subagents_response(
+            proj_a.path(),
+            parent,
+            false,
+            json!({ "data": [rev1, rev_other_proj], "nextCursor": null, "backwardsCursor": null }),
+            no_resolve,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(cross_err.contains("outside the requested project"), "{cross_err}");
     }
 
     #[test]
