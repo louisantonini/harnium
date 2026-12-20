@@ -1,7 +1,8 @@
 """Verify discovery independently through the same server after each mutation."""
 MEMBERS = ["protocol.skills.config.write", "protocol.skills.extra_roots.set"]
 
-from daemon_fixture import isolated_daemon
+from contextlib import closing
+from daemon_fixture import LocalDaemonWs, isolated_daemon
 
 with isolated_daemon() as daemon:
     root = daemon.fx.root / "extra"
@@ -9,13 +10,18 @@ with isolated_daemon() as daemon:
     skill.parent.mkdir(parents=True)
     skill.write_text("---\nname: extra-probe\ndescription: Extra root probe\n---\nFixture\n")
 
-    def discovery():
-        listed = daemon.client.call("skills/list", {"cwds": [str(daemon.fx.project)], "forceReload": True})
+    def discovery(client=daemon.client):
+        listed = client.call("skills/list", {"cwds": [str(daemon.fx.project)], "forceReload": True})
         return [s["enabled"] for group in listed["data"] for s in group["skills"] if s["path"] == str(skill)]
 
     assert discovery() == []
     daemon.cli("skills extra-roots set", "--root", root)
     assert discovery() == [True]
+    # The setter has exited. A new connection on the same daemon still sees the root.
+    with closing(LocalDaemonWs(daemon.socket)) as peer:
+        assert discovery(peer) == [True]
+    sibling = daemon.turn(daemon.thread(), "list available skills")
+    assert "extra-probe" in sibling
     for selector, value in (("--name", "extra-probe"), ("--path", skill)):
         for flag, enabled in (("--disable", False), ("--enable", True)):
             result = daemon.cli("skills config write", selector, value, flag)
@@ -23,3 +29,4 @@ with isolated_daemon() as daemon:
             assert discovery() == [enabled]
     daemon.cli("skills extra-roots set", "--clear")
     assert discovery() == []
+    assert "extra-probe" not in daemon.turn(daemon.thread(), "after clear")

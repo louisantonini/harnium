@@ -76,7 +76,7 @@ pub const SKILLS_CONFIG_WRITE: Binding = Binding::new(
 
 pub const SKILLS_EXTRA_ROOTS_SET: Binding = Binding::new(
     "protocol.skills.extra_roots.set",
-    "Set or clear extra skill root directories via an existing local daemon socket",
+    "Set or clear daemon-wide skill roots. Other clients see these roots after the setter disconnects. They expire on daemon restart.",
     "app-server client->server skills/extraRoots/set · app-server-protocol/src/protocol/common.rs#ClientRequest::SkillsExtraRootsSet · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
     &Implementation {
         id: "daemon",

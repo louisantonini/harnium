@@ -144,21 +144,30 @@ def isolated_daemon():
     with CodexFixture() as fx:
         with (fx.codex_home / "config.toml").open("a") as config:
             config.write(f'\n[projects.{json.dumps(str(fx.project))}]\ntrust_level = "trusted"\n')
-        sock = fx.root / "d.sock"
-        proc = subprocess.Popen(["codex", "app-server", "--listen", f"unix://{sock}"],
-                                cwd=fx.project, env=fx.env, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.DEVNULL)
-        try:
-            deadline = time.monotonic() + 10
-            while not sock.is_socket():
-                assert proc.poll() is None and time.monotonic() < deadline, "daemon did not start"
-                time.sleep(.05)
-            with closing(LocalDaemonWs(sock)) as client:
-                yield Daemon(fx, sock, client)
-        finally:
+        with running_daemon(fx) as daemon:
+            yield daemon
+
+
+@contextmanager
+def running_daemon(fx, *, force_exit=False):
+    sock = fx.root / f"d{time.monotonic_ns()}.sock"
+    proc = subprocess.Popen(["codex", "app-server", "--listen", f"unix://{sock}"],
+                            cwd=fx.project, env=fx.env, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 10
+        while not sock.is_socket():
+            assert proc.poll() is None and time.monotonic() < deadline, "daemon did not start"
+            time.sleep(.05)
+        with closing(LocalDaemonWs(sock)) as client:
+            yield Daemon(fx, sock, client)
+    finally:
+        if force_exit:
+            proc.kill()
+        else:
             proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
