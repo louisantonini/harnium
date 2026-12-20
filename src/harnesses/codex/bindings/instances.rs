@@ -445,7 +445,6 @@ fn classify_codex_args(args: &str, comm: &str) -> Option<ProcessKind> {
         Some("app-server") => {
             let mut stdio = false;
             let mut listen_url: Option<&str> = None;
-            let mut nested_subcommand: Option<&str> = None;
             while idx < tokens.len() {
                 let tok = tokens[idx];
                 if tok == "--stdio" {
@@ -475,10 +474,9 @@ fn classify_codex_args(args: &str, comm: &str) -> Option<ProcessKind> {
                     idx += 1;
                     continue;
                 }
-                nested_subcommand = Some(tok);
-                break;
-            }
-            if nested_subcommand.is_some() {
+                if tok == "daemon" && tokens.get(idx + 1) == Some(&"pid-update-loop") {
+                    return None;
+                }
                 return Some(ProcessKind::Cli);
             }
             if stdio {
@@ -702,6 +700,23 @@ mod tests {
 
         let empty_project = parse(&["--project", ""]).unwrap();
         assert!(parse_selectors(&empty_project).is_err());
+    }
+
+    #[test]
+    fn excludes_daemon_maintenance_only_in_subcommand_position() {
+        for args in [
+            "codex app-server daemon pid-update-loop",
+            "codex -m example app-server daemon pid-update-loop",
+        ] {
+            assert_eq!(classify_codex_args(args, "codex"), None);
+        }
+        for args in [
+            "codex app-server daemon status",
+            "codex -- app-server daemon pid-update-loop",
+            "codex explain app-server daemon pid-update-loop",
+        ] {
+            assert_eq!(classify_codex_args(args, "codex"), Some(ProcessKind::Cli));
+        }
     }
 
     #[test]
