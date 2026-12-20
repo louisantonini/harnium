@@ -22,6 +22,7 @@ mod bindings {
     pub mod models;
     pub mod print;
     pub mod session;
+    pub mod skills;
     pub mod subagents;
 
     pub(super) fn valid_id(id: &str) -> bool {
@@ -68,6 +69,11 @@ pub const INTERFACES: &[Interface] = &[
             extensions::BINDINGS,
             models::BINDINGS,
         ],
+    ),
+    Interface::new(
+        "extensions",
+        Revision::ExactCli(TARGET),
+        &[&[bindings::skills::DISCOVER]],
     ),
     Interface::new(
         "hooks",

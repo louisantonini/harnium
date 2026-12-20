@@ -92,7 +92,7 @@ fn ask(session: &str, request: ClientRequest, timeout: Duration) -> Result<Value
 pub(super) fn run(m: &ArgMatches) -> Result<Output> {
     let timeout = input::parse_timeout_ms(arg(m, "timeout-ms")?)?;
     let text = arg(m, "text")?;
-    let (ws, cmd, _dir) = workspace(m)?;
+    let (ws, cmd) = workspace(m)?;
     let config = Config {
         client_capabilities: json!({"elicitation":{"form":{}}}),
         timeout: Duration::from_secs(15),
@@ -101,7 +101,6 @@ pub(super) fn run(m: &ArgMatches) -> Result<Output> {
     let mut c = Connection {
         ws,
         runtime: AcpSessionRuntime::connect(cmd, config)?,
-        _dir,
     };
     let id = if m.contains_id("session") {
         let id = arg(m, "session")?;

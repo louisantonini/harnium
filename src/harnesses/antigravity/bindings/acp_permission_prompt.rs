@@ -18,7 +18,7 @@ use super::super::{
         PermissionPromptOutcome, prompt_with_one_shot_permission_interaction,
     },
     acp_runtime::AcpSessionRuntime,
-    interfaces::acp::{Config, agy_acp_command},
+    interfaces::acp::Config,
 };
 use super::{
     acp_permission::{
@@ -37,8 +37,6 @@ use std::{
     collections::HashSet,
     io::{self, Write},
     os::fd::{AsRawFd, RawFd},
-    path::{Path, PathBuf},
-    process::Command,
     time::{Duration, Instant},
 };
 
@@ -437,41 +435,6 @@ pub fn run_interactive_permission_prompt_with_fd(
     Ok(outcome)
 }
 
-// AGY substitutes its process cwd for sessions whose stored workspace is missing.
-struct NeutralDir(PathBuf);
-impl NeutralDir {
-    fn create() -> Result<Self> {
-        use std::os::unix::fs::DirBuilderExt;
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)?
-            .as_nanos();
-        let dir =
-            std::env::temp_dir().join(format!("harnctl-acp-perm-{}-{stamp}", std::process::id()));
-        std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
-        Ok(Self(dir))
-    }
-}
-impl Drop for NeutralDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir(&self.0);
-    }
-}
-
-fn build_workspace_command(project: &str) -> Result<(WorkspaceFilter, Command, NeutralDir)> {
-    let path = Path::new(project).canonicalize()?;
-    if !path.is_dir() {
-        return Err("project is not a directory".into());
-    }
-    let mut command = agy_acp_command("agy");
-    let dir = NeutralDir::create()?;
-    command.current_dir(&dir.0);
-    Ok((
-        WorkspaceFilter::exact(path.to_str().ok_or("non-UTF8 project")?)?,
-        command,
-        dir,
-    ))
-}
-
 fn require_session_in_workspace(
     runtime: &mut AcpSessionRuntime,
     workspace: &WorkspaceFilter,
@@ -497,7 +460,7 @@ fn run_cli(matches: &ArgMatches) -> Result<Output> {
     let project = required_arg(matches, "project")?;
     let text = required_arg(matches, "text")?;
     let permission_timeout = parse_timeout_ms(required_arg(matches, "timeout-ms")?)?;
-    let (workspace, cmd, _neutral_dir) = build_workspace_command(project)?;
+    let (workspace, cmd) = super::acp::workspace_command(project)?;
 
     let config = Config {
         timeout: BASE_TURN_TIMEOUT.saturating_add(permission_timeout),

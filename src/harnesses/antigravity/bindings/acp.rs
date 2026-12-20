@@ -1,6 +1,7 @@
 #[path = "commands.rs"]
 mod commands;
 mod questions;
+mod steer;
 use super::acp_options::ModelSelectionMethod;
 use crate::core::Binding;
 
@@ -81,6 +82,7 @@ const TURN_EVENTS: Binding = Binding::new(
 
 pub const BINDINGS: &[Binding] = &[
     commands::BINDING,
+    steer::BINDING,
     Binding::new(
         "acp.session.new",
         "Create an ACP session in a disposable connection. Empty sessions may not persist",
@@ -334,43 +336,38 @@ fn arg<'a>(m: &'a ArgMatches, k: &str) -> Result<&'a str> {
         .filter(|v| !v.trim().is_empty())
         .ok_or_else(|| format!("missing --{k}").into())
 }
+fn workspace(m: &ArgMatches) -> Result<(WorkspaceFilter, Command)> {
+    workspace_command(arg(m, "project")?)
+}
+
 // AGY substitutes its process cwd for sessions whose stored workspace is missing.
-struct NeutralDir(std::path::PathBuf);
-impl NeutralDir {
-    fn create() -> Result<Self> {
-        use std::os::unix::fs::DirBuilderExt;
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)?
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!("harnctl-acp-{}-{stamp}", std::process::id()));
-        std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
-        Ok(Self(dir))
-    }
-}
-impl Drop for NeutralDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir(&self.0);
-    }
-}
-fn workspace(m: &ArgMatches) -> Result<(WorkspaceFilter, Command, NeutralDir)> {
-    let path = Path::new(arg(m, "project")?).canonicalize()?;
-    if !path.is_dir() {
+// Use an empty, system-owned directory that cannot match the caller's project.
+pub(super) fn workspace_command(project: &str) -> Result<(WorkspaceFilter, Command)> {
+    use std::os::unix::fs::MetadataExt;
+    let path = Path::new(project).canonicalize()?;
+    let project_meta = path.metadata()?;
+    if !project_meta.is_dir() {
         return Err("project is not a directory".into());
     }
+    let neutral = Path::new("/var/empty").canonicalize()?;
+    let metadata = neutral.metadata()?;
+    if metadata.uid() != 0 || metadata.mode() & 0o022 != 0 || neutral.read_dir()?.next().is_some() {
+        return Err("expected a protected, empty /var/empty for ACP".into());
+    }
+    if project_meta.dev() == metadata.dev() && project_meta.ino() == metadata.ino() {
+        return Err("the ACP fallback directory cannot be a project".into());
+    }
     let mut command = agy_acp_command("agy");
-    let dir = NeutralDir::create()?;
-    command.current_dir(&dir.0);
+    command.current_dir(neutral);
     Ok((
         WorkspaceFilter::exact(path.to_str().ok_or("non-UTF8 project")?)?,
         command,
-        dir,
     ))
 }
 
 struct Connection {
     ws: WorkspaceFilter,
     runtime: AcpSessionRuntime,
-    _dir: NeutralDir,
 }
 impl Connection {
     fn open(m: &ArgMatches) -> Result<Self> {
@@ -382,7 +379,7 @@ impl Connection {
         Self::open_with_timeout(m, timeout)
     }
     fn open_with_timeout(m: &ArgMatches, timeout: Duration) -> Result<Self> {
-        let (ws, cmd, _dir) = workspace(m)?;
+        let (ws, cmd) = workspace(m)?;
         let config = Config {
             timeout,
             ..Config::default()
@@ -390,7 +387,6 @@ impl Connection {
         Ok(Self {
             ws,
             runtime: AcpSessionRuntime::connect(cmd, config)?,
-            _dir,
         })
     }
     fn require_session(&mut self, id: &str) -> Result<()> {
@@ -482,7 +478,7 @@ fn load(m: &ArgMatches) -> Result<Output> {
 }
 fn fork(m: &ArgMatches) -> Result<Output> {
     let id = arg(m, "session")?;
-    let (ws, cmd, _dir) = workspace(m)?;
+    let (ws, cmd) = workspace(m)?;
     let mut server = AcpForkWrapper::connect(cmd, Config::default())?;
     let child = server.fork_verified_in_workspace(&SessionForkRequest::new(id, ws.path()), &ws)?;
     Ok(Output::Json(

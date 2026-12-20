@@ -16,7 +16,7 @@
     "description": "Discover and apply hierarchical and contextual rules from GEMINI.md, AGENTS.md, .agents/rules/*.md, rules.json, and plugin rules/"
   },
   "extensions.skill.discover": {
-    "source": "agy-customizations/SKILL.md; agy-customizations/docs/skills.md; language_server/backend/skills.go",
+    "source": "agy --print /skills --output-format json · command.data.skills; agy-customizations/SKILL.md; agy-customizations/docs/skills.md; language_server/backend/skills.go",
     "description": "Discover skills (SKILL.md, .agents/skills, ~/.gemini/config/skills, ~/.agents/skills, skills.json, plugin skills/) for progressive-disclosure model injection"
   },
   "extensions.workflows.register": {

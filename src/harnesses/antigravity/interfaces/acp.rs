@@ -547,6 +547,11 @@ impl From<serde_json::Error> for Error {
     }
 }
 
+struct Steering {
+    params: Value,
+    reply: Option<Value>,
+}
+
 enum IncomingMessage {
     Response {
         id: RequestId,
@@ -624,13 +629,8 @@ impl AcpClient {
             poisoned: false,
         };
 
-        if let Err(err) = set_nonblocking(
-            client
-                .stdin
-                .as_ref()
-                .expect("stdin present")
-                .as_raw_fd(),
-        ) {
+        if let Err(err) = set_nonblocking(client.stdin.as_ref().expect("stdin present").as_raw_fd())
+        {
             client.force_cleanup();
             return Err(err);
         }
@@ -721,7 +721,14 @@ impl AcpClient {
     where
         F: FnMut(ClientRequest) -> ClientRequestAction,
     {
-        match self.request_loop(method, params, timeout, None::<fn(Notification) -> StreamControl>, on_client_request)? {
+        match self.request_loop(
+            method,
+            params,
+            timeout,
+            None::<fn(Notification) -> StreamControl>,
+            on_client_request,
+            None,
+        )? {
             StreamRequestOutcome::Completed(result) => Ok(result),
             StreamRequestOutcome::StoppedEarly => {
                 unreachable!("buffered request cannot stop early")
@@ -754,7 +761,41 @@ impl AcpClient {
             timeout,
             Some(on_notification),
             |_| ClientRequestAction::Refuse,
+            None,
         )
+    }
+
+    /// The two requests share a deadline. Notifications are session-scoped, not request-scoped.
+    pub fn steered_prompt<F>(
+        &mut self,
+        prompt: Value,
+        steer: Value,
+        handler: F,
+    ) -> Result<(Value, Value), Error>
+    where
+        F: FnMut(Notification) -> StreamControl,
+    {
+        let mut steering = Steering {
+            params: steer,
+            reply: None,
+        };
+        let outcome = self.request_loop(
+            "session/prompt",
+            Some(prompt),
+            self.default_timeout(),
+            Some(handler),
+            |_| ClientRequestAction::Refuse,
+            Some(&mut steering),
+        )?;
+        let StreamRequestOutcome::Completed(first) = outcome else {
+            return Err(Error::InvalidMessage(
+                "steered prompt stream interrupted".into(),
+            ));
+        };
+        let second = steering.reply.ok_or_else(|| {
+            Error::InvalidMessage("initial prompt ended before steering could be sent".into())
+        })?;
+        Ok((first, second))
     }
 
     fn request_loop<N, C>(
@@ -764,6 +805,7 @@ impl AcpClient {
         timeout: Duration,
         mut on_notification: Option<N>,
         mut on_client_request: C,
+        mut steering: Option<&mut Steering>,
     ) -> Result<StreamRequestOutcome, Error>
     where
         N: FnMut(Notification) -> StreamControl,
@@ -792,6 +834,8 @@ impl AcpClient {
         let deadline = Instant::now() + timeout;
         self.write_frame_until(&Value::Object(payload), method, timeout, deadline)?;
 
+        let mut steer_id = None;
+        let mut initial_reply = None;
         let mut interleaved = 0usize;
 
         loop {
@@ -804,17 +848,60 @@ impl AcpClient {
             match message {
                 IncomingMessage::Response { id, result } => {
                     if id == expected_id {
-                        return Ok(StreamRequestOutcome::Completed(result));
+                        if steer_id.is_none()
+                            || steering.as_ref().is_some_and(|s| s.reply.is_some())
+                        {
+                            return Ok(StreamRequestOutcome::Completed(result));
+                        }
+                        if initial_reply.replace(result).is_some() {
+                            return Err(Error::InvalidMessage("duplicate initial response".into()));
+                        }
+                    } else if steer_id.as_ref() == Some(&id)
+                        && let Some(s) = steering.as_mut()
+                    {
+                        if s.reply.replace(result).is_some() {
+                            return Err(Error::InvalidMessage(
+                                "duplicate steering response".into(),
+                            ));
+                        }
+                        if let Some(first) = initial_reply.take() {
+                            return Ok(StreamRequestOutcome::Completed(first));
+                        }
                     }
                     interleaved += 1;
                 }
                 IncomingMessage::Error { id, error } => {
-                    if id == expected_id {
+                    if id == expected_id || steer_id.as_ref() == Some(&id) {
                         return Err(Error::Rpc(error));
                     }
                     interleaved += 1;
                 }
                 IncomingMessage::Notification(notification) => {
+                    if steer_id.is_none()
+                        && let Some(s) = steering.as_ref()
+                        && let Some(update) = notification.as_session_update()
+                        && update
+                            .session_id
+                            .as_deref()
+                            .is_some_and(|id| s.params["sessionId"] == id)
+                        && matches!(
+                            update.kind.as_deref(),
+                            Some("agent_message_chunk" | "agent_thought_chunk")
+                        )
+                    {
+                        let next = self.next_id;
+                        self.next_id = next.checked_add(1).ok_or_else(|| {
+                            Error::InvalidMessage("request id counter overflow".into())
+                        })?;
+                        let follow_up = json!({
+                            "jsonrpc": JSONRPC_VERSION,
+                            "id": next,
+                            "method": method,
+                            "params": s.params,
+                        });
+                        self.write_frame_until(&follow_up, method, timeout, deadline)?;
+                        steer_id = Some(RequestId::Integer(next));
+                    }
                     if let Some(handler) = on_notification.as_mut() {
                         if handler(notification) == StreamControl::Stop {
                             self.poison_transport();
