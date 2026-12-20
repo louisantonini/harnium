@@ -5,7 +5,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
-const PERMISSION_MODES: [&str; 6] = [
+pub(super) const PERMISSION_MODES: [&str; 6] = [
     "default",
     "manual",
     "acceptEdits",

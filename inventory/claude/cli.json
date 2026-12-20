@@ -347,6 +347,14 @@
     "source": "claude --help · --print",
     "description": "Run a prompt noninteractively and return the formatted result"
   },
+  "cli.print.effort": {
+    "source": "claude --help · --print --effort",
+    "description": "Set the reasoning effort for a print turn"
+  },
+  "cli.print.fork-session": {
+    "source": "claude --help · --print --fork-session",
+    "description": "Create a new session ID on resume for a print turn"
+  },
   "cli.print.forward-subagent-text": {
     "source": "claude --help · --forward-subagent-text",
     "description": "Forward subagent text into the stream"
@@ -367,6 +375,10 @@
     "source": "claude --help · --max-budget-usd",
     "description": "Set the spending limit for print mode"
   },
+  "cli.print.model": {
+    "source": "claude --help · --print --model",
+    "description": "Select the model for a print turn"
+  },
   "cli.print.no-session-persistence": {
     "source": "claude --help · --no-session-persistence",
     "description": "Disable saving the session in print mode"
@@ -375,9 +387,37 @@
     "source": "claude --help · --output-format",
     "description": "Choose the print output format"
   },
+  "cli.print.permission-mode": {
+    "source": "claude --help · --print --permission-mode",
+    "description": "Set the initial permission mode for a print turn"
+  },
+  "cli.print.resume": {
+    "source": "claude --help · --print --resume",
+    "description": "Resume a saved session by UUID for a print turn"
+  },
   "cli.print.stream": {
     "source": "claude --help · --print --output-format=stream-json",
     "description": "Stream prompt events and partial responses noninteractively as NDJSON"
+  },
+  "cli.print.stream.effort": {
+    "source": "claude --help · --print --output-format stream-json --effort",
+    "description": "Set the reasoning effort for a streaming print turn"
+  },
+  "cli.print.stream.fork-session": {
+    "source": "claude --help · --print --output-format stream-json --fork-session",
+    "description": "Create a new session ID on resume for a streaming print turn"
+  },
+  "cli.print.stream.model": {
+    "source": "claude --help · --print --output-format stream-json --model",
+    "description": "Select the model for a streaming print turn"
+  },
+  "cli.print.stream.permission-mode": {
+    "source": "claude --help · --print --output-format stream-json --permission-mode",
+    "description": "Set the initial permission mode for a streaming print turn"
+  },
+  "cli.print.stream.resume": {
+    "source": "claude --help · --print --output-format stream-json --resume",
+    "description": "Resume a saved session by UUID for a streaming print turn"
   },
   "cli.prompt": {
     "source": "claude --help · [prompt]",

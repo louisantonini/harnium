@@ -53,11 +53,17 @@ fn common_arguments() -> Vec<Arg> {
         option("resume", "SESSION_ID")
             .conflicts_with("session-id")
             .help("Resume an existing session by UUID"),
+        flag("fork-session")
+            .requires("resume")
+            .help("Resume under a new session identity"),
         option("session-id", "UUID")
             .conflicts_with("resume")
             .help("Use an explicit UUID for the new session"),
         option("setting-sources", "SOURCES")
             .help("Comma-separated setting sources (user, project, local; empty for none)"),
+        option("permission-mode", "MODE")
+            .value_parser(super::launch::PERMISSION_MODES)
+            .help("Set the initial permission mode without bypass"),
         option("permission-prompts", "TARGET")
             .value_parser(PERMISSION_PROMPT_TARGETS)
             .help("Who answers permission prompts in print mode"),
@@ -113,6 +119,69 @@ pub const PRINT_STREAM: Binding = Binding::new(
 });
 
 pub const BINDINGS: &[Binding] = &[PRINT, PRINT_STREAM];
+
+pub const CONTROLS: &[Binding] = &[
+    PRINT.input(
+        "cli.print.resume",
+        "resume",
+        "Resume by explicit session ID",
+        "claude --help · --resume",
+    ),
+    PRINT.input(
+        "cli.print.model",
+        "model",
+        "Select the model for this print turn",
+        "claude --help · --model",
+    ),
+    PRINT.input(
+        "cli.print.effort",
+        "effort",
+        "Set effort for this print turn",
+        "claude --help · --effort",
+    ),
+    PRINT.input(
+        "cli.print.permission-mode",
+        "permission-mode",
+        "Set the initial permission mode without bypass",
+        "claude --help · --permission-mode",
+    ),
+    PRINT.input(
+        "cli.print.fork-session",
+        "fork-session",
+        "Resume under a new session identity",
+        "claude --help · --fork-session",
+    ),
+    PRINT_STREAM.input(
+        "cli.print.stream.resume",
+        "resume",
+        "Resume by explicit session ID",
+        "claude --help · --resume",
+    ),
+    PRINT_STREAM.input(
+        "cli.print.stream.model",
+        "model",
+        "Select the model for this print turn",
+        "claude --help · --model",
+    ),
+    PRINT_STREAM.input(
+        "cli.print.stream.effort",
+        "effort",
+        "Set effort for this print turn",
+        "claude --help · --effort",
+    ),
+    PRINT_STREAM.input(
+        "cli.print.stream.permission-mode",
+        "permission-mode",
+        "Set the initial permission mode without bypass",
+        "claude --help · --permission-mode",
+    ),
+    PRINT_STREAM.input(
+        "cli.print.stream.fork-session",
+        "fork-session",
+        "Resume under a new session identity",
+        "claude --help · --fork-session",
+    ),
+];
 
 fn parse_for(op: &Binding, args: &[String]) -> Result<clap::ArgMatches> {
     let contract = op.contract.ok_or("missing print contract")?;
@@ -322,6 +391,9 @@ fn push_common_args(matches: &clap::ArgMatches, native: &mut Vec<String>) -> Res
         }
         native.extend(["--resume".into(), resume.clone()]);
     }
+    if matches.get_flag("fork-session") {
+        native.push("--fork-session".into());
+    }
     if let Some(session_id) = matches.get_one::<String>("session-id") {
         if !uuid(session_id) {
             return Err("invalid --session-id: expected a UUID".into());
@@ -331,6 +403,12 @@ fn push_common_args(matches: &clap::ArgMatches, native: &mut Vec<String>) -> Res
     if let Some(sources) = matches.get_one::<String>("setting-sources") {
         validate_setting_sources(sources)?;
         native.extend(["--setting-sources".into(), sources.clone()]);
+    }
+    if let Some(mode) = matches.get_one::<String>("permission-mode") {
+        if !super::launch::PERMISSION_MODES.contains(&mode.as_str()) {
+            return Err("invalid --permission-mode".into());
+        }
+        native.extend(["--permission-mode".into(), mode.clone()]);
     }
     if let Some(target) = matches.get_one::<String>("permission-prompts") {
         native.extend(["--permission-prompts".into(), target.clone()]);
@@ -881,5 +959,44 @@ mod tests {
                 "expected stream parse error for {bad}"
             );
         }
+    }
+
+    #[test]
+    fn headless_settings_controls_validate_and_forward() {
+        for mode in super::super::launch::PERMISSION_MODES {
+            let (_, print_native) =
+                build_print_args(&args(&["--permission-mode", mode, "hello"])).unwrap();
+            assert!(
+                print_native
+                    .windows(2)
+                    .any(|w| w == ["--permission-mode", mode])
+            );
+            let stream_native =
+                build_stream_args(&args(&["--permission-mode", mode, "hello"])).unwrap();
+            assert!(
+                stream_native
+                    .windows(2)
+                    .any(|w| w == ["--permission-mode", mode])
+            );
+        }
+
+        for bad in ["bypassPermissions", "bogus", "Plan", ""] {
+            assert!(build_print_args(&args(&["--permission-mode", bad, "hello"])).is_err());
+            assert!(build_stream_args(&args(&["--permission-mode", bad, "hello"])).is_err());
+        }
+
+        let sid = "11111111-1111-4111-8111-111111111111";
+        let (_, print_fork) =
+            build_print_args(&args(&["--resume", sid, "--fork-session", "hello"])).unwrap();
+        assert!(print_fork.windows(2).any(|w| w == ["--resume", sid]));
+        assert!(print_fork.iter().any(|a| a == "--fork-session"));
+
+        let stream_fork =
+            build_stream_args(&args(&["--resume", sid, "--fork-session", "hello"])).unwrap();
+        assert!(stream_fork.windows(2).any(|w| w == ["--resume", sid]));
+        assert!(stream_fork.iter().any(|a| a == "--fork-session"));
+
+        assert!(build_print_args(&args(&["--fork-session", "hello"])).is_err());
+        assert!(build_stream_args(&args(&["--fork-session", "hello"])).is_err());
     }
 }

@@ -361,12 +361,14 @@ def verify_real_claude():
         assert dict(
             harness="claude",
             namespace="cli", binding="cli.print",
+            controls=["cli.print.model", "cli.print.effort"],
             implementation="cli",
             outcome="dispatched",
         ) in trace_entries, trace_entries
         assert dict(
             harness="claude",
             namespace="cli", binding="cli.print.stream",
+            controls=["cli.print.stream.effort"],
             implementation="cli",
             outcome="streamed",
         ) in trace_entries, trace_entries
