@@ -13,7 +13,7 @@ const CHILD: Shape = Shape::Object(&[
     ("registry_state", Shape::String),
     ("spawn_step", Shape::Nullable(&Shape::Integer)),
 ]);
-const STEP: Shape = Shape::Object(&[
+pub(super) const STEP: Shape = Shape::Object(&[
     ("step", Shape::Integer),
     ("type", Shape::String),
     ("status", Shape::String),
@@ -39,7 +39,7 @@ fn parent_args() -> Vec<Arg> {
     ]
 }
 
-const fn local(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
+pub(super) const fn local(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
     Implementation {
         id: "agy-files",
         mechanism: crate::core::Mechanism::Filesystem,
@@ -106,14 +106,14 @@ pub const HOOKS: &[Binding] = &[Binding::new(
     response: Response::Stream(EVENT),
 })];
 
-fn id<'a>(m: &'a ArgMatches, k: &str) -> Result<&'a str> {
+pub(super) fn id<'a>(m: &'a ArgMatches, k: &str) -> Result<&'a str> {
     m.get_one::<String>(k)
         .map(String::as_str)
         .filter(|s| super::valid_id(s))
         .ok_or_else(|| format!("invalid --{k} conversation ID").into())
 }
 
-fn directory(root: &Path, parts: &[&str]) -> Result<PathBuf> {
+pub(super) fn directory(root: &Path, parts: &[&str]) -> Result<PathBuf> {
     let mut path = root.to_path_buf();
     for part in parts {
         path.push(part);
@@ -124,7 +124,7 @@ fn directory(root: &Path, parts: &[&str]) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn reader(path: &Path) -> Result<BufReader<fs::File>> {
+pub(super) fn reader(path: &Path) -> Result<BufReader<fs::File>> {
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -154,12 +154,17 @@ fn child_info(dir: &Path, child: &str) -> Result<Value> {
     Ok(item)
 }
 
-fn inspect(m: &ArgMatches) -> Result<(PathBuf, PathBuf)> {
-    let brain = Path::new(
+pub(super) fn brain_dir(m: &ArgMatches) -> Result<PathBuf> {
+    Path::new(
         m.get_one::<String>("brain")
             .ok_or("missing brain directory")?,
     )
-    .canonicalize()?;
+    .canonicalize()
+    .map_err(Into::into)
+}
+
+fn inspect(m: &ArgMatches) -> Result<(PathBuf, PathBuf)> {
+    let brain = brain_dir(m)?;
     let parent = directory(&brain, &[id(m, "parent")?, ".system_generated"])?;
     Ok((brain, parent))
 }
@@ -195,7 +200,10 @@ fn list(m: &ArgMatches) -> Result<Output> {
     ))
 }
 
-fn records(mut input: impl BufRead, mut accept: impl FnMut(Value) -> Result<()>) -> Result<()> {
+pub(super) fn records(
+    mut input: impl BufRead,
+    mut accept: impl FnMut(Value) -> Result<()>,
+) -> Result<()> {
     let mut buf = Vec::new();
     loop {
         buf.clear();
@@ -209,7 +217,7 @@ fn records(mut input: impl BufRead, mut accept: impl FnMut(Value) -> Result<()>)
     }
 }
 
-fn activity(m: &ArgMatches) -> Result<Output> {
+pub(super) fn parse_limit(m: &ArgMatches) -> Result<usize> {
     let limit = m
         .get_one::<String>("limit")
         .map(|s| s.parse::<usize>())
@@ -218,29 +226,44 @@ fn activity(m: &ArgMatches) -> Result<Output> {
     if !(1..=256).contains(&limit) {
         return Err("--limit must be 1 to 256".into());
     }
-    let child = id(m, "child")?;
-    let (brain, parent) = inspect(m)?;
-    child_info(&directory(&parent, &["subagents"])?, child)?;
-    let logs = directory(&brain, &[child, ".system_generated", "logs"])?;
+    Ok(limit)
+}
+
+pub(super) fn parse_step(v: &Value) -> Result<Value> {
+    let step = json!({
+        "step": v["step_index"].as_u64(),
+        "type": v["type"].as_str(),
+        "status": v["status"].as_str(),
+        "source": v["source"].as_str(),
+        "created_at": v["created_at"].as_str(),
+        "model": v["model"].as_str(),
+    });
+    if !STEP.accepts(&step) {
+        return Err("invalid AGY transcript step".into());
+    }
+    Ok(step)
+}
+
+pub(super) fn read_last_steps(logs_dir: &Path, limit: usize) -> Result<VecDeque<Value>> {
     let mut steps = VecDeque::with_capacity(limit);
-    records(reader(&logs.join("transcript.jsonl"))?, |v| {
-        let step = json!({
-            "step": v["step_index"].as_u64(),
-            "type": v["type"].as_str(),
-            "status": v["status"].as_str(),
-            "source": v["source"].as_str(),
-            "created_at": v["created_at"].as_str(),
-            "model": v["model"].as_str(),
-        });
-        if !STEP.accepts(&step) {
-            return Err("invalid AGY transcript step".into());
-        }
+    records(reader(&logs_dir.join("transcript.jsonl"))?, |v| {
+        let step = parse_step(&v)?;
         if steps.len() == limit {
             steps.pop_front();
         }
         steps.push_back(step);
         Ok(())
     })?;
+    Ok(steps)
+}
+
+fn activity(m: &ArgMatches) -> Result<Output> {
+    let limit = parse_limit(m)?;
+    let child = id(m, "child")?;
+    let (brain, parent) = inspect(m)?;
+    child_info(&directory(&parent, &["subagents"])?, child)?;
+    let logs = directory(&brain, &[child, ".system_generated", "logs"])?;
+    let steps = read_last_steps(&logs, limit)?;
     Ok(Output::Json(
         json!({"parent":id(m,"parent")?,"child":child,"steps":steps}),
     ))

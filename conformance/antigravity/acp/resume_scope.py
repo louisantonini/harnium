@@ -6,6 +6,7 @@ REQUIRES = ["account"]
 import json
 import os
 from pathlib import Path
+import secrets
 import select
 import subprocess
 import sys
@@ -55,10 +56,11 @@ print("{}")
     options = dict(cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=60)
     subprocess.run([*cli, "hook-config", "create", "--project", project, "--pre-invocation", hook], **options)
     turn = [*cli, "acp", "turn", "start", "--project", project, "--model", "gemini-4-hydrogen", "--effort", "low"]
-    seed = subprocess.run([*turn, "--text", "Reply only READY. No tools."], **options)
+    marker = secrets.token_hex(6)
+    seed = subprocess.run([*turn, "--text", f"Remember the marker {marker}. Reply only READY. No tools."], **options)
     sid = json.loads(seed.stdout)["result"]["session_id"]
     (root / "armed").touch()
-    with subprocess.Popen([*turn, "--session", sid, "--text", "Reply only CONTINUED. No tools."],
+    with subprocess.Popen([*turn, "--session", sid, "--text", "Reply only with the marker from my previous message. No tools."],
                           cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as owner:
         try:
             deadline = time.monotonic() + 20
@@ -79,7 +81,9 @@ print("{}")
                     assert owner.returncode == 0, err
                     completed = json.loads(out)["result"]
                     assert completed["session_id"] == sid and completed["stop_reason"] == "end_turn"
-                    assert completed["text"].strip() == "CONTINUED"
+                    assert completed["text"].strip() == marker
+                    assert completed["settings"]["model"] == "gemini-4-hydrogen"
+                    assert completed["settings"]["thought_level"] == "low"
                 finally:
                     peer.kill()
         finally:

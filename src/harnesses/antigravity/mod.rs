@@ -14,6 +14,7 @@ mod bindings {
     pub mod acp_stream;
     #[allow(dead_code)]
     pub mod acp_turn;
+    pub mod conversation;
     pub mod extensions;
     pub mod hooks;
     pub mod instances;
@@ -81,7 +82,10 @@ pub const INTERFACES: &[Interface] = &[
     Interface::new(
         "conversation",
         Revision::ExactCli(TARGET),
-        &[bindings::subagents::BINDINGS],
+        &[
+            bindings::conversation::BINDINGS,
+            bindings::subagents::BINDINGS,
+        ],
     ),
     Interface::new(
         "process",

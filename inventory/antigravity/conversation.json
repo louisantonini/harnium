@@ -1,4 +1,12 @@
 {
+  "session.activity": {
+    "source": "AGY 1.5.31 · <session>/.system_generated/logs/transcript.jsonl",
+    "description": "Read the latest recorded conversation steps without message content"
+  },
+  "session.metadata": {
+    "source": "AGY 1.5.31 · <session>/.system_generated/logs/transcript.jsonl",
+    "description": "Read the recorded step count, latest step and last observed model from a conversation transcript"
+  },
   "subagents.activity": {
     "source": "AGY 1.5.31 · <child>/.system_generated/logs/transcript.jsonl",
     "description": "Read the latest recorded steps of a registered child without message content"
