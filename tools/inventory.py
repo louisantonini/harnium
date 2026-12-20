@@ -65,6 +65,10 @@ def validate_interface(namespace, members, bindings):
             if path in commands or binding["contract"]["command"] != path:
                 raise ValueError(f"invalid command {path}")
             commands[path] = key
+    # A parameter can have stricter runtime prerequisites than its parent command.
+    def implementation(entry):
+        return {k: v for k, v in entry["implementation"].items() if k not in ("available", "reason")}
+
     inputs = set()
     for key, binding in bindings.items():
         param = binding["parameter"]
@@ -73,7 +77,7 @@ def validate_interface(namespace, members, bindings):
         path = binding["command"]
         owner = bindings.get(commands.get(path))
         if (not owner or binding["contract"] is not None or (path, param) in inputs
-                or owner["implementation"] != binding["implementation"]
+                or implementation(owner) != implementation(binding)
                 or not any(i["name"] == param for i in owner["contract"]["inputs"])):
             raise ValueError(f"invalid parameter {namespace}/{key}")
         inputs.add((path, param))

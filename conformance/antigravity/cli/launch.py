@@ -1,6 +1,6 @@
 """Installed AGY handoff checks under an empty home, without account access."""
 
-MEMBERS = ['launch.acp', 'launch.interactive']
+MEMBERS = ['launch.acp', 'launch.interactive', 'session.remote-control.status']
 
 import json
 import os
@@ -30,6 +30,14 @@ with tempfile.TemporaryDirectory() as home:
     assert caps["commands"]["cli acp"] == "launch.acp"
     assert caps["commands"]["cli launch"] == "launch.interactive"
     assert caps["commands"]["process instance list"] == "instance.terminal.list"
+    assert caps["interfaces"]["cli"]["session.remote-control.session"]["available"] is None
+    status = invoke("cli", "remote-control", "status")
+    assert status.returncode == 0, status.stderr
+    observed = json.loads(status.stdout)["result"]
+    native = subprocess.run(["agy", "remote-control", "status"], cwd=home, env=env, stdin=subprocess.DEVNULL,
+                            capture_output=True, check=True, timeout=15, text=True)
+    assert observed["output"] == native.stdout
+    assert f"Daemon status: {observed['daemon_status']}" in native.stdout.splitlines()
     assert invoke("launch", "--resume", "a").returncode
     assert invoke("session", "list", "--project", home).returncode
     assert invoke("instance", "list", "--project", home).returncode

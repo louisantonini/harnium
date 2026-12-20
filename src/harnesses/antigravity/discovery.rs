@@ -16,10 +16,11 @@ pub const DISCOVERY: Binding = Binding::new(
 
 fn report(version: &str) -> Value {
     let mut result = discovery::report(NAME, version, TARGET, super::INTERFACES, |op, route| {
-        let available = match (op.command(), route.id) {
+        let available = match (op.name, route.id) {
+            ("session.remote-control.session", _) => None,
             (_, "hooks-json" | "agy-files" | "agy-hook-input") => None,
             (_, "terminal-process") => Some(cfg!(target_os = "macos")),
-            (Some("cli usage" | "cli conversations list"), _) | (_, "acp") => None,
+            ("account.usage" | "session.conversations.list", _) | (_, "acp") => None,
             _ => Some(true),
         };
         let reason = match available {

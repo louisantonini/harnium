@@ -83,6 +83,8 @@ class Correspondence(unittest.TestCase):
         caps = dict(reference_version="1", commands={"rpc send": "send"}, compatibility={"rpc": {"check": "none"}},
                     interfaces={"rpc": {"send": command, "send.text": text}})
         validate(target, members, caps)
+        text["implementation"] = dict(route, available=None, reason="requires runtime access")
+        validate(target, members, caps)
         for invalid in [dict(id="local"), dict(route, interface="RPC over stdio"), dict(route, mechanism="unix-socket")]:
             text["implementation"] = invalid
             with self.assertRaises(ValueError):

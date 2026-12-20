@@ -166,6 +166,7 @@ fn bindings_report_registers_launch_parameter_controls() {
         ("launch.effort", "effort"),
         ("session.resume", "resume"),
         ("launch.sandbox", "sandbox"),
+        ("launch.log-file", "log-file"),
     ] {
         let entry = &caps["interfaces"]["cli"][op_id];
         assert_eq!(entry["namespace"], "cli", "{op_id} namespace");
@@ -189,6 +190,15 @@ fn bindings_report_registers_launch_parameter_controls() {
         assert!(route.get("tested_version").is_none());
         assert!(route.get("scope").is_none());
     }
+
+    let remote = &caps["interfaces"]["cli"]["session.remote-control.session"];
+    assert_eq!(remote["command"], "cli launch");
+    assert_eq!(remote["parameter"], "remote-control");
+    assert!(remote["available"].is_null());
+    assert_eq!(
+        caps["commands"]["cli remote-control status"],
+        "session.remote-control.status"
+    );
 
     let inputs = caps["interfaces"]["cli"]["launch.interactive"]["contract"]["inputs"]
         .as_array()
@@ -335,16 +345,18 @@ fn launch_forwards_all_effort_levels_sandbox_model_resume_and_records_trace_cont
             "--effort",
             "xhigh",
             "--sandbox",
-            "--",
-            "--log-file=/tmp/agy.log",
+            "--remote-control",
+            "--log-file",
+            "/tmp/agy fixture.log",
         ],
         &[
             "--model=gemini-2.5-pro",
             "--resume=sess-42",
             "--mode=plan",
             "--effort=xhigh",
+            "--log-file=/tmp/agy fixture.log",
             "--sandbox",
-            "--log-file=/tmp/agy.log",
+            "--remote-control",
         ],
     );
     assert_eq!(
@@ -354,6 +366,8 @@ fn launch_forwards_all_effort_levels_sandbox_model_resume_and_records_trace_cont
             "launch.mode",
             "launch.effort",
             "launch.sandbox",
+            "launch.log-file",
+            "session.remote-control.session",
             "session.resume"
         ])
     );
@@ -374,6 +388,11 @@ fn launch_rejects_invalid_duplicate_and_conflicting_controls_without_invoking_ag
         // Duplicate typed controls
         &["cli", "launch", "--effort", "low", "--effort", "high"],
         &["cli", "launch", "--sandbox", "--sandbox"],
+        &["cli", "launch", "--remote-control", "--remote-control"],
+        &["cli", "launch", "--log-file", ""],
+        &["cli", "launch", "--", "--remote-control"],
+        &["cli", "launch", "--", "--remote-control=true"],
+        &["cli", "launch", "--", "--log-file=other"],
         &["cli", "launch", "--model", "a", "--model", "b"],
         &["cli", "launch", "--resume", "a", "--resume", "b"],
         // Invalid --model / --resume values
@@ -487,4 +506,35 @@ fn bindings_help_and_invalid_paths_cover_all_interface_prefixes() {
         assert!(out.stdout.is_empty());
         assert!(fx.read_argv_invocations().is_empty());
     }
+}
+
+#[test]
+fn remote_status_rejects_unknown_output_and_preserves_native_status() {
+    let fx = Fixture::new("1.5.31");
+    let args = ["antigravity", "cli", "remote-control", "status"];
+    let result = fx.run(&args);
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    assert!(stderr_str(&result).contains("missing AGY daemon status"));
+
+    fs::write(
+        fx.dir.join("agy"),
+        r#"#!/bin/sh
+case "$*" in
+  --version) echo 1.5.31 ;;
+  "remote-control status") echo "Daemon status: running"; echo "Instance name: fixture" ;;
+  *) exit 42 ;;
+esac
+"#,
+    )
+    .unwrap();
+    let result = fx.run(&args);
+    assert!(result.status.success(), "{}", stderr_str(&result));
+    let payload: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(payload["result"]["daemon_status"], "running");
+    assert_eq!(
+        payload["result"]["output"],
+        "Daemon status: running\nInstance name: fixture\n"
+    );
+    assert_eq!(payload["meta"]["outcome"], "observed");
 }

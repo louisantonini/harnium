@@ -16,6 +16,9 @@ pub(super) const LAUNCH: Binding = Binding::new(
             option("effort", "LEVEL")
                 .value_parser(["none", "low", "medium", "high", "xhigh", "max"]),
             flag("sandbox"),
+            option("log-file", "PATH").help("Write the native CLI log to this file"),
+            flag("remote-control")
+                .help("Request Remote Control for this interactive session at launch"),
             clap::Arg::new("native")
                 .last(true)
                 .num_args(0..)
@@ -63,6 +66,17 @@ pub const BINDINGS: &[Binding] = &[
             ])),
         )]),
     )),
+    Binding::new(
+        "session.remote-control.status",
+        "Read the separate headless Remote Control daemon status",
+        "agy remote-control status --help",
+        &Implementation::cli(Target::Global(remote_status)),
+    )
+    .bind(Contract::read(
+        "cli remote-control status",
+        Vec::new,
+        Shape::Object(&[("daemon_status", Shape::String), ("output", Shape::String)]),
+    )),
     LAUNCH.input(
         "launch.model",
         "model",
@@ -87,6 +101,18 @@ pub const BINDINGS: &[Binding] = &[
         "Run in a sandbox with terminal restrictions enabled",
         "agy --help · --sandbox",
     ),
+    LAUNCH.input(
+        "launch.log-file",
+        "log-file",
+        "Write the CLI log to an explicit path",
+        "agy --help · --log-file",
+    ),
+    LAUNCH.input(
+        "session.remote-control.session",
+        "remote-control",
+        "Request Remote Control for this interactive session at launch",
+        "agy --help · --remote-control",
+    ),
 ];
 
 use crate::core::{Implementation, Output, Result, Target, contract::*};
@@ -95,7 +121,7 @@ use std::process::Command;
 
 fn launch(m: &clap::ArgMatches) -> Result<Output> {
     let mut cmd = Command::new("agy");
-    for key in ["model", "resume", "mode", "effort"] {
+    for key in ["model", "resume", "mode", "effort", "log-file"] {
         if let Some(value) = m.get_one::<String>(key) {
             if value.trim().is_empty()
                 || value.starts_with('-')
@@ -108,6 +134,9 @@ fn launch(m: &clap::ArgMatches) -> Result<Output> {
     }
     if m.get_flag("sandbox") {
         cmd.arg("--sandbox");
+    }
+    if m.get_flag("remote-control") {
+        cmd.arg("--remote-control");
     }
     for value in m.get_many::<String>("native").into_iter().flatten() {
         let key = value
@@ -123,6 +152,8 @@ fn launch(m: &clap::ArgMatches) -> Result<Output> {
                     | "effort"
                     | "sandbox"
                     | "no-sandbox"
+                    | "log-file"
+                    | "remote-control"
                     | "resume"
                     | "conversation"
                     | "continue"
@@ -141,6 +172,19 @@ fn launch(m: &clap::ArgMatches) -> Result<Output> {
         cmd.arg(value);
     }
     Ok(Output::Exec(cmd))
+}
+
+fn remote_status(_: &[String]) -> Result<Output> {
+    let output = crate::transports::process::capture("agy", &["remote-control", "status"])?;
+    let status = output
+        .lines()
+        .find_map(|line| line.strip_prefix("Daemon status: "))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or("missing AGY daemon status")?;
+    Ok(Output::Json(
+        json!({"daemon_status":status, "output":output}),
+    ))
 }
 
 fn usage(_: &[String]) -> Result<Output> {
