@@ -111,6 +111,63 @@ def create_multi_turn_session(env, project, prompts):
             proc.wait()
 
 
+def call_app_server_raw(env, project, calls, *, experimental=True):
+    """Execute raw JSON-RPC requests against disposable stdio codex app-server and return full frames."""
+    proc = subprocess.Popen(
+        ["codex", "app-server", "--listen", "stdio://"],
+        cwd=project,
+        env=env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    assert proc.stdin is not None and proc.stdout is not None
+    req_id = 0
+
+    def send(obj):
+        proc.stdin.write(json.dumps(obj) + "\n")
+        proc.stdin.flush()
+
+    def raw_call(method, params=None):
+        nonlocal req_id
+        req_id += 1
+        payload = {"id": req_id, "method": method}
+        if params is not None:
+            payload["params"] = params
+        send(payload)
+        while True:
+            line = proc.stdout.readline()
+            if not line:
+                raise RuntimeError(f"EOF waiting for {method}")
+            msg = json.loads(line)
+            if msg.get("id") == req_id:
+                return msg
+
+    try:
+        caps = {"experimentalApi": True} if experimental else None
+        init = raw_call(
+            "initialize",
+            {
+                "clientInfo": {"name": "harnctl-test", "title": "harnctl-test", "version": "0.1.0"},
+                "capabilities": caps,
+            },
+        )
+        assert "result" in init, init
+        send({"method": "initialized"})
+        return [raw_call(method, params) for method, params in calls]
+    finally:
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
 # Real Codex paged turn/item snapshot recovery in an isolated fixture.
 with codex_fixture.CodexFixture() as fixture:
     proj_a = fixture.root / "proj-a"
@@ -487,6 +544,112 @@ with codex_fixture.CodexFixture() as fixture:
     ):
         res = run_cli(["codex", *bad], env=fixture.env, cwd=proj_a)
         assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stdout, res.stderr)
+
+    # Positive: turns.list default/summary omits intermediate tool items while --items-view full recovers all ThreadItems.
+    fixture.server.queue_response([
+        codex_fixture.ev_response_created("resp_tool_1"),
+        codex_fixture.ev_function_call("call_tool_1", "exec_command", {"cmd": "echo history-probe"}),
+        codex_fixture.ev_completed("resp_tool_1"),
+    ])
+    fixture.server.queue_text("tool-turn-reply")
+    tid_tool, [turn_tool] = create_multi_turn_session(
+        fixture.env,
+        proj_a,
+        ["run echo command"],
+    )
+    assert not fixture.server.unexpected_requests, fixture.server.unexpected_requests
+
+    native_default_res, native_summary_res, native_full_res = call_app_server_raw(
+        fixture.env,
+        proj_a,
+        [
+            ("thread/turns/list", {"threadId": tid_tool}),
+            ("thread/turns/list", {"threadId": tid_tool, "itemsView": "summary"}),
+            ("thread/turns/list", {"threadId": tid_tool, "itemsView": "full"}),
+        ],
+        experimental=False,
+    )
+    native_default = native_default_res["result"]["data"]
+    native_summary = native_summary_res["result"]["data"]
+    native_full = native_full_res["result"]["data"]
+    assert native_default == native_summary
+    assert len(native_default) == 1 and native_default[0]["itemsView"] == "summary"
+    assert [i["type"] for i in native_default[0]["items"]] == ["userMessage", "agentMessage"], native_default
+    assert len(native_full) == 1 and native_full[0]["itemsView"] == "full"
+    assert [i["type"] for i in native_full[0]["items"]] == [
+        "userMessage",
+        "commandExecution",
+        "agentMessage",
+    ], native_full
+
+    cli_turns_default = run_cli(
+        ["codex", "app-server", "session", "turns", "--project", str(proj_a), tid_tool],
+        env=fixture.env,
+        cwd=proj_a,
+    )
+    cli_turns_summary = run_cli(
+        ["codex", "app-server", "session", "turns", "--project", str(proj_a), tid_tool, "--items-view", "summary"],
+        env=fixture.env,
+        cwd=proj_a,
+    )
+    cli_turns_full = run_cli(
+        ["codex", "app-server", "session", "turns", "--project", str(proj_a), tid_tool, "--items-view", "full"],
+        env=fixture.env,
+        cwd=proj_a,
+    )
+    for res in (cli_turns_default, cli_turns_summary, cli_turns_full):
+        assert res.returncode == 0, res.stderr
+    cli_default_data = json.loads(cli_turns_default.stdout)["result"]["data"]
+    cli_summary_data = json.loads(cli_turns_summary.stdout)["result"]["data"]
+    cli_full_data = json.loads(cli_turns_full.stdout)["result"]["data"]
+    assert cli_default_data == native_default
+    assert cli_summary_data == native_summary
+    assert cli_full_data == native_full
+    assert len(cli_full_data[0]["items"]) > len(cli_default_data[0]["items"])
+
+    # Positive & Negative: items.read 100-item bound vs >100 items on native endpoint and harnctl.
+    ids_100 = [first_item_id] + [f"missing-item-{i}" for i in range(99)]
+    ids_101 = [first_item_id] + [f"missing-item-{i}" for i in range(100)]
+    [native_read_100, native_read_101] = call_app_server_raw(
+        fixture.env,
+        proj_a,
+        [
+            ("thread/items/read", {"threadId": tid_a, "turnId": turn_a1, "itemIds": ids_100}),
+            ("thread/items/read", {"threadId": tid_a, "turnId": turn_a1, "itemIds": ids_101}),
+        ],
+        experimental=True,
+    )
+    assert "result" in native_read_100, native_read_100
+    assert [e["item"]["id"] for e in native_read_100["result"]["data"]] == [first_item_id]
+    assert "error" in native_read_101, native_read_101
+    assert native_read_101["error"]["code"] == -32600, native_read_101
+    assert "itemIds must contain 1 to 100 IDs" in native_read_101["error"]["message"], native_read_101
+
+    item_args_100 = [arg for item_id in ids_100 for arg in ("--item", item_id)]
+    cli_read_100 = run_cli(
+        [
+            "codex", "app-server", "session", "items", "read",
+            "--project", str(proj_a), tid_a, "--turn", turn_a1,
+            *item_args_100, "--experimental",
+        ],
+        env=fixture.env,
+        cwd=proj_a,
+    )
+    assert cli_read_100.returncode == 0, cli_read_100.stderr
+    assert json.loads(cli_read_100.stdout)["result"]["data"] == native_read_100["result"]["data"]
+
+    item_args_101 = [arg for item_id in ids_101 for arg in ("--item", item_id)]
+    cli_read_101 = run_cli(
+        [
+            "codex", "app-server", "session", "items", "read",
+            "--project", str(proj_a), tid_a, "--turn", turn_a1,
+            *item_args_101, "--experimental",
+        ],
+        env=fixture.env,
+        cwd=proj_a,
+    )
+    assert cli_read_101.returncode != 0 and not cli_read_101.stdout
+    assert "expected 1 to 100 --item IDs" in cli_read_101.stderr, cli_read_101.stderr
 
     # Confirm trace file contains observed receipts for all three bindings.
     lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
