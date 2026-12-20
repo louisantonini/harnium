@@ -18,6 +18,7 @@ mod pending;
 pub mod permissions;
 pub mod rate_limits;
 pub mod rollout;
+pub mod session_fork;
 pub mod session_read;
 pub mod session_start;
 pub mod skill_settings;
