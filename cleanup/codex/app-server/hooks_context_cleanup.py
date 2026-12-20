@@ -75,12 +75,47 @@ def check_cleanup(binary, trace_path, root, server):
     env_1 = isolated_env(home, tmpdir, codex_home_1)
     env_2 = isolated_env(home, tmpdir, codex_home_2)
 
+    persist_ss_marker = f"PERSIST_CTX_SS_{secrets.token_hex(6)}"
+    persist_ss_log = root / "persist_ctx_ss.jsonl"
+    persist_ss_cmd = shlex.join([
+        sys.executable,
+        str(make_context_hook_script(root / "persist_ctx_ss.py", persist_ss_log, "SessionStart", persist_ss_marker)),
+    ])
+    untrusted_ups_marker = f"PERSIST_UNTRUSTED_UPS_{secrets.token_hex(6)}"
+    untrusted_ups_log = root / "persist_untrusted_ups.jsonl"
+    untrusted_ups_cmd = shlex.join([
+        sys.executable,
+        str(make_context_hook_script(root / "persist_untrusted_ups.py", untrusted_ups_log, "UserPromptSubmit", untrusted_ups_marker)),
+    ])
+
     cfg_1 = write_local_config(
         codex_home_1,
         server.server_port,
         trusted_projects=(proj_a, proj_b),
-        extra_toml='[history]\npersistence = "save-all"\n',
+        extra_toml=f"""[history]
+persistence = "save-all"
+
+[[hooks.UserPromptSubmit]]
+
+[[hooks.UserPromptSubmit.hooks]]
+type = "command"
+command = {json.dumps(untrusted_ups_cmd)}
+timeout = 5
+""",
     )
+    seed_res = run_cli(
+        binary,
+        [
+            "codex", "app-server", "hooks", "session-start",
+            "--codex-home", str(codex_home_1),
+            "--project", str(proj_a),
+            "--command", persist_ss_cmd,
+            "--trust",
+        ],
+        env=env_1,
+        cwd=proj_a,
+    )
+    assert seed_res.returncode == 0, seed_res.stderr
     baseline_cfg_1 = cfg_1.read_text(encoding="utf-8")
     cfg_2 = write_local_config(codex_home_2, server.server_port, trusted_projects=(proj_a, proj_b))
     baseline_cfg_2 = cfg_2.read_bytes()
@@ -183,11 +218,12 @@ def check_cleanup(binary, trace_path, root, server):
     assert [p for p in codex_home_1.iterdir() if p.suffix in (".toml", ".json")] == [cfg_1], list(codex_home_1.iterdir())
     assert 'persistence = "save-all"' in cfg_1.read_text(encoding="utf-8")
 
-    # 4. Distinct home must not receive hooks; forced daemon exit must not alter config or leak across homes.
+    # 4. Distinct home must not receive hooks (stdio or daemon); forced daemon exit must preserve intended persistence.
     with unix_daemon(root / "d1.sock", proj_a, env_1, force_exit=True):
         reqs_1 = _run_daemon_turn(root / "d1.sock", server, proj_a, "cln-daemon-force")
         blob_1 = json.dumps(reqs_1[0]["input"])
         assert ss_marker in blob_1 and ups_marker in blob_1, blob_1
+        assert persist_ss_marker in blob_1 and untrusted_ups_marker not in blob_1, blob_1
 
     with stdio_app_server(proj_a, env_2, client_name="cln-home2") as client_2:
         _, _, evs_2, reqs_2 = run_stdio_turn(client_2, server, proj_a, "cln-home2")
@@ -195,27 +231,37 @@ def check_cleanup(binary, trace_path, root, server):
         assert not hook_notifications(evs_2, "hook/started", "userPromptSubmit")
         blob_2 = json.dumps(reqs_2[0]["input"])
         assert ss_marker not in blob_2 and ups_marker not in blob_2, blob_2
+        assert persist_ss_marker not in blob_2 and untrusted_ups_marker not in blob_2, blob_2
+    with unix_daemon(root / "d_home2.sock", proj_a, env_2):
+        reqs_d_h2 = _run_daemon_turn(root / "d_home2.sock", server, proj_a, "cln-home2-daemon")
+        blob_d_h2 = json.dumps(reqs_d_h2[0]["input"])
+        assert ss_marker not in blob_d_h2 and ups_marker not in blob_d_h2, blob_d_h2
+        assert persist_ss_marker not in blob_d_h2 and untrusted_ups_marker not in blob_d_h2, blob_d_h2
     assert cfg_2.read_bytes() == baseline_cfg_2
 
-    # 5. Restoring codex_home_1/config.toml removes all delivery across fresh stdio and daemon restarts.
+    # 5. Restoring codex_home_1/config.toml removes registered hooks across stdio/daemon while preserving intended persistence.
     cfg_1.write_text(baseline_cfg_1, encoding="utf-8")
     with stdio_app_server(proj_a, env_1, client_name="cln-removed-stdio") as client_rem:
         for proj in (proj_a, proj_b):
             _, _, evs_rem, reqs_rem = run_stdio_turn(client_rem, server, proj, f"cln-rem-{proj.name}")
-            assert not hook_notifications(evs_rem, "hook/started", "sessionStart")
+            assert len(hook_notifications(evs_rem, "hook/completed", "sessionStart")) == 1, evs_rem
             assert not hook_notifications(evs_rem, "hook/started", "userPromptSubmit")
             blob_rem = json.dumps(reqs_rem[0]["input"])
             assert ss_marker not in blob_rem and ups_marker not in blob_rem, blob_rem
+            assert persist_ss_marker in blob_rem and untrusted_ups_marker not in blob_rem, blob_rem
 
     with unix_daemon(root / "d2.sock", proj_a, env_1):
         reqs_d2 = _run_daemon_turn(root / "d2.sock", server, proj_a, "cln-rem-daemon")
         blob_d2 = json.dumps(reqs_d2[0]["input"])
         assert ss_marker not in blob_d2 and ups_marker not in blob_d2, blob_d2
+        assert persist_ss_marker in blob_d2 and untrusted_ups_marker not in blob_d2, blob_d2
 
     assert snapshot_tree(proj_a) == proj_a_before
     assert snapshot_tree(proj_b) == proj_b_before
     assert len(read_jsonl(ss_log)) == 1
     assert len(read_jsonl(ups_log)) == 1
+    assert len(read_jsonl(persist_ss_log)) == 4, read_jsonl(persist_ss_log)
+    assert read_jsonl(untrusted_ups_log) == [], "Preexisting untrusted hook executed!"
     assert not server.unexpected
 
     records = [json.loads(line) for line in trace_path.read_text(encoding="utf-8").splitlines() if line.strip()]
