@@ -5,6 +5,6 @@
   },
   "subagents.list": {
     "source": "AGY 1.5.31 · <parent>/.system_generated/subagents/<child>.json",
-    "description": "Parent registry entries for direct child conversations, including state and spawn step"
+    "description": "Parent registry entries for direct child conversations, including descriptor, workspace URIs, raw registry state and spawn step"
   }
 }

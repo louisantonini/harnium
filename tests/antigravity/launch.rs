@@ -236,6 +236,14 @@ fn bindings_report_registers_launch_parameter_controls() {
         serde_json::json!(["none", "low", "medium", "high", "xhigh", "max"])
     );
 
+    let mode = find_input("mode");
+    assert_eq!(mode["type"], "string");
+    assert_eq!(mode["long"], "mode");
+    assert_eq!(
+        mode["choices"],
+        serde_json::json!(["auto", "plan", "accept-edits"])
+    );
+
     let sandbox = find_input("sandbox");
     assert_eq!(sandbox["type"], "boolean");
     assert_eq!(sandbox["long"], "sandbox");
@@ -358,6 +366,12 @@ fn launch_forwards_all_effort_levels_sandbox_model_resume_and_records_trace_cont
         assert_eq!(trace["controls"], serde_json::json!(["launch.effort"]));
     }
 
+    for mode in ["auto", "plan", "accept-edits"] {
+        let expected_flag = format!("--mode={mode}");
+        let trace = assert_launch_argv(&fx, &["--mode", mode], &[expected_flag.as_str()]);
+        assert_eq!(trace["controls"], serde_json::json!(["launch.mode"]));
+    }
+
     let sandbox_trace = assert_launch_argv(&fx, &["--sandbox"], &["--sandbox"]);
     assert_eq!(
         sandbox_trace["controls"],
@@ -429,6 +443,12 @@ fn launch_rejects_invalid_duplicate_and_conflicting_controls_without_invoking_ag
         &["cli", "launch", "--effort", "HIGH"],
         &["cli", "launch", "--effort", ""],
         &["cli", "launch", "--effort", "-high"],
+        // Invalid --mode values
+        &["cli", "launch", "--mode", "manual"],
+        &["cli", "launch", "--mode", "PLAN"],
+        &["cli", "launch", "--mode", ""],
+        &["cli", "launch", "--mode", "-plan"],
+        &["cli", "launch", "--mode", "auto", "--mode", "plan"],
         // Duplicate typed controls
         &["cli", "launch", "--effort", "low", "--effort", "high"],
         &["cli", "launch", "--sandbox", "--sandbox"],
@@ -624,4 +644,124 @@ esac
         "Daemon status: running\nInstance name: fixture\n"
     );
     assert_eq!(payload["meta"]["outcome"], "observed");
+}
+
+#[test]
+fn cli_usage_preserves_raw_output_supports_all_bucket_states_and_rejects_malformed_or_failed_runs()
+{
+    let fx = Fixture::new("1.5.31");
+    let raw_tsv = concat!(
+        "Gemini Pro\t5-hour\t80%\t2026-12-21T03:00:00Z\n",
+        "Gemini Flash\tWeekly\t100%\t\n",
+        "Beta Bucket\t5-hour\tdisabled\t\n",
+        "Unknown Bucket\tWeekly\tquota info unavailable\t\n",
+        "Counted Bucket\tDaily\t5\t2026-12-21T00:00:00Z\n",
+    );
+    fs::write(
+        fx.dir.join("agy"),
+        format!(
+            "#!/bin/sh\ncase \"$*\" in\n  --version) echo 1.5.31 ;;\n  usage) printf %s '{}' ;;\n  *) exit 42 ;;\nesac\n",
+            raw_tsv
+        ),
+    )
+    .unwrap();
+
+    let out = fx.run_traced(&["cli", "usage"]);
+    assert!(out.status.success(), "{}", stderr_str(&out));
+    let payload: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(payload["meta"]["binding"], "account.usage");
+    assert_eq!(payload["meta"]["outcome"], "observed");
+    assert_eq!(payload["result"]["output"], raw_tsv);
+    assert_eq!(
+        payload["result"]["limits"],
+        serde_json::json!([
+            {
+                "group": "Gemini Pro",
+                "window": "5-hour",
+                "remaining": "80%",
+                "remaining_percent": 80,
+                "reset_at": "2026-12-21T03:00:00Z"
+            },
+            {
+                "group": "Gemini Flash",
+                "window": "Weekly",
+                "remaining": "100%",
+                "remaining_percent": 100,
+                "reset_at": null
+            },
+            {
+                "group": "Beta Bucket",
+                "window": "5-hour",
+                "remaining": "disabled",
+                "remaining_percent": null,
+                "reset_at": null
+            },
+            {
+                "group": "Unknown Bucket",
+                "window": "Weekly",
+                "remaining": "quota info unavailable",
+                "remaining_percent": null,
+                "reset_at": null
+            },
+            {
+                "group": "Counted Bucket",
+                "window": "Daily",
+                "remaining": "5",
+                "remaining_percent": null,
+                "reset_at": "2026-12-21T00:00:00Z"
+            }
+        ])
+    );
+    let traces = fx.read_trace();
+    assert_eq!(traces.len(), 1);
+    assert_eq!(traces[0]["binding"], "account.usage");
+    assert_eq!(traces[0]["outcome"], "observed");
+
+    // Empty stdout with exit 0 preserves empty limits and empty raw output.
+    fx.clear_logs();
+    fs::write(
+        fx.dir.join("agy"),
+        "#!/bin/sh\ncase \"$*\" in\n  --version) echo 1.5.31 ;;\n  usage) exit 0 ;;\n  *) exit 42 ;;\nesac\n",
+    )
+    .unwrap();
+    let empty = fx.run_traced(&["cli", "usage"]);
+    assert!(empty.status.success(), "{}", stderr_str(&empty));
+    let empty_json: Value = serde_json::from_slice(&empty.stdout).unwrap();
+    assert_eq!(
+        empty_json["result"],
+        serde_json::json!({"limits": [], "output": ""})
+    );
+
+    // Unexpected CLI flags fail without invoking agy usage.
+    for bad_arg in ["--json", "--output-format"] {
+        let bad = fx.run(&["antigravity", "cli", "usage", bad_arg]);
+        assert!(!bad.status.success());
+        assert!(bad.stdout.is_empty());
+    }
+
+    // Malformed rows and unauthenticated non-zero exits fail closed with unknown outcome.
+    for script in [
+        "#!/bin/sh\ncase \"$*\" in\n  --version) echo 1.5.31 ;;\n  usage) printf 'only_three\\tcols\\t80%%\\n' ;;\nesac\n",
+        "#!/bin/sh\ncase \"$*\" in\n  --version) echo 1.5.31 ;;\n  usage) printf 'G\\tW\\t101%%\\t\\n' ;;\nesac\n",
+        "#!/bin/sh\ncase \"$*\" in\n  --version) echo 1.5.31 ;;\n  usage) printf 'G\\tW\\t+5\\t\\n' ;;\nesac\n",
+        "#!/bin/sh\ncase \"$*\" in\n  --version) echo 1.5.31 ;;\n  usage) printf 'G\\tW\\tbogus\\t\\n' ;;\nesac\n",
+        "#!/bin/sh\ncase \"$*\" in\n  --version) echo 1.5.31 ;;\n  usage) echo 'Error: Please sign in to view account usage.' >&2; exit 1 ;;\nesac\n",
+    ] {
+        fx.clear_logs();
+        fs::write(fx.dir.join("agy"), script).unwrap();
+        let failed = fx.run_traced(&["cli", "usage"]);
+        assert!(!failed.status.success());
+        assert!(failed.stdout.is_empty());
+        let traces = fx.read_trace();
+        assert_eq!(traces.len(), 1);
+        assert_eq!(traces[0]["binding"], "account.usage");
+        assert_eq!(traces[0]["outcome"], "unknown");
+    }
+
+    // Version mismatch blocks cli usage before running agy usage.
+    let bad_ver = Fixture::new("0.0.0");
+    let denied = bad_ver.run(&["antigravity", "cli", "usage"]);
+    assert!(!denied.status.success());
+    assert!(denied.stdout.is_empty());
+    assert!(bad_ver.read_argv_invocations().is_empty());
 }

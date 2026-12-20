@@ -60,15 +60,19 @@ pub const BINDINGS: &[Binding] = &[
     .bind(Contract::read(
         "cli usage",
         Vec::new,
-        Shape::Object(&[(
-            "limits",
-            Shape::Array(&Shape::Object(&[
-                ("group", Shape::String),
-                ("window", Shape::String),
-                ("remaining_percent", Shape::Integer),
-                ("reset_at", Shape::Nullable(&Shape::String)),
-            ])),
-        )]),
+        Shape::Object(&[
+            (
+                "limits",
+                Shape::Array(&Shape::Object(&[
+                    ("group", Shape::String),
+                    ("window", Shape::String),
+                    ("remaining", Shape::String),
+                    ("remaining_percent", Shape::Nullable(&Shape::Integer)),
+                    ("reset_at", Shape::Nullable(&Shape::String)),
+                ])),
+            ),
+            ("output", Shape::String),
+        ]),
     )),
     Binding::new(
         "session.remote-control.status",
@@ -223,17 +227,34 @@ fn usage(_: &[String]) -> Result<Output> {
         let [group, window, remaining, reset] = fields.as_slice() else {
             return Err("invalid agy usage row".into());
         };
-        let percent = remaining
-            .strip_suffix('%')
-            .ok_or("missing percent")?
-            .parse::<u8>()?;
-        if percent > 100 || group.is_empty() || window.is_empty() {
+        if group.is_empty() || window.is_empty() {
             return Err("invalid agy quota".into());
         }
-        rows.push(json!({"group":group,"window":window,"remaining_percent":percent,"reset_at":(!reset.is_empty()).then_some(reset)}));
+        let remaining_percent = if let Some(num) = remaining.strip_suffix('%') {
+            if !num.bytes().all(|b| b.is_ascii_digit()) {
+                return Err("invalid agy quota".into());
+            }
+            let percent = num.parse::<u8>()?;
+            if percent > 100 {
+                return Err("invalid agy quota".into());
+            }
+            Some(percent)
+        } else if matches!(*remaining, "disabled" | "quota info unavailable")
+            || (!remaining.is_empty()
+                && remaining.bytes().all(|b| b.is_ascii_digit())
+                && remaining.parse::<u64>().is_ok())
+        {
+            None
+        } else {
+            return Err("invalid agy quota".into());
+        };
+        rows.push(json!({
+            "group": group,
+            "window": window,
+            "remaining": remaining,
+            "remaining_percent": remaining_percent,
+            "reset_at": (!reset.is_empty()).then_some(reset),
+        }));
     }
-    if rows.is_empty() {
-        return Err("no agy quota windows".into());
-    }
-    Ok(Output::Json(json!({"limits":rows})))
+    Ok(Output::Json(json!({"limits": rows, "output": raw})))
 }

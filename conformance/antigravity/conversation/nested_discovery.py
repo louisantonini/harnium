@@ -209,19 +209,53 @@ print("{{}}")
             assert secret not in res.stdout, f"leaked {secret} in {args}"
         return res.stdout
 
-    # 1. Nested 1-hop subagents.list discovery: parent -> child -> grandchild.
+    def assert_subagents_match_native(parent: str, listing: dict) -> None:
+        assert listing["parent"] == parent
+        sub_dir = brain / parent / ".system_generated" / "subagents"
+        native_files = sorted(sub_dir.glob("*.json")) if sub_dir.is_dir() else []
+        assert len(listing["children"]) == len(native_files), (listing, native_files)
+        for item, path in zip(listing["children"], native_files):
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            assert item["id"] == raw["conversationId"] == path.stem
+            assert item["registry_state"] == raw["state"]
+            assert item["spawn_step"] == raw.get("spawnStepIndex")
+            raw_desc = raw.get("subagentDescriptor")
+            expected_desc = (
+                {"type_name": raw_desc.get("typeName"), "role": raw_desc.get("role")}
+                if raw_desc is not None else None
+            )
+            assert item["descriptor"] == expected_desc, (item, raw)
+            assert item["workspace_uris"] == raw.get("workspaceUris"), (item, raw)
+            assert item["omitted_fields"] == [], item
+
+    # 1. Nested 1-hop subagents.list discovery: parent -> child -> grandchild, verified vs native descriptors.
     p_list = json.loads(run(cli, "conversation", "subagent", "list", "--brain", brain, "--parent", parent_id))["result"]
-    assert p_list["parent"] == parent_id and len(p_list["children"]) == 1, p_list
+    assert_subagents_match_native(parent_id, p_list)
+    assert len(p_list["children"]) == 1, p_list
     child_id = p_list["children"][0]["id"]
     assert p_list["children"][0]["registry_state"].startswith("SUBAGENT_STATE_")
+    assert p_list["children"][0]["descriptor"] == {"type_name": "self", "role": "Direct Child"}
 
     c_list = json.loads(run(cli, "conversation", "subagent", "list", "--brain", brain, "--parent", child_id))["result"]
-    assert c_list["parent"] == child_id and len(c_list["children"]) == 1, c_list
+    assert_subagents_match_native(child_id, c_list)
+    assert len(c_list["children"]) == 1, c_list
     gc_id = c_list["children"][0]["id"]
     assert gc_id not in {parent_id, child_id}
+    assert c_list["children"][0]["descriptor"] == {"type_name": "self", "role": "Nested Grandchild"}
 
     gc_list = json.loads(run(cli, "conversation", "subagent", "list", "--brain", brain, "--parent", gc_id))["result"]
+    assert_subagents_match_native(gc_id, gc_list)
     assert gc_list["children"] == []
+
+    # Negative subagents.list checks: missing parent, invalid UUID, symlinked descriptor.
+    run(setup_cli, "conversation", "subagent", "list", "--brain", brain, "--parent", str(uuid.uuid4()), expect_ok=False)
+    run(setup_cli, "conversation", "subagent", "list", "--brain", brain, "--parent", "../" + parent_id, expect_ok=False)
+    sym_id = str(uuid.uuid4())
+    sym_path = brain / gc_id / ".system_generated" / "subagents" / f"{sym_id}.json"
+    sym_path.parent.mkdir(parents=True, exist_ok=True)
+    sym_path.symlink_to(brain / parent_id / ".system_generated" / "subagents" / f"{child_id}.json")
+    run(setup_cli, "conversation", "subagent", "list", "--brain", brain, "--parent", gc_id, expect_ok=False)
+    sym_path.unlink()
 
     # 2. subagents.activity enforces 1-hop parentage (direct ok, skipping parent rejected).
     c_act = json.loads(run(setup_cli, "conversation", "subagent", "activity", "--brain", brain, "--parent", parent_id, "--child", child_id))["result"]

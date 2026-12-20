@@ -8,10 +8,17 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 const LIMIT: u64 = 4 * 1024 * 1024;
+const DESCRIPTOR: Shape = Shape::Object(&[
+    ("type_name", Shape::Nullable(&Shape::String)),
+    ("role", Shape::Nullable(&Shape::String)),
+]);
 const CHILD: Shape = Shape::Object(&[
     ("id", Shape::String),
     ("registry_state", Shape::String),
     ("spawn_step", Shape::Nullable(&Shape::Integer)),
+    ("descriptor", Shape::Nullable(&DESCRIPTOR)),
+    ("workspace_uris", Shape::Nullable(&Shape::Array(&Shape::String))),
+    ("omitted_fields", Shape::Array(&Shape::String)),
 ]);
 pub(super) const STEP: Shape = Shape::Object(&[
     ("step", Shape::Integer),
@@ -137,6 +144,90 @@ pub(super) fn reader(path: &Path) -> Result<BufReader<fs::File>> {
     Ok(BufReader::new(file))
 }
 
+fn optional_str_field<'a>(
+    obj: &'a serde_json::Map<String, Value>,
+    key: &str,
+) -> Result<Option<&'a str>> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.as_str())),
+        Some(_) => Err("invalid AGY child descriptor".into()),
+    }
+}
+
+fn optional_u64_field(obj: &serde_json::Map<String, Value>, key: &str) -> Result<Option<u64>> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(n)) => n
+            .as_u64()
+            .map(Some)
+            .ok_or_else(|| "invalid AGY child descriptor".into()),
+        Some(_) => Err("invalid AGY child descriptor".into()),
+    }
+}
+
+fn is_safe_workspace_uri(uri: &str) -> bool {
+    if uri.contains(['?', '#']) {
+        return false;
+    }
+    if let Some((_, rest)) = uri.split_once("://") {
+        let authority = rest.split('/').next().unwrap_or("");
+        if authority.contains('@') {
+            return false;
+        }
+    }
+    true
+}
+
+fn parse_descriptor(
+    obj: &serde_json::Map<String, Value>,
+    omitted: &mut Vec<String>,
+) -> Result<Option<Value>> {
+    match obj.get("subagentDescriptor") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Object(desc)) => {
+            let type_name = optional_str_field(desc, "typeName")?;
+            let role = optional_str_field(desc, "role")?;
+            for key in desc.keys() {
+                if !matches!(key.as_str(), "typeName" | "role") {
+                    omitted.push(format!("subagentDescriptor.{key}"));
+                }
+            }
+            Ok(Some(json!({"type_name": type_name, "role": role})))
+        }
+        Some(_) => Err("invalid AGY child descriptor".into()),
+    }
+}
+
+fn parse_workspace_uris(
+    obj: &serde_json::Map<String, Value>,
+    omitted: &mut Vec<String>,
+) -> Result<Option<Vec<String>>> {
+    match obj.get("workspaceUris") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(items)) => {
+            let mut uris = Vec::with_capacity(items.len());
+            let mut unsafe_uri = false;
+            for item in items {
+                let s = item.as_str().ok_or("invalid AGY child descriptor")?;
+                if s.chars().any(char::is_control) {
+                    return Err("invalid AGY child descriptor".into());
+                }
+                if !is_safe_workspace_uri(s) {
+                    unsafe_uri = true;
+                }
+                uris.push(s.to_owned());
+            }
+            if unsafe_uri {
+                omitted.push("workspaceUris".to_owned());
+                return Ok(None);
+            }
+            Ok(Some(uris))
+        }
+        Some(_) => Err("invalid AGY child descriptor".into()),
+    }
+}
+
 fn child_info(dir: &Path, child: &str) -> Result<Value> {
     let mut data = Vec::new();
     reader(&dir.join(format!("{child}.json")))?
@@ -146,10 +237,36 @@ fn child_info(dir: &Path, child: &str) -> Result<Value> {
         return Err("oversized AGY child descriptor".into());
     }
     let v: Value = serde_json::from_slice(&data)?;
-    if v["conversationId"] != child {
+    let obj = v.as_object().ok_or("invalid AGY child descriptor")?;
+    if obj.get("conversationId").and_then(Value::as_str) != Some(child) {
         return Err("child descriptor ID mismatch".into());
     }
-    let item = json!({"id":child,"registry_state":v["state"].as_str(),"spawn_step":v["spawnStepIndex"].as_u64()});
+    let state = obj
+        .get("state")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .ok_or("invalid AGY child descriptor")?;
+    let spawn_step = optional_u64_field(obj, "spawnStepIndex")?;
+    let mut omitted = Vec::new();
+    let descriptor = parse_descriptor(obj, &mut omitted)?;
+    let workspace_uris = parse_workspace_uris(obj, &mut omitted)?;
+    for key in obj.keys() {
+        if !matches!(
+            key.as_str(),
+            "conversationId" | "subagentDescriptor" | "state" | "spawnStepIndex" | "workspaceUris"
+        ) {
+            omitted.push(key.clone());
+        }
+    }
+    omitted.sort();
+    let item = json!({
+        "id": child,
+        "registry_state": state,
+        "spawn_step": spawn_step,
+        "descriptor": descriptor,
+        "workspace_uris": workspace_uris,
+        "omitted_fields": omitted,
+    });
     if !CHILD.accepts(&item) {
         return Err("invalid AGY child descriptor".into());
     }
@@ -366,6 +483,75 @@ mod tests {
         assert!(child_info(&temp, ROOT).is_err());
         symlink(&temp, temp.join("subagents")).unwrap();
         assert!(directory(&temp, &["subagents"]).is_err());
+        fs::remove_dir_all(temp).unwrap();
+    }
+
+    #[test]
+    fn child_descriptors_preserve_metadata_and_disclose_unsafe_omissions() {
+        let temp =
+            std::env::temp_dir().join(format!("harnctl-child-meta-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp);
+        fs::create_dir(&temp).unwrap();
+        let path = temp.join(format!("{CHILD_ID}.json"));
+
+        fs::write(
+            &path,
+            json!({
+                "conversationId": CHILD_ID,
+                "subagentDescriptor": {"typeName": "self", "role": "Direct Child"},
+                "state": "SUBAGENT_STATE_ALIVE",
+                "spawnStepIndex": 2,
+                "workspaceUris": ["file:///tmp/project", "file:///tmp/home"]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let full = child_info(&temp, CHILD_ID).unwrap();
+        assert_eq!(full["id"], CHILD_ID);
+        assert_eq!(full["registry_state"], "SUBAGENT_STATE_ALIVE");
+        assert_eq!(full["spawn_step"], 2);
+        assert_eq!(
+            full["descriptor"],
+            json!({"type_name": "self", "role": "Direct Child"})
+        );
+        assert_eq!(
+            full["workspace_uris"],
+            json!(["file:///tmp/project", "file:///tmp/home"])
+        );
+        assert_eq!(full["omitted_fields"], json!([]));
+
+        fs::write(
+            &path,
+            json!({
+                "conversationId": CHILD_ID,
+                "subagentDescriptor": {"typeName": "self", "role": "Worker", "secretPrompt": "HIDDEN"},
+                "state": "SUBAGENT_STATE_ALIVE",
+                "workspaceUris": ["https://user:secret@example.com/repo"],
+                "lastUserInput": "SECRET"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let redacted = child_info(&temp, CHILD_ID).unwrap();
+        let serialized = redacted.to_string();
+        assert!(!serialized.contains("HIDDEN") && !serialized.contains("SECRET"));
+        assert!(redacted["workspace_uris"].is_null());
+        assert_eq!(
+            redacted["omitted_fields"],
+            json!(["lastUserInput", "subagentDescriptor.secretPrompt", "workspaceUris"])
+        );
+
+        for bad in [
+            json!({"conversationId": CHILD_ID, "state": "SUBAGENT_STATE_ALIVE", "spawnStepIndex": "bad"}),
+            json!({"conversationId": CHILD_ID, "state": "SUBAGENT_STATE_ALIVE", "spawnStepIndex": -1}),
+            json!({"conversationId": CHILD_ID, "state": "SUBAGENT_STATE_ALIVE", "subagentDescriptor": "bad"}),
+            json!({"conversationId": CHILD_ID, "state": "SUBAGENT_STATE_ALIVE", "workspaceUris": [123]}),
+            json!({"conversationId": CHILD_ID, "state": ""}),
+        ] {
+            fs::write(&path, bad.to_string()).unwrap();
+            assert!(child_info(&temp, CHILD_ID).is_err(), "expected error for {bad}");
+        }
+
         fs::remove_dir_all(temp).unwrap();
     }
 }
