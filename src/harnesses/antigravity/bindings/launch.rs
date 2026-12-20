@@ -23,8 +23,6 @@ pub(super) const LAUNCH: Binding = Binding::new(
                 .value_parser(["none", "low", "medium", "high", "xhigh", "max"]),
             flag("sandbox"),
             option("log-file", "PATH").help("Write the native CLI log to this file"),
-            flag("remote-control")
-                .help("Request Remote Control for this interactive session at launch"),
             clap::Arg::new("native")
                 .last(true)
                 .num_args(0..)
@@ -114,12 +112,6 @@ pub const BINDINGS: &[Binding] = &[
         "agy --help · --log-file",
     ),
     LAUNCH.input(
-        "session.remote-control.session",
-        "remote-control",
-        "Request Remote Control for this interactive session at launch",
-        "agy --help · --remote-control",
-    ),
-    LAUNCH.input(
         "session.continue",
         "continue",
         "Continue the most recent conversation",
@@ -170,9 +162,6 @@ fn launch(m: &clap::ArgMatches) -> Result<Output> {
     }
     if m.get_flag("sandbox") {
         cmd.arg("--sandbox");
-    }
-    if m.get_flag("remote-control") {
-        cmd.arg("--remote-control");
     }
     for value in m.get_many::<String>("native").into_iter().flatten() {
         let key = value

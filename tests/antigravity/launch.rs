@@ -207,10 +207,12 @@ fn bindings_report_registers_launch_parameter_controls() {
         assert!(route.get("scope").is_none());
     }
 
-    let remote = &caps["interfaces"]["cli"]["session.remote-control.session"];
-    assert_eq!(remote["command"], "cli launch");
-    assert_eq!(remote["parameter"], "remote-control");
-    assert!(remote["available"].is_null());
+    assert!(
+        caps["interfaces"]["cli"]
+            .get("session.remote-control.session")
+            .is_none(),
+        "session.remote-control.session must not be registered"
+    );
     assert_eq!(
         caps["commands"]["cli remote-control status"],
         "session.remote-control.status"
@@ -246,6 +248,10 @@ fn bindings_report_registers_launch_parameter_controls() {
     let resume = find_input("resume");
     assert_eq!(resume["type"], "string");
     assert_eq!(resume["long"], "resume");
+    assert!(
+        !inputs.iter().any(|item| item["name"] == "remote-control"),
+        "remote-control must not be exposed on launch.interactive"
+    );
 }
 
 #[test]
@@ -334,6 +340,7 @@ fn launch_help_exposes_parameter_control_descriptions() {
     );
     assert!(help.contains("--model <MODEL>"), "help:\n{help}");
     assert!(help.contains("--resume <ID>"), "help:\n{help}");
+    assert!(!help.contains("--remote-control"), "help:\n{help}");
 }
 
 #[test]
@@ -382,7 +389,6 @@ fn launch_forwards_all_effort_levels_sandbox_model_resume_and_records_trace_cont
             "--effort",
             "xhigh",
             "--sandbox",
-            "--remote-control",
             "--log-file",
             "/tmp/agy fixture.log",
         ],
@@ -393,7 +399,6 @@ fn launch_forwards_all_effort_levels_sandbox_model_resume_and_records_trace_cont
             "--effort=xhigh",
             "--log-file=/tmp/agy fixture.log",
             "--sandbox",
-            "--remote-control",
         ],
     );
     assert_eq!(
@@ -404,7 +409,6 @@ fn launch_forwards_all_effort_levels_sandbox_model_resume_and_records_trace_cont
             "launch.effort",
             "launch.sandbox",
             "launch.log-file",
-            "session.remote-control.session",
             "session.resume"
         ])
     );
@@ -428,8 +432,10 @@ fn launch_rejects_invalid_duplicate_and_conflicting_controls_without_invoking_ag
         // Duplicate typed controls
         &["cli", "launch", "--effort", "low", "--effort", "high"],
         &["cli", "launch", "--sandbox", "--sandbox"],
-        &["cli", "launch", "--remote-control", "--remote-control"],
         &["cli", "launch", "--log-file", ""],
+        // Removed --remote-control flag and native passthrough
+        &["cli", "launch", "--remote-control"],
+        &["cli", "launch", "--remote-control=true"],
         &["cli", "launch", "--", "--remote-control"],
         &["cli", "launch", "--", "--remote-control=true"],
         &["cli", "launch", "--", "--log-file=other"],
