@@ -167,6 +167,9 @@ fn bindings_report_registers_launch_parameter_controls() {
         ("session.resume", "resume"),
         ("launch.sandbox", "sandbox"),
         ("launch.log-file", "log-file"),
+        ("session.continue", "continue"),
+        ("launch.prompt-interactive", "prompt-interactive"),
+        ("session.project.select", "project"),
     ] {
         let entry = &caps["interfaces"]["cli"][op_id];
         assert_eq!(entry["namespace"], "cli", "{op_id} namespace");
@@ -416,6 +419,19 @@ fn launch_rejects_invalid_duplicate_and_conflicting_controls_without_invoking_ag
         &["cli", "launch", "--", "--resume=abc"],
         &["cli", "launch", "--", "--conversation=abc"],
         &["cli", "launch", "--", "-r"],
+        &["cli", "launch", "--resume", "abc", "--continue"],
+        &["cli", "launch", "--continue", "--continue"],
+        &["cli", "launch", "--prompt-interactive", ""],
+        &["cli", "launch", "--prompt-interactive", "   "],
+        &["cli", "launch", "--project", ""],
+        &["cli", "launch", "--project", "   "],
+        &["cli", "launch", "--project", "-bad"],
+        &["cli", "launch", "--project", "bad\nproj"],
+        &["cli", "launch", "--", "--continue"],
+        &["cli", "launch", "--", "-c"],
+        &["cli", "launch", "--", "--prompt-interactive=hi"],
+        &["cli", "launch", "--", "-i=hi"],
+        &["cli", "launch", "--", "--project=foo"],
         &["cli", "launch", "--", "positional"],
     ];
 
@@ -437,6 +453,26 @@ fn launch_rejects_invalid_duplicate_and_conflicting_controls_without_invoking_ag
         );
         assert!(Path::new(&fx.dir).exists());
     }
+}
+
+#[test]
+fn launch_forwards_continue_prompt_interactive_and_project() {
+    let fx = Fixture::new("1.5.31");
+    assert_launch_argv(
+        &fx,
+        &[
+            "--continue",
+            "--project",
+            "proj-123",
+            "--prompt-interactive",
+            "-check status\nline two",
+        ],
+        &[
+            "--project=proj-123",
+            "--continue",
+            "--prompt-interactive=-check status\nline two",
+        ],
+    );
 }
 
 #[test]

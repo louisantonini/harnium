@@ -12,6 +12,12 @@ pub(super) const LAUNCH: Binding = Binding::new(
         vec![
             option("model", "MODEL"),
             option("resume", "ID"),
+            flag("continue").help("Continue the most recent conversation"),
+            option("prompt-interactive", "PROMPT")
+                .allow_hyphen_values(true)
+                .help("Run an initial prompt interactively and continue the session"),
+            option("project", "PROJECT")
+                .help("Select a local or remote project by ID or name for the current CLI session"),
             option("mode", "MODE").value_parser(["auto", "plan", "accept-edits"]),
             option("effort", "LEVEL")
                 .value_parser(["none", "low", "medium", "high", "xhigh", "max"]),
@@ -113,6 +119,24 @@ pub const BINDINGS: &[Binding] = &[
         "Request Remote Control for this interactive session at launch",
         "agy --help · --remote-control",
     ),
+    LAUNCH.input(
+        "session.continue",
+        "continue",
+        "Continue the most recent conversation",
+        "agy --help · --continue / -c",
+    ),
+    LAUNCH.input(
+        "launch.prompt-interactive",
+        "prompt-interactive",
+        "Run an initial prompt interactively and continue the session",
+        "agy --help · --prompt-interactive, -i",
+    ),
+    LAUNCH.input(
+        "session.project.select",
+        "project",
+        "Select a local or remote project by ID or name for the current CLI session",
+        "agy --help · --project",
+    ),
 ];
 
 use crate::core::{Implementation, Output, Result, Target, contract::*};
@@ -120,8 +144,11 @@ use serde_json::json;
 use std::process::Command;
 
 fn launch(m: &clap::ArgMatches) -> Result<Output> {
+    if m.get_flag("continue") && m.get_one::<String>("resume").is_some() {
+        return Err("cannot combine --resume and --continue".into());
+    }
     let mut cmd = Command::new("agy");
-    for key in ["model", "resume", "mode", "effort", "log-file"] {
+    for key in ["model", "resume", "mode", "effort", "log-file", "project"] {
         if let Some(value) = m.get_one::<String>(key) {
             if value.trim().is_empty()
                 || value.starts_with('-')
@@ -131,6 +158,15 @@ fn launch(m: &clap::ArgMatches) -> Result<Output> {
             }
             cmd.arg(format!("--{key}={value}"));
         }
+    }
+    if m.get_flag("continue") {
+        cmd.arg("--continue");
+    }
+    if let Some(prompt) = m.get_one::<String>("prompt-interactive") {
+        if prompt.trim().is_empty() || prompt.contains('\0') {
+            return Err("invalid --prompt-interactive".into());
+        }
+        cmd.arg(format!("--prompt-interactive={prompt}"));
     }
     if m.get_flag("sandbox") {
         cmd.arg("--sandbox");
@@ -162,6 +198,9 @@ fn launch(m: &clap::ArgMatches) -> Result<Output> {
                     | "print"
                     | "prompt"
                     | "p"
+                    | "prompt-interactive"
+                    | "i"
+                    | "project"
                     | "help"
                     | "version"
                     | ""
