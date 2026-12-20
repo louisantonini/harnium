@@ -1,6 +1,6 @@
 """Submit to one of two ordinary terminals sharing a disposable Codex home."""
 
-MEMBERS = ["protocol.turn.start"]
+MEMBERS = ["protocol.turn.start", "session.thread.resume.loaded-settings"]
 
 import fcntl
 import json
@@ -82,6 +82,13 @@ with CodexFixture() as fixture:
                 assert owner.returncode == 0, owner.stderr
                 assert json.loads(owner.stdout)["result"]["holder_pids"] == [int(daemon)]
         marker = "TERMINAL_INPUT_PROBE"
+        read = fixture.run_cmd([binary, "codex", *trace, "app-server", "thread", "settings",
+                                "--socket", socket, "--thread", thread])
+        assert read.returncode == 0, read.stderr
+        settings = json.loads(read.stdout)["result"]
+        assert settings["thread_id"] == thread and settings["subscription"]["unsubscribed"], settings
+        assert settings["model"] == "gpt-5.4" and settings["model_provider"], settings
+        assert settings["approval_policy"] and settings["sandbox"], settings
         result = fixture.run_cmd([binary, "codex", *trace, "app-server", "turn", "start",
                                   "--socket", socket, "--thread", thread, marker])
         assert result.returncode == 0, result.stderr

@@ -163,10 +163,87 @@ pub const TURN_EVENTS_STREAM: Binding = Binding::new(
     response: Response::Stream(EVENT_SHAPE),
 });
 
-pub const BINDINGS: &[Binding] = &[TURN_EVENTS, TURN_EVENTS_STREAM];
+const SETTINGS: &str = "thread/settings";
+
+fn settings_args() -> Vec<Arg> {
+    vec![
+        option("socket", "PATH").required(true),
+        option("thread", "THREAD_ID").required(true),
+    ]
+}
+
+const THREAD_SETTINGS: Binding = Binding::new(
+    "session.thread.resume.loaded-settings",
+    "Read settings returned by a temporary subscription to a loaded thread, without overrides or turn history",
+    "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe · app-server-protocol/src/protocol/v2/thread.rs#ThreadResumeResponse",
+    &Implementation {
+        id: "daemon",
+        mechanism: crate::core::Mechanism::UnixSocket,
+        custom: false,
+        target: Target::Socket(SETTINGS),
+    },
+).bind(Contract {
+    path: "app-server thread settings",
+    args: settings_args,
+    effect: Effect::Observe,
+    response: Response::Json(Shape::Object(&[
+        ("thread_id", Shape::String),
+        ("model", Shape::String),
+        ("model_provider", Shape::String),
+        ("reasoning_effort", NULLABLE_STRING),
+        ("approval_policy", Shape::Any),
+        ("sandbox", Shape::Any),
+        ("cwd", Shape::String),
+        ("subscription", SUBSCRIPTION_SHAPE),
+    ])),
+});
+
+fn settings_thread(matches: &ArgMatches) -> Result<&str> {
+    let id = matches
+        .get_one::<String>("thread")
+        .ok_or("missing --thread")?;
+    Ok(validate_identifier("--thread", id)?)
+}
+
+fn settings(client: &mut DaemonClient, id: &str) -> Result<Output> {
+    read_loaded_thread_status(client, id)?;
+    let reply = client.request_raw(
+        "thread/resume",
+        Some(json!({"threadId": id, "excludeTurns": true})),
+    )?;
+    // Release our own subscription even when response validation fails.
+    let unsubscribed = best_effort_unsubscribe(client, id);
+    let actual = parse_thread_resume_id(&reply)?;
+    if actual != id {
+        return Err(EventsError::ThreadIdMismatch {
+            expected: id.to_owned(),
+            actual,
+        }
+        .into());
+    }
+    for field in ["model", "modelProvider", "cwd"] {
+        if !reply[field].is_string() {
+            return Err(format!("invalid thread/resume {field}").into());
+        }
+    }
+    if !reply["reasoningEffort"].is_null() && !reply["reasoningEffort"].is_string() {
+        return Err("invalid thread/resume reasoningEffort".into());
+    }
+    if reply["approvalPolicy"].is_null() || reply["sandbox"].is_null() {
+        return Err("missing thread/resume policy".into());
+    }
+    Ok(Output::Json(json!({
+        "thread_id": id, "model": reply["model"], "model_provider": reply["modelProvider"],
+        "reasoning_effort": reply["reasoningEffort"], "cwd": reply["cwd"],
+        "approval_policy": reply["approvalPolicy"], "sandbox": reply["sandbox"],
+        "subscription": subscription_json(unsubscribed),
+    })))
+}
+
+pub const BINDINGS: &[Binding] = &[TURN_EVENTS, TURN_EVENTS_STREAM, THREAD_SETTINGS];
 
 pub fn handles(selector: &str) -> bool {
-    selector == SELECTOR || selector == STREAM_SELECTOR
+    selector == SELECTOR || selector == STREAM_SELECTOR || selector == SETTINGS
 }
 
 /// Validated bounded observation parameters.
@@ -463,6 +540,10 @@ pub fn parse_stream_query(matches: &ArgMatches) -> std::result::Result<StreamQue
 }
 
 pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+    if selector == SETTINGS {
+        settings_thread(matches)?;
+        return Ok(());
+    }
     if selector == SELECTOR {
         let _ = parse_query(matches)?;
         Ok(())
@@ -698,6 +779,9 @@ pub(crate) fn daemon_info_json(client: &DaemonClient) -> Value {
 }
 
 pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+    if selector == SETTINGS {
+        return settings(client, settings_thread(matches)?);
+    }
     if selector == SELECTOR {
         let query = parse_query(matches)?;
         let observed = observe_turn_events(client, &query)?;

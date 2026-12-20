@@ -1187,6 +1187,10 @@
     "source": "app-server client->server thread/resume · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadResume",
     "description": "Resume a thread on this connection by ID, path or supplied history and return thread settings. Use excludeTurns to omit turns from the response."
   },
+  "session.thread.resume.loaded-settings": {
+    "source": "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe · app-server-protocol/src/protocol/v2/thread.rs#ThreadResumeResponse",
+    "description": "Read settings returned by a temporary subscription to a loaded thread, without overrides or turn history"
+  },
   "session.thread.revert": {
     "source": "app-server client->server thread/revert · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRevert",
     "description": "Revert a thread's history to exclude a specified turn and all subsequent turns"
