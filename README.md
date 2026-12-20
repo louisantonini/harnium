@@ -39,6 +39,8 @@ A binding exposes an operation or a command parameter. Its ID is scoped to the h
 
 An interface can support multiple access mechanisms. Distinct interfaces can share a mechanism.
 
+The `encode` effect writes a native request to stdout. The caller routes it to the target connection and matches the response by request ID. A successful write establishes encoding only.
+
 ## Session access
 
 - Discovery identifies a running instance or a saved session.

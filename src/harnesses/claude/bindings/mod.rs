@@ -8,6 +8,7 @@ pub mod launch;
 pub mod mcp;
 pub mod plugins;
 pub mod print;
+pub mod query;
 pub mod session;
 pub mod settings;
 pub mod steer;

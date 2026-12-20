@@ -5,22 +5,42 @@ use std::process::{Command, Stdio};
 
 pub const REVISION: &str = env!("CLAUDE_SDK_REVISION");
 
-fn invoke(root: &str, action: &str, request: &Value) -> Result<Value> {
+fn command(root: &str, action: &str, request: &Value) -> Result<Command> {
     let root = Path::new(root).canonicalize()?;
-    let result = Command::new("node")
-        .env_remove("NODE_OPTIONS")
+    let mut cmd = Command::new("node");
+    cmd.env_remove("NODE_OPTIONS")
         .env_remove("NODE_PATH")
         .args([
             "--input-type=module",
             "--eval",
-            include_str!("session.mjs"),
+            concat!(include_str!("query.mjs"), "\n", include_str!("session.mjs")),
             "--",
         ])
         .arg(root)
         .arg(action)
         .arg(request.to_string())
         .arg(REVISION)
-        .arg(env!("CLAUDE_SDK_SHA256"))
+        .arg(env!("CLAUDE_SDK_SHA256"));
+    Ok(cmd)
+}
+
+pub fn query(args: &clap::ArgMatches) -> Result<Output> {
+    let (root, dir) = parse_sdk_project(args)?;
+    let settings = args
+        .get_one::<String>("apply-flag-settings")
+        .map(|raw| super::super::bindings::query::settings(raw))
+        .transpose()?;
+    let request = json!({
+        "dir":dir,
+        "projectSettings":args.get_flag("project-settings"),
+        "settings":settings,
+        "reload":args.get_flag("reload-skills"),
+    });
+    Ok(Output::Exec(command(root, "query", &request)?))
+}
+
+fn invoke(root: &str, action: &str, request: &Value) -> Result<Value> {
+    let result = command(root, action, request)?
         .stdin(Stdio::null())
         .output()?;
     if !result.status.success() {

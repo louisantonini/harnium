@@ -36,7 +36,10 @@ pub const INTERFACES: &[Interface] = &[
     Interface::new(
         "stream-json",
         Revision::ExactCli(TARGET),
-        &[&[bindings::conversation::quota::BINDING]],
+        &[
+            &[bindings::conversation::quota::BINDING],
+            bindings::query::STREAM,
+        ],
     ),
     Interface::new(
         "runtime",
@@ -64,7 +67,7 @@ pub const INTERFACES: &[Interface] = &[
     Interface::new(
         "sdk",
         Revision::Package(interfaces::sdk::REVISION),
-        &[session::BINDINGS],
+        &[session::BINDINGS, bindings::query::SDK],
     ),
     Interface::new(
         "transcript",

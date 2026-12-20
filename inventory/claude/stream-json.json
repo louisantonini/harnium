@@ -1,4 +1,8 @@
 {
+  "apply_flag_settings": {
+    "source": "claude -p --input-format stream-json --output-format stream-json (apply_flag_settings)",
+    "description": "Merge settings on the active stream-json control connection"
+  },
   "reload_skills": {
     "source": "claude -p --input-format stream-json --output-format stream-json (reload_skills)",
     "description": "Reload skills from disk on the active stream-json control connection and return the refreshed skill list"

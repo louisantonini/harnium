@@ -10,6 +10,7 @@ pub enum Effect {
     Edit,
     Submit,
     Queue,
+    Encode,
     Observe,
     Intercept,
 }
@@ -60,6 +61,7 @@ impl Contract {
             Effect::Edit => "edit",
             Effect::Submit => "submit",
             Effect::Queue => "queue",
+            Effect::Encode => "encode",
             Effect::Observe => "observe",
             Effect::Intercept => "intercept",
             Effect::Read => "read",

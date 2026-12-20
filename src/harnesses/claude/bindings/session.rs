@@ -116,7 +116,7 @@ const SESSION_MESSAGE: Shape = Shape::Object(&[
     ("parent_tool_use_id", Shape::Nullable(&Shape::String)),
     ("parent_agent_id", Shape::Nullable(&Shape::String)),
 ]);
-const fn sdk_impl(handle: fn(&clap::ArgMatches) -> Result<Output>) -> Implementation {
+pub(super) const fn sdk_impl(handle: fn(&clap::ArgMatches) -> Result<Output>) -> Implementation {
     Implementation {
         id: "sdk",
         mechanism: crate::core::Mechanism::Library,
@@ -133,7 +133,7 @@ const SDK_SUBAGENTS: &Implementation =
 const SDK_SUBAGENT_MESSAGES: &Implementation =
     &sdk_impl(crate::harnesses::claude::interfaces::sdk::subagent_messages);
 
-fn sdk_inputs() -> Vec<clap::Arg> {
+pub(super) fn sdk_inputs() -> Vec<clap::Arg> {
     vec![
         option("sdk", "PACKAGE_DIR").required(true),
         option("project", "DIR").required(true),
