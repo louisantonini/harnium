@@ -62,6 +62,51 @@ pub const DISCOVER: Binding = Binding::new(
     DISCOVER_SHAPE,
 ));
 
+pub const PEER_FEATURES: Binding = Binding::new(
+    "session.peer.features",
+    "Read advertised peer protocol and features for one live registry instance",
+    "<CLAUDE_CONFIG_DIR>/sessions/*.json · peerProtocol, peerFeatures",
+    &Implementation {
+        id: "sessions-registry",
+        mechanism: crate::core::Mechanism::Filesystem,
+        custom: false,
+        target: Target::Global(peer_features),
+    },
+)
+.bind(Contract::read(
+    "registry session peer-features",
+    || vec![option("instance", "ID").required(true)],
+    Shape::Object(&[
+        ("id", Shape::String),
+        ("protocol", Shape::Nullable(&Shape::Integer)),
+        ("features", Shape::Nullable(&Shape::Array(&Shape::String))),
+    ]),
+));
+
+fn peer_features(args: &[String]) -> Result<Output> {
+    let id = match args {
+        [key, value] if key == "--instance" => value.as_str(),
+        [arg] => arg
+            .strip_prefix("--instance=")
+            .ok_or("expected --instance ID")?,
+        _ => return Err("expected --instance ID".into()),
+    };
+    let (sessions, _) = scan_registry(
+        &resolve_sessions_dir()?,
+        None,
+        None,
+        current_uid(),
+        query_live_process,
+    )?;
+    let row = sessions
+        .into_iter()
+        .find(|row| row.id == id)
+        .ok_or("no matching live registry instance")?;
+    Ok(Output::Json(
+        json!({"id":row.id,"protocol":row.peer_protocol,"features":row.peer_features}),
+    ))
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 struct DiscoverArgs {
     project: Option<String>,
@@ -302,6 +347,8 @@ struct DiscoveredSession {
     entrypoint: Option<String>,
     started_at: Option<i64>,
     updated_at: Option<i64>,
+    peer_protocol: Option<u64>,
+    peer_features: Option<Vec<String>>,
     attachment_available: bool,
     attachment_reason: Option<&'static str>,
     attachment_socket: Option<String>,
@@ -337,8 +384,34 @@ fn discover_in_dir(
     project_filter: Option<&Path>,
     socket_target: Option<&SocketTarget>,
     expected_uid: u32,
-    mut probe_process: impl FnMut(u64) -> Option<ProcessIdentity>,
+    probe_process: impl FnMut(u64) -> Option<ProcessIdentity>,
 ) -> Result<Value> {
+    let (sessions, skipped) = scan_registry(
+        sessions_dir,
+        project_filter,
+        socket_target,
+        expected_uid,
+        probe_process,
+    )?;
+    Ok(json!({
+        "project": project_filter.map(|p| p.to_string_lossy().into_owned()),
+        "sessions": sessions.iter().map(DiscoveredSession::to_json).collect::<Vec<_>>(),
+        "skipped": {
+            "stale": skipped.stale,
+            "invalid": skipped.invalid,
+            "other_project": skipped.other_project,
+            "other_kind": skipped.other_kind,
+        }
+    }))
+}
+
+fn scan_registry(
+    sessions_dir: &Path,
+    project_filter: Option<&Path>,
+    socket_target: Option<&SocketTarget>,
+    expected_uid: u32,
+    mut probe_process: impl FnMut(u64) -> Option<ProcessIdentity>,
+) -> Result<(Vec<DiscoveredSession>, Skipped)> {
     let mut skipped = Skipped::default();
     let mut sessions = Vec::new();
 
@@ -502,6 +575,11 @@ fn discover_in_dir(
                 entrypoint: safe_token(record.get("entrypoint")),
                 started_at: record.get("startedAt").and_then(Value::as_i64),
                 updated_at: record.get("updatedAt").and_then(Value::as_i64),
+                peer_protocol: record.get("peerProtocol").and_then(Value::as_u64),
+                peer_features: record
+                    .get("peerFeatures")
+                    .and_then(Value::as_array)
+                    .and_then(|items| items.iter().map(|item| safe_token(Some(item))).collect()),
                 attachment_available,
                 attachment_reason,
                 attachment_socket,
@@ -516,16 +594,7 @@ fn discover_in_dir(
             .then_with(|| a.session_id.cmp(&b.session_id))
     });
 
-    Ok(json!({
-        "project": project_filter.map(|p| p.to_string_lossy().into_owned()),
-        "sessions": sessions.iter().map(DiscoveredSession::to_json).collect::<Vec<_>>(),
-        "skipped": {
-            "stale": skipped.stale,
-            "invalid": skipped.invalid,
-            "other_project": skipped.other_project,
-            "other_kind": skipped.other_kind,
-        }
-    }))
+    Ok((sessions, skipped))
 }
 
 fn handle(args: &[String]) -> Result<Output> {

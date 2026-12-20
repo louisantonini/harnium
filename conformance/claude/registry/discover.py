@@ -1,6 +1,6 @@
 """Focused isolated Claude integration test for interactive session discovery."""
 
-MEMBERS = ['session.discover']
+MEMBERS = ['session.discover', 'session.peer.features']
 
 import errno
 import fcntl
@@ -242,6 +242,11 @@ def run_test(home: Path, port: int) -> None:
 
         record = json.loads((config / "sessions" / f"{plain_proc.pid}.json").read_text())
         assert record["peerProtocol"] == 1 and "notify_idle" in record["peerFeatures"]
+        peer = invoke("registry", "session", "peer-features", "--instance", found_plain["id"])
+        assert peer.returncode == 0, peer.stderr
+        assert json.loads(peer.stdout)["result"] == {
+            "id": found_plain["id"], "protocol": record["peerProtocol"], "features": record["peerFeatures"]
+        }
         SessionMessages.peer = record["name"]
         assert SessionMessages.peer and record["sessionId"] == sid
         with subprocess.Popen(["claude", "-p", "--allowedTools", "SendMessage", "--", "sender-fixture"],
@@ -313,6 +318,9 @@ def run_test(home: Path, port: int) -> None:
         assert {s["session_id"] for s in both} == {sid}
         assert len({s["id"] for s in both}) == 2
 
+        observed = invoke("transcript", "message", "origin", "--file", str(transcript))
+        assert observed.returncode == 0 and any(row["origin_kind"] == "peer" for row in json.loads(observed.stdout)["result"]["entries"])
+
         # A non-interactive writer can resume the same UUID while both terminals are idle.
         with subprocess.Popen(
             ["claude", "--resume", sid, "-p", "--output-format", "json", "overlapping-writer"],
@@ -350,6 +358,8 @@ def run_test(home: Path, port: int) -> None:
 
     # After exit, stale <pid>.json files remain in sessions/ and must be filtered out as stale,
     # and the dead inspector socket must fail closed.
+    stale = invoke("registry", "session", "peer-features", "--instance", found_plain["id"])
+    assert stale.returncode != 0 and not stale.stdout
     after = invoke("registry", "session", "discover", "--project", str(proj_a))
     assert after.returncode == 0, after.stderr
     after_res = json.loads(after.stdout)["result"]

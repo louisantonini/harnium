@@ -50,13 +50,21 @@ pub const INTERFACES: &[Interface] = &[
     Interface::new(
         "registry",
         Revision::Unchecked,
-        &[&[bindings::discover::DISCOVER]],
+        &[&[
+            bindings::discover::DISCOVER,
+            bindings::discover::PEER_FEATURES,
+        ]],
     ),
     Interface::new("config", Revision::Unchecked, &[bindings::mcp::BINDINGS]),
     Interface::new(
         "sdk",
         Revision::Package(interfaces::sdk::REVISION),
         &[session::BINDINGS],
+    ),
+    Interface::new(
+        "transcript",
+        Revision::ExactCli(TARGET),
+        &[bindings::transcript::BINDINGS],
     ),
 ];
 
