@@ -1,87 +1,50 @@
-"""Report non-TUI operations from each adapter's inventory and scope exceptions."""
+"""List non-TUI inventory members and corresponding runtime bindings."""
 import argparse
 import json
 from pathlib import Path
-import subprocess
-import os
-import tempfile
 
-ROOT = Path(__file__).resolve().parents[1]
+from inventory import INVENTORY, ROOT, load, report, validate
 
 
-def report(binary, harness):
-    with tempfile.TemporaryDirectory() as home:
-        env = dict(PATH=os.environ["PATH"], HOME=home, CLAUDE_CONFIG_DIR=home,
-                   CODEX_HOME=home, XDG_CONFIG_HOME=home, DISABLE_AUTOUPDATER="1",
-                   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1", ANTHROPIC_BASE_URL="http://127.0.0.1:1")
-        raw = subprocess.check_output([binary, harness, "capabilities"], cwd=home, env=env,
-                                      stdin=subprocess.DEVNULL, timeout=20)
-    result = json.loads(raw)["result"]
-    if result["harness"] != harness:
-        raise ValueError(f"Expected {harness} report")
-    return result
-
-
-def select(caps, rules):
-    ref = caps["reference"]
-    excluded, retained = rules["interface_only"], rules["runtime"]
-    for exceptions, interactive in ((excluded, False), (retained, True)):
-        for name, reason in exceptions.items():
-            if name not in ref or name.startswith("interactive.") != interactive or not reason.strip():
-                raise ValueError(f"Invalid surface exception for {name}")
-
+def select(members, reference):
     included, omitted = {}, {}
-    checks = {}
-    for check in caps.get("hook_checks", []):
-        owner = ref[caps["commands"][check["command"]]]
-        binding = owner["implementation"]
-        if not binding or binding["id"] != check["implementation"]:
-            raise ValueError(f"Unknown hook implementation for {check['event']}")
-        checks.setdefault("hook." + check["event"], []).append(dict(binding, verified=check["verified"]))
-    for key, entry in ref.items():
-        if key in excluded or (key.startswith("interactive.") and key not in retained):
-            omitted[key] = excluded.get(key, "Interactive interface")
+    for key, entry in members.items():
+        interactive = key.startswith("interactive.")
+        if "runtime" in entry and not interactive or "interface_only" in entry and interactive:
+            raise ValueError(f"invalid surface exception for {key}")
+        if "interface_only" in entry or (interactive and "runtime" not in entry):
+            omitted[key] = entry.get("interface_only", "Interactive interface")
             continue
-        routes = [entry["implementation"]] if entry["implementation"] else checks.get(key, [])
-        included[key] = dict(namespace=entry["namespace"], group=entry["group"], source=entry["source"],
-                             command=entry.get("command"), implemented=bool(routes),
-                             verified=caps["version_match"] and any(r["verified"] for r in routes),
-                             access=sorted({r["access"] for r in routes}))
-        if key in retained:
-            included[key]["reason"] = retained[key]
-
+        included[key] = dict(entry, implemented=key in reference, command=reference.get(key, {}).get("command"))
     counts = dict(known=len(included), excluded=len(omitted),
-                  implemented=sum(v["implemented"] for v in included.values()),
-                  verified=sum(v["verified"] for v in included.values()))
-    return dict(reference_version=caps["reference_version"], installed_version=caps["installed_version"],
-                counts_provisional=caps["counts_provisional"], counts=counts,
-                operations=included, excluded=omitted)
+                  implemented=sum(v["implemented"] for v in included.values()))
+    return dict(counts=counts, members=included, excluded=omitted)
 
 
 def main():
-    rules = {p.parent.name: p for p in (ROOT / "src/harnesses").glob("*/surface.json")}
     parser = argparse.ArgumentParser(description=__doc__)
+    harnesses = sorted(p.name for p in INVENTORY.iterdir() if p.is_dir())
     parser.add_argument("binary", nargs="?", type=Path, default=ROOT / "target/debug/harnctl")
-    parser.add_argument("--harness", choices=sorted(rules), action="append")
+    parser.add_argument("--harness", choices=harnesses, action="append")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     results = {}
-    for name in args.harness or sorted(rules):
-        try:
-            caps = report(args.binary.resolve(), name)
-            results[name] = select(caps, json.loads(rules[name].read_text()))
-        except (OSError, KeyError, ValueError, subprocess.SubprocessError) as error:
-            parser.error(f"{name} surface failed for {error}")
+    for name in args.harness or harnesses:
+        target, members = load(name)
+        caps = report(args.binary.resolve(), name)
+        validate(target, members, caps)
+        results[name] = dict(target=target, installed=caps["installed_version"],
+                             **select(members, caps["reference"]))
     if args.json:
         print(json.dumps(results, indent=2))
         return
-    print("Harness    Reference   Installed   Known   Implemented   Verified   Excluded")
+    print("Harness    Reference   Installed   Known   Implemented   Excluded")
     for name, result in results.items():
         c = result["counts"]
-        print(f"{name:10} {result['reference_version']:11} {result['installed_version']:11}"
-              f" {c['known']:5} {c['implemented']:13} {c['verified']:10} {c['excluded']:10}")
-    if any(v["counts_provisional"] for v in results.values()):
-        print("Provisional inventory. Verification applies within recorded scopes.")
+        print(f"{name:10} {result['target']['revision']:11} {result['installed']:11}"
+              f" {c['known']:5} {c['implemented']:13} {c['excluded']:10}")
+    if any(not entry["target"]["complete"] for entry in results.values()):
+        print("Provisional inventory.")
 
 
 if __name__ == "__main__":

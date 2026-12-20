@@ -9,7 +9,8 @@
   },
   "config.settings.alt-screen-mode": {
     "source": "agy 1.5.31 arm64 · types.CliSetting@0xdf161a8, model.settingFields.func1@0x442e8b4",
-    "description": "Configure alternate screen vs native scrollback rendering mode (altScreenMode) in settings.json"
+    "description": "Configure alternate screen vs native scrollback rendering mode (altScreenMode) in settings.json",
+    "interface_only": "Terminal rendering"
   },
   "config.settings.artifact-review-policy": {
     "source": "agy 1.5.31 arm64 · types.CliSetting@0xdf161a8, model.remoteSettingFields@0x43b4c04, store.(*Manager).SetArtifactReviewPolicy",
@@ -17,11 +18,13 @@
   },
   "config.settings.copy-on-select": {
     "source": "agy 1.5.31 arm64 · types.CliSetting@0xdf161a8, model.appendExternalSettingFields@0x43d41c4",
-    "description": "Toggle automatic clipboard copy on text selection (copyOnSelect) in settings.json"
+    "description": "Toggle automatic clipboard copy on text selection (copyOnSelect) in settings.json",
+    "interface_only": "Selection clipboard behaviour"
   },
   "config.settings.history-size": {
     "source": "agy 1.5.31 arm64 · types.CliSetting@0xdf161a8, types.ParseSettingsFields@0xfb33e4",
-    "description": "Configure saved input history limit (historySize) in settings.json"
+    "description": "Configure saved input history limit (historySize) in settings.json",
+    "interface_only": "Composer input history"
   },
   "config.settings.model": {
     "source": "agy 1.5.31 arm64 · types.CliSetting@0xdf161a8, store.(*Manager).SetDefaultModel",
@@ -33,7 +36,8 @@
   },
   "config.settings.picker-grouping": {
     "source": "agy 1.5.31 arm64 · types.CliSetting@0xdf161a8, model.settingFields.func1@0x442efe0",
-    "description": "Configure conversation picker workspace grouping vs flat list (pickerGrouping) in settings.json"
+    "description": "Configure conversation picker workspace grouping vs flat list (pickerGrouping) in settings.json",
+    "interface_only": "Picker layout"
   },
   "config.settings.queued-messages": {
     "source": "agy 1.5.31 arm64 · types.CliSetting@0xdf161a8, model.settingFields.func1@0x442f480",
@@ -49,11 +53,13 @@
   },
   "config.settings.usage-indicators": {
     "source": "agy 1.5.31 arm64 · types.CliSetting@0xdf161a8, model.usageIndicatorsField@0x43d5c10, store.(*Manager).applySettingsSideEffects@0x3fdcbe0",
-    "description": "Configure prompt/status-line usage indicators (usageIndicators: context, quota, reset) in settings.json"
+    "description": "Configure prompt/status-line usage indicators (usageIndicators: context, quota, reset) in settings.json",
+    "interface_only": "Status display"
   },
   "config.settings.verbosity": {
     "source": "agy 1.5.31 arm64 · types.CliSetting@0xdf161a8, model.settingFields.func1@0x442e414",
-    "description": "Configure TUI tool/thought output verbosity level (verbosity) in settings.json"
+    "description": "Configure TUI tool/thought output verbosity level (verbosity) in settings.json",
+    "interface_only": "Transcript rendering"
   },
   "config.statusline.command": {
     "source": "third_party/jetski/cli/types/settings.go#StatusLineConfig; third_party/jetski/cli/store/statusline_runner.go#StatusLineRunner.run",

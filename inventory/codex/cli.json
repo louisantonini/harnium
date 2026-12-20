@@ -149,7 +149,8 @@
   },
   "launch.control.no_alt_screen": {
     "source": "tui/src/cli.rs#Cli::no_alt_screen, cli/src/main.rs#AgentsCommand::no_alt_screen",
-    "description": "Run the interactive TUI in inline mode without alternate screen via `--no-alt-screen` (interactive and `agents`)"
+    "description": "Run the interactive TUI in inline mode without alternate screen via `--no-alt-screen` (interactive and `agents`)",
+    "interface_only": "TUI alternate-screen vs inline terminal viewport mode only"
   },
   "launch.control.no_daemon": {
     "source": "tui/src/cli.rs#Cli::no_daemon, cli/src/main.rs#AgentsCommand::no_daemon, cli/src/remote_control_cmd.rs#RemoteControlCommand::no_daemon",

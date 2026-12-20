@@ -1,8 +1,10 @@
-"""Check Claude Code capabilities JSON against a local @anthropic-ai/claude-agent-sdk .tgz."""
+"""Check Claude Code inventory against a local @anthropic-ai/claude-agent-sdk .tgz."""
 import json
 import re
 import sys
 import tarfile
+
+from inventory import load
 
 
 EXCLUDED_FUNCTIONS = {
@@ -134,24 +136,22 @@ def report_diff(label, expected, actual, note=None, stale_excluded=()):
 
 def main():
     if len(sys.argv) != 2 or sys.argv[1] in ("-h", "--help"):
-        raise SystemExit(f"usage: {sys.argv[0]} <sdk.tgz> < capabilities.json")
+        raise SystemExit(f"usage: {sys.argv[0]} <sdk.tgz>")
 
-    caps = json.load(sys.stdin)
-    caps = caps.get("result", caps)
+    target, reference = load("claude")
     with tarfile.open(sys.argv[1], "r:*") as tar:
         manifest = json.loads(read_member(tar, "package/manifest.json"))
         dts = strip_comments(read_member(tar, "package/sdk.d.ts"))
 
     ok = True
     sdk_version = manifest.get("version")
-    ref_version = caps.get("reference_version")
+    ref_version = target["revision"]
     if sdk_version == ref_version:
         print(f"ok: version ({sdk_version})")
     else:
         print(f"mismatch: version (manifest={sdk_version!r}, reference_version={ref_version!r})")
         ok = False
 
-    reference = caps.get("reference", {})
     ref_hooks = {k.removeprefix("hook.") for k in reference if k.startswith("hook.")}
     ref_methods = {
         m

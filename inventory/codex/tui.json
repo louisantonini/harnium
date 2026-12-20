@@ -5,11 +5,13 @@
   },
   "interactive.command.app": {
     "source": "tui/src/slash_command.rs#SlashCommand::App",
-    "description": "Continue the current session in the Codex Desktop app (macOS and Windows only)"
+    "description": "Continue the current session in the Codex Desktop app (macOS and Windows only)",
+    "runtime": "Continues a session in the desktop app"
   },
   "interactive.command.approve": {
     "source": "tui/src/slash_command.rs#SlashCommand::AutoReview",
-    "description": "Approve one retry of a recent auto-review denial"
+    "description": "Approve one retry of a recent auto-review denial",
+    "runtime": "Authorizes one retry after a review denial"
   },
   "interactive.command.apps": {
     "source": "tui/src/slash_command.rs#SlashCommand::Apps, tui/src/bottom_pane/slash_commands.rs#builtins_for_input",
@@ -17,15 +19,18 @@
   },
   "interactive.command.archive": {
     "source": "tui/src/slash_command.rs#SlashCommand::Archive, tui/src/chatwidget/slash_dispatch.rs#dispatch_command_from_source",
-    "description": "Archive the current session or active side conversation with confirmation"
+    "description": "Archive the current session or active side conversation with confirmation",
+    "runtime": "Archives the active session or side conversation"
   },
   "interactive.command.cd": {
     "source": "tui/src/slash_command.rs#SlashCommand::Cd, tui/src/chatwidget/slash_dispatch.rs#dispatch_prepared_command_with_args",
-    "description": "Change the working directory of the current session"
+    "description": "Change the working directory of the current session",
+    "runtime": "Changes the working directory for the session"
   },
   "interactive.command.clear": {
     "source": "tui/src/slash_command.rs#SlashCommand::Clear, tui/src/chatwidget/slash_dispatch.rs#dispatch_command_from_source",
-    "description": "Clear the terminal and start a new chat session"
+    "description": "Clear the terminal and start a new chat session",
+    "runtime": "Starts a fresh chat and resets local history"
   },
   "interactive.command.compact": {
     "source": "tui/src/slash_command.rs#SlashCommand::Compact",
@@ -45,7 +50,8 @@
   },
   "interactive.command.daybreak": {
     "source": "tui/src/slash_command.rs#SlashCommand::Daybreak, tui/src/chatwidget/slash_dispatch.rs#dispatch_command_from_source",
-    "description": "Toggle Daybreak mode (conditional on Feature::CliDaybreak and eligible OpenAI account/model catalog)"
+    "description": "Toggle Daybreak mode (conditional on Feature::CliDaybreak and eligible OpenAI account/model catalog)",
+    "runtime": "Changes the active session mode"
   },
   "interactive.command.debug-config": {
     "source": "tui/src/slash_command.rs#SlashCommand::DebugConfig",
@@ -57,7 +63,8 @@
   },
   "interactive.command.delete": {
     "source": "tui/src/slash_command.rs#SlashCommand::Delete",
-    "description": "Permanently delete the current session, subagents, and saved side chats with confirmation"
+    "description": "Permanently delete the current session, subagents, and saved side chats with confirmation",
+    "runtime": "Deletes a conversation and its dependent sessions"
   },
   "interactive.command.diff": {
     "source": "tui/src/slash_command.rs#SlashCommand::Diff",
@@ -73,7 +80,8 @@
   },
   "interactive.command.export": {
     "source": "tui/src/slash_command.rs#SlashCommand::Export, tui/src/chatwidget/slash_dispatch.rs#dispatch_prepared_command_with_args",
-    "description": "Export the conversation transcript as Markdown to a file or clipboard"
+    "description": "Export the conversation transcript as Markdown to a file or clipboard",
+    "runtime": "Writes a transcript to disk"
   },
   "interactive.command.feedback": {
     "source": "tui/src/slash_command.rs#SlashCommand::Feedback",
@@ -81,11 +89,13 @@
   },
   "interactive.command.fork": {
     "source": "tui/src/slash_command.rs#SlashCommand::Fork",
-    "description": "Fork the current chat, optionally selecting a managed worktree checkout"
+    "description": "Fork the current chat, optionally selecting a managed worktree checkout",
+    "runtime": "Branches the current conversation"
   },
   "interactive.command.goal": {
     "source": "tui/src/slash_command.rs#SlashCommand::Goal, tui/src/bottom_pane/slash_commands.rs#builtin_command_name",
-    "description": "Set, view, edit, pause, resume, or clear the thread goal (alias /go...al; conditional on Feature::Goals)"
+    "description": "Set, view, edit, pause, resume, or clear the thread goal (alias /go...al; conditional on Feature::Goals)",
+    "runtime": "Changes a thread goal and its execution state"
   },
   "interactive.command.hooks": {
     "source": "tui/src/slash_command.rs#SlashCommand::Hooks",
@@ -93,15 +103,18 @@
   },
   "interactive.command.ide": {
     "source": "tui/src/slash_command.rs#SlashCommand::Ide",
-    "description": "Configure IDE context integration (selection and open files)"
+    "description": "Configure IDE context integration (selection and open files)",
+    "runtime": "Controls IDE context collection"
   },
   "interactive.command.import": {
     "source": "tui/src/slash_command.rs#SlashCommand::Import",
-    "description": "Import setup, project configuration, and recent chats from Claude Code"
+    "description": "Import setup, project configuration, and recent chats from Claude Code",
+    "runtime": "Imports settings and conversations"
   },
   "interactive.command.init": {
     "source": "tui/src/slash_command.rs#SlashCommand::Init",
-    "description": "Submit the built-in prompt to create an AGENTS.md file"
+    "description": "Submit the built-in prompt to create an AGENTS.md file",
+    "runtime": "Requests creation of repository instructions"
   },
   "interactive.command.keymap": {
     "source": "tui/src/slash_command.rs#SlashCommand::Keymap, tui/src/chatwidget/slash_dispatch.rs#dispatch_prepared_command_with_args",
@@ -109,15 +122,18 @@
   },
   "interactive.command.logout": {
     "source": "tui/src/slash_command.rs#SlashCommand::Logout",
-    "description": "Log out of Codex from the TUI"
+    "description": "Log out of Codex from the TUI",
+    "runtime": "Ends authentication from the current client"
   },
   "interactive.command.mcp": {
     "source": "tui/src/slash_command.rs#SlashCommand::Mcp, tui/src/slash_command_settings.rs#for_command",
-    "description": "List MCP servers and tools (/mcp [verbose]) or start MCP OAuth login (/mcp login <name> [--environment <id>])"
+    "description": "List MCP servers and tools (/mcp [verbose]) or start MCP OAuth login (/mcp login <name> [--environment <id>])",
+    "runtime": "Supports server login from the current session"
   },
   "interactive.command.memories": {
     "source": "tui/src/slash_command.rs#SlashCommand::Memories",
-    "description": "Configure memory use and generation"
+    "description": "Configure memory use and generation",
+    "runtime": "Changes memory generation and use"
   },
   "interactive.command.mention": {
     "source": "tui/src/slash_command.rs#SlashCommand::Mention",
@@ -125,19 +141,23 @@
   },
   "interactive.command.model": {
     "source": "tui/src/slash_command.rs#SlashCommand::Model, tui/src/slash_command_settings.rs#for_command",
-    "description": "Select model, reasoning effort, and speed (/model [--reasoning] [--speed])"
+    "description": "Select model, reasoning effort, and speed (/model [--reasoning] [--speed])",
+    "runtime": "Changes the selected model and reasoning settings"
   },
   "interactive.command.new": {
     "source": "tui/src/slash_command.rs#SlashCommand::New",
-    "description": "Start a new chat session, optionally selecting a managed worktree checkout"
+    "description": "Start a new chat session, optionally selecting a managed worktree checkout",
+    "runtime": "Creates a chat with optional worktree selection"
   },
   "interactive.command.permissions": {
     "source": "tui/src/slash_command.rs#SlashCommand::Permissions, tui/src/slash_command_settings.rs#for_command",
-    "description": "Select sandbox and approval permissions (/permissions [--approval-policy] [--reviewer])"
+    "description": "Select sandbox and approval permissions (/permissions [--approval-policy] [--reviewer])",
+    "runtime": "Changes sandbox and approval policy"
   },
   "interactive.command.persistent": {
     "source": "tui/src/slash_command.rs#SlashCommand::Persistent, tui/src/bottom_pane/slash_commands.rs#builtins_for_input",
-    "description": "Enable persistent mode for the current thread (conditional on persistent mode availability)"
+    "description": "Enable persistent mode for the current thread (conditional on persistent mode availability)",
+    "runtime": "Enables persistent thread behavior"
   },
   "interactive.command.pets": {
     "source": "tui/src/slash_command.rs#SlashCommand::Pets, tui/src/chatwidget/slash_dispatch.rs#dispatch_prepared_command_with_args",
@@ -145,7 +165,8 @@
   },
   "interactive.command.plan": {
     "source": "tui/src/slash_command.rs#SlashCommand::Plan, tui/src/bottom_pane/slash_commands.rs#builtins_for_input",
-    "description": "Switch to Plan collaboration mode and optionally submit an inline prompt (conditional on collaboration modes enabled)"
+    "description": "Switch to Plan collaboration mode and optionally submit an inline prompt (conditional on collaboration modes enabled)",
+    "runtime": "Changes collaboration mode"
   },
   "interactive.command.plugins": {
     "source": "tui/src/slash_command.rs#SlashCommand::Plugins, tui/src/chatwidget/slash_dispatch.rs#dispatch_command_from_source",
@@ -165,7 +186,8 @@
   },
   "interactive.command.quit": {
     "source": "tui/src/slash_command.rs#SlashCommand::Quit, tui/src/slash_command.rs#SlashCommand::Exit",
-    "description": "Exit the interactive TUI immediately (aliases /quit, /exit)"
+    "description": "Exit the interactive TUI immediately (aliases /quit, /exit)",
+    "runtime": "Ends the current client process"
   },
   "interactive.command.raw": {
     "source": "tui/src/slash_command.rs#SlashCommand::Raw, tui/src/keymap/bindings.rs#global.toggle_raw_output",
@@ -173,11 +195,13 @@
   },
   "interactive.command.rc": {
     "source": "tui/src/slash_command.rs#SlashCommand::Rc",
-    "description": "Manage remote control for the local background server (alias /remote)"
+    "description": "Manage remote control for the local background server (alias /remote)",
+    "runtime": "Controls remote access for the local server"
   },
   "interactive.command.recap": {
     "source": "tui/src/slash_command.rs#SlashCommand::Recap",
-    "description": "Generate a recap summary of the current conversation"
+    "description": "Generate a recap summary of the current conversation",
+    "runtime": "Generates a conversation summary"
   },
   "interactive.command.rename": {
     "source": "tui/src/slash_command.rs#SlashCommand::Rename, tui/src/app_server_session.rs#ThreadSetNameParams",
@@ -185,7 +209,8 @@
   },
   "interactive.command.resume": {
     "source": "tui/src/slash_command.rs#SlashCommand::Resume, tui/src/keymap/bindings.rs#agents.resume",
-    "description": "Open the session resume picker or resume a saved chat by id or name"
+    "description": "Open the session resume picker or resume a saved chat by id or name",
+    "runtime": "Resumes a saved conversation"
   },
   "interactive.command.review": {
     "source": "tui/src/slash_command.rs#SlashCommand::Review, tui/src/app_server_session.rs#ReviewStartParams",
@@ -197,7 +222,8 @@
   },
   "interactive.command.service-tier": {
     "source": "tui/src/bottom_pane/slash_commands.rs#SlashCommandItem::ServiceTier, tui/src/keymap/bindings.rs#global.toggle_fast_mode",
-    "description": "Toggle a model-advertised service tier such as /fast (conditional on model service tiers and Feature::FastMode)"
+    "description": "Toggle a model-advertised service tier such as /fast (conditional on model service tiers and Feature::FastMode)",
+    "runtime": "Changes the current service tier"
   },
   "interactive.command.setup-default-sandbox": {
     "source": "tui/src/slash_command.rs#SlashCommand::ElevateSandbox, tui/src/chatwidget/slash_dispatch.rs#builtin_command_flags, tui/src/app/platform_actions.rs#WindowsSandboxSetupStartParams",
@@ -205,7 +231,8 @@
   },
   "interactive.command.side": {
     "source": "tui/src/slash_command.rs#SlashCommand::Side, tui/src/slash_command.rs#SlashCommand::Btw, tui/src/keymap/bindings.rs#global.toggle_side_conversation",
-    "description": "Start, open, or toggle a side conversation (aliases /side, /btw)"
+    "description": "Start, open, or toggle a side conversation (aliases /side, /btw)",
+    "runtime": "Creates a side conversation"
   },
   "interactive.command.skills": {
     "source": "tui/src/slash_command.rs#SlashCommand::Skills",
@@ -253,11 +280,13 @@
   },
   "interactive.command.voice": {
     "source": "tui/src/slash_command.rs#SlashCommand::Voice, tui/src/keymap/bindings.rs#chat.toggle_voice",
-    "description": "Start or stop a realtime voice conversation (/voice [stop]; conditional on realtime voice availability)"
+    "description": "Start or stop a realtime voice conversation (/voice [stop]; conditional on realtime voice availability)",
+    "runtime": "Starts or ends a realtime conversation"
   },
   "interactive.command.voice.mute": {
     "source": "tui/src/chatwidget/slash_dispatch.rs#dispatch_prepared_command_with_args, tui/src/keymap/bindings.rs#chat.toggle_voice_mute",
-    "description": "Mute or unmute the realtime voice microphone (/voice mute; conditional on realtime voice availability)"
+    "description": "Mute or unmute the realtime voice microphone (/voice mute; conditional on realtime voice availability)",
+    "runtime": "Controls microphone input"
   },
   "interactive.command.voice.settings": {
     "source": "tui/src/chatwidget/slash_dispatch.rs#dispatch_prepared_command_with_args",
@@ -269,7 +298,8 @@
   },
   "interactive.command.worktree": {
     "source": "tui/src/slash_command.rs#SlashCommand::Worktree, tui/src/bottom_pane/slash_commands.rs#builtins_for_input",
-    "description": "Start or continue a conversation in a new managed Git worktree (conditional on local worktree operations)"
+    "description": "Start or continue a conversation in a new managed Git worktree (conditional on local worktree operations)",
+    "runtime": "Starts or continues work in a managed worktree"
   },
   "interactive.input.file-mention": {
     "source": "tui/src/bottom_pane/chat_composer/popup_state.rs#ActivePopup::File, tui/src/bottom_pane/chat_composer/popup_state.rs#ActivePopup::MentionV2",
@@ -305,15 +335,18 @@
   },
   "interactive.key.agents.archive": {
     "source": "tui/src/keymap/bindings.rs#agents.archive",
-    "description": "Archive the selected task and its child agents from Command Center"
+    "description": "Archive the selected task and its child agents from Command Center",
+    "runtime": "Archives a selected session"
   },
   "interactive.key.agents.delete": {
     "source": "tui/src/keymap/bindings.rs#agents.delete",
-    "description": "Permanently delete the selected task and its child agents from Command Center"
+    "description": "Permanently delete the selected task and its child agents from Command Center",
+    "runtime": "Deletes a selected session"
   },
   "interactive.key.agents.fork": {
     "source": "tui/src/keymap/bindings.rs#agents.fork",
-    "description": "Fork the selected conversation from Command Center"
+    "description": "Fork the selected conversation from Command Center",
+    "runtime": "Forks a selected session"
   },
   "interactive.key.agents.hide": {
     "source": "tui/src/keymap/bindings.rs#agents.hide",
@@ -325,15 +358,18 @@
   },
   "interactive.key.agents.new-task": {
     "source": "tui/src/keymap/bindings.rs#agents.new_task",
-    "description": "Open a new session in the selected checkout from Command Center"
+    "description": "Open a new session in the selected checkout from Command Center",
+    "runtime": "Starts a task"
   },
   "interactive.key.agents.new-worktree": {
     "source": "tui/src/keymap/bindings.rs#agents.new_worktree",
-    "description": "Open a new session in a worktree from the project default branch in Command Center"
+    "description": "Open a new session in a worktree from the project default branch in Command Center",
+    "runtime": "Creates a managed worktree"
   },
   "interactive.key.agents.rename": {
     "source": "tui/src/keymap/bindings.rs#agents.rename",
-    "description": "Rename the selected task in Command Center"
+    "description": "Rename the selected task in Command Center",
+    "runtime": "Renames a selected thread"
   },
   "interactive.key.agents.search": {
     "source": "tui/src/keymap/bindings.rs#agents.search",
@@ -341,7 +377,8 @@
   },
   "interactive.key.agents.stop": {
     "source": "tui/src/keymap/bindings.rs#agents.stop",
-    "description": "Stop the selected running task from Command Center"
+    "description": "Stop the selected running task from Command Center",
+    "runtime": "Stops work in a selected thread"
   },
   "interactive.key.agents.toggle-grouping": {
     "source": "tui/src/keymap/bindings.rs#agents.toggle_grouping",
@@ -357,15 +394,18 @@
   },
   "interactive.key.approval.approve": {
     "source": "tui/src/keymap/bindings.rs#approval.approve, tui/src/keymap/bindings.rs#approval.approve_for_session, tui/src/keymap/bindings.rs#approval.approve_for_prefix",
-    "description": "Approve a pending request once, for the session, or for an exec-policy prefix"
+    "description": "Approve a pending request once, for the session, or for an exec-policy prefix",
+    "runtime": "Grants a pending approval"
   },
   "interactive.key.approval.cancel": {
     "source": "tui/src/keymap/bindings.rs#approval.cancel",
-    "description": "Cancel a pending elicitation request"
+    "description": "Cancel a pending elicitation request",
+    "runtime": "Cancels a pending approval"
   },
   "interactive.key.approval.deny": {
     "source": "tui/src/keymap/bindings.rs#approval.deny, tui/src/keymap/bindings.rs#approval.decline",
-    "description": "Deny a pending request or decline with corrective guidance"
+    "description": "Deny a pending request or decline with corrective guidance",
+    "runtime": "Denies a pending approval"
   },
   "interactive.key.approval.inspect": {
     "source": "tui/src/keymap/bindings.rs#approval.open_fullscreen, tui/src/keymap/bindings.rs#approval.open_thread",
@@ -373,11 +413,13 @@
   },
   "interactive.key.chat.backtrack": {
     "source": "tui/src/app_backtrack.rs#App::handle_backtrack_esc_key, tui/src/app_backtrack.rs#App::confirm_backtrack_from_main",
-    "description": "Prime backtrack with Esc, browse earlier user prompts in preview, and confirm with Enter to revert and edit"
+    "description": "Prime backtrack with Esc, browse earlier user prompts in preview, and confirm with Enter to revert and edit",
+    "runtime": "Rolls back conversation history"
   },
   "interactive.key.chat.collaboration-mode": {
     "source": "tui/src/chatwidget/interaction.rs#KeyCode::BackTab",
-    "description": "Cycle collaboration mode with Shift+Tab while idle (conditional on collaboration modes enabled)"
+    "description": "Cycle collaboration mode with Shift+Tab while idle (conditional on collaboration modes enabled)",
+    "runtime": "Changes collaboration mode during a session"
   },
   "interactive.key.chat.interrupt-turn": {
     "source": "tui/src/keymap/bindings.rs#chat.interrupt_turn, tui/src/app/thread_routing.rs#TurnInterruptParams",
@@ -389,7 +431,8 @@
   },
   "interactive.key.chat.permission-mode": {
     "source": "tui/src/keymap/bindings.rs#chat.previous_permission_mode, tui/src/keymap/bindings.rs#chat.next_permission_mode",
-    "description": "Switch to the previous or next available permission mode"
+    "description": "Switch to the previous or next available permission mode",
+    "runtime": "Changes runtime permission policy"
   },
   "interactive.key.chat.prompt-stack": {
     "source": "tui/src/keymap/bindings.rs#chat.edit_queued_message, tui/src/keymap/bindings.rs#chat.prompt_stack_back",
@@ -397,7 +440,8 @@
   },
   "interactive.key.chat.quit-shortcut": {
     "source": "tui/src/chatwidget/interaction.rs#ChatWidget::on_ctrl_c, tui/src/chatwidget/interaction.rs#ChatWidget::on_ctrl_d, tui/src/bottom_pane/footer.rs#FooterMode::QuitShortcutReminder",
-    "description": "Confirm exit via double-press Ctrl+C or Ctrl+D on an empty composer"
+    "description": "Confirm exit via double-press Ctrl+C or Ctrl+D on an empty composer",
+    "runtime": "Exits the client with a keyboard shortcut"
   },
   "interactive.key.chat.read-only-actions": {
     "source": "tui/src/app/input.rs#App::handle_key_event",
@@ -405,7 +449,8 @@
   },
   "interactive.key.chat.reasoning-effort": {
     "source": "tui/src/keymap/bindings.rs#chat.decrease_reasoning_effort, tui/src/keymap/bindings.rs#chat.increase_reasoning_effort",
-    "description": "Decrease or increase reasoning effort inline"
+    "description": "Decrease or increase reasoning effort inline",
+    "runtime": "Changes reasoning effort for future inference"
   },
   "interactive.key.chat.scroll": {
     "source": "tui/src/keymap/bindings.rs#chat.scroll_up, tui/src/keymap/bindings.rs#chat.scroll_down",
@@ -413,7 +458,8 @@
   },
   "interactive.key.chat.skip-question": {
     "source": "tui/src/keymap/bindings.rs#chat.skip_question",
-    "description": "Skip the focused pending question"
+    "description": "Skip the focused pending question",
+    "runtime": "Skips a pending question"
   },
   "interactive.key.chat.switch-subagent": {
     "source": "tui/src/multi_agents.rs#previous_agent_shortcut, tui/src/multi_agents.rs#next_agent_shortcut · tui/src/app/agent_navigation.rs#AgentNavigationState",
@@ -425,11 +471,13 @@
   },
   "interactive.key.composer.queue": {
     "source": "tui/src/keymap/bindings.rs#composer.queue",
-    "description": "Queue the current composer draft while a task is running"
+    "description": "Queue the current composer draft while a task is running",
+    "runtime": "Queues a draft for a future turn"
   },
   "interactive.key.composer.submit": {
     "source": "tui/src/keymap/bindings.rs#composer.submit",
-    "description": "Submit the current composer draft"
+    "description": "Submit the current composer draft",
+    "runtime": "Submits the current draft"
   },
   "interactive.key.composer.toggle-shortcuts": {
     "source": "tui/src/keymap/bindings.rs#composer.toggle_shortcuts, tui/src/bottom_pane/shortcut_overlay.rs#ShortcutView",
@@ -457,11 +505,13 @@
   },
   "interactive.key.global.change-host": {
     "source": "tui/src/keymap/bindings.rs#global.change_host",
-    "description": "Change the backend host where a new conversation runs (conditional on MultiBackend)"
+    "description": "Change the backend host where a new conversation runs (conditional on MultiBackend)",
+    "runtime": "Changes the active execution host"
   },
   "interactive.key.global.choose-cloud-environment": {
     "source": "tui/src/keymap/bindings.rs#global.choose_cloud_environment",
-    "description": "Choose a saved Codex Cloud environment"
+    "description": "Choose a saved Codex Cloud environment",
+    "runtime": "Selects the cloud execution environment"
   },
   "interactive.key.global.clear-terminal": {
     "source": "tui/src/keymap/bindings.rs#global.clear_terminal",
@@ -497,7 +547,8 @@
   },
   "interactive.key.global.suspend": {
     "source": "tui/src/tui/job_control.rs#SUSPEND_KEY",
-    "description": "Suspend the TUI via SIGTSTP and restore terminal modes on resume (Ctrl+Z; Unix controlling terminal only)"
+    "description": "Suspend the TUI via SIGTSTP and restore terminal modes on resume (Ctrl+Z; Unix controlling terminal only)",
+    "runtime": "Suspends the foreground process"
   },
   "interactive.key.list.accept": {
     "source": "tui/src/keymap/bindings.rs#list.accept",
@@ -577,6 +628,7 @@
   },
   "subagents.tui.sidebar": {
     "source": "tui/src/app/sidebar_subagents.rs#Overview · tui/src/multi_agents.rs#CollabHistoryCell",
-    "description": "Inspect the current session's subagent spawn tree, live statuses, and individual subagent transcripts in the TUI sidebar subagents panel or by following inline transcript links"
+    "description": "Inspect the current session's subagent spawn tree, live statuses, and individual subagent transcripts in the TUI sidebar subagents panel or by following inline transcript links",
+    "interface_only": "Purely TUI sidebar subagent tree display and inline transcript link navigation"
   }
 }

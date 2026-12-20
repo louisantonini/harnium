@@ -7,29 +7,17 @@ from surface import select
 
 
 class Surface(unittest.TestCase):
-    def setUp(self):
-        names = ["launch", "interactive.panel", "interactive.rename", "draft", "hook.SessionEnd"]
-        ref = {k: dict(namespace="cli", group="test", source=k, contract=None, implementation=None) for k in names}
-        ref["launch"]["implementation"] = dict(id="cli", access="global", available=True, verified=True)
-        self.caps = dict(reference=ref, commands={"launch": "launch"}, reference_version="1",
-                         installed_version="1", version_match=True, counts_provisional=True,
-                         hook_checks=[dict(event="SessionEnd", command="launch", implementation="cli", verified=True)])
-        self.rules = dict(interface_only={"draft": "Composer state"},
-                          runtime={"interactive.rename": "Changes saved title"})
+    def test_selects_runtime_effects_without_assuming_implementation(self):
+        members = {"launch": {}, "interactive.panel": {}, "interactive.rename": {"runtime": "Changes saved title"},
+                   "draft": {"interface_only": "Composer state"}, "hook.SessionEnd": {}}
+        result = select(members, {"launch": {"command": "cli launch"}})
+        self.assertEqual(result["counts"], dict(known=3, implemented=1, excluded=2))
+        self.assertEqual(set(result["excluded"]), {"draft", "interactive.panel"})
+        self.assertFalse(result["members"]["interactive.rename"]["implemented"])
 
-    def test_selects_independent_effects_and_counts_hook_evidence_once(self):
-        r = select(self.caps, self.rules)
-        self.assertEqual(r["counts"], dict(known=3, implemented=2, verified=2, excluded=2))
-        self.assertEqual(set(r["excluded"]), {"draft", "interactive.panel"})
-        self.assertFalse(r["operations"]["interactive.rename"]["implemented"])
-        self.assertEqual(len(self.caps["reference"]), 5)
-        self.caps["version_match"] = False
-        self.assertEqual(select(self.caps, self.rules)["counts"]["verified"], 0)
-
-    def test_stale_or_redundant_exceptions_fail(self):
-        for key in ["missing", "interactive.panel"]:
-            with self.assertRaises(ValueError):
-                select(self.caps, dict(interface_only={key: "UI"}, runtime={}))
+    def test_redundant_exceptions_fail(self):
+        with self.assertRaises(ValueError):
+            select({"interactive.panel": {"interface_only": "UI"}}, {})
 
 
 if __name__ == "__main__":
