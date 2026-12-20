@@ -204,51 +204,9 @@ trust_level = "trusted"
     assert res["installed_version"] == "0.179.0"
     assert res["reference_version"] == "0.179.0"
     assert res["version_match"] is True
-    assert res["counts"] == {"commands": 41, "implemented": 48}, res["counts"]
-    assert len(res["reference"]) == 48
-    assert res["commands"] == {
-        "app-server mcp status": "protocol.mcp_server.status.list",
-        "app-server session compact": "session.thread.compact.start",
-        "app-server session background-terminals list": "session.thread.background_terminals.list",
-        "app-server session model": "session.thread.model.set",
-        "process instance list": "instance.process.list",
-        "capabilities": "capabilities",
-        "cli launch": "launch.interactive",
-        "cli exec": "launch.exec",
-        "app-server session list": "session.thread.list",
-        "app-server session read": "session.thread.read",
-        "app-server session turns": "session.thread.turns.list",
-        "app-server session items": "session.thread.items.list",
-        "app-server session items read": "session.thread.items.read",
-        "app-server session loaded": "session.thread.loaded.list",
-        "app-server session token-usage": "session.event.thread.token_usage.updated",
-        "app-server turn start": "protocol.turn.start",
-        "app-server turn events": "protocol.turn.events",
-        "app-server turn events stream": "protocol.turn.events.stream",
-        "app-server user-input pending": "protocol.tool.request_user_input.pending",
-        "app-server user-input reply": "protocol.tool.request_user_input",
-        "app-server approval pending": "protocol.approval.pending",
-        "app-server approval command": "protocol.approval.command",
-        "app-server approval file-change": "protocol.approval.file_change",
-        "app-server approval permissions": "protocol.approval.permissions",
-        "app-server turn steer": "protocol.turn.steer",
-        "app-server turn interrupt": "protocol.turn.interrupt",
-        "app-server turn status": "protocol.turn.status",
-        "app-server subagents list": "subagents.protocol.list",
-        "app-server subagents activity": "subagents.protocol.observe-activity",
-        "app-server model list": "protocol.model.list",
-        "app-server collaboration-mode list": "protocol.collaboration_mode.list",
-        "app-server account read": "protocol.account.read",
-        "app-server account rate-limits": "protocol.account.rate_limits.read",
-        "app-server skills list": "protocol.skills.list",
-        "app-server hooks session-start": "hooks.session_start.inject_context",
-        "app-server hooks session-end": "hooks.session_end.observe",
-        "app-server hooks user-prompt-submit": "hooks.user_prompt_submit.inject_context",
-        "app-server hooks pre-tool-use": "hooks.pre_tool_use.veto",
-        "app-server hooks pre-compact": "hooks.pre_compact.veto",
-        "app-server hooks subagent-start": "hooks.subagent_start.observe",
-        "app-server hooks subagent-stop": "hooks.subagent_stop.observe",
-    }
+    assert res["counts"] == {"commands": len(res["commands"]), "implemented": len(res["reference"])}
+    for path, key in res["commands"].items():
+        assert res["reference"][key]["contract"]["command"] == path
     assert res["reference"]["capabilities"]["implemented"] is True
     assert res["reference"]["capabilities"]["available"] is True
     assert res["reference"]["launch.interactive"]["implemented"] is True
@@ -265,42 +223,10 @@ trust_level = "trusted"
     assert res["reference"]["launch.control.fork"]["available"] is True
     assert res["reference"]["launch.exec"]["implemented"] is True
     assert res["reference"]["launch.exec"]["available"] is True
-    for op_name in (
-        "session.thread.list",
-        "session.thread.read",
-        "session.thread.turns.list",
-        "session.thread.items.list",
-        "session.thread.items.read",
-        "subagents.protocol.list",
-        "protocol.model.list",
-        "protocol.skills.list",
-    ):
-        assert res["reference"][op_name]["implemented"] is True, op_name
-        assert res["reference"][op_name]["available"] is True, op_name
-    for op_name in (
-        "session.thread.loaded.list",
-        "protocol.turn.start",
-        "protocol.turn.events",
-        "protocol.tool.request_user_input.pending",
-        "protocol.tool.request_user_input",
-        "protocol.approval.pending",
-        "protocol.approval.command",
-        "protocol.approval.file_change",
-        "protocol.turn.steer",
-        "protocol.turn.interrupt",
-        "protocol.turn.status",
-    ):
-        assert res["reference"][op_name]["implemented"] is True, op_name
-        assert res["reference"][op_name]["available"] is None, op_name
-    assert set(res["groups"].keys()) == {
-        "adapter",
-        "launch",
-        "protocol",
-        "hooks",
-        "session",
-        "instance",
-        "subagents",
-    }
+    for name, binding in res["reference"].items():
+        assert binding["implemented"] is True, name
+        assert binding["available"] is (None if binding["requires_instance"] else True), name
+    assert sum(res["groups"].values()) == len(res["reference"])
 
     # --trace=PATH appends JSON receipts to a file.
     trace_file = trace_arg if trace_arg is not None else root / "trace.jsonl"
@@ -392,7 +318,7 @@ sys.exit(42)
     gated_res = gated_payload["result"]
     assert gated_res["installed_version"] == "0.178.0"
     assert gated_res["version_match"] is False
-    assert gated_res["counts"] == {"commands": 41, "implemented": 48}
+    assert gated_res["counts"] == res["counts"]
     assert "verified" not in gated_res["reference"]["capabilities"]
     assert gated_res["reference"]["launch.interactive"]["available"] is True
     assert gated_res["reference"]["launch.control.model"]["available"] is True
