@@ -12,12 +12,12 @@ MEMBERS = [
     "session.project.select",
 ]
 
+import codecs
 import fcntl
 import json
 import os
 from pathlib import Path
 import pty
-import re
 import select
 import signal
 import struct
@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 
 from filesystem_fixture import snapshot
 from loopback_fixture import (
@@ -38,8 +39,205 @@ from loopback_fixture import (
     wait_pgid_gone,
 )
 
-ANSI_RE = re.compile(rb"\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 SCRIPT_DEADLINE_S = 160
+PTY_ROWS = 36
+PTY_COLS = 110
+
+
+class VtScreen:
+    """Minimal VT100/ANSI screen buffer so Ink cursor redraws coalesce in place."""
+
+    def __init__(self, rows: int = PTY_ROWS, cols: int = PTY_COLS) -> None:
+        self.rows = rows
+        self.cols = cols
+        self.grid: list[list[str]] = [[" "] * cols for _ in range(rows)]
+        self.scrollback: list[str] = []
+        self.row = 0
+        self.col = 0
+        self.saved = (0, 0)
+        self.wrap_pending = False
+        self._state = "ground"
+        self._csi_buf = ""
+        self._decoder = codecs.getincrementaldecoder("utf-8")("replace")
+
+    def _lf(self) -> None:
+        if self.row < self.rows - 1:
+            self.row += 1
+        else:
+            self.scrollback.append("".join(self.grid.pop(0)).rstrip())
+            self.grid.append([" "] * self.cols)
+
+    def _flush_grid(self) -> None:
+        lines = ["".join(r).rstrip() for r in self.grid]
+        while lines and not lines[0]:
+            lines.pop(0)
+        while lines and not lines[-1]:
+            lines.pop()
+        if lines:
+            self.scrollback.extend(lines)
+        self.grid = [[" "] * self.cols for _ in range(self.rows)]
+
+    def _put(self, ch: str) -> None:
+        if unicodedata.combining(ch) or ch in ("\u200d", "\ufe0e", "\ufe0f"):
+            return
+        w = 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+        if self.wrap_pending or (w == 2 and self.col == self.cols - 1):
+            self.col = 0
+            self._lf()
+            self.wrap_pending = False
+        self.grid[self.row][self.col] = ch
+        if w == 2 and self.col + 1 < self.cols:
+            self.grid[self.row][self.col + 1] = ""
+        if self.col + w < self.cols:
+            self.col += w
+        else:
+            self.col = self.cols - 1
+            self.wrap_pending = True
+
+    def _dispatch_csi(self, raw_params: str, final: str) -> None:
+        if raw_params.startswith("?"):
+            nums = [int(p) for p in raw_params[1:].split(";") if p.isdigit()]
+            if final in ("h", "l") and any(n in (47, 1047, 1049) for n in nums):
+                self._flush_grid()
+                self.row, self.col = 0, 0
+                self.wrap_pending = False
+            return
+        if any(not (c.isdigit() or c == ";") for c in raw_params):
+            return
+        parts = [int(p) if p else 0 for p in raw_params.split(";")] if raw_params else []
+        p0 = parts[0] if parts else 0
+        p1 = parts[1] if len(parts) > 1 else 0
+
+        if final in ("A", "B", "C", "D", "E", "F", "G", "`", "H", "f", "d"):
+            self.wrap_pending = False
+        if final == "A":
+            self.row = max(0, self.row - (p0 or 1))
+        elif final == "B":
+            self.row = min(self.rows - 1, self.row + (p0 or 1))
+        elif final == "C":
+            self.col = min(self.cols - 1, self.col + (p0 or 1))
+        elif final == "D":
+            self.col = max(0, self.col - (p0 or 1))
+        elif final == "E":
+            self.row = min(self.rows - 1, self.row + (p0 or 1))
+            self.col = 0
+        elif final == "F":
+            self.row = max(0, self.row - (p0 or 1))
+            self.col = 0
+        elif final in ("G", "`"):
+            self.col = min(self.cols - 1, max(0, (p0 or 1) - 1))
+        elif final in ("H", "f"):
+            self.row = min(self.rows - 1, max(0, (p0 or 1) - 1))
+            self.col = min(self.cols - 1, max(0, (p1 or 1) - 1))
+        elif final == "d":
+            self.row = min(self.rows - 1, max(0, (p0 or 1) - 1))
+        elif final == "K":
+            if p0 == 0:
+                self.grid[self.row][self.col :] = [" "] * (self.cols - self.col)
+            elif p0 == 1:
+                self.grid[self.row][: self.col + 1] = [" "] * (self.col + 1)
+            elif p0 == 2:
+                self.grid[self.row] = [" "] * self.cols
+        elif final == "J":
+            if p0 == 0:
+                self.grid[self.row][self.col :] = [" "] * (self.cols - self.col)
+                for r in range(self.row + 1, self.rows):
+                    self.grid[r] = [" "] * self.cols
+            elif p0 == 1:
+                for r in range(self.row):
+                    self.grid[r] = [" "] * self.cols
+                self.grid[self.row][: self.col + 1] = [" "] * (self.col + 1)
+            elif p0 in (2, 3):
+                self._flush_grid()
+        elif final == "X":
+            n = min(self.cols - self.col, p0 or 1)
+            self.grid[self.row][self.col : self.col + n] = [" "] * n
+        elif final == "s":
+            self.saved = (self.row, self.col)
+        elif final == "u":
+            self.row, self.col = self.saved
+            self.wrap_pending = False
+
+    def feed(self, data: bytes) -> None:
+        for ch in self._decoder.decode(data, final=False):
+            if self._state == "ground":
+                if ch == "\x1b":
+                    self._state = "esc"
+                elif ch == "\r":
+                    self.col = 0
+                    self.wrap_pending = False
+                elif ch in ("\n", "\x0b", "\x0c"):
+                    self._lf()
+                    self.wrap_pending = False
+                elif ch == "\x08":
+                    self.col = max(0, self.col - 1)
+                    self.wrap_pending = False
+                elif ch == "\t":
+                    self.col = min(self.cols - 1, (self.col + 8) & ~7)
+                    self.wrap_pending = False
+                elif ord(ch) >= 0x20 and ord(ch) != 0x7F:
+                    self._put(ch)
+            elif self._state == "esc":
+                if ch == "[":
+                    self._state = "csi"
+                    self._csi_buf = ""
+                elif ch == "]":
+                    self._state = "osc"
+                elif ch == "7":
+                    self.saved = (self.row, self.col)
+                    self._state = "ground"
+                elif ch == "8":
+                    self.row, self.col = self.saved
+                    self.wrap_pending = False
+                    self._state = "ground"
+                elif ch == "M":
+                    if self.row > 0:
+                        self.row -= 1
+                    else:
+                        self.grid.pop()
+                        self.grid.insert(0, [" "] * self.cols)
+                    self.wrap_pending = False
+                    self._state = "ground"
+                elif ch in " ()*+-./#":
+                    self._state = "esc_inter"
+                else:
+                    self._state = "ground"
+            elif self._state == "esc_inter":
+                if not (0x20 <= ord(ch) <= 0x2F):
+                    self._state = "ground"
+            elif self._state == "osc":
+                if ch == "\x07":
+                    self._state = "ground"
+                elif ch == "\x1b":
+                    self._state = "osc_esc"
+            elif self._state == "osc_esc":
+                if ch in ("\\", "\x07"):
+                    self._state = "ground"
+                elif ch != "\x1b":
+                    self._state = "osc"
+            elif self._state == "csi":
+                if ch == "\x1b":
+                    self._state = "esc"
+                elif 0x20 <= ord(ch) <= 0x3F:
+                    self._csi_buf += ch
+                elif 0x40 <= ord(ch) <= 0x7E:
+                    self._dispatch_csi(self._csi_buf, ch)
+                    self._state = "ground"
+                elif ch == "\r":
+                    self.col = 0
+                    self.wrap_pending = False
+                elif ch in ("\n", "\x0b", "\x0c"):
+                    self._lf()
+                    self.wrap_pending = False
+                elif ch == "\x08":
+                    self.col = max(0, self.col - 1)
+                    self.wrap_pending = False
+
+    def text(self) -> str:
+        lines = list(self.scrollback) + ["".join(r).rstrip() for r in self.grid]
+        while lines and not lines[-1]:
+            lines.pop()
+        return "\n".join(lines)
 
 
 def run_tui(
@@ -54,10 +252,11 @@ def run_tui(
     timeout: float = 12.0,
 ) -> tuple[str, list[tuple[str, dict | str]]]:
     req_start = srv.snapshot_len()
+    expect_tokens = tuple(tok.decode("utf-8") for tok in expect_bytes)
     master, slave = pty.openpty()
     proc = None
     try:
-        fcntl.ioctl(slave, termios_winsz_const(), struct.pack("HHHH", 36, 110, 0, 0))
+        fcntl.ioctl(slave, termios_winsz_const(), struct.pack("HHHH", PTY_ROWS, PTY_COLS, 0, 0))
         proc = subprocess.Popen(
             [str(c) for c in cmd],
             cwd=cwd,
@@ -70,7 +269,7 @@ def run_tui(
         os.close(slave)
         slave = -1
 
-        output = bytearray()
+        screen = VtScreen(PTY_ROWS, PTY_COLS)
         trusted_sent = False
         prompt_sent = False
         exit_sent = False
@@ -89,7 +288,7 @@ def run_tui(
                     if exit_sent:
                         ready = True
                     break
-                output.extend(chunk)
+                screen.feed(chunk)
                 if b"\x1b[6n" in chunk:
                     try:
                         os.write(master, b"\x1b[1;1R")
@@ -100,19 +299,19 @@ def run_tui(
                     ready = True
                 break
 
-            clean = ANSI_RE.sub(b"", bytes(output))
-            if not trusted_sent and b"trust this folder" in clean:
+            rendered = screen.text()
+            if not trusted_sent and "trust this folder" in rendered:
                 time.sleep(0.15)
                 os.write(master, b"\r")
                 trusted_sent = True
-            if type_prompt and not prompt_sent and b"Gemini API key" in clean and b"? for shortcuts" in clean:
+            if type_prompt and not prompt_sent and "Gemini API key" in rendered and "? for shortcuts" in rendered:
                 time.sleep(0.15)
                 os.write(master, (type_prompt + "\r").encode("utf-8"))
                 prompt_sent = True
             if (
-                b"Gemini API key" in clean
-                and b"? for shortcuts" in clean
-                and all(tok in clean for tok in expect_bytes)
+                "Gemini API key" in rendered
+                and "? for shortcuts" in rendered
+                and all(tok in rendered for tok in expect_tokens)
                 and (not type_prompt or prompt_sent)
             ):
                 if exit_mode == "exit":
@@ -130,7 +329,7 @@ def run_tui(
         if exit_mode != "exit":
             assert proc.poll() is None, (
                 f"TUI {cmd} exited prematurely rc={proc.returncode}: "
-                f"{ANSI_RE.sub(b'', bytes(output)).decode('utf-8', 'replace')[-500:]}"
+                f"{screen.text()[-500:]}"
             )
             info = ps_info(proc.pid)
             assert info is not None and "antigravity" in info["command"], info
@@ -157,7 +356,7 @@ def run_tui(
 
         wait_for_exit(proc.pid)
         wait_pgid_gone(proc.pid)
-        text = ANSI_RE.sub(b"", bytes(output)).decode("utf-8", "replace")
+        text = screen.text()
         assert ready, f"TUI readiness condition not met for {cmd}; tail={text[-600:]!r}"
         return text, srv.since(req_start)
     finally:
