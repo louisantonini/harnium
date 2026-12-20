@@ -1,13 +1,19 @@
 """Targeted lifetime, descriptor, race, and non-pipe stdout checks for claude cli.print and cli.print.stream."""
 
+import errno
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import select
 import selectors
+import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -520,6 +526,604 @@ class PrintLifetimeMockTests(unittest.TestCase):
                         _drain_pipe_bounded(proc.stderr, timeout=1.0)
                     finally:
                         _cleanup_proc(proc, child_pid)
+
+
+def _process_table() -> list[dict]:
+    res = subprocess.run(
+        ["ps", "-axo", "pid=,ppid=,pgid=,stat=,comm="],
+        capture_output=True,
+        text=True,
+        timeout=2.0,
+    )
+    if res.returncode != 0:
+        return []
+    rows = []
+    for line in res.stdout.splitlines():
+        parts = line.split(None, 4)
+        if len(parts) < 5:
+            continue
+        try:
+            pid = int(parts[0])
+            ppid = int(parts[1])
+            pgid = int(parts[2])
+        except ValueError:
+            continue
+        rows.append(
+            {
+                "pid": pid,
+                "ppid": ppid,
+                "pgid": pgid,
+                "stat": parts[3],
+                "comm": parts[4].strip(),
+            }
+        )
+    return rows
+
+
+def _descendants_of(root_pid: int) -> list[dict]:
+    rows = _process_table()
+    by_ppid: dict[int, list[dict]] = {}
+    for row in rows:
+        by_ppid.setdefault(row["ppid"], []).append(row)
+    found = []
+    queue = list(by_ppid.get(root_pid, []))
+    seen = {root_pid}
+    while queue:
+        cur = queue.pop(0)
+        if cur["pid"] in seen:
+            continue
+        seen.add(cur["pid"])
+        found.append(cur)
+        queue.extend(by_ppid.get(cur["pid"], []))
+    return found
+
+
+def _ps_info(pid: int) -> dict | None:
+    res = subprocess.run(
+        ["ps", "-p", str(pid), "-o", "pid=,ppid=,pgid=,stat=,comm="],
+        capture_output=True,
+        text=True,
+        timeout=2.0,
+    )
+    out = res.stdout.strip()
+    if res.returncode != 0 or not out:
+        return None
+    parts = out.split(None, 4)
+    if len(parts) < 5:
+        return None
+    return {
+        "pid": int(parts[0]),
+        "ppid": int(parts[1]),
+        "pgid": int(parts[2]),
+        "stat": parts[3],
+        "comm": parts[4].strip(),
+    }
+
+
+def _arm_kqueue_exit_watch(pids: list[int]) -> tuple[select.kqueue, set[int]]:
+    kq = select.kqueue()
+    changelist = [
+        select.kevent(
+            pid,
+            filter=select.KQ_FILTER_PROC,
+            flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
+            fflags=select.KQ_NOTE_EXIT,
+        )
+        for pid in pids
+    ]
+    pending = set(pids)
+    try:
+        events = kq.control(changelist, len(changelist), 0)
+        for ev in events:
+            if ev.flags & select.KQ_EV_ERROR:
+                if ev.data != errno.ESRCH:
+                    raise OSError(ev.data, f"kevent registration failed for pid {ev.ident}")
+                pending.discard(ev.ident)
+            elif ev.fflags & select.KQ_NOTE_EXIT:
+                pending.discard(ev.ident)
+    except Exception:
+        kq.close()
+        raise
+    return kq, pending
+
+
+def _await_kqueue_exit(kq: select.kqueue, pending: set[int], timeout: float = 5.0) -> None:
+    deadline = time.monotonic() + timeout
+    while pending:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise AssertionError(f"timed out waiting via kqueue for pids to exit: {sorted(pending)}")
+        events = kq.control(None, len(pending), remaining)
+        if not events:
+            raise AssertionError(f"kqueue returned no exit events before deadline for {sorted(pending)}")
+        for ev in events:
+            if ev.flags & select.KQ_EV_ERROR:
+                if ev.data != errno.ESRCH:
+                    raise OSError(ev.data, f"kevent wait error for pid {ev.ident}")
+                pending.discard(ev.ident)
+            elif ev.fflags & select.KQ_NOTE_EXIT:
+                pending.discard(ev.ident)
+
+
+class _ReusableThreadingHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+class _LoopbackMessagesServer:
+    """Isolated loopback Anthropic Messages SSE endpoint for native pre-ready tests."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.reqs: list[tuple[str, str]] = []
+        self.req_arrived = threading.Event()
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                with outer.lock:
+                    outer.reqs.append(("GET", self.path))
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length))
+                path = self.path.split("?")[0]
+                with outer.lock:
+                    outer.reqs.append(("POST", self.path))
+                if path != "/v1/messages":
+                    self.send_response(404)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                outer.req_arrived.set()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "close")
+                self.end_headers()
+
+                def emit(kind: str, **fields):
+                    payload = json.dumps({"type": kind, **fields})
+                    self.wfile.write(f"event: {kind}\ndata: {payload}\n\n".encode())
+                    self.wfile.flush()
+
+                emit(
+                    "message_start",
+                    message={
+                        "id": "msg_pre_ready_ctrl",
+                        "type": "message",
+                        "role": "assistant",
+                        "model": body.get("model", "claude-test"),
+                        "content": [],
+                        "usage": {"input_tokens": 5, "output_tokens": 0},
+                    },
+                )
+                emit("content_block_start", index=0, content_block={"type": "text", "text": ""})
+                emit(
+                    "content_block_delta",
+                    index=0,
+                    delta={"type": "text_delta", "text": "sync-released-ok"},
+                )
+                emit("content_block_stop", index=0)
+                emit(
+                    "message_delta",
+                    delta={"stop_reason": "end_turn", "stop_sequence": None},
+                    usage={"output_tokens": 3},
+                )
+                emit("message_stop")
+
+        self.server = _ReusableThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    @property
+    def port(self) -> int:
+        return self.server.server_port
+
+    def snapshot_reqs(self) -> list[tuple[str, str]]:
+        with self.lock:
+            return list(self.reqs)
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class _NativePreReadyFixture:
+    """Disposable isolated Claude workspace with a socket-gated MCP startup sync."""
+
+    def __init__(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(prefix="hcp-")
+        self.root = Path(self.tmp.name).resolve()
+        self.home = self.root / "home"
+        self.cfg = self.root / "cfg"
+        self.proj = self.root / "proj"
+        self.tmp_dir = self.root / "tmp"
+        for d in (self.home, self.cfg, self.proj, self.tmp_dir):
+            d.mkdir(mode=0o700)
+
+        self.sock_path = self.root / "s.sock"
+        if len(os.fsencode(self.sock_path)) >= 100:
+            raise RuntimeError(f"AF_UNIX socket path too long: {self.sock_path}")
+        self.srv_sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.srv_sock.bind(str(self.sock_path))
+        self.srv_sock.listen(4)
+        self.srv_sock.settimeout(15.0)
+
+        self.mcp_script = self.root / "mcp_sync.py"
+        self.mcp_script.write_text(
+            f"""#!{sys.executable}
+import json, os, socket, sys
+
+sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+sock.settimeout(15.0)
+sock.connect({str(self.sock_path)!r})
+sock.sendall((json.dumps({{"pid": os.getpid(), "ppid": os.getppid(), "pgid": os.getpgrp()}}) + "\\n").encode())
+release = sock.recv(16)
+sock.close()
+if not release:
+    sys.exit(1)
+
+for raw in sys.stdin:
+    line = raw.strip()
+    if not line:
+        continue
+    msg = json.loads(line)
+    if "id" not in msg:
+        continue
+    method = msg.get("method")
+    if method == "initialize":
+        result = {{"protocolVersion": "2024-11-05", "capabilities": {{}}, "serverInfo": {{"name": "sync", "version": "1.0"}}}}
+    elif method == "tools/list":
+        result = {{"tools": []}}
+    else:
+        result = {{}}
+    sys.stdout.write(json.dumps({{"jsonrpc": "2.0", "id": msg["id"], "result": result}}) + "\\n")
+    sys.stdout.flush()
+""",
+            encoding="utf-8",
+        )
+        self.mcp_script.chmod(0o700)
+        (self.proj / ".mcp.json").write_text(
+            json.dumps({"mcpServers": {"sync": {"command": str(self.mcp_script), "args": []}}}),
+            encoding="utf-8",
+        )
+        (self.cfg / "settings.json").write_text(
+            json.dumps({"enableAllProjectMcpServers": True}),
+            encoding="utf-8",
+        )
+        self.http_srv = _LoopbackMessagesServer()
+
+    def env(self) -> dict[str, str]:
+        return {
+            "PATH": os.environ["PATH"],
+            "HOME": str(self.home),
+            "XDG_CONFIG_HOME": str(self.home),
+            "XDG_CACHE_HOME": str(self.home),
+            "TMPDIR": str(self.tmp_dir),
+            "CLAUDE_CONFIG_DIR": str(self.cfg),
+            "ANTHROPIC_AUTH_TOKEN": "local-test-token",
+            "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{self.http_srv.port}",
+            "DISABLE_AUTOUPDATER": "1",
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+        }
+
+    def accept_startup_sync(self, proc: subprocess.Popen, timeout: float = 15.0) -> tuple[socket.socket, dict]:
+        self.srv_sock.settimeout(timeout)
+        try:
+            conn, _ = self.srv_sock.accept()
+        except TimeoutError as exc:
+            rc = proc.poll()
+            err = _drain_pipe_bounded(proc.stderr, timeout=0.5) if proc.stderr else b""
+            raise AssertionError(
+                f"native claude did not reach pre-ready startup sync (rc={rc}): {err!r}"
+            ) from exc
+        conn.settimeout(5.0)
+        raw = b""
+        while b"\n" not in raw:
+            chunk = conn.recv(4096)
+            if not chunk:
+                break
+            raw += chunk
+        return conn, json.loads(raw.decode("utf-8").strip())
+
+    def has_sync_connection(self) -> bool:
+        prev_timeout = self.srv_sock.gettimeout()
+        self.srv_sock.setblocking(False)
+        try:
+            conn, _ = self.srv_sock.accept()
+            conn.close()
+            return True
+        except BlockingIOError:
+            return False
+        finally:
+            self.srv_sock.settimeout(prev_timeout)
+
+    def __enter__(self):
+        self.http_srv.__enter__()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            self.srv_sock.close()
+        except OSError:
+            pass
+        self.http_srv.__exit__(exc_type, exc, tb)
+        self.tmp.cleanup()
+
+
+class PrintLifetimeNativePreReadyTests(unittest.TestCase):
+    """Real native pre-ready controller loss checks for cli.print and cli.print.stream."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not hasattr(select, "kqueue"):
+            raise unittest.SkipTest("kqueue process exit monitoring required")
+        claude_bin = shutil.which("claude")
+        if not claude_bin:
+            raise AssertionError("real native claude binary not found in PATH")
+        ver = subprocess.run(
+            [claude_bin, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+        )
+        if ver.returncode != 0 or REVISION not in ver.stdout:
+            raise AssertionError(
+                f"expected pinned claude {REVISION}, got rc={ver.returncode} out={ver.stdout!r} err={ver.stderr!r}"
+            )
+        cls.claude_bin = claude_bin
+
+    @staticmethod
+    def _mode_cli_args(mode: str) -> list[str]:
+        cmd = ["claude", "cli", "print"]
+        if mode == "stream":
+            cmd.append("stream")
+        cmd.extend(["--no-session-persistence", "hello"])
+        return cmd
+
+    @staticmethod
+    def _mode_native_args(mode: str) -> list[str]:
+        if mode == "stream":
+            return ["--print", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--", "hello"]
+        return ["--print", "--output-format", "json", "--no-session-persistence", "--", "hello"]
+
+    def _assert_no_lingering(self, root_pid: int, tracked_pids: list[int], cfg_dir: Path) -> None:
+        self.assertEqual(_descendants_of(root_pid), [], f"unexpected lingering descendants of {root_pid}")
+        survivors = [info for pid in tracked_pids if (info := _ps_info(pid)) is not None or ps_alive(pid)]
+        self.assertEqual(survivors, [], f"lingering processes remained: {survivors}")
+        proj_dir = cfg_dir / "projects"
+        transcripts = list(proj_dir.rglob("*.jsonl")) if proj_dir.exists() else []
+        self.assertEqual(transcripts, [], f"unexpected persisted transcripts: {transcripts}")
+
+    def test_pre_ready_no_child_yet_controller_loss(self):
+        for mode in ("print", "stream"):
+            with self.subTest(mode=mode, stage="cli_stdout_disconnect_before_spawn"):
+                with _NativePreReadyFixture() as fx:
+                    r_fd, w_fd = os.pipe()
+                    os.close(r_fd)
+                    proc = None
+                    try:
+                        proc = subprocess.Popen(
+                            [str(BINARY), *self._mode_cli_args(mode)],
+                            cwd=fx.proj,
+                            env=fx.env(),
+                            stdin=subprocess.DEVNULL,
+                            stdout=w_fd,
+                            stderr=subprocess.PIPE,
+                        )
+                    finally:
+                        os.close(w_fd)
+                    try:
+                        kq, pending = _arm_kqueue_exit_watch([proc.pid])
+                        try:
+                            _await_kqueue_exit(kq, pending, timeout=5.0)
+                        finally:
+                            kq.close()
+                        rc = proc.wait(timeout=1.0)
+                        err = _drain_pipe_bounded(proc.stderr, timeout=1.0).decode("utf-8", errors="replace")
+                        self.assertNotEqual(rc, 0)
+                        self.assertIn("stdout disconnected", err)
+                        self.assertFalse(fx.has_sync_connection(), "child unexpectedly started despite disconnected stdout")
+                        self.assertEqual(fx.http_srv.snapshot_reqs(), [])
+                        self._assert_no_lingering(proc.pid, [proc.pid], fx.cfg)
+                    finally:
+                        _cleanup_proc(proc)
+
+            for sup_reason in ("life_pipe_closed", "dead_expected_ppid"):
+                with self.subTest(mode=mode, stage=f"supervisor_{sup_reason}_before_spawn"):
+                    with _NativePreReadyFixture() as fx:
+                        native_args = self._mode_native_args(mode)
+                        if sup_reason == "life_pipe_closed":
+                            r_fd, w_fd = os.pipe()
+                            os.close(w_fd)
+                            expected_ppid = os.getpid()
+                        else:
+                            dead_helper = subprocess.Popen([sys.executable, "-c", "pass"])
+                            dead_helper.wait(timeout=5.0)
+                            expected_ppid = dead_helper.pid
+                            r_fd, w_fd = os.pipe()
+                        proc = None
+                        try:
+                            proc = subprocess.Popen(
+                                [str(BINARY), "__internal-claude-print-supervisor", str(expected_ppid), *native_args],
+                                cwd=fx.proj,
+                                env=fx.env(),
+                                stdin=r_fd,
+                                stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE,
+                            )
+                        finally:
+                            os.close(r_fd)
+                        try:
+                            kq, pending = _arm_kqueue_exit_watch([proc.pid])
+                            try:
+                                _await_kqueue_exit(kq, pending, timeout=5.0)
+                            finally:
+                                kq.close()
+                            rc = proc.wait(timeout=1.0)
+                            self.assertNotEqual(rc, 0)
+                            self.assertEqual(_drain_pipe_bounded(proc.stdout, timeout=1.0), b"")
+                            _drain_pipe_bounded(proc.stderr, timeout=1.0)
+                            self.assertFalse(fx.has_sync_connection(), f"claude spawned despite {sup_reason}")
+                            self.assertEqual(fx.http_srv.snapshot_reqs(), [])
+                            self._assert_no_lingering(proc.pid, [proc.pid], fx.cfg)
+                        finally:
+                            if sup_reason != "life_pipe_closed":
+                                os.close(w_fd)
+                            _cleanup_proc(proc)
+
+    def test_pre_ready_child_in_startup_controller_loss(self):
+        for mode in ("print", "stream"):
+            for trigger in ("SIGTERM", "SIGKILL", "stdout_disconnect"):
+                with self.subTest(mode=mode, trigger=trigger):
+                    with _NativePreReadyFixture() as fx:
+                        proc = subprocess.Popen(
+                            [str(BINARY), *self._mode_cli_args(mode)],
+                            cwd=fx.proj,
+                            env=fx.env(),
+                            stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE,
+                        )
+                        conn = None
+                        tracked_pids: list[int] = [proc.pid]
+                        try:
+                            conn, info = fx.accept_startup_sync(proc, timeout=15.0)
+                            mcp_pid = int(info["pid"])
+                            claude_pid = int(info["ppid"])
+
+                            # Positively distinguish "child in startup before ready" from "no child yet".
+                            self.assertIsNone(proc.poll(), "harnctl exited before controller loss trigger")
+                            desc = _descendants_of(proc.pid)
+                            sup_rows = [r for r in desc if r["ppid"] == proc.pid]
+                            self.assertEqual(len(sup_rows), 1, f"expected 1 supervisor child, got {desc}")
+                            sup_pid = sup_rows[0]["pid"]
+                            claude_rows = [r for r in desc if r["pid"] == claude_pid]
+                            self.assertEqual(len(claude_rows), 1, f"expected live claude pid={claude_pid} in {desc}")
+                            self.assertEqual(claude_rows[0]["ppid"], sup_pid)
+                            self.assertFalse(claude_rows[0]["stat"].startswith("Z"), claude_rows[0])
+                            self.assertTrue(
+                                "claude" in claude_rows[0]["comm"].lower() or REVISION in claude_rows[0]["comm"],
+                                claude_rows[0],
+                            )
+                            self.assertEqual(claude_rows[0]["pgid"], claude_pid)
+                            mcp_rows = [r for r in desc if r["pid"] == mcp_pid]
+                            self.assertEqual(len(mcp_rows), 1, f"expected live sync mcp child pid={mcp_pid} in {desc}")
+                            self.assertEqual(mcp_rows[0]["pgid"], claude_pid)
+                            tracked_pids = [proc.pid, sup_pid, claude_pid, mcp_pid]
+
+                            # Confirm native has NOT reached ready yet (0 stdout, 0 HTTP requests).
+                            self.assertEqual(
+                                _read_available_nonblocking(proc.stdout),
+                                b"",
+                                f"{mode} emitted stdout before native ready",
+                            )
+                            self.assertFalse(fx.http_srv.req_arrived.is_set())
+                            self.assertEqual(fx.http_srv.snapshot_reqs(), [])
+
+                            kq, pending = _arm_kqueue_exit_watch(tracked_pids)
+                            try:
+                                if trigger == "SIGTERM":
+                                    os.kill(proc.pid, signal.SIGTERM)
+                                elif trigger == "SIGKILL":
+                                    os.kill(proc.pid, signal.SIGKILL)
+                                else:
+                                    proc.stdout.close()
+
+                                _await_kqueue_exit(kq, pending, timeout=5.0)
+                            finally:
+                                kq.close()
+
+                            rc = proc.wait(timeout=1.0)
+                            if trigger == "SIGKILL":
+                                self.assertEqual(rc, -signal.SIGKILL)
+                            else:
+                                self.assertNotEqual(rc, 0)
+
+                            conn.settimeout(2.0)
+                            self.assertEqual(conn.recv(16), b"", "startup sync peer remained open after loss")
+                            if trigger != "stdout_disconnect":
+                                self.assertEqual(_drain_pipe_bounded(proc.stdout, timeout=1.0), b"")
+                            _drain_pipe_bounded(proc.stderr, timeout=1.0)
+
+                            self.assertFalse(fx.http_srv.req_arrived.is_set())
+                            self.assertEqual(fx.http_srv.snapshot_reqs(), [])
+                            self._assert_no_lingering(proc.pid, tracked_pids, fx.cfg)
+                        finally:
+                            if conn is not None:
+                                try:
+                                    conn.close()
+                                except OSError:
+                                    pass
+                            extra_pids = [r["pid"] for r in _descendants_of(proc.pid)]
+                            _cleanup_proc(proc, *tracked_pids[1:], *extra_pids)
+
+    def test_pre_ready_sync_releases_to_native_ready_and_completes(self):
+        for mode in ("print", "stream"):
+            with self.subTest(mode=mode):
+                with _NativePreReadyFixture() as fx:
+                    proc = subprocess.Popen(
+                        [str(BINARY), *self._mode_cli_args(mode)],
+                        cwd=fx.proj,
+                        env=fx.env(),
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                    )
+                    conn = None
+                    tracked_pids: list[int] = [proc.pid]
+                    try:
+                        conn, info = fx.accept_startup_sync(proc, timeout=15.0)
+                        mcp_pid = int(info["pid"])
+                        claude_pid = int(info["ppid"])
+                        desc = _descendants_of(proc.pid)
+                        sup_rows = [r for r in desc if r["ppid"] == proc.pid]
+                        self.assertEqual(len(sup_rows), 1, desc)
+                        sup_pid = sup_rows[0]["pid"]
+                        tracked_pids = [proc.pid, sup_pid, claude_pid, mcp_pid]
+
+                        self.assertEqual(_read_available_nonblocking(proc.stdout), b"")
+                        self.assertEqual(fx.http_srv.snapshot_reqs(), [])
+
+                        kq, pending = _arm_kqueue_exit_watch(tracked_pids)
+                        try:
+                            conn.sendall(b"go\n")
+                            conn.close()
+                            conn = None
+                            self.assertTrue(
+                                fx.http_srv.req_arrived.wait(timeout=15.0),
+                                f"{mode}: native claude did not reach /v1/messages after sync release",
+                            )
+                            out = _drain_pipe_bounded(proc.stdout, timeout=15.0).decode("utf-8", errors="replace")
+                            err = _drain_pipe_bounded(proc.stderr, timeout=5.0).decode("utf-8", errors="replace")
+                            _await_kqueue_exit(kq, pending, timeout=15.0)
+                        finally:
+                            kq.close()
+
+                        rc = proc.wait(timeout=1.0)
+                        self.assertEqual(rc, 0, f"{mode} failed after sync release: {err!r}")
+                        self.assertIn("sync-released-ok", out)
+                        self._assert_no_lingering(proc.pid, tracked_pids, fx.cfg)
+                    finally:
+                        if conn is not None:
+                            try:
+                                conn.close()
+                            except OSError:
+                                pass
+                        extra_pids = [r["pid"] for r in _descendants_of(proc.pid)]
+                        _cleanup_proc(proc, *tracked_pids[1:], *extra_pids)
 
 
 if __name__ == "__main__":
