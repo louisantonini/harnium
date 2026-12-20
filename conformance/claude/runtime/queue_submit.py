@@ -209,8 +209,13 @@ def run_test(home: Path, port: int) -> None:
         connected = json.loads(invoke("bindings", *target).stdout)["result"]
         assert connected["interfaces"]["runtime"]["prompt.queue"]["available"] is True
 
-        idle = {"query_active": False, "loading": False}
-        assert read("turn.status") == idle
+        def is_idle(st):
+            return st["query_active"] is False and st["loading"] is False
+
+        def queue_pairs():
+            return [(m["text"], m["wait"]) for m in read("queue")["messages"]]
+
+        assert is_idle(read("turn.status"))
         assert read("queue") == {"messages": []}
 
         # Reject queue submit while idle (never accidentally dispatches).
@@ -233,7 +238,8 @@ def run_test(home: Path, port: int) -> None:
         while not entered_first.is_set() and time.monotonic() < deadline:
             drain()
         assert entered_first.is_set()
-        assert read("turn.status") == {"query_active": True, "loading": True}
+        st_busy = read("turn.status")
+        assert st_busy["query_active"] is True and st_busy["loading"] is True, st_busy
         # `send` still rejects while busy.
         assert invoke("runtime", "send", *target, "--text", "still-busy").returncode != 0
 
@@ -250,7 +256,7 @@ def run_test(home: Path, port: int) -> None:
         drain(0.1)
         os.write(master, b"\r")
         expect_draft("", 0)
-        assert read("queue") == {"messages": [{"text": "user-queued-first", "wait": True}]}
+        assert queue_pairs() == [("user-queued-first", True)]
 
         # Exact queue length guard rejects mismatched lengths without modifying queue.
         len_default_rej = invoke("runtime", "queue", "submit", *target, "--text", "wrong-len-0")
@@ -263,7 +269,7 @@ def run_test(home: Path, port: int) -> None:
             len_high_rej.returncode,
             len_high_rej.stderr,
         )
-        assert read("queue") == {"messages": [{"text": "user-queued-first", "wait": True}]}
+        assert queue_pairs() == [("user-queued-first", True)]
         expect_draft("", 0)
 
         # Guarded queue submit appends after existing user input without reordering or removing it.
@@ -275,12 +281,10 @@ def run_test(home: Path, port: int) -> None:
             "result": {"accepted": True, "delivery": "queued", "wait": True, "queue_length": 2},
         }
         expect_draft("", 0)
-        assert read("queue") == {
-            "messages": [
-                {"text": "user-queued-first", "wait": True},
-                {"text": second_text, "wait": True},
-            ]
-        }
+        assert queue_pairs() == [
+            ("user-queued-first", True),
+            (second_text, True),
+        ]
 
         # Padded text is trimmed by Claude and still confirmed cleanly as queued.
         q3 = invoke("runtime", "queue", "submit", *target, "--text", "  queued-third  ", "--expect-queue-length", "2")
@@ -290,20 +294,18 @@ def run_test(home: Path, port: int) -> None:
             "result": {"accepted": True, "delivery": "queued", "wait": True, "queue_length": 3},
         }
         expect_draft("", 0)
-        assert read("queue") == {
-            "messages": [
-                {"text": "user-queued-first", "wait": True},
-                {"text": second_text, "wait": True},
-                {"text": "queued-third", "wait": True},
-            ]
-        }
+        assert queue_pairs() == [
+            ("user-queued-first", True),
+            (second_text, True),
+            ("queued-third", True),
+        ]
 
         # Release turn 1 and confirm Claude drains all 3 queued messages in exact order.
         release_first.set()
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             drain(0.1)
-            if len(requests) >= 2 and read("turn.status") == idle and read("queue") == {"messages": []}:
+            if len(requests) >= 2 and is_idle(read("turn.status")) and read("queue") == {"messages": []}:
                 break
         assert len(requests) == 2, len(requests)
         assert "busy-turn-1" in json.dumps(requests[0]["messages"])
@@ -313,7 +315,7 @@ def run_test(home: Path, port: int) -> None:
         i3 = second_req.index("queued-third")
         assert i1 < i2 < i3, (i1, i2, i3, second_req)
         assert read("queue") == {"messages": []}
-        assert read("turn.status") == idle
+        assert is_idle(read("turn.status"))
 
         # Verify idle rejection again and default --expect-queue-length (0) on a second busy turn.
         assert invoke("runtime", "queue", "submit", *target, "--text", "idle-again").returncode != 0
@@ -331,7 +333,7 @@ def run_test(home: Path, port: int) -> None:
             "meta": {"harness": "claude", "namespace": "runtime", "binding": "prompt.queue", "implementation": "inspector", "outcome": "queued"},
             "result": {"accepted": True, "delivery": "queued", "wait": True, "queue_length": 1},
         }
-        assert read("queue") == {"messages": [{"text": "default-zero-queued", "wait": True}]}
+        assert queue_pairs() == [("default-zero-queued", True)]
 
         # Pasted attachments block queue submit while busy and leave both draft and queue untouched.
         pasted = "\n".join(f"line-{i}-payload" for i in range(12))
@@ -348,13 +350,13 @@ def run_test(home: Path, port: int) -> None:
         att_rej = invoke("runtime", "queue", "submit", *target, "--text", "blocked-by-paste", "--expect-queue-length", "1")
         assert att_rej.returncode != 0 and "attachments" in att_rej.stderr, (att_rej.returncode, att_rej.stderr)
         expect_draft(attached["text"], attached["cursor_offset"])
-        assert read("queue") == {"messages": [{"text": "default-zero-queued", "wait": True}]}
+        assert queue_pairs() == [("default-zero-queued", True)]
 
         release_second.set()
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             drain(0.1)
-            if len(requests) >= 4 and read("turn.status") == idle and read("queue") == {"messages": []}:
+            if len(requests) >= 4 and is_idle(read("turn.status")) and read("queue") == {"messages": []}:
                 break
         assert len(requests) == 4, len(requests)
         assert "default-zero-queued" in json.dumps(requests[3]["messages"])

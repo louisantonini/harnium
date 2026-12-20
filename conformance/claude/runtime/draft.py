@@ -169,7 +169,43 @@ def run_test(home: Path, port: int) -> None:
         actions = read("actions")["actions"]
         assert actions == sorted(set(actions))
         assert {"chat:submit", "chat:queueSubmit", "chat:sendNow"} <= set(actions)
-        idle = {"query_active": False, "loading": False}
+        def is_idle_status(st, *, completed=None):
+            ok = (
+                st["query_active"] is False
+                and st["loading"] is False
+                and st["external_loading"] is False
+                and st["stop_wait_pending"] is False
+                and st["guard_active"] is False
+                and st["guard_running"] is False
+                and st["has_abort_controller"] is False
+                and st["aborted"] is None
+                and st["omitted_fields"] == []
+            )
+            if completed is not None:
+                ok = ok and st["last_turn_end"] == completed
+            return ok
+
+        idle = {
+            "query_active": False,
+            "loading": False,
+            "external_loading": False,
+            "stop_wait_pending": False,
+            "idle_compacting": False,
+            "submit_count": 0,
+            "prompt_marks": 0,
+            "last_query_completion_time": 0,
+            "last_turn_stop_time": 0,
+            "last_turn_end": None,
+            "next_step": None,
+            "env_onboarding_offered": False,
+            "has_abort_controller": False,
+            "aborted": None,
+            "generation": 0,
+            "guard_active": False,
+            "guard_running": False,
+            "guard_status": "idle",
+            "omitted_fields": [],
+        }
         instances = json.loads(invoke("registry", "session", "discover").stdout)["result"]["sessions"]
         instance, = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
@@ -183,15 +219,19 @@ def run_test(home: Path, port: int) -> None:
         def stream(*command):
             client = subprocess.Popen([*harnctl, *command, *target], cwd=home, env=env,
                                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                      stderr=subprocess.PIPE, text=True)
+                                      stderr=subprocess.PIPE, bufsize=0)
             streams.append(client)
             return client
 
         def event(client):
-            assert select.select([client.stdout], [], [], 4)[0], "no event"
-            line = client.stdout.readline()
-            assert line, client.communicate(timeout=2)
-            return json.loads(line)["result"]
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline:
+                drain(0.02)
+                if select.select([client.stdout], [], [], 0.05)[0]:
+                    line = client.stdout.readline()
+                    assert line, client.communicate(timeout=2)
+                    return json.loads(line.decode())["result"]
+            raise AssertionError("no event")
 
         assert invoke("runtime", "draft","edit",*target,"--text","stale").returncode != 0
         assert invoke("runtime", "send",*target,"--text","overwrite").returncode != 0
@@ -359,9 +399,9 @@ def run_test(home: Path, port: int) -> None:
         assert event(abandoned) == dict(event="snapshot", **idle)
         abandoned.stdout.close()
         assert abandoned.wait(timeout=3) == 0, abandoned.stderr.read()
-        peer = stream("runtime", "observe", "turn", "--limit", "2")
+        peer = stream("runtime", "observe", "turn")
         assert event(peer) == dict(event="snapshot", **idle)
-        watch = stream("runtime", "observe","turn","--limit","2")
+        watch = stream("runtime", "observe", "turn")
         assert event(watch) == dict(event="snapshot", **idle)
         drain(1.05)
         for rejected in ("", "!", "/exit"):
@@ -369,34 +409,58 @@ def run_test(home: Path, port: int) -> None:
         assert not entered.is_set()
         sent = invoke("runtime", "send",*target,"--text","submission-probe")
         assert sent.returncode == 0 and json.loads(sent.stdout)["result"]["accepted"], sent.stderr
-        first = event(watch)
-        assert first["event"] == "change" and (first["query_active"] or first["loading"]), first
-        assert watch.wait(timeout=4) == 0
-        assert event(peer) == first
-        assert peer.wait(timeout=4) == 0, peer.stderr.read()
         deadline = time.monotonic() + 6
         while not entered.is_set() and time.monotonic() < deadline:
             drain()
         assert entered.is_set()
+        watch_events = []
+        peer_events = []
+        while True:
+            ev = event(watch)
+            watch_events.append(ev)
+            peer_events.append(event(peer))
+            if ev["query_active"] and ev["loading"] and ev["generation"] == 1:
+                break
+            assert len(watch_events) < 8, watch_events
+        assert watch_events == peer_events, (watch_events, peer_events)
+        assert watch_events[0]["event"] == "change" and watch_events[0]["submit_count"] == 1, watch_events
+        assert any(ev["guard_status"] == "dispatching" and ev["query_active"] for ev in watch_events), watch_events
+        active_ev = watch_events[-1]
+        assert active_ev["generation"] == 1 and active_ev["guard_status"] == "running" and active_ev["has_abort_controller"] is True and active_ev["aborted"] is False, active_ev
+        watch.stdout.close()
+        peer.stdout.close()
+        assert watch.wait(timeout=4) == 0, watch.stderr.read()
+        assert peer.wait(timeout=4) == 0, peer.stderr.read()
         assert invoke("runtime", "send",*target,"--text","busy").returncode != 0
-        assert read("turn.status") == {"query_active": True, "loading": True}
+        busy_status = read("turn.status")
+        assert busy_status["query_active"] is True and busy_status["loading"] is True, busy_status
+        assert busy_status["generation"] == 1 and busy_status["submit_count"] == 1, busy_status
+        assert busy_status["has_abort_controller"] is True and busy_status["aborted"] is False, busy_status
         os.write(master, b"second-probe")
         expect("second-probe", 12)
         os.write(master, b"\x18")
         drain(.1)
         os.write(master, b"\r")
         expect("", 0)
-        assert read("queue") == {"messages": [{"text": "second-probe", "wait": True}]}
+        q_snap = read("queue")
+        assert len(q_snap["messages"]) == 1, q_snap
+        q_msg = q_snap["messages"][0]
+        assert q_msg["text"] == "second-probe" and q_msg["wait"] is True, q_msg
+        assert isinstance(q_msg["uuid"], str) and q_msg["uuid"], q_msg
+        assert q_msg["mode"] == "prompt" and q_msg["priority"] == "next", q_msg
+        assert q_msg["origin"] == {"kind": "human"} and "promptSubmitted" in q_msg["redacted_fields"], q_msg
         release.set()
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
             drain(.1)
-            if len(requests) >= 2 and read("turn.status") == idle:
+            if len(requests) >= 2 and is_idle_status(read("turn.status"), completed="completed"):
                 break
         assert len(requests)==2 and "submission-probe" in json.dumps(requests[0]["messages"])
         assert len(requests) >= 2 and "second-probe" in json.dumps(requests[1]["messages"])
         assert read("queue") == {"messages": []}
-        assert read("turn.status") == idle
+        done_status = read("turn.status")
+        assert is_idle_status(done_status, completed="completed"), done_status
+        assert done_status["generation"] == 2 and done_status["prompt_marks"] == 2 and done_status["submit_count"] == 1, done_status
 
         # Reject mutations when pasted attachments are present.
         pasted = "\n".join(f"line-{i}-payload" for i in range(12))

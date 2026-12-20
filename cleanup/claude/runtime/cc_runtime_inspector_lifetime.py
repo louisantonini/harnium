@@ -558,7 +558,7 @@ def next_ndjson(client: subprocess.Popen, timeout: float = 6.0) -> dict:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         remaining = max(0.0, deadline - time.monotonic())
-        if select.select([client.stdout], [], [], min(remaining, 0.1))[0]:
+        if client.stdout.buffer.peek(1) or select.select([client.stdout], [], [], min(remaining, 0.1))[0]:
             line = client.stdout.readline()
             assert line, f"unexpected EOF from {client.args}: stderr={client.stderr.read() if client.stderr else ''}"
             return json.loads(line)
@@ -799,7 +799,7 @@ def verify_pre_ready_startup_loss(root: Path, project: Path, env: dict) -> None:
 
 def verify_sigint_interruption(root: Path, project: Path, env: dict, sock: Path, master: int) -> None:
     specs = (
-        ("turn", "query_active", {"event": "snapshot", "query_active": False, "loading": False}),
+        ("turn", "query_active", {"event": "snapshot", "query_active": False, "loading": False, "generation": 0}),
         ("queue", "invalid queue snapshot", {"event": "snapshot", "messages": []}),
         ("subagents", "invalid subagent count snapshot", {"event": "snapshot", "running": 0}),
     )
@@ -818,7 +818,9 @@ def verify_sigint_interruption(root: Path, project: Path, env: dict, sock: Path,
                 text=True,
             )
             children.append(obs)
-            assert next_ndjson(obs)["result"] == snap
+            ev = next_ndjson(obs)["result"]
+            for k, v in snap.items():
+                assert ev[k] == v, (kind, k, ev, snap)
             assert probe_renderer(sock, WRAP_SUBSCRIBE, {"kind": kind, "action": "read"})["active"] == 1
             obs.send_signal(signal.SIGINT)
             assert obs.wait(timeout=3) == -signal.SIGINT
@@ -1071,7 +1073,7 @@ def run_check() -> None:
                         )
                         surv_q_trace = len(read_trace_lines(trace_file))
                         surv_queue = subprocess.Popen(
-                            [*harnctl_with_trace(trace_file), "runtime", "observe", "queue", "--socket", str(sock_a), "--limit", "3"],
+                            [*harnctl_with_trace(trace_file), "runtime", "observe", "queue", "--socket", str(sock_a)],
                             cwd=project,
                             env=env,
                             stdin=subprocess.DEVNULL,
@@ -1089,7 +1091,7 @@ def run_check() -> None:
                             text=True,
                         )
                         children.extend([doomed_obs, surv_queue, surv_sub])
-                        assert next_ndjson(doomed_obs)["result"] == {"event": "snapshot", "query_active": False, "loading": False}
+                        assert next_ndjson(doomed_obs)["result"]["query_active"] is False
                         assert next_ndjson(surv_queue)["result"] == {"event": "snapshot", "messages": []}
                         assert next_ndjson(surv_sub)["result"] == {"event": "snapshot", "running": 0}
 
@@ -1098,7 +1100,12 @@ def run_check() -> None:
 
                         invoke_json(project, env, "runtime", "send", "--socket", str(sock_a), "--text", "lifetime-hold-turn")
                         assert srv.turn_entered.wait(timeout=8.0)
-                        assert next_ndjson(doomed_obs)["result"]["query_active"] is True
+                        for _ in range(8):
+                            ev_d = next_ndjson(doomed_obs)["result"]
+                            if ev_d["query_active"] is True:
+                                break
+                        else:
+                            raise AssertionError(f"doomed_obs did not reach query_active=True: {ev_d}")
 
                         # Abruptly lose both the mid-turn observer (SIGKILL) and raw CDP controller (raw TCP close).
                         doomed_obs.kill()
@@ -1122,7 +1129,7 @@ def run_check() -> None:
                         assert ps_info(proc_a.pid, include_identity=True)["lstart"] == info_a0["lstart"]
 
                         reattached_obs = subprocess.Popen(
-                            [*harnctl_with_trace(trace_file), "runtime", "observe", "turn", "--socket", str(sock_a), "--limit", "2"],
+                            [*harnctl_with_trace(trace_file), "runtime", "observe", "turn", "--socket", str(sock_a)],
                             cwd=project,
                             env=env,
                             stdin=subprocess.DEVNULL,
@@ -1135,22 +1142,34 @@ def run_check() -> None:
                         assert snap_mid["result"]["event"] == "snapshot" and snap_mid["result"]["query_active"] is True, snap_mid
 
                         invoke_json(project, env, "runtime", "queue", "submit", "--socket", str(sock_a), "--text", "queued-during-reattach")
-                        assert next_ndjson(surv_queue)["result"] == {
-                            "event": "change",
-                            "messages": [{"text": "queued-during-reattach", "wait": True}],
-                        }
+                        q_reattach = next_ndjson(surv_queue)["result"]
+                        assert q_reattach["event"] == "change" and len(q_reattach["messages"]) == 1, q_reattach
+                        assert q_reattach["messages"][0]["text"] == "queued-during-reattach" and q_reattach["messages"][0]["wait"] is True, q_reattach
 
                         srv.turn_release.set()
-                        assert next_ndjson(surv_queue, timeout=8.0)["result"] == {"event": "change", "messages": []}
-                        assert next_ndjson(reattached_obs, timeout=8.0)["result"] == {
-                            "event": "change",
-                            "query_active": False,
-                            "loading": False,
-                        }
-                        assert surv_queue.wait(timeout=4) == 0
-                        assert reattached_obs.wait(timeout=4) == 0
+                        q_drained = False
+                        for _ in range(4):
+                            q_ev = next_ndjson(surv_queue, timeout=8.0)["result"]
+                            assert q_ev["event"] == "change", q_ev
+                            if q_ev == {"event": "change", "messages": []}:
+                                q_drained = True
+                                break
+                            assert len(q_ev["messages"]) == 1 and q_ev["messages"][0]["text"] == "queued-during-reattach", q_ev
+                        assert q_drained, "surv_queue did not report drained []"
+                        t_reattach = None
+                        for _ in range(8):
+                            ev = next_ndjson(reattached_obs, timeout=8.0)["result"]
+                            assert ev["event"] == "change", ev
+                            if ev["query_active"] is False and ev["loading"] is False:
+                                t_reattach = ev
+                                break
+                        assert t_reattach is not None, "reattached turn.observe did not report idle"
+                        surv_queue.stdout.close()
+                        assert surv_queue.wait(timeout=4) == 0, surv_queue.stderr.read()
+                        reattached_obs.stdout.close()
+                        assert reattached_obs.wait(timeout=4) == 0, reattached_obs.stderr.read()
                         surv_sub.stdout.close()
-                        assert surv_sub.wait(timeout=4) == 0
+                        assert surv_sub.wait(timeout=4) == 0, surv_sub.stderr.read()
                         # All 3 observers emitted streamed receipts on trace_file.
                         recent = [json.loads(l)["binding"] for l in read_trace_lines(trace_file)[surv_q_trace:]]
                         assert sorted(recent) == ["queue.observe", "subagents.observe", "turn.observe"], recent
@@ -1212,7 +1231,7 @@ def run_check() -> None:
                         text=True,
                     )
                     children.extend([obs_exit, hold_exit])
-                    assert next_ndjson(obs_exit)["result"] == {"event": "snapshot", "query_active": False, "loading": False}
+                    assert next_ndjson(obs_exit)["result"]["query_active"] is False
                     assert next_ndjson(hold_exit)["result"] == {"event": "armed"}
 
                     os.write(master_a, b"/exit\r")
@@ -1253,7 +1272,7 @@ def run_check() -> None:
                         text=True,
                     )
                     children.append(obs_m)
-                    assert next_ndjson(obs_m)["result"] == {"event": "snapshot", "query_active": False, "loading": False}
+                    assert next_ndjson(obs_m)["result"]["query_active"] is False
 
                     hold_m = None
                     hold_m_trace = root / f"hold-{mode}.trace"

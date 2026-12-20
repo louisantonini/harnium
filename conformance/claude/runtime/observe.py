@@ -349,6 +349,45 @@ WRAP_SUBSCRIBE = """function(req) {
     return {error: "unknown action"};
 }"""
 
+READ_NATIVE_STATE = """function() {
+    const stack = [this.container.current];
+    let mq = null, turn = null, steps = 0;
+    while (stack.length && ++steps <= 10000) {
+        const node = stack.pop();
+        if (!node) continue;
+        stack.push(node.sibling);
+        const p = node.memoizedProps;
+        if (p && typeof p === "object") {
+            if (p.messageQueue?.getCommandQueueSnapshot) mq = p.messageQueue;
+            if (p.turn?.getSnapshot && "promptMounted" in p) turn = p.turn;
+        }
+        stack.push(node.child);
+    }
+    return {
+        queue: mq ? mq.getCommandQueueSnapshot().map(item => ({
+            text: item.value,
+            uuid: item.uuid ?? null,
+            mode: item.mode ?? null,
+            priority: item.priority ?? null,
+            wait: typeof item.wait === "boolean" ? item.wait : null,
+            agent_id: item.agentId ?? null,
+            has_composer_enter: item.composerEnter !== undefined && item.composerEnter !== null,
+            has_history_entry: item.historyEntry !== undefined && item.historyEntry !== null,
+            has_prompt_submitted: item.promptSubmitted !== undefined && item.promptSubmitted !== null,
+        })) : null,
+        turn: turn ? {
+            snap: {
+                query_active: turn.getSnapshot().isQueryActive,
+                loading: turn.getSnapshot().isLoading,
+                stop_wait_pending: turn.getSnapshot().stopWaitPending,
+                external_loading: turn.getSnapshot().isExternalLoading,
+                submit_count: turn.getSnapshot().submitCount,
+            },
+            generation: turn.guard ? turn.guard.generation : null,
+        } : null,
+    };
+}"""
+
 
 def run_test(home: Path, port: int) -> None:
     config = home / ".claude"
@@ -508,7 +547,7 @@ def run_test(home: Path, port: int) -> None:
             deadline = time.monotonic() + timeout
             while time.monotonic() < deadline:
                 drain(0.02)
-                if select.select([client.stdout], [], [], 0.05)[0]:
+                if client.stdout.buffer.peek(1) or select.select([client.stdout], [], [], 0.05)[0]:
                     line = client.stdout.readline()
                     assert line, client.communicate(timeout=2)
                     return json.loads(line)
@@ -523,8 +562,8 @@ def run_test(home: Path, port: int) -> None:
         ) == {"subscribes": 0, "unsubscribes": 0, "active": 0}
 
         # --- Part 1: queue.observe (concurrent clients, nonempty queue, drain, lease cleanup) ---
-        watch_a = stream("runtime", "observe", "queue", "--limit", "3")
-        watch_b = stream("runtime", "observe", "queue", "--limit", "3", trace=False)
+        watch_a = stream("runtime", "observe", "queue")
+        watch_b = stream("runtime", "observe", "queue", trace=False)
 
         queue_meta = {
             "harness": "claude", "namespace": "runtime", "binding": "queue.observe",
@@ -550,7 +589,10 @@ def run_test(home: Path, port: int) -> None:
         while not entered.is_set() and time.monotonic() < deadline:
             drain()
         assert entered.is_set(), "first turn did not reach mock endpoint"
-        assert read("turn.status") == {"query_active": True, "loading": True}
+        st_busy = read("turn.status")
+        assert st_busy["query_active"] is True and st_busy["loading"] is True, st_busy
+        assert st_busy["stop_wait_pending"] is False and st_busy["external_loading"] is False, st_busy
+        assert isinstance(st_busy["generation"], int) and st_busy["generation"] >= 1, st_busy
 
         # Queue a follow-up message while the first turn is active.
         os.write(master, b"queue-second-probe")
@@ -560,20 +602,61 @@ def run_test(home: Path, port: int) -> None:
         os.write(master, b"\r")
         expect_draft("", 0)
 
-        nonempty = {"event": "change", "messages": [{"text": "queue-second-probe", "wait": True}]}
+        oracle_q = probe_renderer(sock, READ_NATIVE_STATE)["queue"]
+        assert len(oracle_q) == 1 and oracle_q[0]["text"] == "queue-second-probe", oracle_q
+
+        def assert_queue_matches_oracle(ev_result, expected_event, oracle, *, exact_mutable=False):
+            assert ev_result["event"] == expected_event, ev_result
+            msgs = ev_result["messages"]
+            assert len(msgs) == len(oracle), (msgs, oracle)
+            for got, nat in zip(msgs, oracle):
+                assert got["text"] == nat["text"]
+                assert got["uuid"] == nat["uuid"] and isinstance(got["uuid"], str) and got["uuid"]
+                assert got["mode"] == nat["mode"]
+                assert got["priority"] == nat["priority"]
+                assert got["wait"] is nat["wait"]
+                assert got["agent_id"] == nat["agent_id"]
+                assert got["has_composer_enter"] is nat["has_composer_enter"]
+                assert got["has_history_entry"] is nat["has_history_entry"]
+                if exact_mutable:
+                    assert got["has_prompt_submitted"] is nat["has_prompt_submitted"]
+                for key, present in (
+                    ("composerEnter", got["has_composer_enter"]),
+                    ("historyEntry", got["has_history_entry"]),
+                    ("promptSubmitted", got["has_prompt_submitted"]),
+                ):
+                    assert (key in got["redacted_fields"]) is present, (key, got)
+                assert "hooks" not in json.dumps(got) and "plugins" not in json.dumps(got)
+
         rec_a1 = next_record(watch_a)
         rec_b1 = next_record(watch_b)
-        assert rec_a1["meta"] == queue_meta and rec_a1["result"] == nonempty, rec_a1
-        assert rec_b1["meta"] == queue_meta and rec_b1["result"] == nonempty, rec_b1
+        assert rec_a1["meta"] == queue_meta and rec_b1["meta"] == queue_meta
+        assert_queue_matches_oracle(rec_a1["result"], "change", oracle_q)
+        assert rec_b1["result"] == rec_a1["result"], (rec_b1, rec_a1)
+
+        # Also check inspect queue matches the live native oracle (including async-populated fields).
+        assert_queue_matches_oracle({"event": "snapshot", **read("queue")}, "snapshot", oracle_q, exact_mutable=True)
 
         # Release the blocking turn so Claude drains the queued message.
+        # Note: Claude may emit a second change event when promptSubmitted settles before draining.
         release.set()
         drained = {"event": "change", "messages": []}
-        rec_a2 = next_record(watch_a, timeout=10.0)
-        rec_b2 = next_record(watch_b, timeout=10.0)
-        assert rec_a2["meta"] == queue_meta and rec_a2["result"] == drained, rec_a2
-        assert rec_b2["meta"] == queue_meta and rec_b2["result"] == drained, rec_b2
+        saw_drained_a = False
+        saw_drained_b = False
+        for _ in range(4):
+            rec_a = next_record(watch_a, timeout=10.0)
+            rec_b = next_record(watch_b, timeout=10.0)
+            assert rec_a["meta"] == queue_meta and rec_b["meta"] == queue_meta
+            assert rec_b["result"] == rec_a["result"], (rec_b, rec_a)
+            if rec_a["result"] == drained:
+                saw_drained_a = saw_drained_b = True
+                break
+            assert_queue_matches_oracle(rec_a["result"], "change", oracle_q, exact_mutable=True)
+            assert rec_a["result"] != rec_a1["result"], ("duplicate queue event emitted", rec_a)
+        assert saw_drained_a and saw_drained_b
 
+        watch_a.stdout.close()
+        watch_b.stdout.close()
         assert watch_a.wait(timeout=4) == 0, watch_a.stderr.read()
         assert watch_b.wait(timeout=4) == 0, watch_b.stderr.read()
 
@@ -583,7 +666,8 @@ def run_test(home: Path, port: int) -> None:
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
             drain(0.1)
-            if len(requests) >= 2 and read("turn.status") == {"query_active": False, "loading": False}:
+            st_done = read("turn.status")
+            if len(requests) >= 2 and not st_done["query_active"] and not st_done["loading"]:
                 break
         assert len(requests) == 2, len(requests)
         assert "queue-first-probe" in json.dumps(requests[0]["messages"])

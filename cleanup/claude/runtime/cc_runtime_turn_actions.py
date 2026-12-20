@@ -733,9 +733,8 @@ def run_check() -> None:
                     "queue_length": 1,
                 }, q_doc
                 assert_new_receipt(trace_file, prev_n, "prompt.queue", "queued")
-                assert invoke_json(project, env, "runtime", "inspect", "queue", *target1)["result"] == {
-                    "messages": [{"text": "cu-act-queued-msg", "wait": True}]
-                }
+                q_res = invoke_json(project, env, "runtime", "inspect", "queue", *target1)["result"]
+                assert len(q_res["messages"]) == 1 and q_res["messages"][0]["text"] == "cu-act-queued-msg" and q_res["messages"][0]["wait"] is True, q_res
                 assert invoke_json(project, env, "runtime", "inspect", "draft", *target1)["result"] == {"text": "", "cursor_offset": 0}
 
                 srv.queue_release.set()
@@ -874,9 +873,8 @@ def run_check() -> None:
                 assert srv.abrupt_entered.wait(timeout=8.0), "abrupt hold turn did not reach loopback"
                 wait_active(project, env, target1, expected_active=True)
                 invoke_json(project, env, "runtime", "queue", "submit", *target1, "--text", "cu-act-abrupt-queued")
-                assert invoke_json(project, env, "runtime", "inspect", "queue", *target1)["result"] == {
-                    "messages": [{"text": "cu-act-abrupt-queued", "wait": True}]
-                }
+                q_abr = invoke_json(project, env, "runtime", "inspect", "queue", *target1)["result"]
+                assert len(q_abr["messages"]) == 1 and q_abr["messages"][0]["text"] == "cu-act-abrupt-queued" and q_abr["messages"][0]["wait"] is True, q_abr
 
                 sock_sib = root / "sib.sock"
                 with managed_tui(project, env, sock_sib) as (proc_sib, master_sib, target_sib, id_sib, _):

@@ -18,28 +18,12 @@ function queueObserve() {
     if (stack.length || ambiguous || !mq) return {error: "ambiguous or missing message queue"};
     if (typeof mq.subscribe !== "function") return {error: "queue subscription unavailable"};
 
-    function snapshot() {
-        let raw;
-        try { raw = mq.getCommandQueueSnapshot(); } catch { return null; }
-        if (!Array.isArray(raw)) return null;
-        const messages = [];
-        for (const item of raw) {
-            if (!item || typeof item !== "object" || typeof item.value !== "string" ||
-                (item.wait !== undefined && typeof item.wait !== "boolean")) {
-                return null;
-            }
-            messages.push({text: item.value, wait: item.wait === true});
-        }
-        return messages;
-    }
-
-    function same(a, b) {
-        return a.length === b.length && a.every((m, i) => m.text === b[i].text && m.wait === b[i].wait);
-    }
+    const readQueue = QUEUE_SNAPSHOT;
+    const snapshot = () => readQueue({messageQueue: mq})?.messages ?? null;
 
     if (!snapshot()) return {error: "invalid queue snapshot"};
 
-    let pending, lease, wake, last, unsubscribe, closeReason;
+    let pending, lease, wake, lastJson, unsubscribe, closeReason;
     const queue = [];
 
     function close(reason = "subscription ended") {
@@ -60,9 +44,10 @@ function queueObserve() {
             close("invalid queue snapshot");
             return;
         }
-        if (last && same(last, messages)) return;
-        const item = {event: last ? "change" : "snapshot", messages};
-        last = messages;
+        const encoded = JSON.stringify(messages);
+        if (lastJson !== undefined && lastJson === encoded) return;
+        const item = {event: lastJson !== undefined ? "change" : "snapshot", messages};
+        lastJson = encoded;
         if (pending) pending(item);
         else if (queue.length < 128) queue.push(item);
         else close("subscription queue overflow");

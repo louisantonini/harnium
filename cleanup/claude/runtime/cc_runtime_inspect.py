@@ -514,9 +514,40 @@ def assert_inspect_result(binding: str, doc: dict) -> None:
             "last_turn_end": None,
         }, res
     elif binding == "turn.status":
-        assert res == {"query_active": False, "loading": False}, res
+        assert res == {
+            "query_active": False,
+            "loading": False,
+            "external_loading": False,
+            "stop_wait_pending": False,
+            "idle_compacting": False,
+            "submit_count": 0,
+            "prompt_marks": 0,
+            "last_query_completion_time": 0,
+            "last_turn_stop_time": 0,
+            "last_turn_end": None,
+            "next_step": None,
+            "env_onboarding_offered": False,
+            "has_abort_controller": False,
+            "aborted": None,
+            "generation": 0,
+            "guard_active": False,
+            "guard_running": False,
+            "guard_status": "idle",
+            "omitted_fields": [],
+        }, res
     elif binding == "turn.stream":
-        assert res == {"tool_uses": [], "thinking": None}, res
+        assert res == {
+            "tool_uses": [],
+            "thinking": None,
+            "user_input_on_processing": None,
+            "placeholder_origin": None,
+            "following_prompts_on_processing": [],
+            "placeholder_waited_in_queue": False,
+            "tool_progress": [],
+            "prompts_awaiting_model": [],
+            "settled_reply": [],
+            "omitted_fields": [],
+        }, res
     else:
         raise AssertionError(f"unhandled binding {binding}")
 

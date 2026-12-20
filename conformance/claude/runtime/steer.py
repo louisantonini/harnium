@@ -295,8 +295,10 @@ def run_test(home: Path, port: int) -> None:
         connected = json.loads(invoke("bindings", *target).stdout)["result"]
         assert connected["interfaces"]["runtime"]["turn.steer"]["available"] is True
 
-        idle = {"query_active": False, "loading": False}
-        assert read("turn.status") == idle
+        def is_idle(st):
+            return st["query_active"] is False and st["loading"] is False
+
+        assert is_idle(read("turn.status"))
 
         # Reject steering while idle (must never start a turn).
         idle_rej = invoke("runtime", "turn", "steer", *target, "--text", "too-early")
@@ -358,7 +360,7 @@ def run_test(home: Path, port: int) -> None:
         turn1_release.set()
         while time.monotonic() < deadline:
             drain(0.1)
-            if len(requests) >= 2 and read("turn.status") == idle:
+            if len(requests) >= 2 and is_idle(read("turn.status")):
                 break
         assert len(requests) == 2, len(requests)
         last_msg_1 = requests[1]["messages"][-1]
@@ -420,7 +422,7 @@ def run_test(home: Path, port: int) -> None:
         turn2_release.set()
         while time.monotonic() < deadline:
             drain(0.1)
-            if len(requests) >= 4 and read("turn.status") == idle:
+            if len(requests) >= 4 and is_idle(read("turn.status")):
                 break
         assert len(requests) == 4, len(requests)
         last_msg_2 = requests[3]["messages"][-1]

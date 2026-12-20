@@ -275,7 +275,19 @@ def run_test(home: Path, port: int) -> None:
 
         # Idle states
         assert read("subagents") == {"running": 0, "subagents": []}
-        assert read("turn.stream") == {"tool_uses": [], "thinking": None}
+        idle_stream = read("turn.stream")
+        assert idle_stream == {
+            "tool_uses": [],
+            "thinking": None,
+            "user_input_on_processing": None,
+            "placeholder_origin": None,
+            "following_prompts_on_processing": [],
+            "placeholder_waited_in_queue": False,
+            "tool_progress": [],
+            "prompts_awaiting_model": [],
+            "settled_reply": [],
+            "omitted_fields": [],
+        }, idle_stream
 
         # Submit prompt
         os.write(master, b"live-subagent-trigger")
@@ -301,8 +313,22 @@ def run_test(home: Path, port: int) -> None:
                 streaming = state
                 break
         assert streaming is not None, read("turn.stream")
-        assert streaming["tool_uses"] == [{"index": 1, "id": "toolu_live_agent_1", "name": "Agent"}], streaming
-        assert streaming["thinking"] == {"streaming": False}, streaming
+        assert streaming["tool_uses"] == [{
+            "index": 1,
+            "id": "toolu_live_agent_1",
+            "name": "Agent",
+            "type": "tool_use",
+            "input": {},
+            "extra": None,
+        }], streaming
+        assert streaming["thinking"]["streaming"] is False, streaming
+        assert isinstance(streaming["thinking"]["streaming_ended_at"], (int, float)), streaming
+        assert streaming["thinking"]["thinking_present"] is True, streaming
+        assert streaming["thinking"]["redacted_fields"] == ["thinking"], streaming
+        assert "planning live probe" not in json.dumps(streaming), streaming
+        assert streaming["user_input_on_processing"] == "live-subagent-trigger", streaming
+        assert streaming["placeholder_origin"] == {"kind": "human"}, streaming
+        assert streaming["placeholder_waited_in_queue"] is False, streaming
         stream_tool_release.set()
 
         # 2. Verify active subagents

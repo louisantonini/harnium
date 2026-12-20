@@ -246,7 +246,8 @@ def run_test(home: Path, port: int) -> None:
             assert res.returncode == 0, res.stderr
             return json.loads(res.stdout)["result"]
 
-        idle = {"query_active": False, "loading": False}
+        def is_idle(st):
+            return st["query_active"] is False and st["loading"] is False
 
         # Wrong instance rejected
         assert invoke("runtime", "inspect", "turn.active", "--socket", str(sock), "--instance", "unknown").returncode != 0
@@ -327,7 +328,7 @@ def run_test(home: Path, port: int) -> None:
 
         # Verify session process survived and settled cleanly to idle
         assert proc.poll() is None
-        assert read_status() == idle
+        assert is_idle(read_status())
         settled2 = read_active()
         assert settled2 == {
             "active": False,
@@ -372,7 +373,7 @@ def run_test(home: Path, port: int) -> None:
         assert rec3["result"]["interrupted"] is True and rec3["result"]["generation"] == gen3, rec3
         assert rec3["result"]["next_generation"] > gen3, rec3
         assert rec3["result"]["last_turn_end"] == "stopped", rec3
-        assert read_status() == idle
+        assert is_idle(read_status())
 
         # Turn 4: verify subsequent session usability (clear restored draft if present, send, complete)
         draft3 = json.loads(invoke("runtime", "inspect", "draft", *target).stdout)["result"]["text"]
@@ -391,7 +392,7 @@ def run_test(home: Path, port: int) -> None:
         after4 = read_active()
         assert after4["active"] is False and after4["submit_count"] == 4, after4
         assert after4["last_turn_end"] == "completed", after4
-        assert read_status() == idle
+        assert is_idle(read_status())
         assert any("follow-up-after-interrupt" in json.dumps(r.get("messages", [])) for r in requests[before_reqs:]), requests[before_reqs:]
         assert proc.poll() is None
         print("Guarded turn.active and turn.cancel (streaming, pre-stream, stale rejection, subsequent usability) verified.")

@@ -435,7 +435,7 @@ def next_ndjson(client: subprocess.Popen, timeout: float = 6.0) -> dict:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         remaining = max(0.0, deadline - time.monotonic())
-        if select.select([client.stdout], [], [], min(remaining, 0.1))[0]:
+        if client.stdout.buffer.peek(1) or select.select([client.stdout], [], [], min(remaining, 0.1))[0]:
             line = client.stdout.readline()
             assert line, f"unexpected EOF from {client.args}: stderr={client.stderr.read() if client.stderr else ''}"
             return json.loads(line)
@@ -544,10 +544,35 @@ def launch_tui(home: Path, env: dict, sock: Path):
         os.close(master)
 
 
+def idle_turn_snapshot(*, event: str = "snapshot") -> dict:
+    return {
+        "event": event,
+        "query_active": False,
+        "loading": False,
+        "external_loading": False,
+        "stop_wait_pending": False,
+        "idle_compacting": False,
+        "submit_count": 0,
+        "prompt_marks": 0,
+        "last_query_completion_time": 0,
+        "last_turn_stop_time": 0,
+        "last_turn_end": None,
+        "next_step": None,
+        "env_onboarding_offered": False,
+        "has_abort_controller": False,
+        "aborted": None,
+        "generation": 0,
+        "guard_active": False,
+        "guard_running": False,
+        "guard_status": "idle",
+        "omitted_fields": [],
+    }
+
+
 def verify_observers(root: Path, home: Path, env: dict, sock: Path, proc: subprocess.Popen,
                      inv, srv: HoldAndSubagentServer, trace_file: Path) -> None:
     specs = (
-        ("turn", "turn.observe", "query_active", {"event": "snapshot", "query_active": False, "loading": False}),
+        ("turn", "turn.observe", "query_active", idle_turn_snapshot()),
         ("queue", "queue.observe", "invalid queue snapshot", {"event": "snapshot", "messages": []}),
         ("subagents", "subagents.observe", "invalid subagent count snapshot", {"event": "snapshot", "running": 0}),
     )
@@ -603,7 +628,7 @@ def verify_observers(root: Path, home: Path, env: dict, sock: Path, proc: subpro
 
         # 2. Surviving peer observers alongside an abrupt SIGKILL on a sibling observer.
         peer_turn = subprocess.Popen(
-            [*harnctl_with_trace(trace_file), "runtime", "observe", "turn", "--socket", str(sock), "--limit", "3"],
+            [*harnctl_with_trace(trace_file), "runtime", "observe", "turn", "--socket", str(sock)],
             cwd=home,
             env=env,
             stdin=subprocess.DEVNULL,
@@ -612,7 +637,7 @@ def verify_observers(root: Path, home: Path, env: dict, sock: Path, proc: subpro
             text=True,
         )
         peer_queue = subprocess.Popen(
-            [*harnctl_with_trace(trace_file), "runtime", "observe", "queue", "--socket", str(sock), "--limit", "3"],
+            [*harnctl_with_trace(trace_file), "runtime", "observe", "queue", "--socket", str(sock)],
             cwd=home,
             env=env,
             stdin=subprocess.DEVNULL,
@@ -621,7 +646,7 @@ def verify_observers(root: Path, home: Path, env: dict, sock: Path, proc: subpro
             text=True,
         )
         children.extend([peer_turn, peer_queue])
-        assert next_ndjson(peer_turn)["result"] == {"event": "snapshot", "query_active": False, "loading": False}
+        assert next_ndjson(peer_turn)["result"] == idle_turn_snapshot()
         assert next_ndjson(peer_queue)["result"] == {"event": "snapshot", "messages": []}
 
         sib_kill_trace = root / "kill-sibling-turn.trace"
@@ -636,7 +661,7 @@ def verify_observers(root: Path, home: Path, env: dict, sock: Path, proc: subpro
             text=True,
         )
         children.append(doomed_sib)
-        assert next_ndjson(doomed_sib)["result"] == {"event": "snapshot", "query_active": False, "loading": False}
+        assert next_ndjson(doomed_sib)["result"] == idle_turn_snapshot()
         mid_all = probe_renderer(sock, WRAP_SUBSCRIBE, {"kind": "all", "action": "read"})
         assert mid_all["turn"]["active"] == 2 and mid_all["queue"]["active"] == 1, mid_all
 
@@ -658,22 +683,41 @@ def verify_observers(root: Path, home: Path, env: dict, sock: Path, proc: subpro
         # 3. Verify surviving peer observers still receive real turn & queue transitions, then emit receipts.
         inv("runtime", "send", "--socket", str(sock), "--text", "observe-turn-hold")
         assert srv.turn_entered.wait(timeout=8.0), "turn did not reach loopback server"
-        t_start = next_ndjson(peer_turn)
-        assert t_start["result"]["event"] == "change" and t_start["result"]["query_active"] is True, t_start
+        t_start = None
+        for _ in range(8):
+            ev = next_ndjson(peer_turn)
+            assert ev["result"]["event"] == "change", ev
+            if ev["result"]["query_active"] is True:
+                t_start = ev
+                break
+        assert t_start is not None, "turn.observe did not report query_active=True"
 
         inv("runtime", "queue", "submit", "--socket", str(sock), "--text", "queued-after-kill")
-        q_full = next_ndjson(peer_queue)
-        assert q_full["result"] == {
-            "event": "change",
-            "messages": [{"text": "queued-after-kill", "wait": True}],
-        }, q_full
+        q_full = next_ndjson(peer_queue)["result"]
+        assert q_full["event"] == "change" and len(q_full["messages"]) == 1, q_full
+        assert q_full["messages"][0]["text"] == "queued-after-kill" and q_full["messages"][0]["wait"] is True, q_full
 
         srv.turn_release.set()
-        q_drain = next_ndjson(peer_queue, timeout=8.0)
-        assert q_drain["result"] == {"event": "change", "messages": []}, q_drain
-        t_end = next_ndjson(peer_turn, timeout=8.0)
-        assert t_end["result"] == {"event": "change", "query_active": False, "loading": False}, t_end
+        q_drain = None
+        for _ in range(4):
+            ev = next_ndjson(peer_queue, timeout=8.0)["result"]
+            assert ev["event"] == "change", ev
+            if ev == {"event": "change", "messages": []}:
+                q_drain = ev
+                break
+            assert len(ev["messages"]) == 1 and ev["messages"][0]["text"] == "queued-after-kill", ev
+        assert q_drain is not None, "queue.observe did not report drained []"
+        t_end = None
+        for _ in range(8):
+            ev = next_ndjson(peer_turn, timeout=8.0)["result"]
+            assert ev["event"] == "change", ev
+            if ev["query_active"] is False and ev["loading"] is False:
+                t_end = ev
+                break
+        assert t_end is not None, "turn.observe did not report idle after release"
 
+        peer_turn.stdout.close()
+        peer_queue.stdout.close()
         assert peer_turn.wait(timeout=4) == 0, peer_turn.stderr.read()
         assert peer_queue.wait(timeout=4) == 0, peer_queue.stderr.read()
 
@@ -693,7 +737,11 @@ def verify_observers(root: Path, home: Path, env: dict, sock: Path, proc: subpro
                     text=True,
                 )
                 children.append(obs)
-                assert next_ndjson(obs)["result"] == snap
+                ev = next_ndjson(obs)["result"]
+                if kind == "turn":
+                    assert ev["event"] == "snapshot" and ev["query_active"] is False and ev["loading"] is False, ev
+                else:
+                    assert ev == snap, ev
                 doomed.append((kind, obs, kill_trace))
 
             pre = probe_renderer(sock, WRAP_SUBSCRIBE, {"kind": "all", "action": "read"})
@@ -984,10 +1032,7 @@ def verify_holds(root: Path, home: Path, env: dict, sock: Path, proc: subprocess
                     if not st["query_active"] and not st["loading"]:
                         break
                     time.sleep(0.05)
-                assert inv("runtime", "inspect", "turn.status", "--socket", str(sock)) == {
-                    "query_active": False,
-                    "loading": False,
-                }
+                assert st["query_active"] is False and st["loading"] is False, st
             else:
                 inv("runtime", "draft", "edit", "--socket", str(sock), "--expect", "holdm", "--text", "")
             assert proc.poll() is None
@@ -1049,7 +1094,7 @@ def run_check() -> None:
                 assert inv2("runtime", "inspect", "queue", "--socket", str(s2)) == {"messages": []}
                 assert inv2("runtime", "inspect", "subagents", "--socket", str(s2)) == {"running": 0, "subagents": []}
                 for kind, expected_snap in (
-                    ("turn", {"event": "snapshot", "query_active": False, "loading": False}),
+                    ("turn", idle_turn_snapshot()),
                     ("queue", {"event": "snapshot", "messages": []}),
                     ("subagents", {"event": "snapshot", "running": 0}),
                 ):

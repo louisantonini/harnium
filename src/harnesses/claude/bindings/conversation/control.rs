@@ -60,6 +60,52 @@ pub const SEND: Binding = Binding::new(
     response: Response::Json(Shape::Object(&[("accepted", Shape::Boolean)])),
 });
 
+pub(super) const TURN_STATUS_FIELDS: &[(&str, Shape)] = &[
+    ("query_active", Shape::Boolean),
+    ("loading", Shape::Boolean),
+    ("external_loading", Shape::Nullable(&Shape::Boolean)),
+    ("stop_wait_pending", Shape::Nullable(&Shape::Boolean)),
+    ("idle_compacting", Shape::Nullable(&Shape::Boolean)),
+    ("submit_count", Shape::Nullable(&Shape::Integer)),
+    ("prompt_marks", Shape::Nullable(&Shape::Integer)),
+    ("last_query_completion_time", Shape::Nullable(&Shape::Any)),
+    ("last_turn_stop_time", Shape::Nullable(&Shape::Any)),
+    ("last_turn_end", Shape::Nullable(&Shape::Any)),
+    ("next_step", Shape::Nullable(&Shape::Any)),
+    ("env_onboarding_offered", Shape::Nullable(&Shape::Boolean)),
+    ("has_abort_controller", Shape::Nullable(&Shape::Boolean)),
+    ("aborted", Shape::Nullable(&Shape::Boolean)),
+    ("generation", Shape::Nullable(&Shape::Integer)),
+    ("guard_active", Shape::Nullable(&Shape::Boolean)),
+    ("guard_running", Shape::Nullable(&Shape::Boolean)),
+    ("guard_status", Shape::Nullable(&Shape::String)),
+    ("omitted_fields", Shape::Array(&Shape::String)),
+];
+
+pub(super) const QUEUE_MESSAGE_SHAPE: Shape = Shape::Object(&[
+    ("text", Shape::String),
+    ("pre_expansion_text", Shape::Nullable(&Shape::String)),
+    ("uuid", Shape::Nullable(&Shape::String)),
+    ("agent_id", Shape::Nullable(&Shape::String)),
+    ("mode", Shape::Nullable(&Shape::String)),
+    ("priority", Shape::Nullable(&Shape::String)),
+    ("wait", Shape::Nullable(&Shape::Boolean)),
+    ("submitted_at_ms", Shape::Nullable(&Shape::Any)),
+    ("sent_at_ms", Shape::Nullable(&Shape::Any)),
+    ("timestamp", Shape::Nullable(&Shape::String)),
+    ("input_source", Shape::Nullable(&Shape::String)),
+    ("skip_slash_commands", Shape::Nullable(&Shape::Boolean)),
+    ("suppress_workflow_keyword", Shape::Nullable(&Shape::Any)),
+    ("drain_only", Shape::Nullable(&Shape::Boolean)),
+    ("is_meta", Shape::Nullable(&Shape::Boolean)),
+    ("origin", Shape::Nullable(&Shape::Any)),
+    ("pasted_contents_count", Shape::Integer),
+    ("has_composer_enter", Shape::Boolean),
+    ("has_history_entry", Shape::Boolean),
+    ("has_prompt_submitted", Shape::Boolean),
+    ("redacted_fields", Shape::Array(&Shape::String)),
+]);
+
 pub const OBSERVE: Binding = Binding::new(
     "turn.observe",
     "Stream initial turn status and state changes as NDJSON",
@@ -78,6 +124,23 @@ pub const OBSERVE: Binding = Binding::new(
         ("event", Shape::String),
         ("query_active", Shape::Boolean),
         ("loading", Shape::Boolean),
+        ("external_loading", Shape::Nullable(&Shape::Boolean)),
+        ("stop_wait_pending", Shape::Nullable(&Shape::Boolean)),
+        ("idle_compacting", Shape::Nullable(&Shape::Boolean)),
+        ("submit_count", Shape::Nullable(&Shape::Integer)),
+        ("prompt_marks", Shape::Nullable(&Shape::Integer)),
+        ("last_query_completion_time", Shape::Nullable(&Shape::Any)),
+        ("last_turn_stop_time", Shape::Nullable(&Shape::Any)),
+        ("last_turn_end", Shape::Nullable(&Shape::Any)),
+        ("next_step", Shape::Nullable(&Shape::Any)),
+        ("env_onboarding_offered", Shape::Nullable(&Shape::Boolean)),
+        ("has_abort_controller", Shape::Nullable(&Shape::Boolean)),
+        ("aborted", Shape::Nullable(&Shape::Boolean)),
+        ("generation", Shape::Nullable(&Shape::Integer)),
+        ("guard_active", Shape::Nullable(&Shape::Boolean)),
+        ("guard_running", Shape::Nullable(&Shape::Boolean)),
+        ("guard_status", Shape::Nullable(&Shape::String)),
+        ("omitted_fields", Shape::Array(&Shape::String)),
     ])),
 });
 
@@ -104,13 +167,7 @@ pub const QUEUE_OBSERVE: Binding = Binding::new(
     effect: Effect::Observe,
     response: Response::Stream(Shape::Object(&[
         ("event", Shape::String),
-        (
-            "messages",
-            Shape::Array(&Shape::Object(&[
-                ("text", Shape::String),
-                ("wait", Shape::Boolean),
-            ])),
-        ),
+        ("messages", Shape::Array(&QUEUE_MESSAGE_SHAPE)),
     ])),
 });
 
@@ -202,10 +259,17 @@ pub(super) fn invoke(
     by_value: bool,
 ) -> Result<Value> {
     let renderer = conn.renderer()?;
+    let declaration = if script.contains("TURN_SNAPSHOT") {
+        std::borrow::Cow::Owned(script.replace("TURN_SNAPSHOT", include_str!("turn.js")))
+    } else if script.contains("QUEUE_SNAPSHOT") {
+        std::borrow::Cow::Owned(script.replace("QUEUE_SNAPSHOT", include_str!("queue.js")))
+    } else {
+        std::borrow::Cow::Borrowed(script)
+    };
     let result = conn.call(
         "Runtime.callFunctionOn",
         json!({
-            "objectId":renderer,"functionDeclaration":script,
+            "objectId":renderer,"functionDeclaration":declaration,
             "arguments":[{"value":input}],"returnByValue":by_value
         }),
     )?;
@@ -220,15 +284,22 @@ pub(super) fn invoke(
     }
 }
 
-fn emit(op: &Binding, shape: Shape, item: Value) -> Result<()> {
+fn emit(op: &Binding, shape: Shape, item: Value, allow_disconnect: bool) -> Result<bool> {
     if !shape.accepts(&item) {
         return Err("unexpected live event".into());
     }
+    if allow_disconnect && crate::core::process::output_disconnected()? {
+        return Ok(false);
+    }
     let record = json!({"meta":{"harness":crate::harnesses::claude::NAME,"namespace":"runtime","binding":op.name,"implementation":"inspector","outcome":"observed"},"result":item});
     let mut out = std::io::stdout().lock();
-    writeln!(out, "{record}")?;
-    out.flush()?;
-    Ok(())
+    if let Err(err) = writeln!(out, "{record}").and_then(|_| out.flush()) {
+        if allow_disconnect && err.kind() == std::io::ErrorKind::BrokenPipe {
+            return Ok(false);
+        }
+        return Err(err.into());
+    }
+    Ok(true)
 }
 
 fn stream(
@@ -279,7 +350,7 @@ fn stream(
         let ready=conn.call("Runtime.callFunctionOn",json!({"objectId":id,"functionDeclaration":"function(){return {error:this.error}}","returnByValue":true}))?;
         checked(ready["result"]["value"].clone())?;
         if hold {
-            emit(op, shape, json!({"event":"armed"}))?;
+            emit(op, shape, json!({"event":"armed"}), false)?;
         }
         let mut count = 0;
         while count < limit {
@@ -298,7 +369,9 @@ fn stream(
                 }
                 continue;
             }
-            emit(op, shape, item)?;
+            if !emit(op, shape, item, !hold)? {
+                break;
+            }
             count += 1;
         }
         Ok(Output::Streamed)

@@ -456,11 +456,10 @@ def run_test(home: Path, port: int) -> None:
             while time.monotonic() < deadline:
                 drain(0.05)
                 res = invoke("runtime", "inspect", "turn.status", *target)
-                if res.returncode == 0 and json.loads(res.stdout)["result"] == {
-                    "query_active": False,
-                    "loading": False,
-                }:
-                    return
+                if res.returncode == 0:
+                    st = json.loads(res.stdout)["result"]
+                    if st["query_active"] is False and st["loading"] is False:
+                        return
             raise AssertionError("Turn did not return to idle")
 
         def wait_pending(request_id: str, timeout: float = 10.0) -> dict:

@@ -4,6 +4,7 @@ mod agents;
 mod auth;
 mod discover;
 mod mcp_get;
+mod observe_turn;
 mod permission_mode;
 mod question_multiselect;
 mod runtime;

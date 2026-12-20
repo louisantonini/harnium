@@ -125,31 +125,42 @@ function control(input) {
 
     function observe(turn) {
         if (typeof turn.subscribe !== "function") return {error:"turn subscription unavailable"};
-        let pending, lease, wake, last, unsubscribe, closed = false;
+        const readTurn = TURN_SNAPSHOT;
+        const snapshot = () => readTurn({promptMounted: true, toolProgress: {}, turn});
+        if (!snapshot()) return {error:"invalid turn snapshot"};
+        let pending, lease, wake, lastJson, unsubscribe, closeReason;
         const queue = [];
-        function close() {
-            if (closed) return;
-            closed = true;
+        function close(reason = "subscription ended") {
+            if (closeReason) return;
+            closeReason = reason;
             clearTimeout(lease);
             clearTimeout(wake);
-            unsubscribe?.();
-            pending?.({error:"subscription ended"});
+            const unsub = unsubscribe;
+            unsubscribe = null;
+            try { unsub?.(); } catch { /* Keep listener errors out of the host. */ }
+            pending?.({error:reason});
         }
         function push() {
-            const s = turn.getSnapshot();
-            if (last && last.query_active === s.isQueryActive && last.loading === s.isLoading) return;
-            const item = {event:last ? "change" : "snapshot",query_active:s.isQueryActive,loading:s.isLoading};
-            last = item;
+            if (closeReason) return;
+            const state = snapshot();
+            if (!state || typeof state.query_active !== "boolean") {
+                close("invalid turn snapshot");
+                return;
+            }
+            const encoded = JSON.stringify(state);
+            if (lastJson !== undefined && lastJson === encoded) return;
+            const item = {event:lastJson !== undefined ? "change" : "snapshot", ...state};
+            lastJson = encoded;
             if (pending) pending(item);
             else if (queue.length < 128) queue.push(item);
-            else close();
+            else close("subscription queue overflow");
         }
         function renew() {
             clearTimeout(lease);
-            lease = setTimeout(close, 3000);
+            lease = setTimeout(() => close("subscription lease expired"), 3000);
         }
         function next() {
-            if (closed) return Promise.resolve({error:"subscription ended"});
+            if (closeReason) return Promise.resolve({error:closeReason});
             renew();
             if (queue.length) return Promise.resolve(queue.shift());
             return new Promise(resolve => {
@@ -160,7 +171,16 @@ function control(input) {
         }
         renew();
         unsubscribe = turn.subscribe(push);
-        push();
+        if (typeof unsubscribe !== "function") {
+            clearTimeout(lease);
+            return {error:"turn unsubscribe unavailable"};
+        }
+        if (closeReason) {
+            try { unsubscribe(); } catch { /* Already closed during subscribe. */ }
+        } else {
+            push();
+        }
+        if (closeReason) return {error:closeReason};
         return {next,close,listener:push};
     }
 }

@@ -260,7 +260,7 @@ def wait_idle(invoke, target: list[str], timeout: float = 10.0) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         st = invoke("runtime", "inspect", "turn.status", *target)["result"]
-        if st == {"query_active": False, "loading": False}:
+        if st["query_active"] is False and st["loading"] is False:
             return
         time.sleep(0.05)
     raise AssertionError("turn did not return to idle")
@@ -419,10 +419,8 @@ def run_check() -> None:
                 s_sib = root / "sib.sock"
                 with launch_tui(home, env, s_sib) as (proc_sib, _, target_sib, inv_sib, _):
                     assert inv_sib("runtime", "inspect", "approval", *target_sib)["result"] == {"pending": None}
-                    assert inv_sib("runtime", "inspect", "turn.status", *target_sib)["result"] == {
-                        "query_active": False,
-                        "loading": False,
-                    }
+                    st_sib = inv_sib("runtime", "inspect", "turn.status", *target_sib)["result"]
+                    assert st_sib["query_active"] is False and st_sib["loading"] is False, st_sib
                     submit(inv_sib, target_sib, "cu-write-sibling")
                     wait_pending(inv_sib, target_sib, "toolu_cu_sibling")
                     assert inv1("runtime", "inspect", "approval", *target1)["result"] == {"pending": None}
@@ -446,10 +444,8 @@ def run_check() -> None:
             s2 = root / "s2.sock"
             with launch_tui(home, env, s2) as (proc2, _, target2, inv2, _):
                 assert inv2("runtime", "inspect", "approval", *target2)["result"] == {"pending": None}
-                assert inv2("runtime", "inspect", "turn.status", *target2)["result"] == {
-                    "query_active": False,
-                    "loading": False,
-                }
+                st2 = inv2("runtime", "inspect", "turn.status", *target2)["result"]
+                assert st2["query_active"] is False and st2["loading"] is False, st2
                 submit(inv2, target2, "cu-write-fresh")
                 wait_pending(inv2, target2, "toolu_cu_fresh")
                 inv2("runtime", "approval", "resolve", *target2, "--id", "toolu_cu_fresh", "--decision", "deny")

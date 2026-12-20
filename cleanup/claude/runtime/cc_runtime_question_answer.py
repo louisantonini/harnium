@@ -260,7 +260,7 @@ def wait_idle(invoke, target: list[str], timeout: float = 10.0) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         st = invoke("runtime", "inspect", "turn.status", *target)["result"]
-        if st == {"query_active": False, "loading": False}:
+        if st["query_active"] is False and st["loading"] is False:
             return
         time.sleep(0.05)
     raise AssertionError("turn did not return to idle")
@@ -521,10 +521,8 @@ def run_check() -> None:
             s2 = root / "s2.sock"
             with launch_tui(home, env, s2) as (proc2, _, target2, inv2, _):
                 assert inv2("runtime", "inspect", "question", *target2)["result"] == {"pending": False, "question": None}
-                assert inv2("runtime", "inspect", "turn.status", *target2)["result"] == {
-                    "query_active": False,
-                    "loading": False,
-                }
+                st2 = inv2("runtime", "inspect", "turn.status", *target2)["result"]
+                assert st2["query_active"] is False and st2["loading"] is False, st2
                 submit(inv2, target2, "cu-q-fresh")
                 wait_pending(inv2, target2, "toolu_cu_q_fresh")
                 inv2(

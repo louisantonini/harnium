@@ -81,10 +81,7 @@ pub const BINDINGS: &[Binding] = &[
         "queue.js",
         Shape::Object(&[(
             "messages",
-            Shape::Array(&Shape::Object(&[
-                ("text", Shape::String),
-                ("wait", Shape::Boolean)
-            ]))
+            Shape::Array(&control::QUEUE_MESSAGE_SHAPE)
         )]),
     ),
     live!(
@@ -118,10 +115,7 @@ pub const BINDINGS: &[Binding] = &[
         "Inspect query activity and loading state",
         "Claude TUI · turn.getSnapshot",
         "turn.js",
-        Shape::Object(&[
-            ("query_active", Shape::Boolean),
-            ("loading", Shape::Boolean)
-        ]),
+        Shape::Object(control::TURN_STATUS_FIELDS),
     ),
     live!(
         "turn.stream",
@@ -132,15 +126,37 @@ pub const BINDINGS: &[Binding] = &[
             (
                 "tool_uses",
                 Shape::Array(&Shape::Object(&[
+                    ("index", Shape::Integer),
                     ("id", Shape::String),
                     ("name", Shape::String),
-                    ("index", Shape::Integer)
+                    ("type", Shape::Nullable(&Shape::String)),
+                    ("input", Shape::Nullable(&Shape::Any)),
+                    ("extra", Shape::Nullable(&Shape::Any)),
                 ]))
             ),
             (
                 "thinking",
-                Shape::Nullable(&Shape::Object(&[("streaming", Shape::Boolean)]))
-            )
+                Shape::Nullable(&Shape::Object(&[
+                    ("streaming", Shape::Boolean),
+                    ("streaming_ended_at", Shape::Nullable(&Shape::Any)),
+                    ("thinking_present", Shape::Boolean),
+                    ("redacted_fields", Shape::Array(&Shape::String)),
+                ]))
+            ),
+            ("user_input_on_processing", Shape::Nullable(&Shape::String)),
+            ("placeholder_origin", Shape::Nullable(&Shape::Any)),
+            ("following_prompts_on_processing", Shape::Array(&Shape::Any)),
+            ("placeholder_waited_in_queue", Shape::Nullable(&Shape::Boolean)),
+            (
+                "tool_progress",
+                Shape::Array(&Shape::Object(&[
+                    ("tool_use_id", Shape::String),
+                    ("progress", Shape::Any),
+                ]))
+            ),
+            ("prompts_awaiting_model", Shape::Array(&Shape::Any)),
+            ("settled_reply", Shape::Array(&Shape::Any)),
+            ("omitted_fields", Shape::Array(&Shape::String)),
         ]),
     ),
 ];
