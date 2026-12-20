@@ -1,5 +1,5 @@
 #[path = "acp_child.rs"]
-mod acp_child;
+pub(super) mod acp_child;
 #[path = "commands.rs"]
 mod commands;
 mod questions;

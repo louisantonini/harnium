@@ -14,10 +14,16 @@ const DESCRIPTOR_LIMIT: u64 = 4 * 1024 * 1024;
 const MAX_BRAIN_ENTRIES: usize = 4096;
 const MAX_ANCESTOR_DEPTH: usize = 32;
 
-pub(super) struct ChildTarget<'a> {
+pub(in super::super) struct ChildTarget<'a> {
     pub parent: &'a str,
     pub home: PathBuf,
     pub brain: PathBuf,
+}
+
+pub(in super::super) struct VerifiedChildAncestry {
+    pub root: String,
+    pub ancestors: Vec<String>,
+    pub descriptor: Value,
 }
 
 fn validate_safe_dir(raw: &str, label: &str) -> Result<PathBuf> {
@@ -45,7 +51,7 @@ fn validate_safe_dir(raw: &str, label: &str) -> Result<PathBuf> {
     Ok(canonical)
 }
 
-pub(super) fn validate_safe_dir_arg(raw: &str, label: &str) -> Result<PathBuf> {
+pub(in super::super) fn validate_safe_dir_arg(raw: &str, label: &str) -> Result<PathBuf> {
     validate_safe_dir(raw, &format!("--{label}"))
 }
 
@@ -68,6 +74,36 @@ fn resolve_authoritative_profile_from(raw_home: Option<&OsStr>) -> Result<(PathB
 pub(super) fn resolve_authoritative_profile() -> Result<(PathBuf, PathBuf)> {
     let raw_home = std::env::var_os("HOME");
     resolve_authoritative_profile_from(raw_home.as_deref())
+}
+
+pub(in super::super) fn resolve_brain_profile(raw_brain: Option<&str>) -> Result<PathBuf> {
+    match raw_brain {
+        Some(raw) => validate_safe_dir_arg(raw, "brain"),
+        None => resolve_authoritative_profile().map(|(_, brain)| brain),
+    }
+}
+
+pub(in super::super) fn verify_project_and_neutral(
+    project: &str,
+) -> Result<(String, WorkspaceFilter, WorkspaceFilter)> {
+    use std::os::unix::fs::MetadataExt;
+    let path = validate_safe_dir_arg(project, "project")?;
+    let project_meta = path.metadata()?;
+    if !project_meta.is_dir() {
+        return Err("project is not a directory".into());
+    }
+    let neutral = Path::new("/var/empty").canonicalize()?;
+    let metadata = neutral.metadata()?;
+    if metadata.uid() != 0 || metadata.mode() & 0o022 != 0 || neutral.read_dir()?.next().is_some() {
+        return Err("expected a protected, empty /var/empty for AGY scoping".into());
+    }
+    if project_meta.dev() == metadata.dev() && project_meta.ino() == metadata.ino() {
+        return Err("the AGY fallback directory cannot be a project".into());
+    }
+    let project_str = path.to_str().ok_or("non-UTF8 project")?.to_owned();
+    let ws = WorkspaceFilter::exact(&project_str)?;
+    let neutral_ws = WorkspaceFilter::exact(neutral.to_str().ok_or("non-UTF8 neutral")?)?;
+    Ok((project_str, ws, neutral_ws))
 }
 
 pub(super) fn parse_child_target(m: &ArgMatches) -> Result<Option<ChildTarget<'_>>> {
@@ -168,7 +204,7 @@ fn verify_child_descriptor(
     child: &str,
     ws: &WorkspaceFilter,
     neutral: &WorkspaceFilter,
-) -> Result<()> {
+) -> Result<Value> {
     let subagents = directory(brain, &[parent, ".system_generated", "subagents"])?;
     let mut data = Vec::new();
     reader(&subagents.join(format!("{child}.json")))?
@@ -188,7 +224,7 @@ fn verify_child_descriptor(
         return Err("invalid AGY child descriptor state".into());
     }
     verify_workspace_uris(&v["workspaceUris"], ws, neutral)?;
-    Ok(())
+    Ok(v)
 }
 
 fn find_parents_of(brain: &Path, child: &str) -> Result<Vec<String>> {
@@ -245,22 +281,22 @@ fn verify_completed_child_transcript(brain: &Path, child: &str) -> Result<()> {
     Ok(())
 }
 
-/// Verify direct parentage, unambiguous ancestor chain, workspace membership, path safety,
-/// and completed child transcript BEFORE any ACP child disclosure or mutation.
-/// Returns the verified root ancestor conversation ID for `session/list` workspace verification.
-pub(super) fn verify_child_target(
+/// Verify direct parentage, unambiguous ancestor chain, workspace membership, and path safety
+/// without requiring child completion (safe for read-only snapshots of running children).
+pub(in super::super) fn verify_child_ancestry(
     ws: &WorkspaceFilter,
     child: &str,
     target: &ChildTarget<'_>,
     neutral: &WorkspaceFilter,
-) -> Result<String> {
-    verify_child_descriptor(&target.brain, target.parent, child, ws, neutral)?;
+) -> Result<VerifiedChildAncestry> {
+    let descriptor = verify_child_descriptor(&target.brain, target.parent, child, ws, neutral)?;
     let direct_parents = find_parents_of(&target.brain, child)?;
     if direct_parents.len() != 1 || direct_parents[0] != target.parent {
         return Err("ambiguous or mismatched parent for child session".into());
     }
 
     let mut cur = target.parent.to_owned();
+    let mut ancestors = vec![cur.clone()];
     let mut visited = HashSet::from([child.to_owned(), cur.clone()]);
     for depth in 0..=MAX_ANCESTOR_DEPTH {
         let parents = find_parents_of(&target.brain, &cur)?;
@@ -275,14 +311,32 @@ pub(super) fn verify_child_target(
                     return Err("cycle in subagent parent chain".into());
                 }
                 verify_child_descriptor(&target.brain, &grandparent, &cur, ws, neutral)?;
+                ancestors.push(grandparent.clone());
                 cur = grandparent;
             }
             _ => return Err("ambiguous subagent ancestor chain".into()),
         }
     }
 
+    Ok(VerifiedChildAncestry {
+        root: cur,
+        ancestors,
+        descriptor,
+    })
+}
+
+/// Verify direct parentage, unambiguous ancestor chain, workspace membership, path safety,
+/// and completed child transcript BEFORE any ACP child disclosure or mutation.
+/// Returns the verified root ancestor conversation ID for `session/list` workspace verification.
+pub(super) fn verify_child_target(
+    ws: &WorkspaceFilter,
+    child: &str,
+    target: &ChildTarget<'_>,
+    neutral: &WorkspaceFilter,
+) -> Result<String> {
+    let verified = verify_child_ancestry(ws, child, target, neutral)?;
     verify_completed_child_transcript(&target.brain, child)?;
-    Ok(cur)
+    Ok(verified.root)
 }
 
 #[cfg(test)]

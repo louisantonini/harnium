@@ -1,10 +1,18 @@
 {
   "session.activity": {
     "source": "AGY 1.5.31 · <session>/.system_generated/logs/transcript.jsonl",
-    "description": "Transcript step records including step index, type, status, source, timestamp and model"
+    "description": "Transcript step metadata records including step index, type, status, source, timestamp, model, token counts, error, tool call identities and truncated/omitted field disclosures"
   },
   "subagents.list": {
     "source": "AGY 1.5.31 · <parent>/.system_generated/subagents/<child>.json",
     "description": "Parent registry entries for direct child conversations, including descriptor, workspace URIs, raw registry state and spawn step"
+  },
+  "subagents.transcript": {
+    "source": "AGY 1.5.31 · <child>/.system_generated/logs/transcript_full.jsonl",
+    "description": "Scoped full transcript steps for a verified child conversation, including ordered planner outputs, tool calls, tool results, lifecycle state and verifiable coordinator messages"
+  },
+  "subagents.messages": {
+    "source": "AGY 1.5.31 · <child>/.system_generated/messages/<message>.json · read.json",
+    "description": "Scoped persisted inter-agent mailbox messages and read receipts for a verified child conversation"
   }
 }

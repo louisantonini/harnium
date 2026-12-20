@@ -100,6 +100,68 @@ fn step_record(step_index: u64, kind: &str, model: Option<&str>) -> Value {
 }
 
 #[test]
+fn parent_activity_preserves_non_secret_step_metadata_and_discloses_omissions() {
+    let env = TestEnv::new("step-metadata");
+    env.write_transcript(
+        SESSION_ID,
+        &[json!({
+            "step_index": 0,
+            "type": "PLANNER_RESPONSE",
+            "status": "ERROR",
+            "source": "MODEL",
+            "created_at": "2026-12-20T10:00:00Z",
+            "model": "gemini-4-hydrogen",
+            "input_tokens": 120,
+            "output_tokens": 45,
+            "cache_read_tokens": 30,
+            "error": "tool read_file failed",
+            "truncated_fields": ["content"],
+            "thinking": "SECRET_THINKING_MUST_NOT_APPEAR",
+            "content": "SECRET_CONTENT_MUST_NOT_APPEAR",
+            "tool_calls": [{
+                "id": "tc-1",
+                "name": "read_file",
+                "status": "ERROR",
+                "args": {"Path": "/secret/path.txt"}
+            }]
+        })],
+    );
+
+    let out = env.run(&[
+        "antigravity",
+        "conversation",
+        "activity",
+        "--brain",
+        env.brain.to_str().unwrap(),
+        "--session",
+        SESSION_ID,
+    ]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(!stdout.contains("SECRET_THINKING_MUST_NOT_APPEAR"));
+    assert!(!stdout.contains("SECRET_CONTENT_MUST_NOT_APPEAR"));
+    assert!(!stdout.contains("/secret/path.txt"));
+
+    let payload: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let step = &payload["result"]["steps"][0];
+    assert_eq!(step["input_tokens"], 120);
+    assert_eq!(step["output_tokens"], 45);
+    assert_eq!(step["cache_read_tokens"], 30);
+    assert_eq!(step["error"], "tool read_file failed");
+    assert_eq!(step["truncated_fields"], json!(["content"]));
+    assert_eq!(step["omitted_fields"], json!(["content", "thinking"]));
+    assert_eq!(
+        step["tool_calls"],
+        json!([{
+            "id": "tc-1",
+            "name": "read_file",
+            "status": "ERROR",
+            "omitted_fields": ["args"]
+        }])
+    );
+}
+
+#[test]
 fn parent_activity_returns_bounded_steps_without_text() {
     let env = TestEnv::new("activity");
     env.write_transcript(
@@ -135,12 +197,37 @@ fn parent_activity_returns_bounded_steps_without_text() {
     let payload: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(payload["meta"]["binding"], "session.activity");
     assert_eq!(payload["result"]["session"], SESSION_ID);
+    assert_eq!(payload["result"]["limit"], 2);
+    assert_eq!(payload["result"]["total_steps"], 3);
+    assert_eq!(payload["result"]["omitted_steps"], 1);
+    assert_eq!(payload["result"]["truncated"], true);
+    assert_eq!(payload["result"]["truncation_reason"], "tail_limit");
     let steps = payload["result"]["steps"].as_array().unwrap();
     assert_eq!(steps.len(), 2);
     assert_eq!(steps[0]["step"], 1);
     assert_eq!(steps[1]["step"], 2);
     assert!(steps[0].get("text").is_none());
     assert!(steps[1].get("text").is_none());
+
+    let full_out = env.run(&[
+        "antigravity",
+        "conversation",
+        "activity",
+        "--brain",
+        env.brain.to_str().unwrap(),
+        "--session",
+        SESSION_ID,
+        "--limit",
+        "5",
+    ]);
+    assert!(full_out.status.success());
+    let full_payload: Value = serde_json::from_slice(&full_out.stdout).unwrap();
+    assert_eq!(full_payload["result"]["limit"], 5);
+    assert_eq!(full_payload["result"]["total_steps"], 3);
+    assert_eq!(full_payload["result"]["omitted_steps"], 0);
+    assert_eq!(full_payload["result"]["truncated"], false);
+    assert!(full_payload["result"]["truncation_reason"].is_null());
+    assert_eq!(full_payload["result"]["steps"].as_array().unwrap().len(), 3);
 }
 
 #[test]
@@ -216,6 +303,10 @@ fn parent_empty_transcript_returns_zero_count_and_nulls() {
     assert!(act_out.status.success());
     let act_payload: Value = serde_json::from_slice(&act_out.stdout).unwrap();
     assert_eq!(act_payload["result"]["steps"].as_array().unwrap().len(), 0);
+    assert_eq!(act_payload["result"]["total_steps"], 0);
+    assert_eq!(act_payload["result"]["omitted_steps"], 0);
+    assert_eq!(act_payload["result"]["truncated"], false);
+    assert!(act_payload["result"]["truncation_reason"].is_null());
 }
 
 #[test]
@@ -252,4 +343,60 @@ fn parent_rejects_invalid_session_and_symlinked_transcript() {
         SESSION_ID,
     ]);
     assert!(!sym_out.status.success());
+}
+
+#[test]
+fn child_activity_reports_explicit_tail_clipping_without_content() {
+    let env = TestEnv::new("child-activity");
+    let child_id = "12345678-abcd-4567-89ab-000000000099";
+    let subagents = env
+        .brain
+        .join(SESSION_ID)
+        .join(".system_generated")
+        .join("subagents");
+    fs::create_dir_all(&subagents).unwrap();
+    fs::write(
+        subagents.join(format!("{child_id}.json")),
+        json!({
+            "conversationId": child_id,
+            "state": "SUBAGENT_STATE_ALIVE",
+            "spawnStepIndex": 1,
+        })
+        .to_string(),
+    )
+    .unwrap();
+    env.write_transcript(
+        child_id,
+        &[
+            step_record(0, "SYSTEM_MESSAGE", None),
+            step_record(1, "PLANNER_RESPONSE", Some("gemini-4-hydrogen")),
+            step_record(2, "PLANNER_RESPONSE", Some("gemini-4-hydrogen")),
+        ],
+    );
+
+    let out = env.run(&[
+        "antigravity",
+        "conversation",
+        "subagent",
+        "activity",
+        "--brain",
+        env.brain.to_str().unwrap(),
+        "--parent",
+        SESSION_ID,
+        "--child",
+        child_id,
+        "--limit",
+        "2",
+    ]);
+    assert!(out.status.success());
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(!stdout.contains("private message content"));
+    let payload: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(payload["meta"]["binding"], "subagents.activity");
+    assert_eq!(payload["result"]["limit"], 2);
+    assert_eq!(payload["result"]["total_steps"], 3);
+    assert_eq!(payload["result"]["omitted_steps"], 1);
+    assert_eq!(payload["result"]["truncated"], true);
+    assert_eq!(payload["result"]["truncation_reason"], "tail_limit");
+    assert_eq!(payload["result"]["steps"].as_array().unwrap().len(), 2);
 }

@@ -20,5 +20,6 @@ mod permission_prompt;
 mod plugins;
 mod print;
 mod replay;
+mod subagent_history;
 mod subagents;
 mod support;

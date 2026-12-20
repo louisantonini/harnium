@@ -1,6 +1,6 @@
 use super::subagents::{
-    STEP, brain_dir, directory, id, local, parse_limit, parse_step, read_last_steps, reader,
-    records,
+    STEP, brain_dir, directory, id, local, parse_limit, parse_step, read_last_steps_with_total,
+    reader, records,
 };
 use crate::core::{Binding, Output, Result, contract::*};
 use clap::{Arg, ArgMatches};
@@ -33,7 +33,15 @@ pub const BINDINGS: &[Binding] = &[
     .bind(Contract::read(
         "conversation activity",
         activity_args,
-        Shape::Object(&[("session", Shape::String), ("steps", Shape::Array(&STEP))]),
+        Shape::Object(&[
+            ("session", Shape::String),
+            ("limit", Shape::Integer),
+            ("total_steps", Shape::Integer),
+            ("omitted_steps", Shape::Integer),
+            ("truncated", Shape::Boolean),
+            ("truncation_reason", Shape::Nullable(&Shape::String)),
+            ("steps", Shape::Array(&STEP)),
+        ]),
     )),
     Binding::new(
         "session.metadata",
@@ -59,9 +67,16 @@ fn activity(m: &ArgMatches) -> Result<Output> {
     let session = id(m, "session")?;
     let brain = brain_dir(m)?;
     let logs = directory(&brain, &[session, ".system_generated", "logs"])?;
-    let steps = read_last_steps(&logs, limit)?;
+    let (steps, total_steps) = read_last_steps_with_total(&logs, limit)?;
+    let omitted_steps = total_steps.saturating_sub(steps.len() as u64);
+    let truncated = omitted_steps > 0;
     Ok(Output::Json(json!({
         "session": session,
+        "limit": limit,
+        "total_steps": total_steps,
+        "omitted_steps": omitted_steps,
+        "truncated": truncated,
+        "truncation_reason": truncated.then_some("tail_limit"),
         "steps": steps,
     })))
 }

@@ -257,9 +257,13 @@ print("{{}}")
     run(setup_cli, "conversation", "subagent", "list", "--brain", brain, "--parent", gc_id, expect_ok=False)
     sym_path.unlink()
 
-    # 2. subagents.activity enforces 1-hop parentage (direct ok, skipping parent rejected).
+    # 2. subagents.activity enforces 1-hop parentage and explicit tail clipping.
     c_act = json.loads(run(setup_cli, "conversation", "subagent", "activity", "--brain", brain, "--parent", parent_id, "--child", child_id))["result"]
     assert c_act["parent"] == parent_id and c_act["child"] == child_id and c_act["steps"]
+    assert c_act["total_steps"] >= len(c_act["steps"]) and c_act["truncated"] is (c_act["total_steps"] > len(c_act["steps"]))
+    c_clip = json.loads(run(setup_cli, "conversation", "subagent", "activity", "--brain", brain, "--parent", parent_id, "--child", child_id, "--limit", "1"))["result"]
+    assert c_clip["limit"] == 1 and c_clip["truncated"] is True and c_clip["truncation_reason"] == "tail_limit"
+    assert c_clip["omitted_steps"] == c_clip["total_steps"] - 1
     gc_act = json.loads(run(setup_cli, "conversation", "subagent", "activity", "--brain", brain, "--parent", child_id, "--child", gc_id))["result"]
     assert gc_act["parent"] == child_id and gc_act["child"] == gc_id and gc_act["steps"]
     run(setup_cli, "conversation", "subagent", "activity", "--brain", brain, "--parent", parent_id, "--child", gc_id, expect_ok=False)
@@ -269,9 +273,26 @@ print("{{}}")
         act = json.loads(run(cli, "conversation", "activity", "--brain", brain, "--session", sid))["result"]
         meta = json.loads(run(setup_cli, "conversation", "metadata", "--brain", brain, "--session", sid))["result"]
         assert act["session"] == meta["session"] == sid
+        assert act["limit"] == 20 and act["total_steps"] == meta["step_count"]
+        assert act["omitted_steps"] == max(0, meta["step_count"] - 20)
+        assert act["truncated"] is (meta["step_count"] > 20)
         assert meta["step_count"] >= len(act["steps"]) >= 2
         assert meta["last_step"] == act["steps"][-1]
         assert meta["last_step"]["type"] == "PLANNER_RESPONSE" and meta["last_step"]["status"] == "DONE"
+        raw_steps = [json.loads(line) for line in (brain / sid / ".system_generated/logs/transcript.jsonl").read_text().splitlines() if line.strip()]
+        for got, raw in zip(act["steps"], raw_steps[-20:]):
+            assert got["step"] == raw["step_index"]
+            assert got["input_tokens"] == raw.get("input_tokens")
+            assert got["output_tokens"] == raw.get("output_tokens")
+            assert got["cache_read_tokens"] == raw.get("cache_read_tokens")
+            assert got["truncated_fields"] == (raw.get("truncated_fields") or [])
+            raw_calls = raw.get("tool_calls") or []
+            assert [tc["name"] for tc in got["tool_calls"]] == [tc["name"] for tc in raw_calls]
+            if "content" in raw:
+                assert "content" in got["omitted_fields"]
+    p_clip = json.loads(run(cli, "conversation", "activity", "--brain", brain, "--session", parent_id, "--limit", "1"))["result"]
+    assert p_clip["limit"] == 1 and p_clip["truncated"] is True and p_clip["truncation_reason"] == "tail_limit"
+    assert p_clip["omitted_steps"] == p_clip["total_steps"] - 1
 
     # 4. hooks.subagents.events filters both child and grandchild by rootConversationId.
     raw_lines = [line for line in events_log.read_text().splitlines() if line.strip()]

@@ -1,3 +1,6 @@
+#[path = "subagent_history.rs"]
+mod subagent_history;
+
 use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
@@ -7,7 +10,9 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-const LIMIT: u64 = 4 * 1024 * 1024;
+pub(super) const LIMIT: u64 = 4 * 1024 * 1024;
+const MAX_ACTIVITY_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_ACTIVITY_LINES: usize = 65_536;
 const DESCRIPTOR: Shape = Shape::Object(&[
     ("type_name", Shape::Nullable(&Shape::String)),
     ("role", Shape::Nullable(&Shape::String)),
@@ -20,6 +25,12 @@ const CHILD: Shape = Shape::Object(&[
     ("workspace_uris", Shape::Nullable(&Shape::Array(&Shape::String))),
     ("omitted_fields", Shape::Array(&Shape::String)),
 ]);
+const STEP_TOOL_CALL: Shape = Shape::Object(&[
+    ("id", Shape::Nullable(&Shape::String)),
+    ("name", Shape::String),
+    ("status", Shape::Nullable(&Shape::String)),
+    ("omitted_fields", Shape::Array(&Shape::String)),
+]);
 pub(super) const STEP: Shape = Shape::Object(&[
     ("step", Shape::Integer),
     ("type", Shape::String),
@@ -27,6 +38,13 @@ pub(super) const STEP: Shape = Shape::Object(&[
     ("source", Shape::String),
     ("created_at", Shape::String),
     ("model", Shape::Nullable(&Shape::String)),
+    ("input_tokens", Shape::Nullable(&Shape::Integer)),
+    ("output_tokens", Shape::Nullable(&Shape::Integer)),
+    ("cache_read_tokens", Shape::Nullable(&Shape::Integer)),
+    ("error", Shape::Nullable(&Shape::String)),
+    ("truncated_fields", Shape::Array(&Shape::String)),
+    ("tool_calls", Shape::Array(&STEP_TOOL_CALL)),
+    ("omitted_fields", Shape::Array(&Shape::String)),
 ]);
 const EVENT: Shape = Shape::Object(&[
     ("root", Shape::String),
@@ -92,9 +110,16 @@ pub const BINDINGS: &[Binding] = &[
         Shape::Object(&[
             ("parent", Shape::String),
             ("child", Shape::String),
+            ("limit", Shape::Integer),
+            ("total_steps", Shape::Integer),
+            ("omitted_steps", Shape::Integer),
+            ("truncated", Shape::Boolean),
+            ("truncation_reason", Shape::Nullable(&Shape::String)),
             ("steps", Shape::Array(&STEP)),
         ]),
     )),
+    subagent_history::TRANSCRIPT,
+    subagent_history::MESSAGES,
 ];
 pub const HOOKS: &[Binding] = &[Binding::new(
     "subagents.events",
@@ -142,6 +167,26 @@ pub(super) fn reader(path: &Path) -> Result<BufReader<fs::File>> {
         return Err("expected regular AGY file".into());
     }
     Ok(BufReader::new(file))
+}
+
+pub(super) fn validate_opt_str<'a>(
+    v: Option<&'a Value>,
+    field: &str,
+) -> Result<Option<&'a str>> {
+    match v {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.as_str())),
+        Some(_) => Err(format!("invalid AGY string field `{field}`").into()),
+    }
+}
+
+pub(super) fn parse_u64_arg(m: &ArgMatches, key: &str, default: u64) -> Result<u64> {
+    match m.get_one::<String>(key) {
+        None => Ok(default),
+        Some(raw) => raw
+            .parse::<u64>()
+            .map_err(|_| format!("invalid --{key} integer").into()),
+    }
 }
 
 fn optional_str_field<'a>(
@@ -274,12 +319,10 @@ fn child_info(dir: &Path, child: &str) -> Result<Value> {
 }
 
 pub(super) fn brain_dir(m: &ArgMatches) -> Result<PathBuf> {
-    Path::new(
-        m.get_one::<String>("brain")
-            .ok_or("missing brain directory")?,
-    )
-    .canonicalize()
-    .map_err(Into::into)
+    let raw = m
+        .get_one::<String>("brain")
+        .ok_or("missing brain directory")?;
+    super::acp::acp_child::validate_safe_dir_arg(raw, "brain")
 }
 
 fn inspect(m: &ArgMatches) -> Result<(PathBuf, PathBuf)> {
@@ -320,10 +363,19 @@ fn list(m: &ArgMatches) -> Result<Output> {
 }
 
 pub(super) fn records(
+    input: impl BufRead,
+    accept: impl FnMut(Value) -> Result<()>,
+) -> Result<()> {
+    records_bounded(input, usize::MAX, accept)
+}
+
+pub(super) fn records_bounded(
     mut input: impl BufRead,
+    max_lines: usize,
     mut accept: impl FnMut(Value) -> Result<()>,
 ) -> Result<()> {
     let mut buf = Vec::new();
+    let mut count: usize = 0;
     loop {
         buf.clear();
         if input.by_ref().take(LIMIT + 1).read_until(b'\n', &mut buf)? == 0 {
@@ -332,6 +384,10 @@ pub(super) fn records(
         if buf.len() as u64 > LIMIT {
             return Err("oversized AGY record".into());
         }
+        if count >= max_lines {
+            return Err("AGY transcript exceeded line limit".into());
+        }
+        count += 1;
         accept(serde_json::from_slice(&buf)?)?;
     }
 }
@@ -348,14 +404,103 @@ pub(super) fn parse_limit(m: &ArgMatches) -> Result<usize> {
     Ok(limit)
 }
 
+fn step_u64(obj: &serde_json::Map<String, Value>, key: &str) -> Result<Option<u64>> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(n)) => n
+            .as_u64()
+            .map(Some)
+            .ok_or_else(|| "invalid AGY transcript step".into()),
+        Some(_) => Err("invalid AGY transcript step".into()),
+    }
+}
+
+fn step_tool_calls(obj: &serde_json::Map<String, Value>) -> Result<Vec<Value>> {
+    let Some(raw) = obj.get("tool_calls").filter(|v| !v.is_null()) else {
+        return Ok(Vec::new());
+    };
+    let items = raw.as_array().ok_or("invalid AGY transcript step")?;
+    let mut calls = Vec::with_capacity(items.len());
+    for item in items {
+        let tc = item.as_object().ok_or("invalid AGY transcript step")?;
+        let call_id = validate_opt_str(tc.get("id"), "tool_calls.id")?;
+        let name = tc
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .ok_or("invalid AGY transcript step")?;
+        let status = validate_opt_str(tc.get("status"), "tool_calls.status")?;
+        let mut omitted: Vec<String> = tc
+            .keys()
+            .filter(|k| !matches!(k.as_str(), "id" | "name" | "status"))
+            .cloned()
+            .collect();
+        omitted.sort();
+        calls.push(json!({
+            "id": call_id,
+            "name": name,
+            "status": status,
+            "omitted_fields": omitted,
+        }));
+    }
+    Ok(calls)
+}
+
 pub(super) fn parse_step(v: &Value) -> Result<Value> {
+    let obj = v.as_object().ok_or("invalid AGY transcript step")?;
+    let input_tokens = step_u64(obj, "input_tokens")?;
+    let output_tokens = step_u64(obj, "output_tokens")?;
+    let cache_read_tokens = step_u64(obj, "cache_read_tokens")?;
+    let error = match obj.get("error") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) => Some(s.clone()),
+        Some(other) => Some(other.to_string()),
+    };
+    let truncated_fields = match obj.get("truncated_fields") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| item.as_str().map(str::to_owned).ok_or("invalid AGY transcript step"))
+            .collect::<std::result::Result<Vec<_>, _>>()?,
+        Some(_) => return Err("invalid AGY transcript step".into()),
+    };
+    let tool_calls = step_tool_calls(obj)?;
+    let mut omitted_fields: Vec<String> = obj
+        .keys()
+        .filter(|k| {
+            !matches!(
+                k.as_str(),
+                "step_index"
+                    | "type"
+                    | "status"
+                    | "source"
+                    | "created_at"
+                    | "model"
+                    | "input_tokens"
+                    | "output_tokens"
+                    | "cache_read_tokens"
+                    | "error"
+                    | "truncated_fields"
+                    | "tool_calls"
+            )
+        })
+        .cloned()
+        .collect();
+    omitted_fields.sort();
     let step = json!({
-        "step": v["step_index"].as_u64(),
-        "type": v["type"].as_str(),
-        "status": v["status"].as_str(),
-        "source": v["source"].as_str(),
-        "created_at": v["created_at"].as_str(),
-        "model": v["model"].as_str(),
+        "step": obj.get("step_index").and_then(Value::as_u64),
+        "type": obj.get("type").and_then(Value::as_str),
+        "status": obj.get("status").and_then(Value::as_str),
+        "source": obj.get("source").and_then(Value::as_str),
+        "created_at": obj.get("created_at").and_then(Value::as_str),
+        "model": validate_opt_str(obj.get("model"), "model")?,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "cache_read_tokens": cache_read_tokens,
+        "error": error,
+        "truncated_fields": truncated_fields,
+        "tool_calls": tool_calls,
+        "omitted_fields": omitted_fields,
     });
     if !STEP.accepts(&step) {
         return Err("invalid AGY transcript step".into());
@@ -363,17 +508,30 @@ pub(super) fn parse_step(v: &Value) -> Result<Value> {
     Ok(step)
 }
 
-pub(super) fn read_last_steps(logs_dir: &Path, limit: usize) -> Result<VecDeque<Value>> {
+pub(super) fn read_last_steps_with_total(
+    logs_dir: &Path,
+    limit: usize,
+) -> Result<(VecDeque<Value>, u64)> {
+    let file_reader = reader(&logs_dir.join("transcript.jsonl"))?;
+    if file_reader.get_ref().metadata()?.len() > MAX_ACTIVITY_BYTES {
+        return Err("oversized AGY transcript.jsonl".into());
+    }
     let mut steps = VecDeque::with_capacity(limit);
-    records(reader(&logs_dir.join("transcript.jsonl"))?, |v| {
+    let mut total_steps: u64 = 0;
+    records_bounded(file_reader, MAX_ACTIVITY_LINES, |v| {
         let step = parse_step(&v)?;
+        total_steps += 1;
         if steps.len() == limit {
             steps.pop_front();
         }
         steps.push_back(step);
         Ok(())
     })?;
-    Ok(steps)
+    Ok((steps, total_steps))
+}
+
+pub(super) fn read_last_steps(logs_dir: &Path, limit: usize) -> Result<VecDeque<Value>> {
+    read_last_steps_with_total(logs_dir, limit).map(|(steps, _)| steps)
 }
 
 fn activity(m: &ArgMatches) -> Result<Output> {
@@ -382,10 +540,19 @@ fn activity(m: &ArgMatches) -> Result<Output> {
     let (brain, parent) = inspect(m)?;
     child_info(&directory(&parent, &["subagents"])?, child)?;
     let logs = directory(&brain, &[child, ".system_generated", "logs"])?;
-    let steps = read_last_steps(&logs, limit)?;
-    Ok(Output::Json(
-        json!({"parent":id(m,"parent")?,"child":child,"steps":steps}),
-    ))
+    let (steps, total_steps) = read_last_steps_with_total(&logs, limit)?;
+    let omitted_steps = total_steps.saturating_sub(steps.len() as u64);
+    let truncated = omitted_steps > 0;
+    Ok(Output::Json(json!({
+        "parent": id(m, "parent")?,
+        "child": child,
+        "limit": limit,
+        "total_steps": total_steps,
+        "omitted_steps": omitted_steps,
+        "truncated": truncated,
+        "truncation_reason": truncated.then_some("tail_limit"),
+        "steps": steps,
+    })))
 }
 
 fn project_event(root: &str, v: &Value) -> Result<Option<Value>> {
