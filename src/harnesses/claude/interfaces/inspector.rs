@@ -117,7 +117,7 @@ impl Inspector {
         self.ws.send(Message::text(
             json!({"id":self.id,"method":method,"params":params}).to_string(),
         ))?;
-        for _ in 0..64 {
+        for _ in 0..1024 {
             let message = self.ws.read()?;
             if message.is_close() {
                 return Err("inspector disconnected".into());
