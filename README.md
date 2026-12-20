@@ -13,6 +13,8 @@ Expose each harness’s native interfaces as completely and faithfully as possib
 
 ## Design
 
+![harnctl architecture showing command dispatch, inventory and conformance](architecture.svg)
+
 - Ship one Rust executable with statically compiled adapters.
 - Preserve native interface structure, semantics and guarantees.
 - Expose overlapping interfaces separately. Callers choose the interface.
