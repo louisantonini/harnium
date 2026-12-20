@@ -55,7 +55,7 @@ pub const TURN_START: Operation = Operation::new(
     "protocol.turn.start",
     "Start a new conversational turn on an idle loaded thread via an explicitly targeted local daemon socket",
     "client->server turn/start + thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnStart · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
@@ -66,7 +66,7 @@ pub const TURN_START: Operation = Operation::new(
         "0.179.0",
         "tests/codex_turn_start.py",
         "owned temporary isolated local daemon socket with fake local Responses",
-    )],
+    ),
 )
 .bind(Contract {
     path: "app-server turn start",
@@ -123,7 +123,10 @@ impl TurnStartRequest {
 
     pub fn params(&self) -> Value {
         let mut map = Map::new();
-        map.insert("threadId".to_string(), Value::String(self.thread_id.clone()));
+        map.insert(
+            "threadId".to_string(),
+            Value::String(self.thread_id.clone()),
+        );
         map.insert(
             "input".to_string(),
             json!([{
@@ -154,13 +157,29 @@ pub struct TurnStartOutcome {
 /// Errors produced when guarding and executing `turn/start` over [`DaemonClient`].
 #[derive(Debug)]
 pub enum TurnStartError {
-    InvalidIdentifier { field: &'static str, detail: String },
+    InvalidIdentifier {
+        field: &'static str,
+        detail: String,
+    },
     InvalidInput(String),
-    ThreadIdMismatch { expected: String, actual: String },
-    ThreadNotLoaded { thread_id: String },
-    ThreadBusy { thread_id: String, active_flags: Vec<String> },
-    ThreadSystemError { thread_id: String },
-    UnexpectedTurnStatus { turn_id: String, status: String },
+    ThreadIdMismatch {
+        expected: String,
+        actual: String,
+    },
+    ThreadNotLoaded {
+        thread_id: String,
+    },
+    ThreadBusy {
+        thread_id: String,
+        active_flags: Vec<String>,
+    },
+    ThreadSystemError {
+        thread_id: String,
+    },
+    UnexpectedTurnStatus {
+        turn_id: String,
+        status: String,
+    },
     InvalidResponse(String),
     Daemon(DaemonError),
 }
@@ -328,7 +347,9 @@ fn ensure_thread_idle_and_loaded(
         .get("type")
         .and_then(Value::as_str)
         .ok_or_else(|| {
-            TurnStartError::InvalidResponse("thread/read `thread.status` missing string `type`".into())
+            TurnStartError::InvalidResponse(
+                "thread/read `thread.status` missing string `type`".into(),
+            )
         })?;
     match kind {
         "idle" => Ok(()),
@@ -374,27 +395,18 @@ fn parse_turn_start_response(
     let obj = raw.as_object().ok_or_else(|| {
         TurnStartError::InvalidResponse("turn/start result must be an object".into())
     })?;
-    let turn = obj
-        .get("turn")
-        .and_then(Value::as_object)
-        .ok_or_else(|| {
-            TurnStartError::InvalidResponse("turn/start result missing `turn` object".into())
-        })?;
-    let turn_id = turn
-        .get("id")
-        .and_then(Value::as_str)
-        .ok_or_else(|| {
-            TurnStartError::InvalidResponse("turn/start `turn` missing string `id`".into())
-        })?;
+    let turn = obj.get("turn").and_then(Value::as_object).ok_or_else(|| {
+        TurnStartError::InvalidResponse("turn/start result missing `turn` object".into())
+    })?;
+    let turn_id = turn.get("id").and_then(Value::as_str).ok_or_else(|| {
+        TurnStartError::InvalidResponse("turn/start `turn` missing string `id`".into())
+    })?;
     validate_identifier("turn.id", turn_id)
         .map_err(|err| TurnStartError::InvalidResponse(err.to_string()))?;
 
-    let status = turn
-        .get("status")
-        .and_then(Value::as_str)
-        .ok_or_else(|| {
-            TurnStartError::InvalidResponse("turn/start `turn` missing string `status`".into())
-        })?;
+    let status = turn.get("status").and_then(Value::as_str).ok_or_else(|| {
+        TurnStartError::InvalidResponse("turn/start `turn` missing string `status`".into())
+    })?;
     match status {
         "inProgress" => {}
         "completed" | "interrupted" | "failed" => {
@@ -464,11 +476,9 @@ mod tests {
     use super::*;
 
     fn parse(args: &[&str]) -> Result<ArgMatches> {
-        Ok(TURN_START
-            .contract
-            .unwrap()
-            .parser()
-            .try_get_matches_from(std::iter::once("app-server turn start").chain(args.iter().copied()))?)
+        Ok(TURN_START.contract.unwrap().parser().try_get_matches_from(
+            std::iter::once("app-server turn start").chain(args.iter().copied()),
+        )?)
     }
 
     #[test]

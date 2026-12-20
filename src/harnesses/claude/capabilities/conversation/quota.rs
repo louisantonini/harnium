@@ -50,7 +50,7 @@ pub const SHAPE: Shape = Shape::Object(&[
     ("rate_limits", Shape::Nullable(&RATE_LIMITS_SHAPE)),
 ]);
 
-const ROUTES: &[Implementation] = &[Implementation {
+const ROUTES: &Implementation = &Implementation {
     id: "cli",
     interface: "Claude CLI stream-json control request (get_usage)",
     custom: false,
@@ -61,7 +61,7 @@ const ROUTES: &[Implementation] = &[Implementation {
     "2.1.332",
     "tests/claude_quota.py",
     "sandboxed non-UI get_usage control request with fake OAuth loopback TLS proxy and no-plan isolation",
-)];
+);
 
 fn quota_args() -> Vec<Arg> {
     vec![option("project", "DIR").help("Working directory for the read-only control process")]

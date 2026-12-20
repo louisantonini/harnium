@@ -60,7 +60,7 @@ pub const SWITCH_MODEL: Operation = Operation::new(
     "session.thread.model.set",
     "Switch the model for subsequent turns of a loaded thread via a local daemon socket with pre-flight state check and readback confirmation [experimental]",
     "app-server client->server thread/settings/update (model) + thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSettingsUpdate · app-server-protocol/src/protocol/v2/thread.rs#ThreadSettingsUpdateParams · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
@@ -71,7 +71,7 @@ pub const SWITCH_MODEL: Operation = Operation::new(
         "0.179.0",
         "tests/codex_switch_model.py",
         "idle and active loaded thread model switch via thread/settings/update with thread/read readback and subsequent-turn verification on an isolated daemon with fake local Responses",
-    )],
+    ),
 )
 .bind(Contract {
     path: "app-server session model",
@@ -536,7 +536,9 @@ mod tests {
             .contract
             .unwrap()
             .parser()
-            .try_get_matches_from(std::iter::once("app-server session model").chain(args.iter().copied()))?)
+            .try_get_matches_from(
+                std::iter::once("app-server session model").chain(args.iter().copied()),
+            )?)
     }
 
     #[test]

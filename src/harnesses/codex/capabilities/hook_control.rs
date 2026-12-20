@@ -3,7 +3,7 @@ use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Output, Result, Target};
 use clap::ArgMatches;
 
-const APP_SERVER_PRE_TOOL_USE: &[Implementation] = &[Implementation {
+const APP_SERVER_PRE_TOOL_USE: &Implementation = &Implementation {
     id: "app-server",
     interface: "App Server (stdio)",
     custom: false,
@@ -14,9 +14,9 @@ const APP_SERVER_PRE_TOOL_USE: &[Implementation] = &[Implementation {
     "0.179.0",
     "tests/codex_hook_control.py",
     "disposable stdio App Server hook registration/approval and isolated Codex 0.179.0 PreToolUse veto vs allow enforcement against local mock Responses endpoint",
-)];
+);
 
-const APP_SERVER_SESSION_END: &[Implementation] = &[Implementation {
+const APP_SERVER_SESSION_END: &Implementation = &Implementation {
     id: "app-server",
     interface: "App Server (stdio)",
     custom: false,
@@ -27,7 +27,7 @@ const APP_SERVER_SESSION_END: &[Implementation] = &[Implementation {
     "0.179.0",
     "tests/codex_hook_control.py",
     "disposable stdio App Server hook registration/approval and isolated Codex 0.179.0 SessionEnd teardown observation against local mock Responses endpoint",
-)];
+);
 
 pub const PRE_TOOL_USE_VETO: Operation = Operation::new(
     "hooks.pre_tool_use.veto",

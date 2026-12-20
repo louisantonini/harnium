@@ -5,7 +5,7 @@ pub const INVENTORY: &[Operation] = &[
         "launch.acp",
         "Hand off stdin and stdout to the native ACP server",
         "agy --help · acp",
-        &[Implementation::native(Target::Global(|_| {
+        &Implementation::native(Target::Global(|_| {
             Ok(Output::Exec(
                 super::super::interfaces::acp::agy_acp_command("agy"),
             ))
@@ -14,7 +14,7 @@ pub const INVENTORY: &[Operation] = &[
             "1.5.31",
             "tests/antigravity.py",
             "ACP initialize over native pipes",
-        )],
+        ),
     )
     .bind(Contract {
         path: "cli acp",
@@ -26,11 +26,11 @@ pub const INVENTORY: &[Operation] = &[
         "launch.interactive",
         "Launch the native interactive interface",
         "agy --help",
-        &[Implementation::native(Target::Library(launch)).tested_on(
+        &Implementation::native(Target::Library(launch)).tested_on(
             "1.5.31",
             "tests/antigravity.py",
             "isolated PTY startup",
-        )],
+        ),
     )
     .bind(Contract {
         path: "cli launch",
@@ -55,11 +55,11 @@ pub const INVENTORY: &[Operation] = &[
         "account.usage",
         "Read account quota windows and reset times",
         "agy usage",
-        &[Implementation::native(Target::Global(usage)).tested_on(
+        &Implementation::native(Target::Global(usage)).tested_on(
             "1.5.31",
             "tests/antigravity_account.py",
             "authenticated CLI usage output",
-        )],
+        ),
     )
     .bind(Contract::read(
         "cli usage",
@@ -83,14 +83,14 @@ pub const INVENTORY: &[Operation] = &[
         "launch.model",
         "Select the model for the current CLI session",
         "agy --help · --model",
-        &[Implementation::native(Target::Library(launch))],
+        &Implementation::native(Target::Library(launch)),
     )
     .parameter("cli launch", "model"),
     Operation::new(
         "launch.effort",
         "Set the reasoning effort for the current CLI session",
         "agy --help · --effort",
-        &[Implementation::native(Target::Library(launch))],
+        &Implementation::native(Target::Library(launch)),
     )
     .parameter("cli launch", "effort"),
     Operation::discovered(
@@ -117,7 +117,7 @@ pub const INVENTORY: &[Operation] = &[
         "launch.sandbox",
         "Run in a sandbox with terminal restrictions enabled",
         "agy --help · --sandbox",
-        &[Implementation::native(Target::Library(launch))],
+        &Implementation::native(Target::Library(launch)),
     )
     .parameter("cli launch", "sandbox"),
     Operation::discovered(

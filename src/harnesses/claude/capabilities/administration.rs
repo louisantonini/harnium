@@ -15,15 +15,17 @@ const AUTH_STATUS: Operation = Operation::new(
     "cli.auth.status",
     "Report read-only authentication status without identifying data",
     "claude auth status --help",
-    &[
-        Implementation::native(Target::Global(auth_status)).tested_on(
-            "2.1.332",
-            "tests/claude_auth.py",
-            "logged-out isolated fake home",
-        ),
-    ],
+    &Implementation::native(Target::Global(auth_status)).tested_on(
+        "2.1.332",
+        "tests/claude_auth.py",
+        "logged-out isolated fake home",
+    ),
 )
-.bind(Contract::read("cli auth status", Vec::new, AUTH_STATUS_SHAPE));
+.bind(Contract::read(
+    "cli auth status",
+    Vec::new,
+    AUTH_STATUS_SHAPE,
+));
 
 #[rustfmt::skip]
 pub const INVENTORY:&[Operation]=&[

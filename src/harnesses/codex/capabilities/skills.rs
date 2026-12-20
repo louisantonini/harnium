@@ -29,7 +29,7 @@ const SKILLS_ENTRY: Shape = Shape::Object(&[
 
 const SKILLS_LIST_RESPONSE: Shape = Shape::Object(&[("data", Shape::Array(&SKILLS_ENTRY))]);
 
-const APP_SERVER_LIST: &[Implementation] = &[Implementation {
+const APP_SERVER_LIST: &Implementation = &Implementation {
     id: "app-server",
     interface: "App Server (stdio)",
     custom: false,
@@ -40,7 +40,7 @@ const APP_SERVER_LIST: &[Implementation] = &[Implementation {
     "0.179.0",
     "tests/codex_skills.py",
     "disposable stdio App Server against isolated local Codex skills",
-)];
+);
 
 fn list_args() -> Vec<Arg> {
     vec![
@@ -254,7 +254,11 @@ mod tests {
         fs::write(&file, "not a dir").unwrap();
 
         let matches = list_parser()
-            .try_get_matches_from(["app-server skills list", "--project", link.to_str().unwrap()])
+            .try_get_matches_from([
+                "app-server skills list",
+                "--project",
+                link.to_str().unwrap(),
+            ])
             .unwrap();
         assert_eq!(
             parse_project(&matches).unwrap(),
@@ -262,13 +266,21 @@ mod tests {
         );
 
         let file_matches = list_parser()
-            .try_get_matches_from(["app-server skills list", "--project", file.to_str().unwrap()])
+            .try_get_matches_from([
+                "app-server skills list",
+                "--project",
+                file.to_str().unwrap(),
+            ])
             .unwrap();
         assert!(parse_project(&file_matches).is_err());
 
         let missing = tmp.path().join("does-not-exist");
         let missing_matches = list_parser()
-            .try_get_matches_from(["app-server skills list", "--project", missing.to_str().unwrap()])
+            .try_get_matches_from([
+                "app-server skills list",
+                "--project",
+                missing.to_str().unwrap(),
+            ])
             .unwrap();
         assert!(parse_project(&missing_matches).is_err());
 
@@ -277,14 +289,22 @@ mod tests {
             .unwrap();
         assert!(parse_project(&empty_matches).is_err());
 
-        assert!(list_parser().try_get_matches_from(["app-server skills list"]).is_err());
+        assert!(
+            list_parser()
+                .try_get_matches_from(["app-server skills list"])
+                .is_err()
+        );
     }
 
     #[test]
     fn builds_explicit_project_params_with_optional_force_reload() {
         let tmp = TempDir::new("params");
         let matches = list_parser()
-            .try_get_matches_from(["app-server skills list", "--project", tmp.path().to_str().unwrap()])
+            .try_get_matches_from([
+                "app-server skills list",
+                "--project",
+                tmp.path().to_str().unwrap(),
+            ])
             .unwrap();
         let params = build_list_params(tmp.path(), &matches).unwrap();
         assert_eq!(

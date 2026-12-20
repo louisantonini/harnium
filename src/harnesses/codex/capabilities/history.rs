@@ -35,8 +35,7 @@ const TURN_SHAPE: Shape = Shape::Object(&[
     ("status", Shape::String),
 ]);
 
-const ITEM_SUMMARY_SHAPE: Shape =
-    Shape::Object(&[("id", Shape::String), ("type", Shape::String)]);
+const ITEM_SUMMARY_SHAPE: Shape = Shape::Object(&[("id", Shape::String), ("type", Shape::String)]);
 
 const ITEM_ENTRY_SHAPE: Shape =
     Shape::Object(&[("turnId", Shape::String), ("item", ITEM_SUMMARY_SHAPE)]);
@@ -84,9 +83,9 @@ const fn app_server_impl(handle: fn(&ArgMatches) -> Result<Output>) -> Implement
     )
 }
 
-const APP_SERVER_TURNS_LIST: &[Implementation] = &[app_server_impl(list_turns)];
-const APP_SERVER_ITEMS_LIST: &[Implementation] = &[app_server_impl(list_items)];
-const APP_SERVER_ITEMS_READ: &[Implementation] = &[app_server_impl(read_items)];
+const APP_SERVER_TURNS_LIST: &Implementation = &app_server_impl(list_turns);
+const APP_SERVER_ITEMS_LIST: &Implementation = &app_server_impl(list_items);
+const APP_SERVER_ITEMS_READ: &Implementation = &app_server_impl(read_items);
 
 fn turns_list_args() -> Vec<Arg> {
     vec![
@@ -380,9 +379,7 @@ fn parse_thread_id(args: &ArgMatches) -> Result<String> {
 
 fn parse_opaque_token(raw: &str, flag_name: &str) -> Result<String> {
     if raw.is_empty() || raw.trim().is_empty() || raw.chars().any(char::is_control) {
-        return Err(
-            format!("expected non-empty {flag_name} without control characters").into(),
-        );
+        return Err(format!("expected non-empty {flag_name} without control characters").into());
     }
     Ok(raw.to_owned())
 }
@@ -688,10 +685,7 @@ fn validate_item_entries(
         if let Some(allowed) = allowed_item_ids {
             let actual_item = entry["item"]["id"].as_str().unwrap_or_default();
             if !allowed.contains(actual_item) {
-                return Err(format!(
-                    "app-server {method} returned an unrequested item ID"
-                )
-                .into());
+                return Err(format!("app-server {method} returned an unrequested item ID").into());
             }
         }
     }
@@ -832,7 +826,12 @@ mod tests {
     #[test]
     fn turns_query_enforces_scope_pagination_and_experimental_gating() {
         let parser = parser_for("session.thread.turns.list");
-        assert!(parser.clone().try_get_matches_from(["app-server session turns"]).is_err());
+        assert!(
+            parser
+                .clone()
+                .try_get_matches_from(["app-server session turns"])
+                .is_err()
+        );
         assert!(
             parser
                 .clone()
@@ -915,7 +914,12 @@ mod tests {
 
         let bad_tid = parser
             .clone()
-            .try_get_matches_from(["app-server session turns", "--project", "/tmp", "NOT-A-UUID"])
+            .try_get_matches_from([
+                "app-server session turns",
+                "--project",
+                "/tmp",
+                "NOT-A-UUID",
+            ])
             .unwrap();
         assert!(build_turns_query(&bad_tid).is_err());
     }
@@ -979,7 +983,14 @@ mod tests {
             // --anchor-item without --turn
             vec!["--anchor-item", "item-1"],
             // --cursor and --anchor-item together
-            vec!["--turn", "turn-1", "--cursor", "c1", "--anchor-item", "item-1"],
+            vec![
+                "--turn",
+                "turn-1",
+                "--cursor",
+                "c1",
+                "--anchor-item",
+                "item-1",
+            ],
             // --defer-images without --experimental
             vec!["--defer-images"],
             // --defer-command-output without --experimental
@@ -1029,7 +1040,9 @@ mod tests {
                 "item-1",
             ])
             .unwrap();
-        let err = build_items_read_query(&without_exp).unwrap_err().to_string();
+        let err = build_items_read_query(&without_exp)
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("--experimental"), "{err}");
 
         // Valid experimental request.

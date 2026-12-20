@@ -4,7 +4,7 @@ use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
-const ROUTES: &[Implementation] = &[Implementation {
+const ROUTES: &Implementation = &Implementation {
     id: "inspector",
     interface: "Bun inspector over private Unix socket",
     custom: true,
@@ -15,7 +15,7 @@ const ROUTES: &[Implementation] = &[Implementation {
     "2.1.332",
     "tests/claude_model.py",
     "opt-in interactive TUI model inspection and guarded in-session override",
-)];
+);
 
 const INSPECT_SHAPE: Shape = Shape::Object(&[
     ("effective", Shape::Nullable(&Shape::String)),
@@ -230,7 +230,11 @@ mod tests {
                 .try_get_matches_from(["runtime inspect model", "--socket", "/tmp/m.sock"])
                 .is_ok()
         );
-        assert!(inspect.try_get_matches_from(["runtime inspect model"]).is_err());
+        assert!(
+            inspect
+                .try_get_matches_from(["runtime inspect model"])
+                .is_err()
+        );
 
         let set = SET.contract.unwrap().parser();
         assert!(
@@ -260,7 +264,13 @@ mod tests {
         // Missing guard
         assert!(
             set.clone()
-                .try_get_matches_from(["runtime model set", "--socket", "/tmp/m.sock", "--model", "haiku"])
+                .try_get_matches_from([
+                    "runtime model set",
+                    "--socket",
+                    "/tmp/m.sock",
+                    "--model",
+                    "haiku"
+                ])
                 .is_err()
         );
         // Conflicting guards
@@ -281,7 +291,12 @@ mod tests {
         // Missing target model / clear
         assert!(
             set.clone()
-                .try_get_matches_from(["runtime model set", "--socket", "/tmp/m.sock", "--expect-default"])
+                .try_get_matches_from([
+                    "runtime model set",
+                    "--socket",
+                    "/tmp/m.sock",
+                    "--expect-default"
+                ])
                 .is_err()
         );
         // Conflicting --model and --clear

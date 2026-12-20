@@ -8,7 +8,7 @@ pub const INVENTORY: &[Operation] = &[Operation::new(
     "models.list",
     "List available models",
     "agy 1.5.31 · agy models",
-    &[Implementation::native(Target::Global(list_models))],
+    &Implementation::native(Target::Global(list_models)),
 )
 .bind(Contract {
     path: "cli model list",

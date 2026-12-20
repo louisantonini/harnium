@@ -6,11 +6,11 @@ pub(super) const OPERATION: Operation = Operation::new(
     "cli.plugin.details",
     "<NAME>  Report plugin components and estimated token cost",
     "claude plugin details --help",
-    &[Implementation::native(Target::Global(handle)).tested_on(
+    &Implementation::native(Target::Global(handle)).tested_on(
         "2.1.332",
         "tests/plugins.py",
         "native CLI",
-    )],
+    ),
 )
 .bind(Contract::read(
     "cli plugin details",

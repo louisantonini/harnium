@@ -40,7 +40,7 @@ pub(super) const RESPONSE_SHAPE: Shape = Shape::Object(&[
     ("backwardsCursor", Shape::Nullable(&Shape::String)),
 ]);
 
-pub(super) const APP_SERVER_LIST: &[Implementation] = &[Implementation {
+pub(super) const APP_SERVER_LIST: &Implementation = &Implementation {
     id: "app-server",
     interface: "App Server (stdio)",
     custom: false,
@@ -51,7 +51,7 @@ pub(super) const APP_SERVER_LIST: &[Implementation] = &[Implementation {
     "0.179.0",
     "tests/codex_subagents.py",
     "disposable stdio App Server against isolated local Codex subagent threads",
-)];
+);
 
 pub(super) fn args() -> Vec<Arg> {
     vec![
@@ -327,10 +327,7 @@ fn validate_subagent_source(thread: &Map<String, Value>, recorded_parent_id: &st
     Ok(())
 }
 
-fn read_ancestor_parent(
-    client: &mut AppServerClient,
-    ancestor_id: &str,
-) -> Result<Option<String>> {
+fn read_ancestor_parent(client: &mut AppServerClient, ancestor_id: &str) -> Result<Option<String>> {
     let raw = client.request_raw(
         "thread/read",
         Some(json!({
@@ -363,7 +360,9 @@ fn read_ancestor_parent(
             validate_subagent_source(thread, parent_id)?;
             Ok(Some(parent_id.clone()))
         }
-        Some(_) => Err("app-server returned an ancestor thread with invalid `parentThreadId`".into()),
+        Some(_) => {
+            Err("app-server returned an ancestor thread with invalid `parentThreadId`".into())
+        }
     }
 }
 
@@ -764,7 +763,11 @@ mod tests {
         // Rejects child outside requested project (including subdirectories and parent dirs).
         let sub_a = proj_a.path().join("subdir");
         fs::create_dir_all(&sub_a).unwrap();
-        for outside in [proj_b.path(), sub_a.as_path(), proj_a.path().parent().unwrap()] {
+        for outside in [
+            proj_b.path(),
+            sub_a.as_path(),
+            proj_a.path().parent().unwrap(),
+        ] {
             let err = validate_subagents_response(
                 proj_a.path(),
                 parent,

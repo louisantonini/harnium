@@ -12,7 +12,7 @@ pub const STEER: Operation = Operation::new(
     "protocol.turn.steer",
     "Append steering input to an in-flight turn without interrupting it (context and client metadata require experimentalApi).",
     "client->server turn/steer · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnSteer · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
@@ -23,7 +23,7 @@ pub const STEER: Operation = Operation::new(
         "0.179.0",
         "tests/codex_turn_daemon.py",
         "owned temporary isolated local daemon socket with fake local Responses",
-    )],
+    ),
 )
 .bind(Contract {
     path: "app-server turn steer",
@@ -36,7 +36,7 @@ pub const INTERRUPT: Operation = Operation::new(
     "protocol.turn.interrupt",
     "Interrupt an in-flight turn on a thread.",
     "client->server turn/interrupt · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnInterrupt · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
@@ -47,7 +47,7 @@ pub const INTERRUPT: Operation = Operation::new(
         "0.179.0",
         "tests/codex_turn_daemon.py",
         "owned temporary isolated local daemon socket with fake local Responses",
-    )],
+    ),
 )
 .bind(Contract {
     path: "app-server turn interrupt",
@@ -70,7 +70,10 @@ mod tests {
             vec!["protocol.turn.steer", "protocol.turn.interrupt"]
         );
         assert_eq!(STEER.contract.unwrap().path, "app-server turn steer");
-        assert_eq!(INTERRUPT.contract.unwrap().path, "app-server turn interrupt");
+        assert_eq!(
+            INTERRUPT.contract.unwrap().path,
+            "app-server turn interrupt"
+        );
         for op in INVENTORY {
             assert!(op.implemented(), "{} should be implemented", op.name);
             assert!(op.parameter.is_none());

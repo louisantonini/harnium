@@ -73,7 +73,7 @@ pub const THREAD_TOKEN_USAGE_UPDATED: Operation = Operation::new(
     "session.event.thread.token_usage.updated",
     "Observe bounded live thread/tokenUsage/updated notifications for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread",
     "app-server server->client thread/tokenUsage/updated (via thread/read + thread/resume(excludeTurns) + thread/unsubscribe) · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadTokenUsageUpdated",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
@@ -84,7 +84,7 @@ pub const THREAD_TOKEN_USAGE_UPDATED: Operation = Operation::new(
         "0.179.0",
         "tests/codex_token_usage.py",
         "owned temporary isolated local daemon socket with fake local Responses",
-    )],
+    ),
 )
 .bind(Contract {
     path: "app-server session token-usage",

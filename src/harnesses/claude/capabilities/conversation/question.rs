@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-const ROUTES: &[Implementation] = &[Implementation {
+const ROUTES: &Implementation = &Implementation {
     id: "inspector",
     interface: "Bun inspector over private Unix socket",
     custom: true,
@@ -16,9 +16,9 @@ const ROUTES: &[Implementation] = &[Implementation {
     "2.1.332",
     "tests/question.py",
     "pending AskUserQuestion clarification on a private inspector socket",
-)];
+);
 
-const MULTI_ROUTES: &[Implementation] = &[Implementation {
+const MULTI_ROUTES: &Implementation = &Implementation {
     id: "inspector",
     interface: "Bun inspector over private Unix socket",
     custom: true,
@@ -29,7 +29,7 @@ const MULTI_ROUTES: &[Implementation] = &[Implementation {
     "2.1.332",
     "tests/claude_question_multiselect.py",
     "pending single-question multi-select AskUserQuestion clarification on a private inspector socket",
-)];
+);
 
 const CHOICE_SHAPE: Shape = Shape::Object(&[
     ("value", Shape::String),
@@ -80,7 +80,11 @@ pub const INSPECT: Operation = Operation::new(
     "Claude TUI · AskUserQuestion dialog payload and question state",
     ROUTES,
 )
-.bind(Contract::read("runtime inspect question", target, INSPECT_SHAPE));
+.bind(Contract::read(
+    "runtime inspect question",
+    target,
+    INSPECT_SHAPE,
+));
 
 pub const ANSWER: Operation = Operation::new(
     "question.answer",
@@ -143,7 +147,11 @@ fn validate_answer_inputs(expected: &str, choice: &str, request_id: &str) -> Res
     Ok(())
 }
 
-fn validate_multi_answer_inputs(expected: &str, choices: &[String], request_id: &str) -> Result<()> {
+fn validate_multi_answer_inputs(
+    expected: &str,
+    choices: &[String],
+    request_id: &str,
+) -> Result<()> {
     if request_id.trim().is_empty() || request_id.trim() != request_id {
         return Err("request-id must not be empty".into());
     }

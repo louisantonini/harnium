@@ -53,7 +53,8 @@ pub const MAX_PERMISSION_TIMEOUT_MS: u64 = 600_000;
 pub const MAX_DECISION_LINE_BYTES: usize = 64 * 1024;
 
 const BASE_TURN_TIMEOUT: Duration = Duration::from_secs(120);
-const STREAM_SHAPE: Shape = Shape::Object(&[("event", Shape::String), ("session_id", Shape::String)]);
+const STREAM_SHAPE: Shape =
+    Shape::Object(&[("event", Shape::String), ("session_id", Shape::String)]);
 
 const fn acp_stdio_unverified(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
     Implementation {
@@ -69,7 +70,11 @@ pub const INVENTORY: &[Operation] = &[Operation::new(
     "acp.permission.prompt",
     "Submit a caller-owned ACP prompt with one-time explicit stdin permission interaction",
     "agy acp · session/prompt · session/request_permission",
-    &[acp_stdio_unverified(run_cli).tested_on("1.5.31","tests/antigravity_control.py","Authenticated ACP force_ask and one-time denial on an owned prompt")],
+    &acp_stdio_unverified(run_cli).tested_on(
+        "1.5.31",
+        "tests/antigravity_control.py",
+        "Authenticated ACP force_ask and one-time denial on an owned prompt",
+    ),
 )
 .bind(Contract {
     path: "acp permission prompt",
@@ -202,9 +207,7 @@ fn required_json_str<'a>(
         .and_then(Value::as_str)
         .filter(|s| !s.trim().is_empty())
         .ok_or_else(|| {
-            PermissionClientError::DecisionInput(format!(
-                "missing or empty string field `{key}`"
-            ))
+            PermissionClientError::DecisionInput(format!("missing or empty string field `{key}`"))
         })
 }
 
@@ -295,7 +298,10 @@ pub fn format_turn_completed_event(
     }))
 }
 
-fn emit_stream_event(out: &mut dyn Write, event: &Value) -> std::result::Result<(), PermissionClientError> {
+fn emit_stream_event(
+    out: &mut dyn Write,
+    event: &Value,
+) -> std::result::Result<(), PermissionClientError> {
     if !STREAM_SHAPE.accepts(event) {
         return Err(PermissionClientError::DecisionInput(
             "internal stream event violated declared output shape".into(),
@@ -336,9 +342,7 @@ pub(crate) fn read_decision_line_with_timeout(
             return Err(PermissionClientError::DecisionTimeout { timeout });
         }
         let remaining = deadline.saturating_duration_since(now);
-        let wait_ms = remaining
-            .as_millis()
-            .clamp(1, i32::MAX as u128) as libc::c_int;
+        let wait_ms = remaining.as_millis().clamp(1, i32::MAX as u128) as libc::c_int;
 
         let mut pfd = libc::pollfd {
             fd,
@@ -397,7 +401,9 @@ pub(crate) fn read_decision_line_with_timeout(
     }
 
     String::from_utf8(buf).map_err(|err| {
-        PermissionClientError::DecisionInput(format!("permission decision is not valid UTF-8: {err}"))
+        PermissionClientError::DecisionInput(format!(
+            "permission decision is not valid UTF-8: {err}"
+        ))
     })
 }
 
@@ -583,9 +589,7 @@ mod tests {
             Err(PermissionClientError::DecisionInput(_))
         ));
         assert!(matches!(
-            parse_stdin_decision(
-                r#"{"request_id":1,"session_id":"s","decision":"allow_once"}"#
-            ),
+            parse_stdin_decision(r#"{"request_id":1,"session_id":"s","decision":"allow_once"}"#),
             Err(PermissionClientError::DecisionInput(_))
         ));
         assert!(matches!(

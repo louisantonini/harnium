@@ -98,7 +98,7 @@ pub const LIST: Operation = Operation::new(
     "instance.process.list",
     "List running same-user Codex CLI and daemon process instances matching explicit selectors",
     "local same-user lsof/ps process inspection + App Server daemon control socket handshake · cli/src/main.rs#MultitoolCli · app-server-transport/src/transport/mod.rs#app_server_control_socket_path",
-    &[Implementation {
+    &Implementation {
         id: "local-process",
         interface: "same-user process and control socket inspection",
         custom: true,
@@ -109,7 +109,7 @@ pub const LIST: Operation = Operation::new(
         "0.179.0",
         "tests/codex_instances.py",
         "isolated same-user Codex CLI and daemon process discovery with safe metadata and attachability checks",
-    )],
+    ),
 )
 .bind(Contract::read("process instance list", arguments, RESPONSE_SHAPE));
 
@@ -688,11 +688,9 @@ mod tests {
     use super::*;
 
     fn parse(args: &[&str]) -> Result<clap::ArgMatches> {
-        Ok(LIST
-            .contract
-            .unwrap()
-            .parser()
-            .try_get_matches_from(std::iter::once("process instance list").chain(args.iter().copied()))?)
+        Ok(LIST.contract.unwrap().parser().try_get_matches_from(
+            std::iter::once("process instance list").chain(args.iter().copied()),
+        )?)
     }
 
     #[test]

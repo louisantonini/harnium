@@ -79,13 +79,11 @@ pub const LAUNCH: Operation = Operation::new(
     "launch",
     "Launch Claude with composable session controls",
     "claude --help · --settings and --bg",
-    &[
-        Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?)))).tested_on(
-            "2.1.332",
-            "tests/claude.py",
-            "native launch and hook delivery",
-        ),
-    ],
+    &Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?)))).tested_on(
+        "2.1.332",
+        "tests/claude.py",
+        "native launch and hook delivery",
+    ),
 )
 .bind(Contract {
     path: "cli launch",
@@ -120,10 +118,8 @@ macro_rules! control {
             $id,
             $effect,
             $source,
-            &[
-                Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
-                    .tested_on("2.1.332", $test, $scope),
-            ],
+            &Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
+                .tested_on("2.1.332", $test, $scope),
         )
         .parameter("cli launch", $name)
     };
@@ -449,13 +445,9 @@ fn has_prompt_conflict(forwarded: &[&str], flags: &[&str]) -> bool {
 }
 
 fn parse(args: &[String]) -> Result<clap::ArgMatches> {
-    Ok(LAUNCH
-        .contract
-        .unwrap()
-        .parser()
-        .try_get_matches_from(
-            std::iter::once(LAUNCH.contract.unwrap().path).chain(args.iter().map(String::as_str)),
-        )?)
+    Ok(LAUNCH.contract.unwrap().parser().try_get_matches_from(
+        std::iter::once(LAUNCH.contract.unwrap().path).chain(args.iter().map(String::as_str)),
+    )?)
 }
 
 const SYSTEM_PROMPT_FLAGS: &[(&str, &str, bool)] = &[

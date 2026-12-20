@@ -3,7 +3,7 @@ use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::Arg;
 use serde_json::{Value, json};
 
-const ROUTES: &[Implementation] = &[Implementation {
+const ROUTES: &Implementation = &Implementation {
     id: "inspector",
     interface: "Bun inspector over private Unix socket",
     custom: true,
@@ -14,7 +14,7 @@ const ROUTES: &[Implementation] = &[Implementation {
     "2.1.332",
     "tests/claude_runtime.py",
     "opt-in interactive TUI read-only model choices and effort inspection",
-)];
+);
 
 pub const KNOWN_EFFORT_LEVELS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 

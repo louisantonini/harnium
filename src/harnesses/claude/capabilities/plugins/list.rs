@@ -5,11 +5,11 @@ pub(super) const OPERATION: Operation = Operation::new(
     "cli.plugin.list",
     "[--data-size [PLUGIN]]  List installed plugins as JSON",
     "claude plugin list --help",
-    &[Implementation::native(Target::Global(list)).tested_on(
+    &Implementation::native(Target::Global(list)).tested_on(
         "2.1.332",
         "tests/claude.py",
         "native CLI",
-    )],
+    ),
 )
 .bind(Contract::read(
     "cli plugin list",

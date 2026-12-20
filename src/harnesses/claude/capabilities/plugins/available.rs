@@ -5,11 +5,11 @@ pub(super) const OPERATION: Operation = Operation::new(
     "cli.plugin.available",
     "List plugins available through marketplaces as JSON",
     "claude plugin list --help · --available",
-    &[Implementation::native(Target::Global(handle)).tested_on(
+    &Implementation::native(Target::Global(handle)).tested_on(
         "2.1.332",
         "tests/claude.py",
         "native CLI",
-    )],
+    ),
 )
 .bind(Contract::read(
     "cli plugin available",

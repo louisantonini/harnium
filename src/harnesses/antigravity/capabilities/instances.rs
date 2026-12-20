@@ -14,7 +14,7 @@ pub const DISCOVER: Operation = Operation::new(
     "instance.terminal.list",
     "List same-user AGY processes with or without a terminal in the exact working directory (macOS)",
     "macOS lsof cwd and ps uid, tty and executable name",
-    &[Implementation {
+    &Implementation {
         id: "terminal-process",
         interface: "lsof and ps",
         custom: true,
@@ -25,7 +25,7 @@ pub const DISCOVER: Operation = Operation::new(
         "1.5.31",
         "tests/antigravity.py",
         "owned isolated macOS PTY and headless ACP processes, metadata only",
-    )],
+    ),
 )
 .bind(Contract::read(
     "process instance list",

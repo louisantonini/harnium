@@ -53,7 +53,7 @@ pub const PERMISSIONS: Operation = Operation::new(
     "protocol.approval.permissions",
     "Submit a guarded one-time turn-scoped grant or decline reply for an exact pending item/permissions/requestApproval server request on an already-loaded waitingOnApproval thread (requires --attach, exact request/turn/item identity, and rejects persistent or blanket grants).",
     "server->client item/permissions/requestApproval + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::PermissionsRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
@@ -64,7 +64,7 @@ pub const PERMISSIONS: Operation = Operation::new(
         "0.179.0",
         "tests/codex_permissions_daemon.py",
         "owned temporary isolated local daemon socket with fake local Responses",
-    )],
+    ),
 )
 .bind(Contract {
     path: "app-server approval permissions",
@@ -731,7 +731,10 @@ mod tests {
     fn operation_contract_binds_daemon_socket_for_permissions() {
         assert_eq!(PERMISSIONS.name, "protocol.approval.permissions");
         assert!(PERMISSIONS.implemented());
-        assert_eq!(PERMISSIONS.contract.unwrap().path, "app-server approval permissions");
+        assert_eq!(
+            PERMISSIONS.contract.unwrap().path,
+            "app-server approval permissions"
+        );
         assert!(PERMISSIONS.implemented());
         assert_eq!(PERMISSIONS.implementation.unwrap().id, "daemon");
         assert!(matches!(

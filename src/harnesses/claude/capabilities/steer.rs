@@ -19,7 +19,7 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
     ("queue_length", Shape::Integer),
 ]);
 
-const STEER_ROUTES: &[Implementation] = &[Implementation {
+const STEER_ROUTES: &Implementation = &Implementation {
     id: "inspector",
     interface: "Bun inspector over private Unix socket",
     custom: true,
@@ -30,7 +30,7 @@ const STEER_ROUTES: &[Implementation] = &[Implementation {
     "2.1.332",
     "tests/claude_steer.py",
     "opt-in interactive TUI mid-turn steering without interrupt or restart on a private inspector socket",
-)];
+);
 
 pub const STEER: Operation = Operation::new(
     "turn.steer",

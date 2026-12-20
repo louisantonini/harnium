@@ -20,7 +20,7 @@ const COLLABORATION_MODE_MASK: Shape = Shape::Object(&[
 const COLLABORATION_MODE_LIST_RESPONSE: Shape =
     Shape::Object(&[("data", Shape::Array(&COLLABORATION_MODE_MASK))]);
 
-const APP_SERVER_LIST: &[Implementation] = &[Implementation {
+const APP_SERVER_LIST: &Implementation = &Implementation {
     id: "app-server",
     interface: "App Server (stdio)",
     custom: false,
@@ -31,7 +31,7 @@ const APP_SERVER_LIST: &[Implementation] = &[Implementation {
     "0.179.0",
     "tests/codex_collaboration_modes.py",
     "disposable stdio App Server (experimentalApi) against isolated local Codex fixtures",
-)];
+);
 
 fn list_args() -> Vec<Arg> {
     vec![option("project", "DIR")]

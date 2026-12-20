@@ -5,11 +5,11 @@ pub(super) const OPERATION: Operation = Operation::new(
     "cli.auto-mode.config",
     "Read effective auto mode rules as JSON",
     "claude auto-mode config --help",
-    &[Implementation::native(Target::Global(handle)).tested_on(
+    &Implementation::native(Target::Global(handle)).tested_on(
         "2.1.332",
         "tests/claude.py",
         "native CLI",
-    )],
+    ),
 )
 .bind(Contract::read(
     "cli auto-mode config",

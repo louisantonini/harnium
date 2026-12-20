@@ -75,8 +75,14 @@ impl Operation {
         name: &'static str,
         usage: &'static str,
         source: &'static str,
-        implementations: &'static [Implementation],
+        implementation: &'static Implementation,
     ) -> Self {
+        Self {
+            implementation: Some(implementation),
+            ..Self::discovered(name, usage, source)
+        }
+    }
+    pub const fn discovered(name: &'static str, usage: &'static str, source: &'static str) -> Self {
         Self {
             name,
             usage,
@@ -84,15 +90,8 @@ impl Operation {
             contract: None,
             parameter: None,
             parent: None,
-            implementation: match implementations {
-                [] => None,
-                [binding] => Some(binding),
-                _ => panic!("declare each interface binding separately"),
-            },
+            implementation: None,
         }
-    }
-    pub const fn discovered(name: &'static str, usage: &'static str, source: &'static str) -> Self {
-        Self::new(name, usage, source, &[])
     }
 
     pub const fn bind(mut self, contract: Contract) -> Self {

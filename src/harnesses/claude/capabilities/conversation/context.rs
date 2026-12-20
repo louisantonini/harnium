@@ -3,7 +3,7 @@ use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::Arg;
 use serde_json::{Value, json};
 
-const ROUTES: &[Implementation] = &[Implementation {
+const ROUTES: &Implementation = &Implementation {
     id: "inspector",
     interface: "Bun inspector over private Unix socket",
     custom: true,
@@ -14,7 +14,7 @@ const ROUTES: &[Implementation] = &[Implementation {
     "2.1.332",
     "tests/claude_context.py",
     "opt-in interactive TUI read-only runtime context usage inspection",
-)];
+);
 
 const OBSERVED_USAGE_SHAPE: Shape = Shape::Object(&[
     ("message_id", Shape::Nullable(&Shape::String)),

@@ -3,7 +3,7 @@ use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::Arg;
 use serde_json::{Value, json};
 
-const ROUTES: &[Implementation] = &[Implementation {
+const ROUTES: &Implementation = &Implementation {
     id: "inspector",
     interface: "Bun inspector over private Unix socket",
     custom: true,
@@ -14,7 +14,7 @@ const ROUTES: &[Implementation] = &[Implementation {
     "2.1.332",
     "tests/claude_permission_mode.py",
     "opt-in interactive TUI read-only permission mode and state inspection",
-)];
+);
 
 pub const KNOWN_MODES: &[&str] = &[
     "default",
@@ -42,7 +42,10 @@ pub const SHAPE: Shape = Shape::Object(&[
     ("settings_default_mode", Shape::Nullable(&Shape::String)),
     ("bypass_available", Shape::Nullable(&Shape::Boolean)),
     ("auto_mode_available", Shape::Nullable(&Shape::Boolean)),
-    ("auto_classifier_available", Shape::Nullable(&Shape::Boolean)),
+    (
+        "auto_classifier_available",
+        Shape::Nullable(&Shape::Boolean),
+    ),
     ("remote_mode", Shape::Nullable(&Shape::Boolean)),
     ("rule_counts", RULE_COUNTS_SHAPE),
     ("pending_approval_prompt", Shape::Boolean),
@@ -174,7 +177,11 @@ mod tests {
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["runtime inspect permission.mode", "--socket", "/tmp/c.sock"])
+                .try_get_matches_from([
+                    "runtime inspect permission.mode",
+                    "--socket",
+                    "/tmp/c.sock"
+                ])
                 .is_ok()
         );
         assert!(

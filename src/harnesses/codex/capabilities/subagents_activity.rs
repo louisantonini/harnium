@@ -63,7 +63,7 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
     ("daemon", events::DAEMON_SHAPE),
 ]);
 
-pub const DAEMON_ACTIVITY: &[Implementation] = &[Implementation {
+pub const DAEMON_ACTIVITY: &Implementation = &Implementation {
     id: "daemon",
     interface: "App Server daemon socket",
     custom: false,
@@ -74,7 +74,7 @@ pub const DAEMON_ACTIVITY: &[Implementation] = &[Implementation {
     "0.179.0",
     "tests/codex_subagents_activity.py",
     "owned temporary isolated local daemon socket with fake local Responses and multi_agent_v2",
-)];
+);
 
 pub fn args() -> Vec<Arg> {
     let mut args = events::base_arguments();
@@ -325,7 +325,10 @@ fn extract_subagent_activity(
         .get("kind")
         .and_then(Value::as_str)
         .and_then(ActivityKind::parse)?;
-    let agent_thread_id = item.get("agentThreadId").and_then(Value::as_str)?.to_owned();
+    let agent_thread_id = item
+        .get("agentThreadId")
+        .and_then(Value::as_str)?
+        .to_owned();
     let agent_path = item.get("agentPath").and_then(Value::as_str)?.to_owned();
     let model = item
         .get("model")

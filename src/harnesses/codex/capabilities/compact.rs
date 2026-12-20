@@ -49,13 +49,13 @@ pub const COMPACT_START: Operation = Operation::new(
     "session.thread.compact.start",
     "Dispatch context compaction on an explicitly targeted idle loaded thread via a local daemon socket (asynchronous; does not wait for compaction completion)",
     "app-server client->server thread/compact/start + thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadCompactStart · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket(SELECTOR),
         tested: None,
-    }.tested_on("0.179.0", "tests/codex_compact.py", "dispatch to an idle loaded thread on an isolated daemon, without completion confirmation")],
+    }.tested_on("0.179.0", "tests/codex_compact.py", "dispatch to an idle loaded thread on an isolated daemon, without completion confirmation"),
 )
 .bind(Contract {
     path: "app-server session compact",
@@ -388,7 +388,9 @@ mod tests {
             .contract
             .unwrap()
             .parser()
-            .try_get_matches_from(std::iter::once("app-server session compact").chain(args.iter().copied()))?)
+            .try_get_matches_from(
+                std::iter::once("app-server session compact").chain(args.iter().copied()),
+            )?)
     }
 
     #[test]

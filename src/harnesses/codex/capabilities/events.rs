@@ -131,7 +131,7 @@ pub const TURN_EVENTS: Operation = Operation::new(
     "protocol.turn.events",
     "Observe bounded live turn and item notifications for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread",
     "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe + ServerNotification · app-server-protocol/src/protocol/common.rs#ServerNotification · app-server/src/request_processors/thread_lifecycle.rs#handle_pending_thread_resume_request",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
@@ -142,7 +142,7 @@ pub const TURN_EVENTS: Operation = Operation::new(
         "0.179.0",
         "tests/codex_events.py",
         "owned temporary isolated local daemon socket with fake local Responses",
-    )],
+    ),
 )
 .bind(Contract {
     path: "app-server turn events",
@@ -155,7 +155,7 @@ pub const TURN_EVENTS_STREAM: Operation = Operation::new(
     "protocol.turn.events.stream",
     "Stream live turn and item notifications as NDJSON for one specified active turn on an explicitly targeted local daemon socket until terminal completion without cold-loading or mutating the thread",
     "app-server thread/read + thread/turns/list + thread/resume(excludeTurns) + thread/unsubscribe + ServerNotification · app-server-protocol/src/protocol/common.rs#ServerNotification · app-server/src/request_processors/thread_lifecycle.rs#handle_pending_thread_resume_request",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
@@ -166,7 +166,7 @@ pub const TURN_EVENTS_STREAM: Operation = Operation::new(
         "0.179.0",
         "tests/codex_events_stream.py",
         "owned temporary isolated local daemon socket with fake local Responses",
-    )],
+    ),
 )
 .bind(Contract {
     path: "app-server turn events stream",
@@ -1469,7 +1469,13 @@ mod tests {
         assert!(query.until_turn_end);
 
         for bad in [
-            vec!["app-server turn events", "--socket", "/tmp/d.sock", "--thread", ""],
+            vec![
+                "app-server turn events",
+                "--socket",
+                "/tmp/d.sock",
+                "--thread",
+                "",
+            ],
             vec![
                 "app-server turn events",
                 "--socket",

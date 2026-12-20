@@ -22,7 +22,7 @@ pub const INVENTORY: &[Operation] = &[
         "extensions.plugin.list",
         "List installed plugins as JSON",
         "agy 1.5.31 · agy plugin list [--json] · agy plugin --help · agy plugins --help",
-        &[Implementation::native(Target::Library(plugin_list))],
+        &Implementation::native(Target::Library(plugin_list)),
     )
     .bind(Contract {
         path: "cli plugin list",
@@ -59,7 +59,7 @@ pub const INVENTORY: &[Operation] = &[
         "extensions.plugin.validate",
         "Validate a plugin manifest and files or marketplace catalog as JSON",
         "agy 1.5.31 · agy plugin validate --help · agy plugin --help · agy plugins --help",
-        &[Implementation::native(Target::Library(plugin_validate))],
+        &Implementation::native(Target::Library(plugin_validate)),
     )
     .bind(Contract {
         path: "cli plugin validate",
@@ -101,7 +101,7 @@ pub const INVENTORY: &[Operation] = &[
         "extensions.agent.list",
         "List available agents",
         "agy 1.5.31 · agy agents (alias agy agent) · agy agent --help · agy agents --help",
-        &[Implementation::native(Target::Global(list_agents))],
+        &Implementation::native(Target::Global(list_agents)),
     )
     .bind(Contract {
         path: "cli agent list",

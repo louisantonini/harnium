@@ -8,7 +8,7 @@ pub const LIST: Operation = Operation::new(
     "list",
     "[--all]  Print native session records as JSON",
     "claude agents --help · --json",
-    &[Implementation::native(Target::Global(|args| {
+    &Implementation::native(Target::Global(|args| {
         let all = match args {
             [] => false,
             [flag] if flag == "--all" => true,
@@ -16,7 +16,7 @@ pub const LIST: Operation = Operation::new(
         };
         Ok(Output::Json(Value::Array(records(all)?)))
     }))
-    .tested_on("2.1.332", "tests/claude.py", "native CLI")],
+    .tested_on("2.1.332", "tests/claude.py", "native CLI"),
 )
 .bind(Contract::read(
     "cli instances",
@@ -28,12 +28,12 @@ pub const INSPECT: Operation = Operation::new(
     "inspect",
     "ID  Print one listed session as JSON",
     "claude agents --help · --json --all",
-    &[Implementation::native(Target::Session {
+    &Implementation::native(Target::Session {
         include_stopped: true,
         accepts: |_| true,
         handle: |_, row| Ok(Output::Json(row)),
     })
-    .tested_on("2.1.332", "tests/claude.py", "native CLI")],
+    .tested_on("2.1.332", "tests/claude.py", "native CLI"),
 )
 .bind(Contract::read(
     "cli inspect session",
@@ -45,12 +45,12 @@ pub const LOGS: Operation = Operation::new(
     "logs",
     "ID  Print recent background session output",
     "claude logs --help",
-    &[Implementation::native(Target::Session {
+    &Implementation::native(Target::Session {
         include_stopped: true,
         accepts: background,
         handle: |args, _| native_session("logs", args),
     })
-    .tested_on("2.1.332", "tests/claude.py", "background session")],
+    .tested_on("2.1.332", "tests/claude.py", "background session"),
 )
 .bind(Contract {
     path: "cli logs",
@@ -62,12 +62,12 @@ pub const ATTACH: Operation = Operation::new(
     "attach",
     "ID  Open a background session in this terminal",
     "claude attach --help",
-    &[Implementation::native(Target::Session {
+    &Implementation::native(Target::Session {
         include_stopped: true,
         accepts: background,
         handle: |args, _| native_session("attach", args),
     })
-    .tested_on("2.1.332", "tests/claude.py", "background session")],
+    .tested_on("2.1.332", "tests/claude.py", "background session"),
 )
 .bind(Contract {
     path: "cli attach",
@@ -79,12 +79,12 @@ pub const STOP: Operation = Operation::new(
     "stop",
     "ID  Stop a background session",
     "claude stop --help · /stop",
-    &[Implementation::native(Target::Session {
+    &Implementation::native(Target::Session {
         include_stopped: false,
         accepts: running,
         handle: |args, _| native_session("stop", args),
     })
-    .tested_on("2.1.332", "tests/claude.py", "background session")],
+    .tested_on("2.1.332", "tests/claude.py", "background session"),
 )
 .bind(Contract {
     path: "cli stop",
@@ -170,17 +170,14 @@ const fn sdk_impl(handle: fn(&clap::ArgMatches) -> Result<Output>) -> Implementa
         "SDK 0.3.332 local project transcripts",
     )
 }
-const SDK_LIST: &[Implementation] = &[sdk_impl(crate::harnesses::claude::interfaces::sdk::list)];
-const SDK_INFO: &[Implementation] = &[sdk_impl(crate::harnesses::claude::interfaces::sdk::info)];
-const SDK_MESSAGES: &[Implementation] = &[sdk_impl(
-    crate::harnesses::claude::interfaces::sdk::messages,
-)];
-const SDK_SUBAGENTS: &[Implementation] = &[sdk_impl(
-    crate::harnesses::claude::interfaces::sdk::subagents,
-)];
-const SDK_SUBAGENT_MESSAGES: &[Implementation] = &[sdk_impl(
-    crate::harnesses::claude::interfaces::sdk::subagent_messages,
-)];
+const SDK_LIST: &Implementation = &sdk_impl(crate::harnesses::claude::interfaces::sdk::list);
+const SDK_INFO: &Implementation = &sdk_impl(crate::harnesses::claude::interfaces::sdk::info);
+const SDK_MESSAGES: &Implementation =
+    &sdk_impl(crate::harnesses::claude::interfaces::sdk::messages);
+const SDK_SUBAGENTS: &Implementation =
+    &sdk_impl(crate::harnesses::claude::interfaces::sdk::subagents);
+const SDK_SUBAGENT_MESSAGES: &Implementation =
+    &sdk_impl(crate::harnesses::claude::interfaces::sdk::subagent_messages);
 
 fn sdk_inputs() -> Vec<clap::Arg> {
     vec![

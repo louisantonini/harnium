@@ -31,7 +31,7 @@ pub(super) const HOOK_REGISTRATION_RESPONSE: Shape = Shape::Object(&[
     ("trustStatus", Shape::String),
 ]);
 
-const APP_SERVER_SESSION_START: &[Implementation] = &[Implementation {
+const APP_SERVER_SESSION_START: &Implementation = &Implementation {
     id: "app-server",
     interface: "App Server (stdio)",
     custom: false,
@@ -42,9 +42,9 @@ const APP_SERVER_SESSION_START: &[Implementation] = &[Implementation {
     "0.179.0",
     "tests/codex_hooks_context.py",
     "disposable stdio App Server hook registration/approval and isolated Codex 0.179.0 context delivery against local mock Responses endpoint",
-)];
+);
 
-const APP_SERVER_USER_PROMPT_SUBMIT: &[Implementation] = &[Implementation {
+const APP_SERVER_USER_PROMPT_SUBMIT: &Implementation = &Implementation {
     id: "app-server",
     interface: "App Server (stdio)",
     custom: false,
@@ -55,7 +55,7 @@ const APP_SERVER_USER_PROMPT_SUBMIT: &[Implementation] = &[Implementation {
     "0.179.0",
     "tests/codex_hooks_context.py",
     "disposable stdio App Server hook registration/approval and isolated Codex 0.179.0 context delivery against local mock Responses endpoint",
-)];
+);
 
 pub(super) fn hook_registration_args(supports_matcher: bool) -> Vec<Arg> {
     let mut args = vec![

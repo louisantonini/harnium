@@ -33,7 +33,7 @@ const MODEL_LIST_RESPONSE: Shape = Shape::Object(&[
     ("nextCursor", Shape::Nullable(&Shape::String)),
 ]);
 
-const APP_SERVER_LIST: &[Implementation] = &[Implementation {
+const APP_SERVER_LIST: &Implementation = &Implementation {
     id: "app-server",
     interface: "App Server (stdio)",
     custom: false,
@@ -44,7 +44,7 @@ const APP_SERVER_LIST: &[Implementation] = &[Implementation {
     "0.179.0",
     "tests/codex_models.py",
     "disposable stdio App Server against isolated local-only Codex provider fixtures",
-)];
+);
 
 fn list_args() -> Vec<Arg> {
     vec![
@@ -309,10 +309,9 @@ fn validate_model(value: &Value, index: usize, include_hidden: bool) -> Result<(
         .and_then(Value::as_array)
         .ok_or_else(|| format!("model/list data[{index}] missing array `inputModalities`"))?;
     if !modalities.iter().all(Value::is_string) {
-        return Err(format!(
-            "model/list data[{index}].inputModalities must contain only strings"
-        )
-        .into());
+        return Err(
+            format!("model/list data[{index}].inputModalities must contain only strings").into(),
+        );
     }
 
     Ok(())
@@ -328,7 +327,9 @@ mod tests {
         let contract = INVENTORY[0].contract.expect("model list contract");
         contract
             .parser()
-            .try_get_matches_from(std::iter::once("app-server model list").chain(argv.iter().copied()))
+            .try_get_matches_from(
+                std::iter::once("app-server model list").chain(argv.iter().copied()),
+            )
             .expect("valid CLI args")
     }
 
@@ -480,7 +481,8 @@ mod tests {
 
         // Missing reasoningEffort rejected
         let mut bad_effort = sample_model("m-1", false, true);
-        bad_effort["supportedReasoningEfforts"] = json!([{"reasoningEffort": "", "description": "bad"}]);
+        bad_effort["supportedReasoningEfforts"] =
+            json!([{"reasoningEffort": "", "description": "bad"}]);
         let bad_effort_resp = json!({"data": [bad_effort], "nextCursor": null});
         assert!(validate_list_response(bad_effort_resp, &query).is_err());
     }

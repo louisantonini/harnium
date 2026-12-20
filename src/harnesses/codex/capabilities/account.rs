@@ -44,7 +44,7 @@ const ACCOUNT_READ_RESPONSE: Shape = Shape::Object(&[
     ),
 ]);
 
-const APP_SERVER_READ: &[Implementation] = &[Implementation {
+const APP_SERVER_READ: &Implementation = &Implementation {
     id: "app-server",
     interface: "App Server (stdio)",
     custom: false,
@@ -55,7 +55,7 @@ const APP_SERVER_READ: &[Implementation] = &[Implementation {
     "0.179.0",
     "tests/codex_account.py",
     "disposable stdio App Server against isolated local Codex account fixtures (refreshToken=false, sanitised status only)",
-)];
+);
 
 pub const INVENTORY: &[Operation] = &[Operation::new(
     "protocol.account.read",
@@ -94,49 +94,49 @@ fn sanitize_account_response(raw: Value) -> Result<Value> {
         .and_then(Value::as_bool)
         .ok_or("app-server account/read response missing boolean `requiresOpenaiAuth`")?;
 
-    let (authenticated, auth_type, plan_type, uses_codex_managed_credentials) =
-        match obj.get("account") {
-            None | Some(Value::Null) => (false, None, None, None),
-            Some(Value::Object(account)) => {
-                let kind = account
-                    .get("type")
-                    .and_then(Value::as_str)
-                    .ok_or("app-server account/read `account` missing string `type`")?;
-                match kind {
-                    "apiKey" => (true, Some("apiKey"), None, None),
-                    "chatgpt" => {
-                        let plan = account
-                            .get("planType")
-                            .and_then(Value::as_str)
-                            .ok_or("app-server account/read chatgpt account missing string `planType`")?;
-                        if !PLAN_TYPES.contains(&plan) {
-                            return Err(format!(
-                                "app-server account/read returned unrecognized planType `{plan}`"
-                            )
-                            .into());
-                        }
-                        (true, Some("chatgpt"), Some(plan), None)
-                    }
-                    "amazonBedrock" => {
-                        let managed = account
-                            .get("usesCodexManagedCredentials")
-                            .and_then(Value::as_bool)
-                            .ok_or("app-server account/read amazonBedrock account missing boolean `usesCodexManagedCredentials`")?;
-                        (true, Some("amazonBedrock"), None, Some(managed))
-                    }
-                    "gcp" => (true, Some("gcp"), None, None),
-                    other => {
+    let (authenticated, auth_type, plan_type, uses_codex_managed_credentials) = match obj
+        .get("account")
+    {
+        None | Some(Value::Null) => (false, None, None, None),
+        Some(Value::Object(account)) => {
+            let kind = account
+                .get("type")
+                .and_then(Value::as_str)
+                .ok_or("app-server account/read `account` missing string `type`")?;
+            match kind {
+                "apiKey" => (true, Some("apiKey"), None, None),
+                "chatgpt" => {
+                    let plan = account.get("planType").and_then(Value::as_str).ok_or(
+                        "app-server account/read chatgpt account missing string `planType`",
+                    )?;
+                    if !PLAN_TYPES.contains(&plan) {
                         return Err(format!(
-                            "app-server account/read returned unrecognized account type `{other}`"
+                            "app-server account/read returned unrecognized planType `{plan}`"
                         )
                         .into());
                     }
+                    (true, Some("chatgpt"), Some(plan), None)
+                }
+                "amazonBedrock" => {
+                    let managed = account
+                            .get("usesCodexManagedCredentials")
+                            .and_then(Value::as_bool)
+                            .ok_or("app-server account/read amazonBedrock account missing boolean `usesCodexManagedCredentials`")?;
+                    (true, Some("amazonBedrock"), None, Some(managed))
+                }
+                "gcp" => (true, Some("gcp"), None, None),
+                other => {
+                    return Err(format!(
+                        "app-server account/read returned unrecognized account type `{other}`"
+                    )
+                    .into());
                 }
             }
-            Some(_) => {
-                return Err("app-server account/read `account` must be an object or null".into());
-            }
-        };
+        }
+        Some(_) => {
+            return Err("app-server account/read `account` must be an object or null".into());
+        }
+    };
 
     // Strict allowlist projection: omit email, userId, workspaceName, workspaceRouting,
     // tokens, and any other identifying or unknown fields.

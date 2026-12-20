@@ -3,7 +3,7 @@ use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
 
-const ROUTES: &[Implementation] = &[Implementation {
+const ROUTES: &Implementation = &Implementation {
     id: "inspector",
     interface: "Bun inspector over private Unix socket",
     custom: true,
@@ -14,7 +14,7 @@ const ROUTES: &[Implementation] = &[Implementation {
     "2.1.332",
     "tests/claude_agent_details.py",
     "opt-in interactive TUI subagent identity and lifecycle inspection",
-)];
+);
 
 const STATUS_CHOICES: [&str; 8] = [
     "running",
@@ -182,7 +182,11 @@ mod tests {
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["runtime inspect subagents.details", "--socket", "/tmp/a.sock"])
+                .try_get_matches_from([
+                    "runtime inspect subagents.details",
+                    "--socket",
+                    "/tmp/a.sock"
+                ])
                 .is_ok()
         );
         assert!(

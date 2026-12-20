@@ -35,7 +35,7 @@ pub const INVENTORY: &[Operation] = &[
         "acp.session.new",
         "Create an ACP session in a disposable connection. Empty sessions may not persist",
         "agy acp · session/new",
-        &[stdio(create)],
+        &stdio(create),
     )
     .bind(Contract {
         path: "acp session new",
@@ -47,7 +47,7 @@ pub const INVENTORY: &[Operation] = &[
         "acp.session.list",
         "List one page of stored sessions matching the exact project directory",
         "agy acp · session/list",
-        &[stdio(list)],
+        &stdio(list),
     )
     .bind(Contract {
         path: "acp session list",
@@ -69,7 +69,7 @@ pub const INVENTORY: &[Operation] = &[
         "acp.session.load",
         "Load a session by ID and replay conversation updates",
         "agy acp · session/load · session/update",
-        &[stdio(load)],
+        &stdio(load),
     )
     .bind(Contract {
         path: "acp session load",
@@ -97,14 +97,14 @@ pub const INVENTORY: &[Operation] = &[
         "acp.session.resume",
         "Resume a session by ID without replaying history",
         "agy acp · initialize.agentCapabilities.sessionCapabilities.resume",
-        &[stdio(prompt)],
+        &stdio(prompt),
     )
     .parameter("acp turn start", "session"),
     Operation::new(
         "acp.session.fork",
         "Fork a session by ID",
         "agy acp · initialize.agentCapabilities.sessionCapabilities.fork",
-        &[stdio(fork)],
+        &stdio(fork),
     )
     .bind(Contract {
         path: "acp session fork",
@@ -119,7 +119,7 @@ pub const INVENTORY: &[Operation] = &[
         "acp.turn.events",
         "Submit a prompt and emit session, turn and usage events without message content",
         "agy acp · session/new · session/resume · session/prompt · session/update",
-        &[live_events()],
+        &live_events(),
     )
     .bind(Contract {
         path: "acp turn events",
@@ -140,14 +140,14 @@ pub const INVENTORY: &[Operation] = &[
         "acp.session.close",
         "Close the ACP session on this connection after the prompt finishes",
         "agy acp · session/close",
-        &[live_events()],
+        &live_events(),
     )
     .parameter("acp turn events", "close"),
     Operation::new(
         "acp.session.mode",
         "Select the mode for the active ACP session",
         "agy acp · session/set_mode · session/update.current_mode_update",
-        &[stdio(mode)],
+        &stdio(mode),
     )
     .bind(Contract {
         path: "acp session mode",
@@ -169,7 +169,7 @@ pub const INVENTORY: &[Operation] = &[
         "acp.session.model",
         "Select the model for the active ACP session on this connection with exact model validation and same-connection readback (connection-local; does not persist across new connections or change other sessions)",
         "agy acp · session/set_config_option · session/set_model",
-        &[stdio_scoped(model, "Authenticated ACP model change and same-connection resume readback")],
+        &stdio_scoped(model, "Authenticated ACP model change and same-connection resume readback"),
     )
     .bind(Contract {
         path: "acp session model",
@@ -193,7 +193,7 @@ pub const INVENTORY: &[Operation] = &[
         "acp.turn.prompt",
         "Submit a prompt and receive the turn stop reason (cancels own in-flight prompt via session/cancel on local SIGINT)",
         "agy acp · session/prompt · session/cancel",
-        &[stdio(prompt)],
+        &stdio(prompt),
     )
     .bind(Contract {
         path: "acp turn start",
@@ -242,17 +242,17 @@ pub const INVENTORY: &[Operation] = &[
         "acp.turn.cancel",
         "Cancel an in-flight prompt on our own ACP connection via local SIGINT (session/cancel)",
         "agy acp · session/cancel",
-        &[stdio_unverified(prompt).tested_on("1.5.31","tests/antigravity_control.py","SIGINT during an owned ACP turn, cancellation acknowledged by AGY")],
+        &stdio_unverified(prompt).tested_on("1.5.31","tests/antigravity_control.py","SIGINT during an owned ACP turn, cancellation acknowledged by AGY"),
     )
     .parameter("acp turn start", "cancel-grace-ms"),
     Operation::new(
         "acp.turn.text",
         "Submit a prompt and stream assistant text chunks as NDJSON before completion",
         "agy acp · session/prompt · session/update.agent_message_chunk",
-        &[stdio_scoped(
+        &stdio_scoped(
             stream_text,
             "authenticated disposable workspace, ACP stdio (newly submitted prompt stream)",
-        )],
+        ),
     )
     .bind(Contract {
         path: "acp turn stream",
@@ -274,14 +274,14 @@ pub const INVENTORY: &[Operation] = &[
         "acp.usage",
         "Observe session usage updates",
         "agy acp · session/update.usage_update",
-        &[stdio(prompt)],
+        &stdio(prompt),
     )
     .parameter("acp turn start", "include-context"),
     Operation::new(
         "acp.system-prompt.append",
         "Append session instructions through the Antigravity extension",
         "agy acp · initialize.agentCapabilities._meta.antigravity.systemPrompt.append",
-        &[stdio(prompt)],
+        &stdio(prompt),
     )
     .parameter("acp turn start", "append-system-prompt"),
     Operation::discovered(
@@ -333,7 +333,7 @@ pub const INVENTORY: &[Operation] = &[
         "acp.session.thought-level",
         "Select an advertised reasoning level before submitting the prompt on this connection",
         "agy acp · session/set_config_option · thought_level",
-        &[stdio_scoped(prompt, "ACP thought_level readback and effective model in a SessionStart hook")],
+        &stdio_scoped(prompt, "ACP thought_level readback and effective model in a SessionStart hook"),
     )
     .parameter("acp turn start", "effort"),
     Operation::discovered(
@@ -380,7 +380,7 @@ pub const INVENTORY: &[Operation] = &[
         "acp.turn.tool-calls",
         "Observe tool creation and status updates during a submitted turn",
         "agy acp · session/update.tool_call · session/update.tool_call_update",
-        &[live_events()],
+        &live_events(),
     )
     .parameter("acp turn events", "tools"),
     Operation::discovered(
@@ -407,7 +407,7 @@ pub const INVENTORY: &[Operation] = &[
         "acp.elicitation.question",
         "Submit a prompt and answer one ACP string-valued form via a request-bound stdin reply",
         "agy acp · elicitation/create · cli/acp/server/elicitation.go",
-        &[stdio_unverified(questions::run).tested_on("1.5.31","tests/antigravity_questions.py","Authenticated ACP single-select question and model confirmation")],
+        &stdio_unverified(questions::run).tested_on("1.5.31","tests/antigravity_questions.py","Authenticated ACP single-select question and model confirmation"),
     )
     .bind(Contract {
         path: "acp question prompt",
@@ -1045,9 +1045,13 @@ mod tests {
 
         assert!(
             parser
-                .try_get_matches_from(
-                    ["acp session model", "--project", "/tmp/proj", "--session", "ag-sess-1",]
-                )
+                .try_get_matches_from([
+                    "acp session model",
+                    "--project",
+                    "/tmp/proj",
+                    "--session",
+                    "ag-sess-1",
+                ])
                 .is_err(),
             "--model must be required"
         );

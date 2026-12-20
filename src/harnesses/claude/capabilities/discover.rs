@@ -49,7 +49,7 @@ pub const DISCOVER: Operation = Operation::new(
     "session.discover",
     "[--project DIR] [--socket PATH]  Discover live interactive Claude sessions from provider registry metadata",
     "<CLAUDE_CONFIG_DIR>/sessions/*.json · opt-in inspector socket",
-    &[Implementation {
+    &Implementation {
         id: "sessions-registry",
         interface: "Claude sessions registry (<CLAUDE_CONFIG_DIR>/sessions/*.json)",
         custom: false,
@@ -60,7 +60,7 @@ pub const DISCOVER: Operation = Operation::new(
         "2.1.332",
         "tests/claude_discover.py",
         "isolated interactive sessions registry with and without opt-in inspector",
-    )],
+    ),
 )
 .bind(Contract::read(
     "registry session discover",

@@ -6,16 +6,15 @@ use crate::core::{
 };
 use serde_json::{Value, json};
 
-pub const CAPABILITIES: Operation = Operation::new(
-    "capabilities",
-    "Report installed revision, commands and evidence",
-    "agy --version and adapter registry",
-    &[
-        Implementation::native(Target::Global(|_| Ok(Output::Json(report(&installed()?)))))
+pub const CAPABILITIES: Operation =
+    Operation::new(
+        "capabilities",
+        "Report installed revision, commands and evidence",
+        "agy --version and adapter registry",
+        &Implementation::native(Target::Global(|_| Ok(Output::Json(report(&installed()?)))))
             .tested_on("1.5.31", "tests/antigravity.py", "version and discovery"),
-    ],
-)
-.bind(Contract::read("capabilities", Vec::new, Shape::Object(&[])));
+    )
+    .bind(Contract::read("capabilities", Vec::new, Shape::Object(&[])));
 
 fn report(version: &str) -> Value {
     let mut result = inventory::report(NAME, version, TARGET, GROUPS, |op, route| {

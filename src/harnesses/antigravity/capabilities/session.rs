@@ -31,7 +31,7 @@ pub const INVENTORY: &[Operation] = &[
         "session.conversations.list",
         "List account-wide saved conversations via native CLI (read-only; unlike project-scoped ACP session list)",
         "agy conversations list --help · --limit",
-        &[Implementation::native(Target::Library(list_conversations))],
+        &Implementation::native(Target::Library(list_conversations)),
     )
     .bind(Contract::read(
         "cli conversations list",
@@ -77,7 +77,7 @@ pub const INVENTORY: &[Operation] = &[
         "session.resume",
         "Resume a previous conversation by ID",
         "agy --help · --conversation / --resume / -r",
-        &[Implementation::native(Target::Library(super::launch::launch))],
+        &Implementation::native(Target::Library(super::launch::launch)),
     )
     .parameter("cli launch", "resume"),
     Operation::discovered(

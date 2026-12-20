@@ -5,7 +5,7 @@ use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::ArgMatches;
 use serde_json::json;
 
-const QUEUE_SUBMIT_ROUTES: &[Implementation] = &[Implementation {
+const QUEUE_SUBMIT_ROUTES: &Implementation = &Implementation {
     id: "inspector",
     interface: "Bun inspector over private Unix socket",
     custom: true,
@@ -16,7 +16,7 @@ const QUEUE_SUBMIT_ROUTES: &[Implementation] = &[Implementation {
     "2.1.332",
     "tests/queue_submit.py",
     "interactive prompt on a private inspector socket",
-)];
+);
 
 pub const SUBMIT: Operation = Operation::new(
     "prompt.queue",
@@ -110,7 +110,13 @@ mod tests {
         let parser = SUBMIT.contract.unwrap().parser();
         let parsed = parser
             .clone()
-            .try_get_matches_from(["runtime queue submit", "--socket", "/tmp/s", "--text", "follow-up"])
+            .try_get_matches_from([
+                "runtime queue submit",
+                "--socket",
+                "/tmp/s",
+                "--text",
+                "follow-up",
+            ])
             .unwrap();
         assert_eq!(
             parsed.get_one::<String>("text").map(String::as_str),

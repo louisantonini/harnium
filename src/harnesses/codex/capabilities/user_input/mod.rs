@@ -12,7 +12,7 @@ pub const PENDING: Operation = Operation::new(
     "protocol.tool.request_user_input.pending",
     "Observe pending item/tool/requestUserInput server requests on an already-loaded waiting thread via an explicitly targeted local daemon socket (requires explicit --attach; no policy overrides or implicit rejection).",
     "server->client item/tool/requestUserInput + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::ToolRequestUserInput · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
@@ -23,7 +23,7 @@ pub const PENDING: Operation = Operation::new(
         "0.179.0",
         "tests/codex_user_input_daemon.py",
         "owned temporary isolated local daemon socket with fake local Responses",
-    )],
+    ),
 )
 .bind(Contract::read(
     "app-server user-input pending",
@@ -35,7 +35,7 @@ pub const REPLY: Operation = Operation::new(
     "protocol.tool.request_user_input",
     "Answer an exact pending item/tool/requestUserInput server request on an already-loaded waiting thread via an explicitly targeted local daemon socket (requires explicit --attach and exact payload digest).",
     "server->client item/tool/requestUserInput · app-server-protocol/src/protocol/common.rs#ServerRequest::ToolRequestUserInput · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
@@ -46,7 +46,7 @@ pub const REPLY: Operation = Operation::new(
         "0.179.0",
         "tests/codex_user_input_daemon.py",
         "owned temporary isolated local daemon socket with fake local Responses",
-    )],
+    ),
 )
 .bind(Contract {
     path: "app-server user-input reply",
@@ -71,7 +71,10 @@ mod tests {
                 "protocol.tool.request_user_input",
             ]
         );
-        assert_eq!(PENDING.contract.unwrap().path, "app-server user-input pending");
+        assert_eq!(
+            PENDING.contract.unwrap().path,
+            "app-server user-input pending"
+        );
         assert_eq!(REPLY.contract.unwrap().path, "app-server user-input reply");
         for op in INVENTORY {
             assert!(op.implemented(), "{} should be implemented", op.name);

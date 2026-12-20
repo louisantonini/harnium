@@ -58,8 +58,8 @@ const fn app_server_impl(handle: fn(&ArgMatches) -> Result<Output>) -> Implement
     )
 }
 
-const APP_SERVER_LIST: &[Implementation] = &[app_server_impl(list)];
-const APP_SERVER_READ: &[Implementation] = &[app_server_impl(read)];
+const APP_SERVER_LIST: &Implementation = &app_server_impl(list);
+const APP_SERVER_READ: &Implementation = &app_server_impl(read);
 
 fn list_args() -> Vec<Arg> {
     vec![
@@ -544,7 +544,13 @@ mod tests {
         );
         let matches = parser
             .clone()
-            .try_get_matches_from(["app-server session read", "--project", "/tmp", tid, "--include-turns"])
+            .try_get_matches_from([
+                "app-server session read",
+                "--project",
+                "/tmp",
+                tid,
+                "--include-turns",
+            ])
             .unwrap();
         assert_eq!(parse_thread_id(&matches).unwrap(), tid);
         assert!(matches.get_flag("include-turns"));

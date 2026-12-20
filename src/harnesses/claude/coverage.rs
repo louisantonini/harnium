@@ -83,7 +83,7 @@ pub const CAPABILITIES: Operation = Operation::new(
     "capabilities",
     "Report version, coverage and session availability as JSON",
     "claude --version and adapter registry",
-    &[Implementation::native(Target::Global(|args| {
+    &Implementation::native(Target::Global(|args| {
         let installed = super::installed()?;
         let (args, sdk) = match args {
             [rest @ .., flag, dir] if flag == "--sdk" => {
@@ -99,7 +99,7 @@ pub const CAPABILITIES: Operation = Operation::new(
         });
         Ok(Output::Json(report(&installed, row.as_ref(), socket, sdk)))
     }))
-    .tested_on("2.1.332", "tests/claude.py", "native CLI")],
+    .tested_on("2.1.332", "tests/claude.py", "native CLI"),
 )
 .bind(Contract::read(
     "capabilities",
@@ -167,7 +167,9 @@ fn report(
             "Interactive session discovery reads the Claude sessions registry and cannot attach to sessions started without an opt-in --inspect-socket.",
             "SDK query methods require an SDK session."
         ]
-    }) else { unreachable!() };
+    }) else {
+        unreachable!()
+    };
     result.as_object_mut().unwrap().extend(details);
     result
 }

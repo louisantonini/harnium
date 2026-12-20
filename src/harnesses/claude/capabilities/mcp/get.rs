@@ -26,13 +26,13 @@ pub(super) const OPERATION: Operation = Operation::new(
     "cli.mcp.get",
     "<NAME> [--project DIR] [--scope local|project|user]  Read redacted local configuration for a named MCP server without connecting or executing commands",
     "claude mcp get --help · <CLAUDE_CONFIG_DIR>/.claude.json · .mcp.json",
-    &[Implementation {
+    &Implementation {
         id: "local-config",
         interface: "Claude local MCP config (<CLAUDE_CONFIG_DIR>/.claude.json and .mcp.json; read-only, redacted, no health-check)",
         custom: false,
         target: Target::Global(handle),
         tested: None,
-    }.tested_on("2.1.332", "tests/claude_mcp_get.py", "redacted reads of CLI-created local configuration without server contact")],
+    }.tested_on("2.1.332", "tests/claude_mcp_get.py", "redacted reads of CLI-created local configuration without server contact"),
 )
 .bind(Contract::read(
     "config mcp get",

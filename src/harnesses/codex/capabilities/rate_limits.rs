@@ -75,7 +75,7 @@ const ACCOUNT_RATE_LIMITS_RESPONSE: Shape = Shape::Object(&[
     ("rateLimitUpsell", Shape::Nullable(&Shape::Any)),
 ]);
 
-const APP_SERVER_READ: &[Implementation] = &[Implementation {
+const APP_SERVER_READ: &Implementation = &Implementation {
     id: "app-server",
     interface: "App Server (stdio)",
     custom: false,
@@ -86,7 +86,7 @@ const APP_SERVER_READ: &[Implementation] = &[Implementation {
     "0.179.0",
     "tests/codex_rate_limits.py",
     "disposable stdio App Server against isolated local mock ChatGPT usage backend and fake credentials",
-)];
+);
 
 fn read_args() -> Vec<Arg> {
     vec![
@@ -244,7 +244,9 @@ fn validate_response(raw: Value) -> Result<Value> {
     match obj.get("accountId") {
         Some(Value::Null | Value::String(_)) => {}
         _ => {
-            return Err("account/rateLimits/read response missing nullable string `accountId`".into());
+            return Err(
+                "account/rateLimits/read response missing nullable string `accountId`".into(),
+            );
         }
     }
 
@@ -353,10 +355,9 @@ fn validate_reset_credits_summary(value: &Value) -> Result<()> {
     let obj = value
         .as_object()
         .ok_or("account/rateLimits/read `rateLimitResetCredits` must be an object")?;
-    let available = obj
-        .get("availableCount")
-        .and_then(Value::as_i64)
-        .ok_or("account/rateLimits/read `rateLimitResetCredits` missing integer `availableCount`")?;
+    let available = obj.get("availableCount").and_then(Value::as_i64).ok_or(
+        "account/rateLimits/read `rateLimitResetCredits` missing integer `availableCount`",
+    )?;
     if available < 0 {
         return Err(
             "account/rateLimits/read `rateLimitResetCredits.availableCount` must be non-negative"
@@ -373,10 +374,7 @@ fn validate_reset_credits_summary(value: &Value) -> Result<()> {
                     )
                     .into());
                 }
-                let id = item
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
+                let id = item.get("id").and_then(Value::as_str).unwrap_or_default();
                 if id.is_empty() {
                     return Err(format!(
                         "account/rateLimits/read `rateLimitResetCredits.credits[{idx}].id` must be non-empty"
@@ -403,9 +401,7 @@ mod tests {
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     fn parse_matches(argv: &[&str]) -> ArgMatches {
-        let contract = INVENTORY[0]
-            .contract
-            .expect("account rate-limits contract");
+        let contract = INVENTORY[0].contract.expect("account rate-limits contract");
         contract
             .parser()
             .try_get_matches_from(

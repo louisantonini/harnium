@@ -59,13 +59,13 @@ pub const BACKGROUND_TERMINALS_LIST: Operation = Operation::new(
     "session.thread.background_terminals.list",
     "List background terminals belonging to a loaded thread on an explicitly targeted local daemon socket [experimental]",
     "app-server client->server thread/backgroundTerminals/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadBackgroundTerminalsList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor · tui/src/slash_command.rs#SlashCommand::Ps",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
         target: Target::Socket(SELECTOR),
         tested: None,
-    }.tested_on("0.179.0", "tests/codex_background_terminals.py", "empty terminal listing on a loaded thread in an isolated daemon")],
+    }.tested_on("0.179.0", "tests/codex_background_terminals.py", "empty terminal listing on a loaded thread in an isolated daemon"),
 )
 .bind(Contract::read(
     "app-server session background-terminals list",
@@ -410,7 +410,8 @@ mod tests {
             .unwrap()
             .parser()
             .try_get_matches_from(
-                std::iter::once("app-server session background-terminals list").chain(args.iter().copied()),
+                std::iter::once("app-server session background-terminals list")
+                    .chain(args.iter().copied()),
             )?)
     }
 

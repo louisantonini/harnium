@@ -51,7 +51,7 @@ pub const LOADED_LIST: Operation = Operation::new(
     "session.thread.loaded.list",
     "List currently loaded in-memory thread IDs via an explicit socket or the control socket under --codex-home",
     "app-server client->server thread/loaded/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadLoadedList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
@@ -62,7 +62,7 @@ pub const LOADED_LIST: Operation = Operation::new(
         "0.179.0",
         "tests/codex_daemon.py",
         "owned temporary isolated local daemon socket without auto-start",
-    )],
+    ),
 )
 .bind(Contract::read("app-server session loaded", arguments, RESPONSE_SHAPE));
 
@@ -125,7 +125,9 @@ mod tests {
             .contract
             .unwrap()
             .parser()
-            .try_get_matches_from(std::iter::once("app-server session loaded").chain(args.iter().copied()))?)
+            .try_get_matches_from(
+                std::iter::once("app-server session loaded").chain(args.iter().copied()),
+            )?)
     }
 
     #[test]

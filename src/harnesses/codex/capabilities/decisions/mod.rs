@@ -12,7 +12,7 @@ pub const PENDING: Operation = Operation::new(
     "protocol.approval.pending",
     "Observe pending ordinary command or file-change approval requests on an already-loaded waitingOnApproval thread via an explicitly targeted local daemon socket (requires explicit --attach; excludes humanCommand and verification requests).",
     "server->client item/commandExecution/requestApproval + item/fileChange/requestApproval + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::CommandExecutionRequestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
@@ -23,7 +23,7 @@ pub const PENDING: Operation = Operation::new(
         "0.179.0",
         "tests/codex_decisions_daemon.py",
         "owned temporary isolated local daemon socket with fake local Responses",
-    )],
+    ),
 )
 .bind(Contract::read(
     "app-server approval pending",
@@ -35,7 +35,7 @@ pub const COMMAND: Operation = Operation::new(
     "protocol.approval.command",
     "Submit a once-only accept or decline decision for an exact pending ordinary command execution approval request on an already-loaded waitingOnApproval thread (requires --attach and exact payload digest; excludes humanCommand and persistent grants).",
     "server->client item/commandExecution/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::CommandExecutionRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
@@ -46,7 +46,7 @@ pub const COMMAND: Operation = Operation::new(
         "0.179.0",
         "tests/codex_decisions_daemon.py",
         "owned temporary isolated local daemon socket with fake local Responses",
-    )],
+    ),
 )
 .bind(Contract {
     path: "app-server approval command",
@@ -59,7 +59,7 @@ pub const FILE_CHANGE: Operation = Operation::new(
     "protocol.approval.file_change",
     "Submit a once-only accept or decline decision for an exact pending file-change approval request on an already-loaded waitingOnApproval thread (requires --attach and exact payload digest; excludes persistent grants).",
     "server->client item/fileChange/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
@@ -70,7 +70,7 @@ pub const FILE_CHANGE: Operation = Operation::new(
         "0.179.0",
         "tests/codex_decisions_daemon.py",
         "owned temporary isolated local daemon socket with fake local Responses",
-    )],
+    ),
 )
 .bind(Contract {
     path: "app-server approval file-change",
@@ -96,9 +96,18 @@ mod tests {
                 "protocol.approval.file_change",
             ]
         );
-        assert_eq!(PENDING.contract.unwrap().path, "app-server approval pending");
-        assert_eq!(COMMAND.contract.unwrap().path, "app-server approval command");
-        assert_eq!(FILE_CHANGE.contract.unwrap().path, "app-server approval file-change");
+        assert_eq!(
+            PENDING.contract.unwrap().path,
+            "app-server approval pending"
+        );
+        assert_eq!(
+            COMMAND.contract.unwrap().path,
+            "app-server approval command"
+        );
+        assert_eq!(
+            FILE_CHANGE.contract.unwrap().path,
+            "app-server approval file-change"
+        );
         for op in INVENTORY {
             assert!(op.implemented(), "{} should be implemented", op.name);
             assert!(op.parameter.is_none());

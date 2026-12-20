@@ -10,11 +10,11 @@ pub const CAPABILITIES: Operation = Operation::new(
     "capabilities",
     "Report version, coverage and session availability as JSON",
     "codex --version and adapter registry",
-    &[Implementation::native(Target::Global(|_args| {
+    &Implementation::native(Target::Global(|_args| {
         let installed = super::installed()?;
         Ok(Output::Json(report(&installed)))
     }))
-    .tested_on("0.179.0", "tests/codex.py", "native CLI")],
+    .tested_on("0.179.0", "tests/codex.py", "native CLI"),
 )
 .bind(Contract::read("capabilities", Vec::new, Shape::Object(&[])));
 
@@ -45,7 +45,9 @@ pub(crate) fn report(installed: &str) -> Value {
             "Verification covers the version, platform and fixture recorded on each route. Launch hooks apply to the child process.",
             "Sources describe the reference revision (rust-v0.179.0). Discovery is incomplete."
         ]
-    }) else { unreachable!() };
+    }) else {
+        unreachable!()
+    };
     result.as_object_mut().unwrap().extend(details);
     result
 }
@@ -284,12 +286,30 @@ mod tests {
         assert_eq!(r["commands"]["capabilities"], "capabilities");
         assert_eq!(r["commands"]["cli launch"], "launch.interactive");
         assert_eq!(r["commands"]["cli exec"], "launch.exec");
-        assert_eq!(r["commands"]["process instance list"], "instance.process.list");
-        assert_eq!(r["commands"]["app-server session model"], "session.thread.model.set");
-        assert_eq!(r["commands"]["app-server session list"], "session.thread.list");
-        assert_eq!(r["commands"]["app-server session read"], "session.thread.read");
-        assert_eq!(r["commands"]["app-server session turns"], "session.thread.turns.list");
-        assert_eq!(r["commands"]["app-server session items"], "session.thread.items.list");
+        assert_eq!(
+            r["commands"]["process instance list"],
+            "instance.process.list"
+        );
+        assert_eq!(
+            r["commands"]["app-server session model"],
+            "session.thread.model.set"
+        );
+        assert_eq!(
+            r["commands"]["app-server session list"],
+            "session.thread.list"
+        );
+        assert_eq!(
+            r["commands"]["app-server session read"],
+            "session.thread.read"
+        );
+        assert_eq!(
+            r["commands"]["app-server session turns"],
+            "session.thread.turns.list"
+        );
+        assert_eq!(
+            r["commands"]["app-server session items"],
+            "session.thread.items.list"
+        );
         assert_eq!(
             r["commands"]["app-server session items read"],
             "session.thread.items.read"
@@ -310,11 +330,26 @@ mod tests {
             r["commands"]["app-server session background-terminals list"],
             "session.thread.background_terminals.list"
         );
-        assert_eq!(r["commands"]["app-server turn steer"], "protocol.turn.steer");
-        assert_eq!(r["commands"]["app-server turn interrupt"], "protocol.turn.interrupt");
-        assert_eq!(r["commands"]["app-server turn status"], "protocol.turn.status");
-        assert_eq!(r["commands"]["app-server turn start"], "protocol.turn.start");
-        assert_eq!(r["commands"]["app-server turn events"], "protocol.turn.events");
+        assert_eq!(
+            r["commands"]["app-server turn steer"],
+            "protocol.turn.steer"
+        );
+        assert_eq!(
+            r["commands"]["app-server turn interrupt"],
+            "protocol.turn.interrupt"
+        );
+        assert_eq!(
+            r["commands"]["app-server turn status"],
+            "protocol.turn.status"
+        );
+        assert_eq!(
+            r["commands"]["app-server turn start"],
+            "protocol.turn.start"
+        );
+        assert_eq!(
+            r["commands"]["app-server turn events"],
+            "protocol.turn.events"
+        );
         assert_eq!(
             r["commands"]["app-server turn events stream"],
             "protocol.turn.events.stream"
@@ -343,13 +378,22 @@ mod tests {
             r["commands"]["app-server approval permissions"],
             "protocol.approval.permissions"
         );
-        assert_eq!(r["commands"]["app-server subagents list"], "subagents.protocol.list");
+        assert_eq!(
+            r["commands"]["app-server subagents list"],
+            "subagents.protocol.list"
+        );
         assert_eq!(
             r["commands"]["app-server subagents activity"],
             "subagents.protocol.observe-activity"
         );
-        assert_eq!(r["commands"]["app-server account read"], "protocol.account.read");
-        assert_eq!(r["commands"]["app-server model list"], "protocol.model.list");
+        assert_eq!(
+            r["commands"]["app-server account read"],
+            "protocol.account.read"
+        );
+        assert_eq!(
+            r["commands"]["app-server model list"],
+            "protocol.model.list"
+        );
         assert_eq!(
             r["commands"]["app-server collaboration-mode list"],
             "protocol.collaboration_mode.list"
@@ -362,7 +406,10 @@ mod tests {
             r["commands"]["app-server mcp status"],
             "protocol.mcp_server.status.list"
         );
-        assert_eq!(r["commands"]["app-server skills list"], "protocol.skills.list");
+        assert_eq!(
+            r["commands"]["app-server skills list"],
+            "protocol.skills.list"
+        );
         assert_eq!(
             r["commands"]["app-server hooks session-start"],
             "hooks.session_start.inject_context"
@@ -379,7 +426,10 @@ mod tests {
             r["commands"]["app-server hooks session-end"],
             "hooks.session_end.observe"
         );
-        assert_eq!(r["commands"]["app-server hooks pre-compact"], "hooks.pre_compact.veto");
+        assert_eq!(
+            r["commands"]["app-server hooks pre-compact"],
+            "hooks.pre_compact.veto"
+        );
         assert_eq!(
             r["commands"]["app-server hooks subagent-start"],
             "hooks.subagent_start.observe"
@@ -396,19 +446,31 @@ mod tests {
             r["reference"]["launch.exec.instructions"]["parameter"],
             "instructions"
         );
-        assert_eq!(r["reference"]["launch.control.model"]["command"], "cli launch");
+        assert_eq!(
+            r["reference"]["launch.control.model"]["command"],
+            "cli launch"
+        );
         assert_eq!(r["reference"]["launch.control.model"]["parameter"], "model");
-        assert_eq!(r["reference"]["launch.control.effort"]["command"], "cli launch");
+        assert_eq!(
+            r["reference"]["launch.control.effort"]["command"],
+            "cli launch"
+        );
         assert_eq!(
             r["reference"]["launch.control.effort"]["parameter"],
             "effort"
         );
-        assert_eq!(r["reference"]["launch.control.resume"]["command"], "cli launch");
+        assert_eq!(
+            r["reference"]["launch.control.resume"]["command"],
+            "cli launch"
+        );
         assert_eq!(
             r["reference"]["launch.control.resume"]["parameter"],
             "resume"
         );
-        assert_eq!(r["reference"]["launch.control.fork"]["command"], "cli launch");
+        assert_eq!(
+            r["reference"]["launch.control.fork"]["command"],
+            "cli launch"
+        );
         assert_eq!(r["reference"]["launch.control.fork"]["parameter"], "fork");
         assert_eq!(
             r["reference"]["launch.control.sandbox"]["command"],
@@ -732,7 +794,7 @@ mod tests {
                 op.name
             );
         }
-        for op in operations() {
+        for op in super::super::operations() {
             if let Some(param) = op.parameter {
                 let parent = op.parent.expect("parameter missing parent");
                 let contract = contracts_by_path

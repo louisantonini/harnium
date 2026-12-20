@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-pub(super) const ROUTES: &[Implementation] = &[Implementation {
+pub(super) const ROUTES: &Implementation = &Implementation {
     id: "inspector",
     interface: "Bun inspector over private Unix socket",
     custom: true,
@@ -16,7 +16,7 @@ pub(super) const ROUTES: &[Implementation] = &[Implementation {
     "2.1.332",
     "tests/draft.py",
     "interactive prompt on a private inspector socket",
-)];
+);
 
 pub(super) fn target() -> Vec<Arg> {
     vec![
@@ -86,7 +86,7 @@ pub const OBSERVE: Operation = Operation::new(
     ])),
 });
 
-const QUEUE_OBSERVE_ROUTES: &[Implementation] = &[Implementation {
+const QUEUE_OBSERVE_ROUTES: &Implementation = &Implementation {
     id: "inspector",
     interface: "Bun inspector over private Unix socket",
     custom: true,
@@ -97,7 +97,7 @@ const QUEUE_OBSERVE_ROUTES: &[Implementation] = &[Implementation {
     "2.1.332",
     "tests/observe.py",
     "interactive prompt on a private inspector socket",
-)];
+);
 
 pub const QUEUE_OBSERVE: Operation = Operation::new(
     "queue.observe",
@@ -125,7 +125,7 @@ pub const QUEUE_OBSERVE: Operation = Operation::new(
     ])),
 });
 
-const SUBAGENTS_OBSERVE_ROUTES: &[Implementation] = &[Implementation {
+const SUBAGENTS_OBSERVE_ROUTES: &Implementation = &Implementation {
     id: "inspector",
     interface: "Bun inspector over private Unix socket",
     custom: true,
@@ -136,7 +136,7 @@ const SUBAGENTS_OBSERVE_ROUTES: &[Implementation] = &[Implementation {
     "2.1.332",
     "tests/observe.py",
     "interactive prompt on a private inspector socket",
-)];
+);
 
 pub const SUBAGENTS_OBSERVE: Operation = Operation::new(
     "subagents.observe",

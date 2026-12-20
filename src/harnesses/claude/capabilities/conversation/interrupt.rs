@@ -15,7 +15,7 @@ pub const ACTIVE: Operation = Operation::new(
     "turn.active",
     "Inspect active turn identity and interrupt eligibility (experimental)",
     "Claude TUI · turn.guard and turn.getSnapshot",
-    &[Implementation {
+    &Implementation {
         id: "inspector",
         interface: "Bun inspector over private Unix socket",
         custom: true,
@@ -26,7 +26,7 @@ pub const ACTIVE: Operation = Operation::new(
         "2.1.332",
         "tests/interrupt.py",
         "opt-in interactive TUI turn identity",
-    )],
+    ),
 )
 .bind(Contract::read(
     "runtime inspect turn.active",
@@ -44,7 +44,7 @@ pub const CANCEL: Operation = Operation::new(
     "turn.cancel",
     "Cancel a specific active interactive turn by generation and confirm idle state (experimental)",
     "Claude TUI · turn.cancel and turn.guard",
-    &[Implementation {
+    &Implementation {
         id: "inspector",
         interface: "Bun inspector over private Unix socket",
         custom: true,
@@ -55,7 +55,7 @@ pub const CANCEL: Operation = Operation::new(
         "2.1.332",
         "tests/interrupt.py",
         "guarded interactive turn cancellation on a private inspector socket",
-    )],
+    ),
 )
 .bind(Contract {
     path: "runtime turn cancel",

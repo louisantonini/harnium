@@ -52,7 +52,7 @@ const MCP_SERVER_STATUS_LIST_RESPONSE: Shape = Shape::Object(&[
     ("nextCursor", Shape::Nullable(&Shape::String)),
 ]);
 
-const APP_SERVER_LIST: &[Implementation] = &[Implementation {
+const APP_SERVER_LIST: &Implementation = &Implementation {
     id: "app-server",
     interface: "App Server (stdio)",
     custom: false,
@@ -63,7 +63,7 @@ const APP_SERVER_LIST: &[Implementation] = &[Implementation {
     "0.179.0",
     "tests/codex_mcp.py",
     "isolated App Server MCP status, pagination and redaction",
-)];
+);
 
 fn list_args() -> Vec<Arg> {
     vec![
@@ -681,20 +681,52 @@ mod tests {
         let file_str = file.to_str().unwrap();
 
         // Missing required --project or invalid --detail rejected by clap.
-        assert!(parser().try_get_matches_from(["app-server mcp status"]).is_err());
         assert!(
             parser()
-                .try_get_matches_from(["app-server mcp status", "--project", proj_str, "--detail", "bogus"])
+                .try_get_matches_from(["app-server mcp status"])
+                .is_err()
+        );
+        assert!(
+            parser()
+                .try_get_matches_from([
+                    "app-server mcp status",
+                    "--project",
+                    proj_str,
+                    "--detail",
+                    "bogus"
+                ])
                 .is_err()
         );
 
         for bad in [
             vec!["app-server mcp status", "--project", ""],
-            vec!["app-server mcp status", "--project", "/nonexistent/harnctl/mcp/dir"],
+            vec![
+                "app-server mcp status",
+                "--project",
+                "/nonexistent/harnctl/mcp/dir",
+            ],
             vec!["app-server mcp status", "--project", file_str],
-            vec!["app-server mcp status", "--project", proj_str, "--limit", "0"],
-            vec!["app-server mcp status", "--project", proj_str, "--limit", "abc"],
-            vec!["app-server mcp status", "--project", proj_str, "--cursor", ""],
+            vec![
+                "app-server mcp status",
+                "--project",
+                proj_str,
+                "--limit",
+                "0",
+            ],
+            vec![
+                "app-server mcp status",
+                "--project",
+                proj_str,
+                "--limit",
+                "abc",
+            ],
+            vec![
+                "app-server mcp status",
+                "--project",
+                proj_str,
+                "--cursor",
+                "",
+            ],
             vec![
                 "app-server mcp status",
                 "--project",
@@ -702,11 +734,41 @@ mod tests {
                 "--cursor",
                 "bad\ncursor",
             ],
-            vec!["app-server mcp status", "--project", proj_str, "--server", ""],
-            vec!["app-server mcp status", "--project", proj_str, "--server", " padded "],
-            vec!["app-server mcp status", "--project", proj_str, "--server", "bad\tname"],
-            vec!["app-server mcp status", "--project", proj_str, "--connector", ""],
-            vec!["app-server mcp status", "--project", proj_str, "--connector", " bad "],
+            vec![
+                "app-server mcp status",
+                "--project",
+                proj_str,
+                "--server",
+                "",
+            ],
+            vec![
+                "app-server mcp status",
+                "--project",
+                proj_str,
+                "--server",
+                " padded ",
+            ],
+            vec![
+                "app-server mcp status",
+                "--project",
+                proj_str,
+                "--server",
+                "bad\tname",
+            ],
+            vec![
+                "app-server mcp status",
+                "--project",
+                proj_str,
+                "--connector",
+                "",
+            ],
+            vec![
+                "app-server mcp status",
+                "--project",
+                proj_str,
+                "--connector",
+                " bad ",
+            ],
         ] {
             let matches = parser().try_get_matches_from(&bad).unwrap();
             assert!(

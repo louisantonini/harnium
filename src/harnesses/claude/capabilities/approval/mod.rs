@@ -4,7 +4,7 @@ use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
-const ROUTES: &[Implementation] = &[Implementation {
+const ROUTES: &Implementation = &Implementation {
     id: "inspector",
     interface: "Bun inspector over private Unix socket",
     custom: true,
@@ -15,7 +15,7 @@ const ROUTES: &[Implementation] = &[Implementation {
     "2.1.332",
     "tests/approval.py",
     "interactive tool permission prompt on a private inspector socket",
-)];
+);
 
 fn target() -> Vec<Arg> {
     vec![

@@ -14,7 +14,7 @@ pub const REPLY: Operation = Operation::new(
     "reply",
     "Read the latest assistant answer for the active turn, distinguishing absent, partial and completed responses (experimental)",
     "Claude TUI · transcript.getSnapshot, turn.getSnapshot and turn.stream.previewStore",
-    &[Implementation {
+    &Implementation {
         id: "inspector",
         interface: "Bun inspector over private Unix socket",
         custom: true,
@@ -25,7 +25,7 @@ pub const REPLY: Operation = Operation::new(
         "2.1.332",
         "tests/reply.py",
         "opt-in interactive TUI live reply inspection",
-    )],
+    ),
 )
 .bind(Contract::read(
     "runtime inspect reply",

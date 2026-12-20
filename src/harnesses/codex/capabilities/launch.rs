@@ -69,13 +69,11 @@ pub const LAUNCH: Operation = Operation::new(
     "launch.interactive",
     "Launch the interactive Codex TUI session with an optional initial prompt",
     "cli/src/main.rs#MultitoolCli::interactive, tui/src/cli.rs#Cli",
-    &[
-        Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?)))).tested_on(
-            "0.179.0",
-            "tests/codex.py",
-            "disposable isolated PTY handoff without live model requests",
-        ),
-    ],
+    &Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?)))).tested_on(
+        "0.179.0",
+        "tests/codex.py",
+        "disposable isolated PTY handoff without live model requests",
+    ),
 )
 .bind(Contract {
     path: "cli launch",
@@ -89,94 +87,80 @@ pub const CONTROLS: &[Operation] = &[
         "launch.control.model",
         "Select the model for the session or turn via `-m`/`--model`",
         "utils/cli/src/shared_options.rs#SharedCliOptions::model",
-        &[
-            Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
+        &Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
                 .tested_on(
                     "0.179.0",
                     "tests/codex.py",
                     "disposable isolated PTY handoff without live model requests",
                 ),
-        ],
     )
     .parameter("cli launch", "model"),
     Operation::new(
         "launch.control.effort",
         "Select initial reasoning effort via `-c model_reasoning_effort=<LEVEL>`",
         "utils/cli/src/config_override.rs#CliConfigOverrides::raw_overrides, protocol/src/openai_models.rs#ReasoningEffort",
-        &[
-            Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
+        &Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
                 .tested_on(
                     "0.179.0",
                     "tests/codex_effort.py",
                     "disposable isolated PTY handoff against a local fake Responses endpoint",
                 ),
-        ],
     )
     .parameter("cli launch", "effort"),
     Operation::new(
         "launch.control.resume",
         "Resume a saved interactive session by explicit UUID via `codex resume <SESSION_ID>`",
         "cli/src/main.rs#Subcommand::Resume, cli/src/main.rs#ResumeCommand",
-        &[
-            Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
+        &Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
                 .tested_on(
                     "0.179.0",
                     "tests/codex_resume.py",
                     "disposable isolated PTY handoff against a seeded local mock session",
                 ),
-        ],
     )
     .parameter("cli launch", "resume"),
     Operation::new(
         "launch.control.fork",
         "Fork a saved interactive session by explicit UUID via `codex fork <SESSION_ID>`",
         "cli/src/main.rs#Subcommand::Fork, cli/src/main.rs#ForkCommand",
-        &[
-            Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
+        &Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
                 .tested_on(
                     "0.179.0",
                     "tests/codex_resume.py",
                     "disposable isolated PTY handoff against a seeded local mock session",
                 ),
-        ],
     )
     .parameter("cli launch", "fork"),
     Operation::new(
         "launch.control.sandbox",
         "Select the shell command sandbox policy (`read-only`, `workspace-write`, `danger-full-access`) via `-s`/`--sandbox` (incompatible with `--cloud`, `--approve-for-me`, and bypass)",
         "utils/cli/src/shared_options.rs#SharedCliOptions::sandbox_mode",
-        &[
-            Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
+        &Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
                 .tested_on(
                     "0.179.0",
                     "tests/codex_launch_policy.py",
                     "disposable isolated PTY handoff and /status readback without live model requests",
                 ),
-        ],
     )
     .parameter("cli launch", "sandbox"),
     Operation::new(
         "launch.control.approval_policy",
         "Configure when human approval is required (`on-request`, `never`) via `-a`/`--ask-for-approval` (interactive TUI only; conflicts with `--cloud`, `--approve-for-me`, and bypass)",
         "tui/src/cli.rs#Cli::approval_policy",
-        &[
-            Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
+        &Implementation::native(Target::Global(|args| Ok(Output::Exec(launch(args)?))))
                 .tested_on(
                     "0.179.0",
                     "tests/codex_launch_policy.py",
                     "disposable isolated PTY handoff and /status readback without live model requests",
                 ),
-        ],
     )
     .parameter("cli launch", "approval-policy"),
 ];
 
 fn parse(args: &[String]) -> Result<clap::ArgMatches> {
-    Ok(LAUNCH
-        .contract
-        .unwrap()
-        .parser()
-        .try_get_matches_from(std::iter::once("cli launch").chain(args.iter().map(String::as_str)))?)
+    Ok(LAUNCH.contract.unwrap().parser().try_get_matches_from(
+        std::iter::once("cli launch").chain(args.iter().map(String::as_str)),
+    )?)
 }
 
 pub fn annotate(receipt: &mut Value, args: &[String]) -> Result<()> {

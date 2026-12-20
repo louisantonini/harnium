@@ -57,11 +57,11 @@ pub const EXEC: Operation = Operation::new(
     "launch.exec",
     "Run a non-interactive Codex prompt via native exec JSON and return a structured assistant result",
     "cli/src/main.rs#Subcommand::Exec, exec/src/cli.rs#Cli, exec/src/exec_events.rs#ThreadEvent",
-    &[Implementation::native(Target::Global(run)).tested_on(
+    &Implementation::native(Target::Global(run)).tested_on(
         "0.179.0",
         "tests/codex_exec.py",
         "disposable isolated native exec JSON roundtrip against local mock Responses endpoint",
-    )],
+    ),
 )
 .bind(Contract {
     path: "cli exec",
@@ -74,11 +74,11 @@ pub const CONTROLS: &[Operation] = &[Operation::new(
     "launch.exec.instructions",
     "Set base system instructions for non-interactive exec. A configured model_instructions_file takes precedence over --instructions. Use --instructions-file to override it.",
     "core/src/config/mod.rs#Config::base_instructions, utils/cli/src/legacy_fields.rs#instructions, utils/cli/src/legacy_fields.rs#model_instructions_file",
-    &[Implementation::native(Target::Global(run)).tested_on(
+    &Implementation::native(Target::Global(run)).tested_on(
         "0.179.0",
         "tests/codex_instructions.py",
         "isolated non-interactive exec with local fake Responses endpoint confirming base system instructions delivery",
-    )],
+    ),
 )
 .parameter("cli exec", "instructions")];
 

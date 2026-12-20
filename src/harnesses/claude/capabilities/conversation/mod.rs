@@ -20,14 +20,14 @@ macro_rules! live {
             $id,
             concat!($purpose, " (experimental)"),
             $source,
-            &[Implementation {
+            &Implementation {
                 id: "inspector",
                 interface: "Bun inspector over private Unix socket",
                 custom: true,
                 target: Target::Socket(include_str!($file)),
                 tested: None,
             }
-            .tested_on("2.1.332", $test, "opt-in interactive TUI")],
+            .tested_on("2.1.332", $test, "opt-in interactive TUI"),
         )
         .bind(Contract::read(
             concat!("runtime inspect ", $id),

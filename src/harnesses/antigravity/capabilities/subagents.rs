@@ -65,7 +65,7 @@ pub const INVENTORY: &[Operation] = &[
         "subagents.list",
         "List direct children recorded by a parent, including idle agents",
         "AGY 1.5.31 · <parent>/.system_generated/subagents/<child>.json",
-        &[local(list, "Direct child ID, registry state and spawn index from an isolated Hydrogen invocation")],
+        &local(list, "Direct child ID, registry state and spawn index from an isolated Hydrogen invocation"),
     )
     .bind(Contract::read(
         "files subagent list",
@@ -76,7 +76,7 @@ pub const INVENTORY: &[Operation] = &[
         "subagents.activity",
         "Read the latest recorded steps of a registered child without message content",
         "AGY 1.5.31 · <child>/.system_generated/logs/transcript.jsonl",
-        &[local(activity, "Parent membership and step metadata from the child's native transcript")],
+        &local(activity, "Parent membership and step metadata from the child's native transcript"),
     )
     .bind(Contract::read(
         "files subagent activity",
@@ -91,13 +91,13 @@ pub const INVENTORY: &[Operation] = &[
         "subagents.events",
         "Filter AGY hook payloads on stdin by root and emit descendant lifecycle events as NDJSON",
         "AGY 1.5.31 · hooks.json · conversationId, rootConversationId, hookEventName, fullyIdle",
-        &[Implementation {
+        &Implementation {
             id: "agy-hook-input",
             interface: "Native AGY hook JSON on stdin",
             custom: false,
             target: Target::Library(events),
             tested: None,
-        }.tested_on("1.5.31", TEST, "SessionStart, PreInvocation, PostInvocation and Stop records from one Hydrogen child, filtered by root")],
+        }.tested_on("1.5.31", TEST, "SessionStart, PreInvocation, PostInvocation and Stop records from one Hydrogen child, filtered by root"),
     )
     .bind(Contract {
         path: "hooks subagent events",

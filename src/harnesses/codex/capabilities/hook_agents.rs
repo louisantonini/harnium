@@ -13,7 +13,7 @@ use crate::core::contract::*;
 use crate::core::{Implementation, Operation, Output, Result, Target};
 use clap::ArgMatches;
 
-const APP_SERVER_SUBAGENT_START: &[Implementation] = &[Implementation {
+const APP_SERVER_SUBAGENT_START: &Implementation = &Implementation {
     id: "app-server",
     interface: "App Server (stdio)",
     custom: false,
@@ -24,9 +24,9 @@ const APP_SERVER_SUBAGENT_START: &[Implementation] = &[Implementation {
     "0.179.0",
     "tests/codex_hook_agents.py",
     "disposable stdio App Server SubagentStart hook registration/approval and isolated Codex 0.179.0 subagent start observation against local mock Responses endpoint",
-)];
+);
 
-const APP_SERVER_SUBAGENT_STOP: &[Implementation] = &[Implementation {
+const APP_SERVER_SUBAGENT_STOP: &Implementation = &Implementation {
     id: "app-server",
     interface: "App Server (stdio)",
     custom: false,
@@ -37,7 +37,7 @@ const APP_SERVER_SUBAGENT_STOP: &[Implementation] = &[Implementation {
     "0.179.0",
     "tests/codex_hook_agents.py",
     "disposable stdio App Server SubagentStop hook registration/approval and isolated Codex 0.179.0 subagent stop observation against local mock Responses endpoint",
-)];
+);
 
 pub const SUBAGENT_START_OBSERVE: Operation = Operation::new(
     "hooks.subagent_start.observe",

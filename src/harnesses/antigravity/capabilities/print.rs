@@ -9,11 +9,11 @@ pub const INVENTORY: &[Operation] = &[
         "launch.print",
         "Run a single prompt non-interactively and print the response",
         "agy --help · --print, --output-format, --print-timeout",
-        &[Implementation::native(Target::Library(print)).tested_on(
+        &Implementation::native(Target::Library(print)).tested_on(
             "1.5.31",
             "tests/antigravity_account.py",
             "authenticated disposable workspace, text output with 40s timeout",
-        )],
+        ),
     )
     .bind(Contract {
         path: "cli print",

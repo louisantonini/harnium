@@ -19,10 +19,8 @@ pub const SELECTOR: &str = "turn/status";
 
 const STRING_SHAPE: Shape = Shape::String;
 const ACTIVE_FLAGS_SHAPE: Shape = Shape::Array(&STRING_SHAPE);
-const TURN_SUMMARY_SHAPE: Shape = Shape::Object(&[
-    ("id", Shape::String),
-    ("status", Shape::String),
-]);
+const TURN_SUMMARY_SHAPE: Shape =
+    Shape::Object(&[("id", Shape::String), ("status", Shape::String)]);
 const NULLABLE_TURN_SUMMARY: Shape = Shape::Nullable(&TURN_SUMMARY_SHAPE);
 const DAEMON_SHAPE: Shape = Shape::Object(&[
     ("socket", Shape::String),
@@ -56,7 +54,7 @@ pub const TURN_STATUS: Operation = Operation::new(
     "protocol.turn.status",
     "Inspect read-only thread and active turn status on an explicitly targeted local daemon socket without resuming or mutating the thread",
     "app-server client->server thread/read + thread/turns/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadTurnsList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &[Implementation {
+    &Implementation {
         id: "daemon",
         interface: "App Server daemon socket",
         custom: false,
@@ -67,7 +65,7 @@ pub const TURN_STATUS: Operation = Operation::new(
         "0.179.0",
         "tests/codex_status.py",
         "owned temporary isolated local daemon socket with fake local Responses",
-    )],
+    ),
 )
 .bind(Contract::read("app-server turn status", arguments, RESPONSE_SHAPE));
 
@@ -115,14 +113,9 @@ impl ThreadStatus {
         let obj = value.as_object().ok_or_else(|| {
             StatusError::InvalidResponse("thread/read `thread.status` must be an object".into())
         })?;
-        let kind = obj
-            .get("type")
-            .and_then(Value::as_str)
-            .ok_or_else(|| {
-                StatusError::InvalidResponse(
-                    "thread/read `thread.status` missing string `type`".into(),
-                )
-            })?;
+        let kind = obj.get("type").and_then(Value::as_str).ok_or_else(|| {
+            StatusError::InvalidResponse("thread/read `thread.status` missing string `type`".into())
+        })?;
         match kind {
             "notLoaded" => Ok(Self::NotLoaded),
             "idle" => Ok(Self::Idle),
@@ -317,7 +310,8 @@ pub fn inspect_turn_status(
         ) {
             Ok(raw_turns) => parse_latest_turn(&raw_turns)?,
             Err(DaemonError::Rpc(rpc_err))
-                if !thread_status.is_active() && is_unmaterialized_turns_error(&rpc_err.message) =>
+                if !thread_status.is_active()
+                    && is_unmaterialized_turns_error(&rpc_err.message) =>
             {
                 None
             }
@@ -353,21 +347,18 @@ fn parse_thread_read(
     expected_thread_id: &str,
     raw: &Value,
 ) -> std::result::Result<(bool, ThreadStatus), StatusError> {
-    let obj = raw
-        .as_object()
-        .ok_or_else(|| StatusError::InvalidResponse("thread/read result must be an object".into()))?;
+    let obj = raw.as_object().ok_or_else(|| {
+        StatusError::InvalidResponse("thread/read result must be an object".into())
+    })?;
     let thread = obj
         .get("thread")
         .and_then(Value::as_object)
         .ok_or_else(|| {
             StatusError::InvalidResponse("thread/read result missing `thread` object".into())
         })?;
-    let actual_id = thread
-        .get("id")
-        .and_then(Value::as_str)
-        .ok_or_else(|| {
-            StatusError::InvalidResponse("thread/read `thread` missing string `id`".into())
-        })?;
+    let actual_id = thread.get("id").and_then(Value::as_str).ok_or_else(|| {
+        StatusError::InvalidResponse("thread/read `thread` missing string `id`".into())
+    })?;
     if actual_id != expected_thread_id {
         return Err(StatusError::ThreadIdMismatch {
             expected: expected_thread_id.to_owned(),
@@ -391,12 +382,9 @@ fn parse_latest_turn(raw: &Value) -> std::result::Result<Option<TurnSummary>, St
     let obj = raw.as_object().ok_or_else(|| {
         StatusError::InvalidResponse("thread/turns/list result must be an object".into())
     })?;
-    let data = obj
-        .get("data")
-        .and_then(Value::as_array)
-        .ok_or_else(|| {
-            StatusError::InvalidResponse("thread/turns/list result missing `data` array".into())
-        })?;
+    let data = obj.get("data").and_then(Value::as_array).ok_or_else(|| {
+        StatusError::InvalidResponse("thread/turns/list result missing `data` array".into())
+    })?;
     let Some(first) = data.first() else {
         return Ok(None);
     };
@@ -468,7 +456,9 @@ mod tests {
             .contract
             .unwrap()
             .parser()
-            .try_get_matches_from(std::iter::once("app-server turn status").chain(args.iter().copied()))?)
+            .try_get_matches_from(
+                std::iter::once("app-server turn status").chain(args.iter().copied()),
+            )?)
     }
 
     #[test]
@@ -523,7 +513,10 @@ mod tests {
         assert!(!status.is_active());
 
         let mismatch = parse_thread_read("thr-2", &active);
-        assert!(matches!(mismatch, Err(StatusError::ThreadIdMismatch { .. })));
+        assert!(matches!(
+            mismatch,
+            Err(StatusError::ThreadIdMismatch { .. })
+        ));
 
         let bad_status = json!({
             "thread": {
@@ -557,14 +550,18 @@ mod tests {
         .unwrap();
         assert_eq!(completed.status, TurnStatus::Completed);
 
-        assert!(parse_latest_turn(&json!({
-            "data": [{ "id": "", "status": "inProgress" }]
-        }))
-        .is_err());
-        assert!(parse_latest_turn(&json!({
-            "data": [{ "id": "turn-1", "status": "bogus" }]
-        }))
-        .is_err());
+        assert!(
+            parse_latest_turn(&json!({
+                "data": [{ "id": "", "status": "inProgress" }]
+            }))
+            .is_err()
+        );
+        assert!(
+            parse_latest_turn(&json!({
+                "data": [{ "id": "turn-1", "status": "bogus" }]
+            }))
+            .is_err()
+        );
     }
 
     #[test]
