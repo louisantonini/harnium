@@ -53,7 +53,15 @@ pub const INTERFACES: &[Interface] = &[
     Interface::new(
         "process",
         Revision::ExactCli(TARGET),
-        &[bindings::instances::BINDINGS],
+        &[
+            bindings::instances::BINDINGS,
+            bindings::thread_writer::BINDINGS,
+        ],
+    ),
+    Interface::new(
+        "rollout",
+        Revision::ExactCli(TARGET),
+        &[bindings::rollout::BINDINGS],
     ),
 ];
 

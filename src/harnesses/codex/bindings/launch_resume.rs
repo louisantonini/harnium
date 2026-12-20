@@ -34,16 +34,7 @@ pub(super) fn arguments() -> [Arg; 2] {
     ]
 }
 
-pub(super) fn is_uuid(s: &str) -> bool {
-    s.len() == 36
-        && s.bytes().enumerate().all(|(i, b)| {
-            if matches!(i, 8 | 13 | 18 | 23) {
-                b == b'-'
-            } else {
-                b.is_ascii_hexdigit()
-            }
-        })
-}
+use super::super::is_uuid;
 
 pub(super) fn parse_target<'a>(matches: &'a clap::ArgMatches) -> Result<Option<SessionTarget<'a>>> {
     if let Some(id) = matches.get_one::<String>("resume") {

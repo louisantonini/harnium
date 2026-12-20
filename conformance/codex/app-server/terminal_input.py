@@ -77,6 +77,10 @@ with CodexFixture() as fixture:
                 lock = home / "thread-writer-locks" / f"{tid}.lock"
                 holders = subprocess.check_output(["lsof", "-t", str(lock)], text=True).splitlines()
                 assert holders == [daemon], (holders, daemon)
+                owner = fixture.run_cmd([binary, "codex", "process", "thread", "writer",
+                                         "--codex-home", home, "--thread", tid])
+                assert owner.returncode == 0, owner.stderr
+                assert json.loads(owner.stdout)["result"]["holder_pids"] == [int(daemon)]
         marker = "TERMINAL_INPUT_PROBE"
         result = fixture.run_cmd([binary, "codex", *trace, "app-server", "turn", "start",
                                   "--socket", socket, "--thread", thread, marker])
