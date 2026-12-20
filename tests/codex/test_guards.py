@@ -1031,7 +1031,15 @@ exit 99
                 ["app-server", "turn", "interrupt", *thread, "--turn", "u1"],
                 ["app-server", "turn", "steer", *thread, "--turn", "u1", "hi"],
             ]
-            for name in ("subagent-start", "subagent-stop", "pre-compact"):
+            for name in (
+                "session-start",
+                "user-prompt-submit",
+                "pre-tool-use",
+                "session-end",
+                "pre-compact",
+                "subagent-start",
+                "subagent-stop",
+            ):
                 commands.append(["app-server", "hooks", name, "--codex-home", str(root),
                                  "--command", "echo ok", *project])
             for args in commands:
@@ -1041,6 +1049,87 @@ exit 99
                     self.assertFalse(result.stdout)
                     self.assertIn("unsupported Codex revision", result.stderr)
                     self.assertFalse((root / "calls").exists())
+
+    def test_hook_registrations_help_discovery_and_unsafe_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            calls = root / "calls.jsonl"
+            fake = root / "codex"
+            fake.write_text(
+                f"""#!{sys.executable}
+import json, sys
+if sys.argv[1:] == ["--version"]:
+    print("codex-cli {REVISION}")
+    sys.exit(0)
+with open({str(calls)!r}, "a") as fh:
+    fh.write(json.dumps(sys.argv[1:]) + "\\n")
+sys.exit(99)
+""",
+                encoding="utf-8",
+            )
+            fake.chmod(0o700)
+            env = dict(PATH=str(root), HOME=str(root), CODEX_HOME=str(root))
+            proj = root / "proj"
+            proj.mkdir()
+            regular = root / "regular.txt"
+            regular.write_text("x", encoding="utf-8")
+
+            caps = json.loads(run_cli(["codex", "bindings"], env=env, cwd=proj).stdout)["result"]
+            seven = (
+                ("session-start", "hooks.session_start.inject_context", True),
+                ("user-prompt-submit", "hooks.user_prompt_submit.inject_context", False),
+                ("pre-tool-use", "hooks.pre_tool_use.veto", True),
+                ("session-end", "hooks.session_end.observe", True),
+                ("pre-compact", "hooks.pre_compact.veto", True),
+                ("subagent-start", "hooks.subagent_start.observe", True),
+                ("subagent-stop", "hooks.subagent_stop.observe", True),
+            )
+            for subcmd, binding_id, has_matcher in seven:
+                help_res = run_cli(["codex", "--trace", "app-server", "hooks", subcmd, "--help"], env=env, cwd=proj)
+                self.assertEqual(help_res.returncode, 0, help_res.stderr)
+                self.assertEqual(help_res.stderr, "")
+                self.assertIn(f"Usage: app-server hooks {subcmd}", help_res.stdout)
+                self.assertIn("user-wide", help_res.stdout)
+                self.assertIn("<CODEX_HOME>/config.toml", help_res.stdout)
+                self.assertIn("does NOT scope the hook to this project", help_res.stdout)
+                self.assertIn("without --trust, hook is registered untrusted", help_res.stdout)
+                for flag in ("--codex-home", "--command", "--timeout", "--project", "--expected-version", "--trust"):
+                    self.assertIn(flag, help_res.stdout)
+                if has_matcher:
+                    self.assertIn("--matcher", help_res.stdout)
+                else:
+                    self.assertNotIn("--matcher", help_res.stdout)
+
+                entry = caps["interfaces"]["app-server"][binding_id]
+                self.assertTrue(entry["implemented"])
+                self.assertTrue(entry["available"])
+                self.assertIn("user-wide", entry["usage"])
+                self.assertIn("<CODEX_HOME>/config.toml", entry["usage"])
+                self.assertIn("--project", entry["usage"])
+                self.assertIn("--trust", entry["usage"])
+                inputs = {item["name"]: item for item in entry["contract"]["inputs"]}
+                expected_inputs = {"codex-home", "command", "timeout", "project", "expected-version", "trust"}
+                if has_matcher:
+                    expected_inputs.add("matcher")
+                self.assertEqual(set(inputs), expected_inputs)
+                self.assertEqual(entry["command"], f"app-server hooks {subcmd}")
+                self.assertEqual(caps["commands"][f"app-server hooks {subcmd}"], binding_id)
+
+                for bad in (
+                    ["app-server", "hooks", subcmd, "--command", "echo ok"],
+                    ["app-server", "hooks", subcmd, "--codex-home", str(root / "missing"), "--command", "echo ok"],
+                    ["app-server", "hooks", subcmd, "--codex-home", str(regular), "--command", "echo ok"],
+                    ["app-server", "hooks", subcmd, "--codex-home", str(root), "--command", "echo ok", "--project", str(root / "missing_proj")],
+                    ["app-server", "hooks", subcmd, "--codex-home", str(root), "--command", "echo ok", "--project", str(regular)],
+                    ["app-server", "hooks", subcmd, "--codex-home", f"{root}\n", "--command", "echo ok"],
+                    ["app-server", "hooks", subcmd, "--codex-home", str(root), "--command", "echo\nok"],
+                    ["app-server", "hooks", subcmd, "--codex-home", str(root), "--command", "echo ok", "--timeout", "0"],
+                ):
+                    res = run_cli(["codex", *bad], env=env, cwd=proj)
+                    self.assertNotEqual(res.returncode, 0, bad)
+                    self.assertEqual(res.stdout, "", bad)
+
+            self.assertFalse(calls.exists(), "invalid inputs must fail before spawning codex")
 
 
 if __name__ == "__main__":

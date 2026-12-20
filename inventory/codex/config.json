@@ -1,4 +1,8 @@
 {
+  "projects.trust_level": {
+    "source": "config.toml · [projects.<dir>].trust_level · codex app-server config/read (layers[].disabledReason) · codex app-server hooks/list",
+    "description": "Configure per-project trust in <CODEX_HOME>/config.toml via [projects.\"<dir>\"].trust_level = \"trusted\" | \"untrusted\"; Codex disables project-layer .codex/config.toml, .codex/hooks.json, and exec policies unless the project is trusted."
+  },
   "subagents.config.enable": {
     "source": "exec/src/launch_flags.rs#LaunchFlags · config/src/config_toml.rs#AgentsToml::enabled · features/src/lib.rs#Feature::Collab · features/src/lib.rs#Feature::MultiAgentV2 · tui/src/app/experimental_features.rs",
     "description": "Enable or disable subagent delegation tools for new threads via --subagents/--no-subagents (fresh local codex exec), [agents].enabled, feature flags (multi_agent deprecated V1 default-on; multi_agent_v2 stable opt-in), or the TUI /experimental Subagents toggle"

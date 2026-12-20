@@ -72,8 +72,8 @@
     "description": "PreToolUse can block a matching tool invocation"
   },
   "hooks.register.config": {
-    "source": "hooks/src/engine/discovery.rs#discover_handlers; config/src/hook_config.rs#HooksFile; features/src/lib.rs#Feature::CodexHooks",
-    "description": "Register lifecycle hook matcher groups and command or MCP tool handlers in hooks.json or config.toml [hooks] across config layers, gated by [features].hooks (legacy alias codex_hooks, stable and default-enabled). Prompt and agent handler types are rejected with warnings; commandWindows/command_windows overrides apply on Windows only."
+    "source": "hooks/src/engine/discovery.rs#discover_handlers; config/src/hook_config.rs#HooksFile; features/src/lib.rs#Feature::CodexHooks; codex app-server hooks/list & config/read",
+    "description": "Register lifecycle hook matcher groups and command or MCP tool handlers in hooks.json or config.toml [hooks] across config layers, gated by [features].hooks (legacy alias codex_hooks, stable and default-enabled). Project-local <project>/.codex/hooks.json or .codex/config.toml (source: \"project\") is discovered only when [projects.\"<dir>\"].trust_level = \"trusted\" in <CODEX_HOME>/config.toml (prefer a single representation; supports all 14 events: matcher honored on SessionStart, SessionEnd, PreToolUse, PermissionRequest, PostToolUse, PreCompact, PostCompact, SubagentStart, SubagentStop and ignored on UserPromptSubmit, Stop, Interrupt, PreModelRequest, PostModelRequest; SessionEnd/Interrupt timeout clamped to 1..=3s; prompt/agent handler types rejected with warnings)."
   },
   "hooks.register.environment": {
     "source": "hooks/src/engine/discovery.rs#discover_environment_hooks; hooks/src/registry.rs#Hooks::with_environment_hooks",
@@ -144,8 +144,8 @@
     "description": "Force-stop a subagent turn on SubagentStop via synchronous continue: false with optional stopReason."
   },
   "hooks.trust.approve": {
-    "source": "hooks/src/engine/discovery.rs#hook_trust_status; app-server/src/config_manager_service.rs#persist_user_edits",
-    "description": "Approve a discovered hook's normalized declaration hash and optional plugin content hash via [hooks.state.<key>].trusted_hash and trusted_content_hash (App Server config/batchWrite splits opaque <declaration>/<content> hashes from hooks/list; managed and builtin hooks bypass trust)."
+    "source": "hooks/src/engine/discovery.rs#hook_trust_status; app-server/src/config_manager_service.rs#persist_user_edits; codex app-server hooks/list & config/batchWrite",
+    "description": "Approve a discovered hook's normalized declaration hash and optional plugin content hash via [hooks.state.<key>].trusted_hash and trusted_content_hash in <CODEX_HOME>/config.toml (App Server config/batchWrite splits opaque <declaration>/<content> hashes from hooks/list; project-layer hooks require both [projects.\"<dir>\"].trust_level = \"trusted\" for discovery and per-hook trusted_hash approval for execution unless bypass_hook_trust is enabled; managed and builtin hooks bypass trust)."
   },
   "hooks.user_prompt_submit.inject_context": {
     "source": "hooks/src/events/user_prompt_submit.rs#parse_completed; core/src/hook_runtime.rs#inspect_pending_input",

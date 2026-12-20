@@ -29,7 +29,7 @@ const APP_SERVER_SUBAGENT_STOP: &Implementation = &Implementation {
 
 pub const SUBAGENT_START_OBSERVE: Binding = Binding::new(
     "hooks.subagent_start.observe",
-    "Register and confirm a SubagentStart command hook matched against agent_type via disposable stdio App Server to observe newly spawned or forked subagents (observation only; internal/system subagents skipped).",
+    "Register and confirm a user-wide SubagentStart command hook in <CODEX_HOME>/config.toml (applies across all projects sharing CODEX_HOME; --project sets App Server cwd/verification only; optional --trust approves hooks.state.<key>.trusted_hash; matched against agent_type; internal/system subagents skipped) via disposable stdio App Server.",
     "hooks/src/events/session_start.rs#run; core/src/hook_runtime.rs#run_pending_session_start_hooks; hooks/src/schema.rs#SubagentStartCommandInput",
     APP_SERVER_SUBAGENT_START,
 )
@@ -43,7 +43,7 @@ pub const SUBAGENT_START_OBSERVE: Binding = Binding::new(
 
 pub const SUBAGENT_STOP_OBSERVE: Binding = Binding::new(
     "hooks.subagent_stop.observe",
-    "Register and confirm a SubagentStop command hook matched against agent_type via disposable stdio App Server to observe subagent turn completion (observation only; internal/system subagents skipped).",
+    "Register and confirm a user-wide SubagentStop command hook in <CODEX_HOME>/config.toml (applies across all projects sharing CODEX_HOME; --project sets App Server cwd/verification only; optional --trust approves hooks.state.<key>.trusted_hash; matched against agent_type; internal/system subagents skipped) via disposable stdio App Server.",
     "hooks/src/events/stop.rs#run; core/src/hook_runtime.rs#run_stop_hooks; hooks/src/schema.rs#SubagentStopCommandInput",
     APP_SERVER_SUBAGENT_STOP,
 )

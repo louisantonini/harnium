@@ -47,17 +47,24 @@ const APP_SERVER_USER_PROMPT_SUBMIT: &Implementation = &Implementation {
 
 pub(super) fn hook_registration_args(supports_matcher: bool) -> Vec<Arg> {
     let mut args = vec![
-        option("codex-home", "DIR").required(true),
-        option("command", "CMD").required(true),
+        option("codex-home", "DIR")
+            .required(true)
+            .help("Target CODEX_HOME directory; writes user-wide [hooks] entry to <CODEX_HOME>/config.toml (applies to all projects sharing this CODEX_HOME)"),
+        option("command", "CMD")
+            .required(true)
+            .help("Command handler string executed when this hook event fires"),
     ];
     if supports_matcher {
-        args.push(option("matcher", "REGEX"));
+        args.push(option("matcher", "REGEX").help("Optional regex matcher for event filtering"));
     }
     args.extend([
-        option("timeout", "SECONDS"),
-        option("project", "DIR"),
-        option("expected-version", "VERSION"),
-        flag("trust"),
+        option("timeout", "SECONDS").help("Optional hook timeout in seconds"),
+        option("project", "DIR")
+            .help("Working directory for disposable App Server cwd and config/read + hooks/list verification only (does NOT scope the hook to this project; default: current directory)"),
+        option("expected-version", "VERSION")
+            .help("Optional optimistic-concurrency version token from config/read for <CODEX_HOME>/config.toml"),
+        flag("trust")
+            .help("Optional: approve hooks.state.<key>.trusted_hash in <CODEX_HOME>/config.toml (without --trust, hook is registered untrusted)"),
     ]);
     args
 }
@@ -77,7 +84,7 @@ fn user_prompt_submit_args() -> Vec<Arg> {
 pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "hooks.session_start.inject_context",
-        "Register and confirm a SessionStart command hook that injects additionalContext into model input via disposable stdio App Server.",
+        "Register and confirm a user-wide SessionStart command hook in <CODEX_HOME>/config.toml (applies across all projects sharing CODEX_HOME; --project sets App Server cwd/verification only; optional --trust approves hooks.state.<key>.trusted_hash) via disposable stdio App Server.",
         "hooks/src/events/session_start.rs#run; hooks/src/engine/mcp_runner.rs#run_mcp_tool",
         APP_SERVER_SESSION_START,
     )
@@ -91,7 +98,7 @@ pub const BINDINGS: &[Binding] = &[
     hook_control::SESSION_END_OBSERVE,
     Binding::new(
         "hooks.user_prompt_submit.inject_context",
-        "Register and confirm a UserPromptSubmit command hook that injects additionalContext into model input via disposable stdio App Server.",
+        "Register and confirm a user-wide UserPromptSubmit command hook in <CODEX_HOME>/config.toml (applies across all projects sharing CODEX_HOME; --project sets App Server cwd/verification only; optional --trust approves hooks.state.<key>.trusted_hash) via disposable stdio App Server.",
         "hooks/src/events/user_prompt_submit.rs#parse_completed; core/src/hook_runtime.rs#inspect_pending_input",
         APP_SERVER_USER_PROMPT_SUBMIT,
     )
@@ -957,5 +964,69 @@ mod tests {
         assert_eq!(snap.file_path.as_deref(), Some("/tmp/codex/config.toml"));
         assert_eq!(snap.version.as_deref(), Some("v1"));
         assert_eq!(snap.existing_groups.len(), 1);
+    }
+
+    #[test]
+    fn all_seven_app_server_hook_bindings_expose_user_wide_scope_and_project_meaning() {
+        assert_eq!(BINDINGS.len(), 7);
+        for binding in BINDINGS {
+            let usage = binding.usage;
+            assert!(
+                usage.contains("<CODEX_HOME>/config.toml") && usage.contains("user-wide"),
+                "{}: usage missing user-wide <CODEX_HOME>/config.toml: {usage}",
+                binding.name
+            );
+            assert!(
+                usage.contains("--project"),
+                "{}: usage missing --project explanation: {usage}",
+                binding.name
+            );
+            assert!(
+                usage.contains("--trust"),
+                "{}: usage missing optional --trust explanation: {usage}",
+                binding.name
+            );
+
+            let mut parser = binding.contract.unwrap().parser();
+            parser.build();
+            let find_help = |name: &str| {
+                parser
+                    .get_arguments()
+                    .find(|a| a.get_id().as_str() == name)
+                    .and_then(|a| a.get_help().map(ToString::to_string))
+                    .unwrap_or_else(|| panic!("missing {name} help on {}", binding.name))
+            };
+            let codex_home_desc = find_help("codex-home");
+            assert!(
+                codex_home_desc.contains("user-wide")
+                    && codex_home_desc.contains("<CODEX_HOME>/config.toml"),
+                "{}: codex-home description: {codex_home_desc}",
+                binding.name
+            );
+            let project_desc = find_help("project");
+            assert!(
+                project_desc.contains("does NOT scope"),
+                "{}: project description: {project_desc}",
+                binding.name
+            );
+            let trust_desc = find_help("trust");
+            assert!(
+                trust_desc.contains("Optional") && trust_desc.contains("trusted_hash"),
+                "{}: trust description: {trust_desc}",
+                binding.name
+            );
+            assert!(!find_help("command").is_empty());
+            assert!(!find_help("timeout").is_empty());
+            assert!(!find_help("expected-version").is_empty());
+            if binding.name == "hooks.user_prompt_submit.inject_context" {
+                assert!(
+                    parser
+                        .get_arguments()
+                        .all(|a| a.get_id().as_str() != "matcher")
+                );
+            } else {
+                assert!(!find_help("matcher").is_empty());
+            }
+        }
     }
 }
