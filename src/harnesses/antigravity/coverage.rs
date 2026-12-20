@@ -1,13 +1,13 @@
 use super::{GROUPS, NAME, TARGET, installed};
 use crate::core::inventory;
 use crate::core::{
-    Implementation, Operation, Output, Target,
+    Binding, Implementation, Output, Target,
     contract::{Contract, Shape},
 };
 use serde_json::{Value, json};
 
-pub const CAPABILITIES: Operation =
-    Operation::new(
+pub const CAPABILITIES: Binding =
+    Binding::new(
         "capabilities",
         "Report installed revision, commands and evidence",
         "agy --version and adapter registry",

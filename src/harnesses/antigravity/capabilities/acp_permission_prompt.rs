@@ -28,7 +28,7 @@ use super::{
     acp_turn::{PromptRequest, TurnError, TurnOutcome},
 };
 use crate::core::{
-    Implementation, Operation, Output, Result, Target,
+    Binding, Implementation, Output, Result, Target,
     contract::{Contract, Effect, Response, Shape, option},
 };
 use clap::{Arg, ArgMatches};
@@ -66,7 +66,7 @@ const fn acp_stdio_unverified(handler: fn(&ArgMatches) -> Result<Output>) -> Imp
     }
 }
 
-pub const INVENTORY: &[Operation] = &[Operation::new(
+pub const INVENTORY: &[Binding] = &[Binding::new(
     "acp.permission.prompt",
     "Submit a caller-owned ACP prompt with one-time explicit stdin permission interaction",
     "agy acp · session/prompt · session/request_permission",

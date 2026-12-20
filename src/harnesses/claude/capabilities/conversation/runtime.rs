@@ -1,4 +1,4 @@
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::Arg;
 use serde_json::{Value, json};
@@ -72,7 +72,7 @@ fn target() -> Vec<Arg> {
     ]
 }
 
-pub const MODEL_CHOICES: Operation = Operation::new(
+pub const MODEL_CHOICES: Binding = Binding::new(
     "model.choices",
     "Read available interactive model choices, restrictions and selection metadata without mutating state (experimental)",
     "Claude TUI · session.host.modelStringsCache.modelStrings, store.getState().settings.availableModels and session.modelSelection",
@@ -84,7 +84,7 @@ pub const MODEL_CHOICES: Operation = Operation::new(
     MODEL_CHOICES_SHAPE,
 ));
 
-pub const EFFORT: Operation = Operation::new(
+pub const EFFORT: Binding = Binding::new(
     "effort",
     "Read the current interactive effort level, source and effort table without mutating state (experimental)",
     "Claude TUI · store.getState().sessionEffort, settingsEffortTable and session.modelSelection.mainLoopEffortState",
@@ -92,7 +92,7 @@ pub const EFFORT: Operation = Operation::new(
 )
 .bind(Contract::read("runtime inspect effort", target, EFFORT_SHAPE));
 
-pub fn handles(op: &Operation) -> bool {
+pub fn handles(op: &Binding) -> bool {
     op.name == MODEL_CHOICES.name || op.name == EFFORT.name
 }
 
@@ -238,7 +238,7 @@ fn validate_effort(value: Value) -> Result<Value> {
     Ok(value)
 }
 
-pub fn execute(conn: &mut Inspector, op: &Operation, script: &str) -> Result<Output> {
+pub fn execute(conn: &mut Inspector, op: &Binding, script: &str) -> Result<Output> {
     let kind = if op.name == MODEL_CHOICES.name {
         "model_choices"
     } else if op.name == EFFORT.name {

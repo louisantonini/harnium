@@ -1,10 +1,10 @@
 use crate::core::{
-    Implementation, Operation, Output, Result, Target,
+    Binding, Implementation, Output, Result, Target,
     contract::{Contract, Effect, Response},
 };
 use std::process::Command;
 
-pub const INVENTORY: &[Operation] = &[Operation::new(
+pub const INVENTORY: &[Binding] = &[Binding::new(
     "models.list",
     "List available models",
     "agy 1.5.31 · agy models",

@@ -1,4 +1,4 @@
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::{Arg, ArgAction, ArgMatches};
 use serde_json::{Value, json};
@@ -74,7 +74,7 @@ fn target() -> Vec<Arg> {
     ]
 }
 
-pub const INSPECT: Operation = Operation::new(
+pub const INSPECT: Binding = Binding::new(
     "question",
     "Inspect a pending AskUserQuestion clarification (experimental)",
     "Claude TUI · AskUserQuestion dialog payload and question state",
@@ -86,7 +86,7 @@ pub const INSPECT: Operation = Operation::new(
     INSPECT_SHAPE,
 ));
 
-pub const ANSWER: Operation = Operation::new(
+pub const ANSWER: Binding = Binding::new(
     "question.answer",
     "Answer a pending single-select AskUserQuestion clarification matching an exact prompt and valid choice",
     "Claude TUI · AskUserQuestion onAnswer",
@@ -107,7 +107,7 @@ pub const ANSWER: Operation = Operation::new(
     response: Response::Json(ANSWER_SHAPE),
 });
 
-pub const ANSWER_MULTI: Operation = Operation::new(
+pub const ANSWER_MULTI: Binding = Binding::new(
     "question.answer-multi",
     "Answer a pending single-question multi-select AskUserQuestion clarification matching an exact prompt and valid choices",
     "Claude TUI · AskUserQuestion onUpdateQuestionState, onAnswer, onSubmit and onFinalResponse",
@@ -130,7 +130,7 @@ pub const ANSWER_MULTI: Operation = Operation::new(
     response: Response::Json(ANSWER_MULTI_SHAPE),
 });
 
-pub fn handles(op: &Operation) -> bool {
+pub fn handles(op: &Binding) -> bool {
     op.name == INSPECT.name || op.name == ANSWER.name || op.name == ANSWER_MULTI.name
 }
 
@@ -315,7 +315,7 @@ fn execute_multi_answer(
 
 pub fn execute(
     conn: &mut Inspector,
-    op: &Operation,
+    op: &Binding,
     script: &str,
     options: &ArgMatches,
 ) -> Result<Output> {

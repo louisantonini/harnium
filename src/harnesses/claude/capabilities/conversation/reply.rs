@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Target};
+use crate::core::{Binding, Implementation, Target};
 
 pub const SHAPE: Shape = Shape::Object(&[
     ("status", Shape::String),
@@ -10,7 +10,7 @@ pub const SHAPE: Shape = Shape::Object(&[
     ("turn_index", Shape::Integer),
 ]);
 
-pub const REPLY: Operation = Operation::new(
+pub const REPLY: Binding = Binding::new(
     "reply",
     "Read the latest assistant answer for the active turn, distinguishing absent, partial and completed responses (experimental)",
     "Claude TUI · transcript.getSnapshot, turn.getSnapshot and turn.stream.previewStore",

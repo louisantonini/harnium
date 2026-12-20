@@ -1,6 +1,6 @@
 use super::{HOOK_REGISTRATION_RESPONSE, HookEvent, register_event, session_start_args};
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use clap::ArgMatches;
 
 const APP_SERVER_PRE_TOOL_USE: &Implementation = &Implementation {
@@ -29,7 +29,7 @@ const APP_SERVER_SESSION_END: &Implementation = &Implementation {
     "disposable stdio App Server hook registration/approval and isolated Codex 0.179.0 SessionEnd teardown observation against local mock Responses endpoint",
 );
 
-pub const PRE_TOOL_USE_VETO: Operation = Operation::new(
+pub const PRE_TOOL_USE_VETO: Binding = Binding::new(
     "hooks.pre_tool_use.veto",
     "Register and confirm a PreToolUse command hook (matched on canonical tool_name and compatibility aliases such as Write/Edit for apply_patch and Agent for spawn_agent) that can veto tool calls via permissionDecision: \"deny\", decision: \"block\", exit code 2, or onFailure: \"block\" via disposable stdio App Server.",
     "hooks/src/events/pre_tool_use.rs#parse_completed; core/src/tools/registry.rs#apply_pre_tool_use",
@@ -42,7 +42,7 @@ pub const PRE_TOOL_USE_VETO: Operation = Operation::new(
     response: Response::Json(HOOK_REGISTRATION_RESPONSE),
 });
 
-pub const SESSION_END_OBSERVE: Operation = Operation::new(
+pub const SESSION_END_OBSERVE: Binding = Binding::new(
     "hooks.session_end.observe",
     "Register and confirm a SessionEnd command hook that observes session teardown (matched against \"other\"; timeout clamped to 1..=3s, default 1s; no veto or context injection) via disposable stdio App Server.",
     "hooks/src/events/session_end.rs#run; core/src/hook_runtime.rs#run_session_end_hooks",

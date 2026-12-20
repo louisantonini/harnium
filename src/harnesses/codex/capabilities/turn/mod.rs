@@ -6,9 +6,9 @@ pub mod rpc;
 
 pub use daemon::{execute, handles, validate_args};
 
-use crate::core::{Implementation, Operation, Target, contract::*};
+use crate::core::{Binding, Implementation, Target, contract::*};
 
-pub const STEER: Operation = Operation::new(
+pub const STEER: Binding = Binding::new(
     "protocol.turn.steer",
     "Append steering input to an in-flight turn without interrupting it (context and client metadata require experimentalApi).",
     "client->server turn/steer · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnSteer · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
@@ -32,7 +32,7 @@ pub const STEER: Operation = Operation::new(
     response: Response::Json(daemon::STEER_RESPONSE_SHAPE),
 });
 
-pub const INTERRUPT: Operation = Operation::new(
+pub const INTERRUPT: Binding = Binding::new(
     "protocol.turn.interrupt",
     "Interrupt an in-flight turn on a thread.",
     "client->server turn/interrupt · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnInterrupt · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
@@ -56,7 +56,7 @@ pub const INTERRUPT: Operation = Operation::new(
     response: Response::Json(daemon::INTERRUPT_RESPONSE_SHAPE),
 });
 
-pub const INVENTORY: &[Operation] = &[STEER, INTERRUPT];
+pub const INVENTORY: &[Binding] = &[STEER, INTERRUPT];
 
 #[cfg(test)]
 mod tests {

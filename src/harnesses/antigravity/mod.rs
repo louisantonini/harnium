@@ -36,7 +36,7 @@ pub mod interfaces;
 
 mod coverage;
 use crate::core::{
-    Operation, Output, Result, Target,
+    Binding, Output, Result, Target,
     contract::{Effect, Response},
 };
 use crate::transports::process::capture;
@@ -46,7 +46,7 @@ use serde_json::json;
 pub const NAME: &str = "antigravity";
 pub const TARGET: &str = interfaces::acp::TARGET_ANTIGRAVITY_REVISION;
 pub const HELP: &str = "Antigravity CLI 1.5.31 (agy). ACP commands start a disposable stdio server. Session targets are scoped to a canonical project directory. A saved session ID does not identify a running TUI.";
-const GROUPS: &[(&str, &[Operation])] = &[
+const GROUPS: &[(&str, &[Binding])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
     ("hooks", capabilities::hooks::INVENTORY),
     ("instance", &[capabilities::instances::DISCOVER]),
@@ -62,7 +62,7 @@ const GROUPS: &[(&str, &[Operation])] = &[
     ("acp", acp::INVENTORY),
     ("permission", capabilities::acp_permission_prompt::INVENTORY),
 ];
-pub fn operations() -> impl Iterator<Item = &'static Operation> {
+pub fn operations() -> impl Iterator<Item = &'static Binding> {
     GROUPS.iter().flat_map(|(_, ops)| ops.iter())
 }
 fn command_controls(command_path: &str, matches: &clap::ArgMatches) -> Vec<&'static str> {
@@ -79,7 +79,7 @@ fn installed() -> Result<String> {
     Ok(capture("agy", &["--version"])?.trim().to_owned())
 }
 pub fn execute(
-    op: &Operation,
+    op: &Binding,
     args: &[String],
     trace: Option<Box<dyn std::io::Write>>,
     matches: Option<&clap::ArgMatches>,
@@ -214,8 +214,7 @@ fn unique_inventory_and_command_paths() {
             }
             let mut parser = spec.parser();
             for control in operations().filter(|item| item.parent == Some(spec.path)) {
-                parser =
-                    parser.mut_arg(control.parameter.unwrap(), |arg| arg.help(control.usage));
+                parser = parser.mut_arg(control.parameter.unwrap(), |arg| arg.help(control.usage));
             }
             parser.debug_assert();
         }

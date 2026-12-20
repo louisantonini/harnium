@@ -1,47 +1,47 @@
 mod config;
 mod defaults;
-use crate::core::Operation;
+use crate::core::Binding;
 
 #[rustfmt::skip]
-pub const INVENTORY:&[Operation]=&[
+pub const INVENTORY:&[Binding]=&[
     config::OPERATION,
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.auto-mode.critique",
         "Request model feedback on custom auto mode rules",
         "claude auto-mode critique --help",
     ),
     defaults::OPERATION,
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.auto-mode.reset",
         "Remove user auto mode overrides",
         "claude auto-mode reset --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.permissions.enable-bypass",
         "Make permission bypass available without activating it",
         "claude --help · --allow-dangerously-skip-permissions",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.permissions.bypass",
         "Start with permission checks bypassed",
         "claude --help · --dangerously-skip-permissions",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.config",
         "Edit settings interactively or by key",
         "/config /settings",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.effort",
         "Set the current model’s effort level",
         "/effort",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.model",
         "Open the model picker",
         "/model chat:modelPicker",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.permissions",
         "Edit tool permission rules",
         "/permissions /allowed-tools",

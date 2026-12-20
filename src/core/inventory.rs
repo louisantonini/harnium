@@ -1,4 +1,4 @@
-use super::{CONTRACT_VERSION, Implementation, Operation, Target, contract::Effect};
+use super::{Binding, CONTRACT_VERSION, Implementation, Target, contract::Effect};
 use serde_json::{Value, json};
 
 pub struct Access {
@@ -11,14 +11,14 @@ pub fn report(
     harness: &str,
     installed: &str,
     target: &str,
-    groups: &[(&str, &[Operation])],
-    access: impl Fn(&Operation, &Implementation) -> Access,
+    groups: &[(&str, &[Binding])],
+    access: impl Fn(&Binding, &Implementation) -> Access,
 ) -> Value {
     let mut report = json!({
         "contract_version": CONTRACT_VERSION, "harness": harness,
         "installed_version": installed, "reference_version": target,
         "version_match": installed == target, "coverage": "partial", "counts_provisional": true,
-        "groups": {}, "commands": {}, "reference": {}, "verification_by_access": {},
+        "interfaces": {}, "groups": {}, "commands": {}, "reference": {}, "verification_by_access": {},
         "checked_hooks": [], "hook_checks": [], "tested_platform": "macOS arm64"
     });
     let mut implemented = 0;
@@ -53,7 +53,10 @@ pub fn report(
                     "verified": checked, "available": access.available, "reason": access.reason,
                 })
             }).unwrap_or(Value::Null);
+            let namespace = op.namespace();
+            report["interfaces"][namespace][op.name] = json!(op.command());
             report["reference"][op.name] = json!({
+                "namespace": namespace,
                 "group": group, "source": op.source, "usage": op.usage,
                 "contract": op.contract.map(|s| s.describe()), "parameter": op.parameter,
                 "command": op.command(), "interface": implementation["interface"],

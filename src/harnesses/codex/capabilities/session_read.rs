@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, NeutralWorkdir, codex_stdio_command,
 };
@@ -85,15 +85,15 @@ fn read_args() -> Vec<Arg> {
     ]
 }
 
-pub const INVENTORY: &[Operation] = &[
-    Operation::new(
+pub const INVENTORY: &[Binding] = &[
+    Binding::new(
         "session.thread.list",
         "List persisted threads for an explicit project with optional filtering, sorting, and cursor pagination",
         "app-server client->server thread/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadList",
         APP_SERVER_LIST,
     )
     .bind(Contract::read("app-server session list", list_args, THREAD_LIST_RESPONSE)),
-    Operation::new(
+    Binding::new(
         "session.thread.read",
         "Read a persisted thread's metadata and optionally its turns by explicit project and exact thread ID",
         "app-server client->server thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead",

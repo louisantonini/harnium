@@ -1,8 +1,8 @@
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use serde_json::json;
 
-pub(super) const OPERATION: Operation = Operation::new(
+pub(super) const OPERATION: Binding = Binding::new(
     "cli.plugin.prune.preview",
     "[--scope user|project|local]  Preview unneeded automatic dependencies",
     "claude plugin prune --help · --dry-run",

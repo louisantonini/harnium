@@ -1,4 +1,4 @@
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
@@ -36,7 +36,7 @@ const PENDING_SHAPE: Shape = Shape::Object(&[
     ("ready", Shape::Boolean),
 ]);
 
-pub const INSPECT: Operation = Operation::new(
+pub const INSPECT: Binding = Binding::new(
     "approval",
     "Inspect a pending interactive tool permission prompt (experimental)",
     "Claude TUI · tool permission dialog payload and single-shot confirmation options",
@@ -48,7 +48,7 @@ pub const INSPECT: Operation = Operation::new(
     Shape::Object(&[("pending", Shape::Nullable(&PENDING_SHAPE))]),
 ));
 
-pub const RESOLVE: Operation = Operation::new(
+pub const RESOLVE: Binding = Binding::new(
     "approval.resolve",
     "Resolve a pending interactive tool permission prompt once by exact request ID (allow or deny)",
     "Claude TUI · tool permission dialog single-shot onChange and wouldTakeAnswer",
@@ -75,9 +75,9 @@ pub const RESOLVE: Operation = Operation::new(
     ])),
 });
 
-pub const OPERATIONS: &[Operation] = &[INSPECT, RESOLVE];
+pub const OPERATIONS: &[Binding] = &[INSPECT, RESOLVE];
 
-pub fn handles(op: &Operation) -> bool {
+pub fn handles(op: &Binding) -> bool {
     op.name == INSPECT.name || op.name == RESOLVE.name
 }
 
@@ -107,7 +107,7 @@ fn invoke(conn: &mut Inspector, script: &str, input: Value) -> Result<Value> {
 
 pub fn execute(
     conn: &mut Inspector,
-    op: &Operation,
+    op: &Binding,
     script: &str,
     options: &ArgMatches,
 ) -> Result<Output> {

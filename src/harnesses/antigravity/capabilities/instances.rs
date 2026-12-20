@@ -1,4 +1,4 @@
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use serde_json::json;
 use std::path::Path;
 use std::process::Command;
@@ -10,7 +10,7 @@ const INSTANCE: Shape = Shape::Object(&[
     ("attachable", Shape::Boolean),
 ]);
 
-pub const DISCOVER: Operation = Operation::new(
+pub const DISCOVER: Binding = Binding::new(
     "instance.terminal.list",
     "List same-user AGY processes with or without a terminal in the exact working directory (macOS)",
     "macOS lsof cwd and ps uid, tty and executable name",

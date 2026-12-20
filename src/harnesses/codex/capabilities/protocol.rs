@@ -1,914 +1,1092 @@
-use crate::core::Operation;
+use crate::core::Binding;
 
-pub const INVENTORY: &[Operation] = &[
-    Operation::discovered(
+pub const INVENTORY: &[Binding] = &[
+    Binding::discovered(
+        "app-server",
         "protocol.approval.apply_patch",
         "Respond to a legacy patch approval request",
         "server->client applyPatchApproval · ServerRequest.json#ApplyPatchApprovalRequest",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.approval.exec_command",
         "Respond to a legacy command approval request",
         "server->client execCommandApproval · ServerRequest.json#ExecCommandApprovalRequest",
     ),
     // Handshake and server diagnostics
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.initialize",
         "Negotiate App Server protocol capabilities, client metadata and notification opt-outs.",
         "client->server initialize · app-server-protocol/src/protocol/common.rs#ClientRequest::Initialize",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.initialized",
         "Acknowledge initialization completion so the App Server begins accepting post-init RPCs.",
         "client->server notification initialized · app-server-protocol/src/protocol/common.rs#ClientNotification::Initialized",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.server.diagnostics",
         "Read content-free, process-local App Server diagnostics.",
         "client->server server/diagnostics (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ServerDiagnostics",
     ),
     // Turn control and review
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.turn.settings.update",
         "Update runtime settings on an active turn.",
         "client->server turn/settings/update (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnSettingsUpdate",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.review.start",
         "Start a code review workflow on a thread.",
         "client->server review/start · app-server-protocol/src/protocol/common.rs#ClientRequest::ReviewStart",
     ),
     // Server-initiated requests (approvals, user input, dynamic tools, auth refresh, attestation)
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.tool.call",
         "Execute a client-hosted dynamic tool call requested by the server and return its result.",
         "server->client item/tool/call · app-server-protocol/src/protocol/common.rs#ServerRequest::DynamicToolCall",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.mcp_server.elicitation_request",
         "Handle an MCP server elicitation prompt forwarded by the App Server and return the user response.",
         "server->client mcpServer/elicitation/request · app-server-protocol/src/protocol/common.rs#ServerRequest::McpServerElicitationRequest",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.chatgpt_auth_tokens_refresh",
         "Refresh externally managed ChatGPT auth tokens on demand from the client.",
         "server->client account/chatgptAuthTokens/refresh · app-server-protocol/src/protocol/common.rs#ServerRequest::ChatgptAuthTokensRefresh",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.attestation.generate",
         "Generate a fresh upstream attestation header value on demand from the client.",
         "server->client attestation/generate (requires capabilities.requestAttestation) · app-server-protocol/src/protocol/common.rs#ServerRequest::AttestationGenerate",
     ),
     // Account, auth, gateway OAuth, cloud provider setup and account sessions
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.auth_status",
         "Read authentication method, optional token and authentication requirement (deprecated v1)",
         "client->server getAuthStatus · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAuthStatus",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.login.start",
         "Start an account login flow using an API key, ChatGPT OAuth or device code, or experimental external tokens or Bedrock credentials.",
         "client->server account/login/start · app-server-protocol/src/protocol/common.rs#ClientRequest::LoginAccount",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.login.cancel",
         "Cancel an in-progress account login attempt.",
         "client->server account/login/cancel · app-server-protocol/src/protocol/common.rs#ClientRequest::CancelLoginAccount",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.logout",
         "Log out of the active Codex account.",
         "client->server account/logout · app-server-protocol/src/protocol/common.rs#ClientRequest::LogoutAccount",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.security_setup.read",
         "Read account security setup status.",
         "client->server account/securitySetup/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccountSecuritySetup",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.rate_limit_reset_credit.consume",
         "Consume an account rate-limit reset credit.",
         "client->server account/rateLimitResetCredit/consume · app-server-protocol/src/protocol/common.rs#ClientRequest::ConsumeAccountRateLimitResetCredit",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.usage.read",
         "Read account token usage metrics.",
         "client->server account/usage/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccountTokenUsage",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.voice_settings.read",
         "Read account voice settings.",
         "client->server account/voiceSettings/read (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::AccountVoiceSettingsRead",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.voice_settings.write",
         "Update account voice settings.",
         "client->server account/voiceSettings/write (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::AccountVoiceSettingsWrite",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.workspace_messages.read",
         "Read workspace announcement or policy messages for the active account.",
         "client->server account/workspaceMessages/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetWorkspaceMessages",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.send_add_credits_nudge_email",
         "Send a workspace credits nudge email request.",
         "client->server account/sendAddCreditsNudgeEmail · app-server-protocol/src/protocol/common.rs#ClientRequest::SendAddCreditsNudgeEmail",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.gateway_oauth.read",
         "Read gateway or configuration-server OAuth status.",
         "client->server account/gatewayOAuth/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GatewayOAuthRead",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.gateway_oauth.login",
         "Start gateway or configuration-server OAuth login.",
         "client->server account/gatewayOAuth/login (also served in --startup-oauth mode) · app-server-protocol/src/protocol/common.rs#ClientRequest::GatewayOAuthLogin",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.gateway_oauth.cancel",
         "Cancel an in-progress gateway or configuration-server OAuth login.",
         "client->server account/gatewayOAuth/cancel (also served in --startup-oauth mode) · app-server-protocol/src/protocol/common.rs#ClientRequest::GatewayOAuthCancel",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.bedrock.discover",
         "Discover AWS Bedrock profiles, regions or models for account setup.",
         "client->server account/bedrock/discover (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::BedrockDiscover",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.bedrock.setup",
         "Configure AWS Bedrock provider settings for the account.",
         "client->server account/bedrock/setup (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::BedrockSetup",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.bedrock.check_govcloud_requirements",
         "Check AWS GovCloud Bedrock configuration requirements.",
         "client->server account/bedrock/checkGovCloudRequirements (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::BedrockCheckGovCloudRequirements",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.gcp.setup",
         "Configure GCP Vertex AI provider settings for the account.",
         "client->server account/gcp/setup (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::GcpSetup",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account_session.add",
         "Add a saved account session profile.",
         "client->server accountSession/add (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::AccountSessionsAdd",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account_session.list",
         "List saved account session profiles.",
         "client->server accountSession/list (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::AccountSessionsList",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account_session.switch",
         "Switch the active account session profile.",
         "client->server accountSession/switch (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::AccountSessionsSwitch",
     ),
     // Local user verification
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.user_verification.status",
         "Query local platform user verification availability and enrollment status.",
         "client->server userVerification/status (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::UserVerificationStatus",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.user_verification.enroll",
         "Enroll a local platform user verification credential.",
         "client->server userVerification/enroll (experimentalApi; local stdio/in-process only) · app-server-protocol/src/protocol/common.rs#ClientRequest::UserVerificationEnroll",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.user_verification.delete",
         "Delete the enrolled local platform user verification credential.",
         "client->server userVerification/delete (experimentalApi; local stdio/in-process only) · app-server-protocol/src/protocol/common.rs#ClientRequest::UserVerificationDelete",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.user_verification.verify",
         "Prompt local platform user verification and return the signed verification response.",
         "client->server userVerification/verify (experimentalApi; local stdio/in-process only) · app-server-protocol/src/protocol/common.rs#ClientRequest::UserVerificationVerify",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.user_verification.cancel",
         "Cancel an in-flight local user verification request.",
         "client->server userVerification/cancel (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::UserVerificationCancel",
     ),
     // Configuration, requirements, feature flags, permission profiles and external config migration
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.config.read",
         "Read effective Codex configuration and layer provenance.",
         "client->server config/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ConfigRead",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.config.value.write",
         "Write a single configuration key to config.toml.",
         "client->server config/value/write · app-server-protocol/src/protocol/common.rs#ClientRequest::ConfigValueWrite",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.config.batch_write",
         "Atomically apply a batch of configuration edits and optionally hot-reload loaded threads.",
         "client->server config/batchWrite · app-server-protocol/src/protocol/common.rs#ClientRequest::ConfigBatchWrite",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.config.mcp_server.reload",
         "Reload configured MCP servers from current configuration.",
         "client->server config/mcpServer/reload · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerRefresh",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.config_requirements.read",
         "Read enterprise or managed configuration requirements and policy constraints.",
         "client->server configRequirements/read (also served in --startup-oauth mode) · app-server-protocol/src/protocol/common.rs#ClientRequest::ConfigRequirementsRead",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.experimental_feature.list",
         "List experimental feature flags and their current enablement states.",
         "client->server experimentalFeature/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ExperimentalFeatureList",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.experimental_feature.enablement.set",
         "Enable or disable experimental feature flags.",
         "client->server experimentalFeature/enablement/set · app-server-protocol/src/protocol/common.rs#ClientRequest::ExperimentalFeatureEnablementSet",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.permission_profile.list",
         "List built-in and configured permission profiles.",
         "client->server permissionProfile/list · app-server-protocol/src/protocol/common.rs#ClientRequest::PermissionProfileList",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.external_agent_config.detect",
         "Detect importable configuration from external coding agents in home or repo directories.",
         "client->server externalAgentConfig/detect · app-server-protocol/src/protocol/common.rs#ClientRequest::ExternalAgentConfigDetect",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.external_agent_config.import",
         "Import detected external coding agent configuration items into Codex.",
         "client->server externalAgentConfig/import · app-server-protocol/src/protocol/common.rs#ClientRequest::ExternalAgentConfigImport",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.external_agent_config.import.record_history",
         "Record an external agent configuration import history entry.",
         "client->server externalAgentConfig/import/recordHistory · app-server-protocol/src/protocol/common.rs#ClientRequest::ExternalAgentConfigImportHistoryRecord",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.external_agent_config.import.read_histories",
         "Read recorded external agent configuration import histories.",
         "client->server externalAgentConfig/import/readHistories · app-server-protocol/src/protocol/common.rs#ClientRequest::ExternalAgentConfigImportHistoriesRead",
     ),
     // Models, model providers and collaboration modes
     // protocol.model.list is implemented in capabilities::models::INVENTORY.
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.model_provider.list",
         "List configured and built-in model providers.",
         "client->server modelProvider/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ModelProviderList",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.model_provider.config.write",
         "Write or update a model provider configuration entry.",
         "client->server modelProvider/config/write · app-server-protocol/src/protocol/common.rs#ClientRequest::ModelProviderConfigWrite",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.model_provider.default.set",
         "Set the default model provider.",
         "client->server modelProvider/default/set · app-server-protocol/src/protocol/common.rs#ClientRequest::ModelProviderDefaultSet",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.model_provider.capabilities.read",
         "Read capability metadata for a model provider.",
         "client->server modelProvider/capabilities/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ModelProviderCapabilitiesRead",
     ),
     // protocol.collaboration_mode.list is implemented in capabilities::collaboration_modes::INVENTORY.
     // Skills, marketplaces, plugins and apps
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.skills.extra_roots.set",
         "Set extra skill discovery root directories.",
         "client->server skills/extraRoots/set · app-server-protocol/src/protocol/common.rs#ClientRequest::SkillsExtraRootsSet",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.skills.config.write",
         "Write per-skill enablement or configuration settings.",
         "client->server skills/config/write · app-server-protocol/src/protocol/common.rs#ClientRequest::SkillsConfigWrite",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.marketplace.add",
         "Add a plugin marketplace source.",
         "client->server marketplace/add · app-server-protocol/src/protocol/common.rs#ClientRequest::MarketplaceAdd",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.marketplace.remove",
         "Remove a configured plugin marketplace source.",
         "client->server marketplace/remove · app-server-protocol/src/protocol/common.rs#ClientRequest::MarketplaceRemove",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.marketplace.upgrade",
         "Upgrade or refresh configured plugin marketplaces.",
         "client->server marketplace/upgrade · app-server-protocol/src/protocol/common.rs#ClientRequest::MarketplaceUpgrade",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.plugin.list",
         "List available plugins across configured marketplaces.",
         "client->server plugin/list · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginList",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.plugin.search",
         "Search available plugins by query.",
         "client->server plugin/search (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginSearch",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.plugin.installed",
         "List currently installed plugins.",
         "client->server plugin/installed · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginInstalled",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.plugin.reconcile",
         "Reconcile installed plugin state with configured sources.",
         "client->server plugin/reconcile · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginReconcile",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.plugin.read",
         "Read detailed metadata and contents for a plugin.",
         "client->server plugin/read · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginRead",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.plugin.skill.read",
         "Read a skill definition bundled inside a plugin.",
         "client->server plugin/skill/read · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginSkillRead",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.plugin.install",
         "Install a plugin from a marketplace or source.",
         "client->server plugin/install · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginInstall",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.plugin.uninstall",
         "Uninstall an installed plugin.",
         "client->server plugin/uninstall · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginUninstall",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.plugin.share.save",
         "Save a shared plugin bundle.",
         "client->server plugin/share/save · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginShareSave",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.plugin.share.update_targets",
         "Update sharing targets for a shared plugin.",
         "client->server plugin/share/updateTargets · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginShareUpdateTargets",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.plugin.share.list",
         "List shared plugins.",
         "client->server plugin/share/list · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginShareList",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.plugin.share.checkout",
         "Check out a shared plugin bundle locally.",
         "client->server plugin/share/checkout · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginShareCheckout",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.plugin.share.delete",
         "Delete a shared plugin bundle.",
         "client->server plugin/share/delete · app-server-protocol/src/protocol/common.rs#ClientRequest::PluginShareDelete",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.app.read",
         "Read metadata for a specific app or connector.",
         "client->server app/read · app-server-protocol/src/protocol/common.rs#ClientRequest::AppsRead",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.app.list",
         "List available apps or connectors.",
         "client->server app/list · app-server-protocol/src/protocol/common.rs#ClientRequest::AppsList",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.app.installed",
         "List installed apps or connectors.",
         "client->server app/installed · app-server-protocol/src/protocol/common.rs#ClientRequest::AppsInstalled",
     ),
     // MCP server operations
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.mcp_server.oauth.login",
         "Start an OAuth login flow for a configured MCP server.",
         "client->server mcpServer/oauth/login · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerOauthLogin",
     ),
     // protocol.mcp_server.status.list is implemented in capabilities::mcp::INVENTORY.
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.mcp_server.resource.read",
         "Read a resource from a configured MCP server.",
         "client->server mcpServer/resource/read · app-server-protocol/src/protocol/common.rs#ClientRequest::McpResourceRead",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.mcp_server.event_stream.start",
         "Start streaming server-sent events from a configured MCP server.",
         "client->server mcpServer/event/stream/start (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerEventStreamStart",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.mcp_server.event_stream.stop",
         "Stop an active MCP server event stream.",
         "client->server mcpServer/event/stream/stop (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerEventStreamStop",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.mcp_server.tool.call",
         "Invoke a tool on a configured MCP server directly.",
         "client->server mcpServer/tool/call · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerToolCall",
     ),
     // Filesystem and fuzzy file search
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fs.read_file",
         "Read file contents from the host filesystem.",
         "client->server fs/readFile · app-server-protocol/src/protocol/common.rs#ClientRequest::FsReadFile",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fs.write_file",
         "Write file contents to the host filesystem.",
         "client->server fs/writeFile · app-server-protocol/src/protocol/common.rs#ClientRequest::FsWriteFile",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fs.create_directory",
         "Create a directory on the host filesystem.",
         "client->server fs/createDirectory · app-server-protocol/src/protocol/common.rs#ClientRequest::FsCreateDirectory",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fs.create_unique_directory",
         "Create a uniquely named directory on the host filesystem.",
         "client->server fs/createUniqueDirectory (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::FsCreateUniqueDirectory",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fs.get_metadata",
         "Read filesystem metadata for a path.",
         "client->server fs/getMetadata · app-server-protocol/src/protocol/common.rs#ClientRequest::FsGetMetadata",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fs.read_directory",
         "List entries in a host directory.",
         "client->server fs/readDirectory · app-server-protocol/src/protocol/common.rs#ClientRequest::FsReadDirectory",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fs.remove",
         "Remove a file or directory on the host filesystem.",
         "client->server fs/remove · app-server-protocol/src/protocol/common.rs#ClientRequest::FsRemove",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fs.copy",
         "Copy a file or directory on the host filesystem.",
         "client->server fs/copy · app-server-protocol/src/protocol/common.rs#ClientRequest::FsCopy",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fs.watch",
         "Start watching a filesystem path for change notifications.",
         "client->server fs/watch · app-server-protocol/src/protocol/common.rs#ClientRequest::FsWatch",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fs.unwatch",
         "Stop watching a previously registered filesystem watch.",
         "client->server fs/unwatch · app-server-protocol/src/protocol/common.rs#ClientRequest::FsUnwatch",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fuzzy_file_search.query",
         "Run a one-shot fuzzy file search across specified roots.",
         "client->server fuzzyFileSearch · app-server-protocol/src/protocol/common.rs#ClientRequest::FuzzyFileSearch",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fuzzy_file_search.session_start",
         "Start a persistent fuzzy file search session over specified roots.",
         "client->server fuzzyFileSearch/sessionStart (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::FuzzyFileSearchSessionStart",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fuzzy_file_search.session_update",
         "Update the query string for an active fuzzy file search session.",
         "client->server fuzzyFileSearch/sessionUpdate (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::FuzzyFileSearchSessionUpdate",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fuzzy_file_search.session_stop",
         "Stop an active fuzzy file search session.",
         "client->server fuzzyFileSearch/sessionStop (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::FuzzyFileSearchSessionStop",
     ),
     // Sandboxed command execution and unsandboxed process control
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.command.exec",
         "Execute a standalone command under the server sandbox, optionally with PTY streaming (permissionProfile requires experimentalApi).",
         "client->server command/exec · app-server-protocol/src/protocol/common.rs#ClientRequest::OneOffCommandExec",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.command.exec.write",
         "Write stdin bytes or close stdin on a running command/exec session.",
         "client->server command/exec/write · app-server-protocol/src/protocol/common.rs#ClientRequest::CommandExecWrite",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.command.exec.terminate",
         "Terminate a running command/exec session by processId.",
         "client->server command/exec/terminate · app-server-protocol/src/protocol/common.rs#ClientRequest::CommandExecTerminate",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.command.exec.resize",
         "Resize the PTY of a running command/exec session.",
         "client->server command/exec/resize · app-server-protocol/src/protocol/common.rs#ClientRequest::CommandExecResize",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.process.spawn",
         "Spawn a standalone unsandboxed process with optional PTY.",
         "client->server process/spawn (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProcessSpawn",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.process.write_stdin",
         "Write stdin bytes or close stdin on a running process/spawn session.",
         "client->server process/writeStdin (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProcessWriteStdin",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.process.kill",
         "Terminate a running process/spawn session by processHandle.",
         "client->server process/kill (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProcessKill",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.process.resize_pty",
         "Resize the PTY of a running process/spawn session.",
         "client->server process/resizePty (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProcessResizePty",
     ),
     // Projects, thread sections, execution environments and remote control
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.project.list",
         "List configured workspace projects.",
         "client->server project/list (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProjectList",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.project.read",
         "Read metadata for a workspace project.",
         "client->server project/read (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProjectRead",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.project.create",
         "Create a workspace project.",
         "client->server project/create (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProjectCreate",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.project.import",
         "Import an existing directory or repository as a workspace project.",
         "client->server project/import (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProjectImport",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.project.update",
         "Update metadata or settings of a workspace project.",
         "client->server project/update (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProjectUpdate",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.project.move",
         "Reorder or move a workspace project.",
         "client->server project/move (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProjectMove",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.project.delete",
         "Delete a workspace project record.",
         "client->server project/delete (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::ProjectDelete",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.environment.add",
         "Add or replace a remote execution environment by identifier.",
         "client->server environment/add (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::EnvironmentAdd",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.environment.info",
         "Read configuration and metadata of a configured execution environment.",
         "client->server environment/info (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::EnvironmentInfo",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.environment.status",
         "Read live connectivity and runtime status of a configured execution environment.",
         "client->server environment/status (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::EnvironmentStatus",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.remote_control.enable",
         "Enable remote control access to the App Server.",
         "client->server remoteControl/enable (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::RemoteControlEnable",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.remote_control.disable",
         "Disable remote control access to the App Server.",
         "client->server remoteControl/disable (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::RemoteControlDisable",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.remote_control.status.read",
         "Read current remote control status.",
         "client->server remoteControl/status/read (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::RemoteControlStatusRead",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.remote_control.pairing.start",
         "Start a remote control client pairing session.",
         "client->server remoteControl/pairing/start (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::RemoteControlPairingStart",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.remote_control.pairing.status",
         "Read the status of an in-progress remote control pairing session.",
         "client->server remoteControl/pairing/status (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::RemoteControlPairingStatus",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.remote_control.client.list",
         "List paired remote control clients.",
         "client->server remoteControl/client/list (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::RemoteControlClientsList",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.remote_control.client.revoke",
         "Revoke a paired remote control client.",
         "client->server remoteControl/client/revoke (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::RemoteControlClientsRevoke",
     ),
     // Memory, rollout, git, feedback, Windows sandbox, legacy summary and test mock
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.git.diff_to_remote",
         "Compute the git diff between a local working tree and its remote tracking state (deprecated v1).",
         "client->server gitDiffToRemote · app-server-protocol/src/protocol/common.rs#ClientRequest::GitDiffToRemote",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.feedback.upload",
         "Upload a diagnostic feedback report and optional logs.",
         "client->server feedback/upload · app-server-protocol/src/protocol/common.rs#ClientRequest::FeedbackUpload",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.feedback.save",
         "Save a diagnostic feedback bundle locally without uploading.",
         "client->server feedback/save · app-server-protocol/src/protocol/common.rs#ClientRequest::FeedbackSave",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.windows_sandbox.setup_start",
         "Start Windows sandbox provisioning and setup.",
         "client->server windowsSandbox/setupStart (Windows-only) · app-server-protocol/src/protocol/common.rs#ClientRequest::WindowsSandboxSetupStart",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.windows_sandbox.readiness",
         "Query Windows sandbox readiness status.",
         "client->server windowsSandbox/readiness (Windows-only; returns unavailable on macOS) · app-server-protocol/src/protocol/common.rs#ClientRequest::WindowsSandboxReadiness",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.mock.experimental_method",
         "Echo a test value to validate experimentalApi capability gating.",
         "client->server mock/experimentalMethod (experimentalApi; test-only) · app-server-protocol/src/protocol/common.rs#ClientRequest::MockExperimentalMethod",
     ),
     // Server notifications: turn lifecycle and diffs/plans
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.turn.started",
         "Observe notification that a turn has started executing.",
         "server->client notification turn/started · app-server-protocol/src/protocol/common.rs#ServerNotification::TurnStarted",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.turn.completed",
         "Observe notification that a turn has finished with final status and error details.",
         "server->client notification turn/completed · app-server-protocol/src/protocol/common.rs#ServerNotification::TurnCompleted",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.turn.diff.updated",
         "Observe aggregated unified diff updates for the current turn.",
         "server->client notification turn/diff/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::TurnDiffUpdated",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.turn.plan.updated",
         "Observe updated structured plan steps for the current turn.",
         "server->client notification turn/plan/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::TurnPlanUpdated",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.turn.moderation_metadata",
         "Observe moderation metadata emitted for a turn.",
         "server->client notification turn/moderationMetadata (experimentalApi) · app-server-protocol/src/protocol/common.rs#ServerNotification::TurnModerationMetadata",
     ),
     // Server notifications: items, streaming deltas and auto-approval reviews
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.item.started",
         "Observe notification that a turn item has started.",
         "server->client notification item/started · app-server-protocol/src/protocol/common.rs#ServerNotification::ItemStarted",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.item.completed",
         "Observe notification that a turn item has completed.",
         "server->client notification item/completed · app-server-protocol/src/protocol/common.rs#ServerNotification::ItemCompleted",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.item.agent_message.delta",
         "Observe streamed text deltas for an assistant message item.",
         "server->client notification item/agentMessage/delta · app-server-protocol/src/protocol/common.rs#ServerNotification::AgentMessageDelta",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.item.plan.delta",
         "Observe streamed text deltas for a proposed plan item.",
         "server->client notification item/plan/delta (experimental) · app-server-protocol/src/protocol/common.rs#ServerNotification::PlanDelta",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.item.command_execution.output_delta",
         "Observe streamed output deltas for a command execution item.",
         "server->client notification item/commandExecution/outputDelta · app-server-protocol/src/protocol/common.rs#ServerNotification::CommandExecutionOutputDelta",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.item.command_execution.terminal_interaction",
         "Observe terminal stdin interaction events for a command execution item.",
         "server->client notification item/commandExecution/terminalInteraction · app-server-protocol/src/protocol/common.rs#ServerNotification::TerminalInteraction",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.item.file_change.patch_updated",
         "Observe updated file-change patch entries for a file change item (not emitted by the local server).",
         "server->client notification item/fileChange/patchUpdated · app-server-protocol/src/protocol/common.rs#ServerNotification::FileChangePatchUpdated",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.item.file_change.output_delta",
         "Receive a deprecated file change output delta",
         "server->client notification item/fileChange/outputDelta · app-server-protocol/src/protocol/common.rs#ServerNotification::FileChangeOutputDelta",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.item.mcp_tool_call.progress",
         "Observe progress updates for an in-flight MCP tool call item.",
         "server->client notification item/mcpToolCall/progress · app-server-protocol/src/protocol/common.rs#ServerNotification::McpToolCallProgress",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.item.reasoning.summary_text_delta",
         "Observe streamed reasoning summary text deltas for a reasoning item.",
         "server->client notification item/reasoning/summaryTextDelta · app-server-protocol/src/protocol/common.rs#ServerNotification::ReasoningSummaryTextDelta",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.item.reasoning.summary_part_added",
         "Observe addition of a new reasoning summary part boundary.",
         "server->client notification item/reasoning/summaryPartAdded · app-server-protocol/src/protocol/common.rs#ServerNotification::ReasoningSummaryPartAdded",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.item.reasoning.text_delta",
         "Observe streamed raw reasoning text deltas for a reasoning item.",
         "server->client notification item/reasoning/textDelta · app-server-protocol/src/protocol/common.rs#ServerNotification::ReasoningTextDelta",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.item.auto_approval_review.started",
         "Observe notification that guardian auto-approval review has started for an item.",
         "server->client notification item/autoApprovalReview/started · app-server-protocol/src/protocol/common.rs#ServerNotification::ItemGuardianApprovalReviewStarted",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.item.auto_approval_review.completed",
         "Observe notification that guardian auto-approval review has completed with an outcome.",
         "server->client notification item/autoApprovalReview/completed · app-server-protocol/src/protocol/common.rs#ServerNotification::ItemGuardianApprovalReviewCompleted",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.auto_approval_review.strict_review_required",
         "Observe notification that strict guardian review is required.",
         "server->client notification autoApprovalReview/strictReviewRequired (experimentalApi) · app-server-protocol/src/protocol/common.rs#ServerNotification::StrictReviewRequired",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.raw_response_item.completed",
         "Observe completion of a raw upstream Responses API item (internal only).",
         "server->client notification rawResponseItem/completed (internal-only) · app-server-protocol/src/protocol/common.rs#ServerNotification::RawResponseItemCompleted",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.raw_response.completed",
         "Observe completion of a raw upstream Responses API response with exact usage (internal only).",
         "server->client notification rawResponse/completed (internal-only) · app-server-protocol/src/protocol/common.rs#ServerNotification::RawResponseCompleted",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.server_request.resolved",
         "Observe notification that a pending server-to-client request was resolved.",
         "server->client notification serverRequest/resolved · app-server-protocol/src/protocol/common.rs#ServerNotification::ServerRequestResolved",
     ),
     // Server notifications: command/process, filesystem and fuzzy search
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.command.exec.output_delta",
         "Observe streamed base64 stdout or stderr chunks from a running command/exec session.",
         "server->client notification command/exec/outputDelta · app-server-protocol/src/protocol/common.rs#ServerNotification::CommandExecOutputDelta",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.process.output_delta",
         "Observe streamed base64 stdout or stderr chunks from a running process/spawn session.",
         "server->client notification process/outputDelta (experimentalApi) · app-server-protocol/src/protocol/common.rs#ServerNotification::ProcessOutputDelta",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.process.exited",
         "Observe final exit notification for a process/spawn session.",
         "server->client notification process/exited (experimentalApi) · app-server-protocol/src/protocol/common.rs#ServerNotification::ProcessExited",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fs.changed",
         "Observe filesystem change events for an active fs/watch registration.",
         "server->client notification fs/changed · app-server-protocol/src/protocol/common.rs#ServerNotification::FsChanged",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fuzzy_file_search.session_updated",
         "Observe incremental match updates for an active fuzzy file search session.",
         "server->client notification fuzzyFileSearch/sessionUpdated · app-server-protocol/src/protocol/common.rs#ServerNotification::FuzzyFileSearchSessionUpdated",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.fuzzy_file_search.session_completed",
         "Observe completion of a fuzzy file search session query pass.",
         "server->client notification fuzzyFileSearch/sessionCompleted · app-server-protocol/src/protocol/common.rs#ServerNotification::FuzzyFileSearchSessionCompleted",
     ),
     // Server notifications: account, MCP, skills, apps, projects, remote control and migration
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.updated",
         "Observe notification that active account or authentication state changed.",
         "server->client notification account/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::AccountUpdated",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.gateway_oauth.changed",
         "Observe gateway or configuration-server OAuth state changes.",
         "server->client notification account/gatewayOAuth/changed (also emitted in --startup-oauth mode) · app-server-protocol/src/protocol/common.rs#ServerNotification::GatewayOAuthChanged",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.rate_limits.updated",
         "Observe updated account rate-limit snapshots.",
         "server->client notification account/rateLimits/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::AccountRateLimitsUpdated",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.account.login.completed",
         "Observe completion of an asynchronous account login flow.",
         "server->client notification account/login/completed · app-server-protocol/src/protocol/common.rs#ServerNotification::AccountLoginCompleted",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.mcp_server.oauth_login.completed",
         "Observe completion of an MCP server OAuth login flow.",
         "server->client notification mcpServer/oauthLogin/completed · app-server-protocol/src/protocol/common.rs#ServerNotification::McpServerOauthLoginCompleted",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.mcp_server.startup_status.updated",
         "Observe startup status updates for configured MCP servers.",
         "server->client notification mcpServer/startupStatus/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::McpServerStatusUpdated",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.mcp_server.event_stream.notification",
         "Observe forwarded events from an active MCP server event stream.",
         "server->client notification mcpServer/event/stream/notification (experimentalApi) · app-server-protocol/src/protocol/common.rs#ServerNotification::McpServerEventStream",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.skills.changed",
         "Observe notification that discovered skills changed on disk or in configuration.",
         "server->client notification skills/changed · app-server-protocol/src/protocol/common.rs#ServerNotification::SkillsChanged",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.app.list.updated",
         "Observe notification that the available or installed app list changed.",
         "server->client notification app/list/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::AppListUpdated",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.project.changed",
         "Observe notification that workspace project metadata or membership changed.",
         "server->client notification project/changed (experimentalApi) · app-server-protocol/src/protocol/common.rs#ServerNotification::ProjectChanged",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.remote_control.status.changed",
         "Observe notification that remote control connectivity or pairing status changed.",
         "server->client notification remoteControl/status/changed · app-server-protocol/src/protocol/common.rs#ServerNotification::RemoteControlStatusChanged",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.external_agent_config.import.progress",
         "Observe incremental progress updates for an external agent config import.",
         "server->client notification externalAgentConfig/import/progress · app-server-protocol/src/protocol/common.rs#ServerNotification::ExternalAgentConfigImportProgress",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.external_agent_config.import.completed",
         "Observe completion of an external agent config import.",
         "server->client notification externalAgentConfig/import/completed · app-server-protocol/src/protocol/common.rs#ServerNotification::ExternalAgentConfigImportCompleted",
     ),
     // Server notifications: models and model providers
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.model.rerouted",
         "Observe notification that a turn was rerouted to a different model.",
         "server->client notification model/rerouted · app-server-protocol/src/protocol/common.rs#ServerNotification::ModelRerouted",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.model.verification",
         "Observe model verification status or requirement notifications.",
         "server->client notification model/verification · app-server-protocol/src/protocol/common.rs#ServerNotification::ModelVerification",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.model.safety_buffering.updated",
         "Observe updates to model safety buffering state during streaming.",
         "server->client notification model/safetyBuffering/updated · app-server-protocol/src/protocol/common.rs#ServerNotification::ModelSafetyBufferingUpdated",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.model_provider.auth_recovery.started",
         "Observe notification that automatic model provider auth recovery has started.",
         "server->client notification modelProvider/authRecoveryStarted · app-server-protocol/src/protocol/common.rs#ServerNotification::AuthRecoveryStarted",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.model_provider.auth_recovery.completed",
         "Observe notification that automatic model provider auth recovery has completed.",
         "server->client notification modelProvider/authRecoveryCompleted · app-server-protocol/src/protocol/common.rs#ServerNotification::AuthRecoveryCompleted",
     ),
     // Server notifications: errors, warnings and Windows-only notices
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.error",
         "Observe server-emitted operational or turn error notifications.",
         "server->client notification error · app-server-protocol/src/protocol/common.rs#ServerNotification::Error",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.warning",
         "Observe general server warning notifications.",
         "server->client notification warning · app-server-protocol/src/protocol/common.rs#ServerNotification::Warning",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.guardian_warning",
         "Observe guardian safety or policy warning notifications.",
         "server->client notification guardianWarning · app-server-protocol/src/protocol/common.rs#ServerNotification::GuardianWarning",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.deprecation_notice",
         "Observe deprecation notices emitted by the server.",
         "server->client notification deprecationNotice · app-server-protocol/src/protocol/common.rs#ServerNotification::DeprecationNotice",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.config_warning",
         "Observe configuration validation or compatibility warning notifications.",
         "server->client notification configWarning · app-server-protocol/src/protocol/common.rs#ServerNotification::ConfigWarning",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.windows.world_writable_warning",
         "Observe Windows warning about world-writable directories unprotected by the sandbox.",
         "server->client notification windows/worldWritableWarning (Windows-only) · app-server-protocol/src/protocol/common.rs#ServerNotification::WindowsWorldWritableWarning",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "app-server",
         "protocol.windows_sandbox.setup_completed",
         "Observe completion notification for Windows sandbox provisioning.",
         "server->client notification windowsSandbox/setupCompleted (Windows-only) · app-server-protocol/src/protocol/common.rs#ServerNotification::WindowsSandboxSetupCompleted",

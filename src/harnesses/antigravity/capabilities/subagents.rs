@@ -1,4 +1,4 @@
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -60,8 +60,8 @@ fn activity_args() -> Vec<Arg> {
     args
 }
 
-pub const INVENTORY: &[Operation] = &[
-    Operation::new(
+pub const INVENTORY: &[Binding] = &[
+    Binding::new(
         "subagents.list",
         "List direct children recorded by a parent, including idle agents",
         "AGY 1.5.31 · <parent>/.system_generated/subagents/<child>.json",
@@ -72,7 +72,7 @@ pub const INVENTORY: &[Operation] = &[
         parent_args,
         Shape::Object(&[("parent", Shape::String), ("children", Shape::Array(&CHILD))]),
     )),
-    Operation::new(
+    Binding::new(
         "subagents.activity",
         "Read the latest recorded steps of a registered child without message content",
         "AGY 1.5.31 · <child>/.system_generated/logs/transcript.jsonl",
@@ -87,7 +87,7 @@ pub const INVENTORY: &[Operation] = &[
             ("steps", Shape::Array(&STEP)),
         ]),
     )),
-    Operation::new(
+    Binding::new(
         "subagents.events",
         "Filter AGY hook payloads on stdin by root and emit descendant lifecycle events as NDJSON",
         "AGY 1.5.31 · hooks.json · conversationId, rootConversationId, hookEventName, fullyIdle",

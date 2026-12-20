@@ -16,7 +16,7 @@
 //!   readback on the same daemon socket (failing closed if `thread.model` does not match the
 //!   requested model) and reports `Effect::Edit` (`meta.outcome = "confirmed"`).
 
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
@@ -56,7 +56,7 @@ pub fn arguments() -> Vec<Arg> {
     ]
 }
 
-pub const SWITCH_MODEL: Operation = Operation::new(
+pub const SWITCH_MODEL: Binding = Binding::new(
     "session.thread.model.set",
     "Switch the model for subsequent turns of a loaded thread via a local daemon socket with pre-flight state check and readback confirmation [experimental]",
     "app-server client->server thread/settings/update (model) + thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadSettingsUpdate · app-server-protocol/src/protocol/v2/thread.rs#ThreadSettingsUpdateParams · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
@@ -80,7 +80,7 @@ pub const SWITCH_MODEL: Operation = Operation::new(
     response: Response::Json(RESPONSE_SHAPE),
 });
 
-pub const OPERATIONS: &[Operation] = &[SWITCH_MODEL];
+pub const OPERATIONS: &[Binding] = &[SWITCH_MODEL];
 
 pub fn handles(selector: &str) -> bool {
     selector == SELECTOR

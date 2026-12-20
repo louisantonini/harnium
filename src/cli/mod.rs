@@ -1,11 +1,11 @@
 use crate::{
-    core::{Operation, Output, Result},
+    core::{Binding, Output, Result},
     harnesses::{antigravity, claude, codex},
     transports::process,
 };
 
 type Execute = fn(
-    &Operation,
+    &Binding,
     &[String],
     Option<Box<dyn std::io::Write>>,
     Option<&clap::ArgMatches>,
@@ -15,7 +15,7 @@ struct Adapter {
     name: &'static str,
     summary: &'static str,
     help: &'static str,
-    operations: fn() -> Box<dyn Iterator<Item = &'static Operation>>,
+    operations: fn() -> Box<dyn Iterator<Item = &'static Binding>>,
     execute: Execute,
 }
 
@@ -54,7 +54,6 @@ fn root_help() -> Result<()> {
 }
 
 fn harness_help(adapter: &Adapter, prefix: &[String]) -> Result<()> {
-    println!("harnctl {} [--trace[=PATH]] COMMAND\n", adapter.name);
     let mut found = false;
     for op in (adapter.operations)() {
         let Some(spec) = op.contract else { continue };
@@ -66,7 +65,10 @@ fn harness_help(adapter: &Adapter, prefix: &[String]) -> Result<()> {
         {
             continue;
         }
-        found = true;
+        if !found {
+            println!("harnctl {} [--trace[=PATH]] COMMAND\n", adapter.name);
+            found = true;
+        }
         println!(
             "  {:52} {}",
             spec.parser()
@@ -154,5 +156,39 @@ pub fn run() -> Result<()> {
         }
         Output::Streamed => Ok(()),
         Output::Exec(command) => process::replace(command),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn every_callable_binding_has_a_unique_path_or_a_declared_input() {
+        for adapter in ADAPTERS {
+            let mut commands = BTreeMap::new();
+            for binding in (adapter.operations)() {
+                assert!(!binding.namespace().is_empty());
+                if let Some(contract) = binding.contract {
+                    assert!(commands.insert(contract.path, contract).is_none());
+                    assert!(binding.implemented());
+                    assert!(binding.parent.is_none());
+                }
+            }
+            for binding in (adapter.operations)() {
+                assert_eq!(binding.command().is_some(), binding.implemented());
+                assert_eq!(binding.parent.is_some(), binding.parameter.is_some());
+                if let Some(parent) = binding.parent {
+                    let parser = commands[parent].parser();
+                    let name = binding.parameter.unwrap();
+                    assert!(
+                        parser.get_arguments().any(|arg| arg.get_id() == name),
+                        "missing {name} on {} {parent}",
+                        adapter.name
+                    );
+                }
+            }
+        }
     }
 }

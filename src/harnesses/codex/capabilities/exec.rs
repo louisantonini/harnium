@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use clap::Arg;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -53,7 +53,7 @@ fn arguments() -> Vec<Arg> {
     ]
 }
 
-pub const EXEC: Operation = Operation::new(
+pub const EXEC: Binding = Binding::new(
     "launch.exec",
     "Run a non-interactive Codex prompt via native exec JSON and return a structured assistant result",
     "cli/src/main.rs#Subcommand::Exec, exec/src/cli.rs#Cli, exec/src/exec_events.rs#ThreadEvent",
@@ -70,7 +70,7 @@ pub const EXEC: Operation = Operation::new(
     response: Response::Json(RESULT_SHAPE),
 });
 
-pub const CONTROLS: &[Operation] = &[Operation::new(
+pub const CONTROLS: &[Binding] = &[Binding::new(
     "launch.exec.instructions",
     "Set base system instructions for non-interactive exec. A configured model_instructions_file takes precedence over --instructions. Use --instructions-file to override it.",
     "core/src/config/mod.rs#Config::base_instructions, utils/cli/src/legacy_fields.rs#instructions, utils/cli/src/legacy_fields.rs#model_instructions_file",

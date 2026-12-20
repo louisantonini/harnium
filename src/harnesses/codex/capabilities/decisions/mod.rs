@@ -6,9 +6,9 @@ pub mod rpc;
 
 pub use daemon::{execute, handles, validate_args};
 
-use crate::core::{Implementation, Operation, Target, contract::*};
+use crate::core::{Binding, Implementation, Target, contract::*};
 
-pub const PENDING: Operation = Operation::new(
+pub const PENDING: Binding = Binding::new(
     "protocol.approval.pending",
     "Observe pending ordinary command or file-change approval requests on an already-loaded waitingOnApproval thread via an explicitly targeted local daemon socket (requires explicit --attach; excludes humanCommand and verification requests).",
     "server->client item/commandExecution/requestApproval + item/fileChange/requestApproval + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::CommandExecutionRequestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
@@ -31,7 +31,7 @@ pub const PENDING: Operation = Operation::new(
     daemon::PENDING_RESPONSE_SHAPE,
 ));
 
-pub const COMMAND: Operation = Operation::new(
+pub const COMMAND: Binding = Binding::new(
     "protocol.approval.command",
     "Submit a once-only accept or decline decision for an exact pending ordinary command execution approval request on an already-loaded waitingOnApproval thread (requires --attach and exact payload digest; excludes humanCommand and persistent grants).",
     "server->client item/commandExecution/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::CommandExecutionRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
@@ -55,7 +55,7 @@ pub const COMMAND: Operation = Operation::new(
     response: Response::Json(daemon::DECIDE_RESPONSE_SHAPE),
 });
 
-pub const FILE_CHANGE: Operation = Operation::new(
+pub const FILE_CHANGE: Binding = Binding::new(
     "protocol.approval.file_change",
     "Submit a once-only accept or decline decision for an exact pending file-change approval request on an already-loaded waitingOnApproval thread (requires --attach and exact payload digest; excludes persistent grants).",
     "server->client item/fileChange/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
@@ -79,7 +79,7 @@ pub const FILE_CHANGE: Operation = Operation::new(
     response: Response::Json(daemon::DECIDE_RESPONSE_SHAPE),
 });
 
-pub const INVENTORY: &[Operation] = &[PENDING, COMMAND, FILE_CHANGE];
+pub const INVENTORY: &[Binding] = &[PENDING, COMMAND, FILE_CHANGE];
 
 #[cfg(test)]
 mod tests {

@@ -43,7 +43,7 @@ def select(caps, rules):
             omitted[key] = excluded.get(key, "Interactive interface")
             continue
         routes = [entry["implementation"]] if entry["implementation"] else checks.get(key, [])
-        included[key] = dict(group=entry["group"], source=entry["source"],
+        included[key] = dict(namespace=entry["namespace"], group=entry["group"], source=entry["source"],
                              command=entry.get("command"), implemented=bool(routes),
                              verified=caps["version_match"] and any(r["verified"] for r in routes),
                              access=sorted({r["access"] for r in routes}))

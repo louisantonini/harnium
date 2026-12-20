@@ -2,14 +2,14 @@ mod capabilities;
 mod coverage;
 mod interfaces;
 
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use interfaces::native::capture as native;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = "0.179.0";
 pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nUse cli launch for an interactive session or cli exec for a non-interactive request. Use process instance list to find local processes. Live control requires an explicit App Server socket. See capabilities for route requirements and verification scope.";
 
-pub const GROUPS: &[(&str, &[Operation])] = &[
+pub const GROUPS: &[(&str, &[Binding])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
     ("launch", &[capabilities::launch::LAUNCH]),
     ("launch", capabilities::launch::CONTROLS),
@@ -44,7 +44,7 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
     ("subagents", capabilities::subagents::INVENTORY),
 ];
 
-pub fn operations() -> impl Iterator<Item = &'static Operation> {
+pub fn operations() -> impl Iterator<Item = &'static Binding> {
     GROUPS.iter().flat_map(|(_, ops)| ops.iter())
 }
 
@@ -110,7 +110,7 @@ impl Access<'_> {
 }
 
 pub fn execute(
-    op: &Operation,
+    op: &Binding,
     args: &[String],
     trace: Option<Box<dyn std::io::Write>>,
     matches: Option<&clap::ArgMatches>,

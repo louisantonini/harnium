@@ -1,4 +1,4 @@
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
@@ -76,7 +76,7 @@ fn inputs() -> Vec<Arg> {
     ]
 }
 
-pub const INSPECT: Operation = Operation::new(
+pub const INSPECT: Binding = Binding::new(
     "subagents.details",
     "Inspect interactive subagent identity and lifecycle state beyond counts without exposing prompts or transcripts (experimental)",
     "Claude TUI · store.getState().runningSubagents and tasks",
@@ -84,7 +84,7 @@ pub const INSPECT: Operation = Operation::new(
 )
 .bind(Contract::read("runtime inspect subagents.details", inputs, INSPECT_SHAPE));
 
-pub fn handles(op: &Operation) -> bool {
+pub fn handles(op: &Binding) -> bool {
     op.name == INSPECT.name
 }
 
@@ -127,7 +127,7 @@ fn invoke(conn: &mut Inspector, script: &str, input: Value) -> Result<Value> {
 
 pub fn execute(
     conn: &mut Inspector,
-    op: &Operation,
+    op: &Binding,
     script: &str,
     options: &ArgMatches,
 ) -> Result<Output> {

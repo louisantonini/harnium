@@ -1,5 +1,5 @@
 use super::control::{ROUTES, invoke, target};
-use crate::core::{Operation, Output, Result, contract::*};
+use crate::core::{Binding, Output, Result, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::ArgMatches;
 use serde_json::{Value, json};
@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 const DRAFT_SHAPE: Shape =
     Shape::Object(&[("text", Shape::String), ("cursor_offset", Shape::Integer)]);
 
-pub const CURSOR: Operation = Operation::new(
+pub const CURSOR: Binding = Binding::new(
     "draft.cursor",
     "Move the cursor within a matching draft without submitting",
     "Claude TUI composer · onChangeCursorOffset",
@@ -33,7 +33,7 @@ pub const CURSOR: Operation = Operation::new(
     response: Response::Json(DRAFT_SHAPE),
 });
 
-pub const INSERT: Operation = Operation::new(
+pub const INSERT: Binding = Binding::new(
     "draft.insert",
     "Insert text at the cursor within a matching draft without submitting",
     "Claude TUI composer · onChange and onChangeCursorOffset",
@@ -56,7 +56,7 @@ pub const INSERT: Operation = Operation::new(
     response: Response::Json(DRAFT_SHAPE),
 });
 
-pub fn handles(op: &Operation) -> bool {
+pub fn handles(op: &Binding) -> bool {
     op.name == CURSOR.name || op.name == INSERT.name
 }
 
@@ -106,7 +106,7 @@ pub fn confirm_draft(conn: &mut Inspector, text: &str, cursor_offset: usize) -> 
 
 pub fn execute(
     conn: &mut Inspector,
-    op: &Operation,
+    op: &Binding,
     script: &str,
     options: &ArgMatches,
 ) -> Result<Output> {

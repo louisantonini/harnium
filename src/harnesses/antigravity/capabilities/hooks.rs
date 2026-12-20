@@ -1,4 +1,4 @@
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use serde_json::json;
 use std::{
     fs,
@@ -33,8 +33,8 @@ fn args() -> Vec<clap::Arg> {
     args
 }
 
-pub const INVENTORY: &[Operation] = &[
-    Operation::new(
+pub const INVENTORY: &[Binding] = &[
+    Binding::new(
         "hooks.register.config",
         "Create .agents/hooks.json in an explicit workspace only if absent",
         "agy-customizations/docs/hooks.md · File Format",
@@ -48,37 +48,37 @@ pub const INVENTORY: &[Operation] = &[
             ("events",Shape::Array(&Shape::String)),
         ])),
     }),
-    Operation::new(
+    Binding::new(
         "hooks.SessionStart",
         "Run SessionStart command hooks once when a new session starts and optionally inject steps",
         "agy-customizations/docs/hooks.md; hooks_pb.SessionStartHookArgs/Result; hookcaller.CallSessionStartHook",
         &ROUTE,
     ).parameter("hooks create", "session-start"),
-    Operation::new(
+    Binding::new(
         "hooks.PreToolUse",
         "Run regex-matched PreToolUse command hooks before tool execution to allow, deny, ask, override permissions, or overwrite arguments",
         "agy-customizations/docs/hooks.md; hooks_pb.PreToolHookArgs/Result; hookcaller.CallPreToolHook",
         &ROUTE,
     ).parameter("hooks create", "pre-tool-use"),
-    Operation::new(
+    Binding::new(
         "hooks.PostToolUse",
         "Run regex-matched PostToolUse command hooks after tool completion to inspect results or overwriteResult",
         "agy-customizations/docs/hooks.md; hooks_pb.PostToolHookArgs/Result; hookcaller.CallPostToolHook",
         &ROUTE,
     ).parameter("hooks create", "post-tool-use"),
-    Operation::new(
+    Binding::new(
         "hooks.PreInvocation",
         "Run PreInvocation command hooks before each model call to inject steps or terminate the turn",
         "agy-customizations/docs/hooks.md; hooks_pb.PreInvocationHookArgs/Result; hookcaller.CallPreInvocationHook",
         &ROUTE,
     ).parameter("hooks create", "pre-invocation"),
-    Operation::new(
+    Binding::new(
         "hooks.PostInvocation",
         "Run PostInvocation command hooks after model/tool invocation to inject steps or force continuation/termination",
         "agy-customizations/docs/hooks.md; hooks_pb.PostInvocationHookArgs/Result; hookcaller.CallPostInvocationHook",
         &ROUTE,
     ).parameter("hooks create", "post-invocation"),
-    Operation::new(
+    Binding::new(
         "hooks.Stop",
         "Run Stop command hooks on loop termination with decision=continue to keep executing",
         "agy-customizations/docs/hooks.md; hooks_pb.StopHookArgs/Result; hookcaller.CallStopHook",

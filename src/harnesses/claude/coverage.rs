@@ -1,7 +1,7 @@
 use super::{Access, GROUPS, NAME, TARGET};
 use crate::core::contract::*;
 use crate::core::inventory;
-use crate::core::{Implementation, Operation, Output, Target};
+use crate::core::{Binding, Implementation, Output, Target};
 use serde_json::{Value, json};
 
 // Evidence is pinned independently of the rolling target. Changing TARGET cannot renew it.
@@ -79,7 +79,7 @@ const HOOKS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-pub const CAPABILITIES: Operation = Operation::new(
+pub const CAPABILITIES: Binding = Binding::new(
     "capabilities",
     "Report version, coverage and session availability as JSON",
     "claude --version and adapter registry",

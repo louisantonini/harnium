@@ -1,4 +1,4 @@
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
@@ -11,7 +11,7 @@ fn target() -> Vec<Arg> {
     ]
 }
 
-pub const ACTIVE: Operation = Operation::new(
+pub const ACTIVE: Binding = Binding::new(
     "turn.active",
     "Inspect active turn identity and interrupt eligibility (experimental)",
     "Claude TUI · turn.guard and turn.getSnapshot",
@@ -40,7 +40,7 @@ pub const ACTIVE: Operation = Operation::new(
     ]),
 ));
 
-pub const CANCEL: Operation = Operation::new(
+pub const CANCEL: Binding = Binding::new(
     "turn.cancel",
     "Cancel a specific active interactive turn by generation and confirm idle state (experimental)",
     "Claude TUI · turn.cancel and turn.guard",

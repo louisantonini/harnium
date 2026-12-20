@@ -1,55 +1,55 @@
 mod get;
-use crate::core::Operation;
+use crate::core::Binding;
 
 #[rustfmt::skip]
-pub const INVENTORY:&[Operation]=&[
-    Operation::discovered(
+pub const INVENTORY:&[Binding]=&[
+    Binding::discovered("cli",
         "cli.mcp.add",
         "Register a named MCP server from a command, URL or JSON definition",
         "claude mcp add --help · claude mcp add-json --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.mcp.import",
         "Import MCP servers from Claude Desktop",
         "claude mcp add-from-claude-desktop --help",
     ),
     get::OPERATION,
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.mcp.list",
         "List configured MCP servers and check health where approved",
         "claude mcp list --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.mcp.login",
         "Authenticate to an MCP server or connector",
         "claude mcp login --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.mcp.logout",
         "Clear saved OAuth credentials for an MCP server",
         "claude mcp logout --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.mcp.remove",
         "Remove a named MCP server from a configuration scope",
         "claude mcp remove --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.mcp.reset-project-choices",
         "Reset project MCP approval and rejection decisions",
         "claude mcp reset-project-choices --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.mcp.serve",
         "Run Claude Code as an MCP server",
         "claude mcp serve --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.mcp.load",
         "Load session MCP definitions with optional isolation from other sources",
         "claude --help · --mcp-config --strict-mcp-config",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.mcp",
         "Manage MCP servers in the current session",
         "/mcp",

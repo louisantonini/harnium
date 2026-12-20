@@ -1,6 +1,6 @@
 use super::launch::uuid;
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use clap::Arg;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -86,7 +86,7 @@ fn stream_arguments() -> Vec<Arg> {
     args
 }
 
-pub const PRINT: Operation = Operation::new(
+pub const PRINT: Binding = Binding::new(
     "cli.print",
     "Run a prompt noninteractively and return the formatted result",
     "claude --help · --print --output-format --json-schema --max-budget-usd --no-session-persistence",
@@ -99,7 +99,7 @@ pub const PRINT: Operation = Operation::new(
     response: Response::Json(PRINT_RESULT_SHAPE),
 });
 
-pub const PRINT_STREAM: Operation = Operation::new(
+pub const PRINT_STREAM: Binding = Binding::new(
     "cli.print.stream",
     "Stream prompt events and partial responses noninteractively as NDJSON",
     "claude --help · --print --output-format=stream-json --verbose --include-partial-messages --include-hook-events --forward-subagent-text",
@@ -112,9 +112,9 @@ pub const PRINT_STREAM: Operation = Operation::new(
     response: Response::Stream(STREAM_EVENT_SHAPE),
 });
 
-pub const OPERATIONS: &[Operation] = &[PRINT, PRINT_STREAM];
+pub const OPERATIONS: &[Binding] = &[PRINT, PRINT_STREAM];
 
-fn parse_for(op: &Operation, args: &[String]) -> Result<clap::ArgMatches> {
+fn parse_for(op: &Binding, args: &[String]) -> Result<clap::ArgMatches> {
     let contract = op.contract.ok_or("missing print contract")?;
     Ok(contract.parser().try_get_matches_from(
         std::iter::once(contract.path).chain(args.iter().map(String::as_str)),

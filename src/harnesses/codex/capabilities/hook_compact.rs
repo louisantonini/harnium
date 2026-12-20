@@ -12,7 +12,7 @@ use super::{
     run_registration,
 };
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use clap::{Arg, ArgMatches};
 
 pub const APP_SERVER_PRE_COMPACT: &Implementation = &Implementation {
@@ -32,7 +32,7 @@ pub fn pre_compact_args() -> Vec<Arg> {
     hook_registration_args(true)
 }
 
-pub const PRE_COMPACT_VETO: Operation = Operation::new(
+pub const PRE_COMPACT_VETO: Binding = Binding::new(
     "hooks.pre_compact.veto",
     "Register and confirm a PreCompact command hook via disposable stdio App Server to observe compaction triggers or abort compaction before it runs (synchronous continue: false; no additionalContext).",
     "hooks/src/events/compact.rs#run_pre; core/src/compact.rs#run_pre_compact_hooks",

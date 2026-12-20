@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, codex_stdio_command,
 };
@@ -56,7 +56,7 @@ fn list_args() -> Vec<Arg> {
     ]
 }
 
-pub const INVENTORY: &[Operation] = &[Operation::new(
+pub const INVENTORY: &[Binding] = &[Binding::new(
     "protocol.model.list",
     "List available models, pagination cursor, and supported reasoning efforts via disposable stdio App Server",
     "client->server model/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ModelList",

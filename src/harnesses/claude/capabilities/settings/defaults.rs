@@ -1,7 +1,7 @@
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Result, Target};
+use crate::core::{Binding, Implementation, Result, Target};
 
-pub(super) const OPERATION: Operation = Operation::new(
+pub(super) const OPERATION: Binding = Binding::new(
     "cli.auto-mode.defaults",
     "[--label PREFIX]  Print default auto mode rules as JSON",
     "claude auto-mode defaults --help",

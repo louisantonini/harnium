@@ -15,7 +15,7 @@
 //! - Reports `Effect::Submit` (`meta.outcome = "dispatched"`), distinguishing turn start dispatch
 //!   from turn completion.
 
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
 use clap::{Arg, ArgMatches};
 use serde_json::{Map, Value, json};
@@ -51,7 +51,7 @@ pub fn arguments() -> Vec<Arg> {
     ]
 }
 
-pub const TURN_START: Operation = Operation::new(
+pub const TURN_START: Binding = Binding::new(
     "protocol.turn.start",
     "Start a new conversational turn on an idle loaded thread via an explicitly targeted local daemon socket",
     "client->server turn/start + thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnStart · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
@@ -75,7 +75,7 @@ pub const TURN_START: Operation = Operation::new(
     response: Response::Json(RESPONSE_SHAPE),
 });
 
-pub const OPERATIONS: &[Operation] = &[TURN_START];
+pub const OPERATIONS: &[Binding] = &[TURN_START];
 
 pub fn handles(selector: &str) -> bool {
     selector == SELECTOR

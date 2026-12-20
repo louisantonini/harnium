@@ -1,7 +1,7 @@
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 
-pub(super) const OPERATION: Operation = Operation::new(
+pub(super) const OPERATION: Binding = Binding::new(
     "cli.plugin.list",
     "[--data-size [PLUGIN]]  List installed plugins as JSON",
     "claude plugin list --help",

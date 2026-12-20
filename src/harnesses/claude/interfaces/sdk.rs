@@ -4,7 +4,7 @@
 // matchDeniedModels, tool.
 macro_rules! query {
     ($name:literal,$method:ident,$effect:literal $(,$alias:literal)?) => {
-        Operation::discovered(
+        Binding::discovered("sdk",
             $name,
             $effect,
             concat!(
@@ -18,7 +18,7 @@ macro_rules! query {
 
 macro_rules! export {
     ($name:literal,$func:ident,$effect:literal $(,$alias:literal)?) => {
-        Operation::discovered(
+        Binding::discovered("sdk",
             $name,
             $effect,
             concat!(

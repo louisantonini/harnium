@@ -1,7 +1,7 @@
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 
-pub(super) const OPERATION: Operation = Operation::new(
+pub(super) const OPERATION: Binding = Binding::new(
     "cli.plugin.marketplace.list",
     "List registered marketplaces as JSON",
     "claude plugin marketplace list --help",

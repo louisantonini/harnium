@@ -1,8 +1,8 @@
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use std::path::Path;
 
-pub(crate) const OPERATION: Operation = Operation::new(
+pub(crate) const OPERATION: Binding = Binding::new(
     "cli.agents",
     "[--all] [--cwd DIR]  List native agent sessions as JSON",
     "claude agents --help · --json",

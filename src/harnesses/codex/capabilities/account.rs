@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, NeutralWorkdir, codex_stdio_command,
 };
@@ -57,7 +57,7 @@ const APP_SERVER_READ: &Implementation = &Implementation {
     "disposable stdio App Server against isolated local Codex account fixtures (refreshToken=false, sanitised status only)",
 );
 
-pub const INVENTORY: &[Operation] = &[Operation::new(
+pub const INVENTORY: &[Binding] = &[Binding::new(
     "protocol.account.read",
     "Read sanitised account and authentication status without tokens, emails, or identifying fields (refreshToken=false) via disposable stdio App Server",
     "client->server account/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccount",

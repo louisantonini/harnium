@@ -1,7 +1,7 @@
-use crate::core::Operation;
+use crate::core::Binding;
 
-pub const INVENTORY: &[Operation] = &[
-    Operation::new(
+pub const INVENTORY: &[Binding] = &[
+    Binding::new(
         "launch.acp",
         "Hand off stdin and stdout to the native ACP server",
         "agy --help · acp",
@@ -22,7 +22,7 @@ pub const INVENTORY: &[Operation] = &[
         effect: Effect::Launch,
         response: Response::Native("ACP stdio"),
     }),
-    Operation::new(
+    Binding::new(
         "launch.interactive",
         "Launch the native interactive interface",
         "agy --help",
@@ -51,7 +51,7 @@ pub const INVENTORY: &[Operation] = &[
         effect: Effect::Launch,
         response: Response::Native("TUI"),
     }),
-    Operation::new(
+    Binding::new(
         "account.usage",
         "Read account quota windows and reset times",
         "agy usage",
@@ -74,58 +74,65 @@ pub const INVENTORY: &[Operation] = &[
             ])),
         )]),
     )),
-    Operation::discovered(
+    Binding::discovered(
+        "cli",
         "launch.prompt-interactive",
         "Run an initial prompt interactively and continue the session",
         "agy --help · --prompt-interactive, -i",
     ),
-    Operation::new(
+    Binding::new(
         "launch.model",
         "Select the model for the current CLI session",
         "agy --help · --model",
         &Implementation::native(Target::Library(launch)),
     )
     .parameter("cli launch", "model"),
-    Operation::new(
+    Binding::new(
         "launch.effort",
         "Set the reasoning effort for the current CLI session",
         "agy --help · --effort",
         &Implementation::native(Target::Library(launch)),
     )
     .parameter("cli launch", "effort"),
-    Operation::discovered(
+    Binding::discovered(
+        "cli",
         "launch.agent",
         "Select the agent for the current CLI session",
         "agy --help · --agent",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "cli",
         "launch.mode",
         "Set the agent execution mode for the session",
         "agy --help · --mode",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "cli",
         "launch.add-dir",
         "Add a directory to the workspace",
         "agy --help · --add-dir",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "cli",
         "launch.dangerously-skip-permissions",
         "Auto-approve all tool permission requests without prompting",
         "agy --help · --dangerously-skip-permissions",
     ),
-    Operation::new(
+    Binding::new(
         "launch.sandbox",
         "Run in a sandbox with terminal restrictions enabled",
         "agy --help · --sandbox",
         &Implementation::native(Target::Library(launch)),
     )
     .parameter("cli launch", "sandbox"),
-    Operation::discovered(
+    Binding::discovered(
+        "cli",
         "launch.settings",
         "Apply ephemeral session-only settings from inline JSON or a file path",
         "agy --help · --settings",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "cli",
         "launch.log-file",
         "Override the CLI log file path",
         "agy --help · --log-file",

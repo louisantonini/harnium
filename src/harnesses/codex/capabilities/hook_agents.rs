@@ -10,7 +10,7 @@
 
 use super::{HOOK_REGISTRATION_RESPONSE, HookEvent, matcher_hook_args, register_hook_event};
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use clap::ArgMatches;
 
 const APP_SERVER_SUBAGENT_START: &Implementation = &Implementation {
@@ -39,7 +39,7 @@ const APP_SERVER_SUBAGENT_STOP: &Implementation = &Implementation {
     "disposable stdio App Server SubagentStop hook registration/approval and isolated Codex 0.179.0 subagent stop observation against local mock Responses endpoint",
 );
 
-pub const SUBAGENT_START_OBSERVE: Operation = Operation::new(
+pub const SUBAGENT_START_OBSERVE: Binding = Binding::new(
     "hooks.subagent_start.observe",
     "Register and confirm a SubagentStart command hook matched against agent_type via disposable stdio App Server to observe newly spawned or forked subagents (observation only; internal/system subagents skipped).",
     "hooks/src/events/session_start.rs#run; core/src/hook_runtime.rs#run_pending_session_start_hooks; hooks/src/schema.rs#SubagentStartCommandInput",
@@ -52,7 +52,7 @@ pub const SUBAGENT_START_OBSERVE: Operation = Operation::new(
     response: Response::Json(HOOK_REGISTRATION_RESPONSE),
 });
 
-pub const SUBAGENT_STOP_OBSERVE: Operation = Operation::new(
+pub const SUBAGENT_STOP_OBSERVE: Binding = Binding::new(
     "hooks.subagent_stop.observe",
     "Register and confirm a SubagentStop command hook matched against agent_type via disposable stdio App Server to observe subagent turn completion (observation only; internal/system subagents skipped).",
     "hooks/src/events/stop.rs#run; core/src/hook_runtime.rs#run_stop_hooks; hooks/src/schema.rs#SubagentStopCommandInput",

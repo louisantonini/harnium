@@ -1,4 +1,4 @@
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
@@ -25,7 +25,7 @@ pub(super) fn target() -> Vec<Arg> {
     ]
 }
 
-pub const EDIT: Operation = Operation::new(
+pub const EDIT: Binding = Binding::new(
     "draft.edit",
     "Replace a matching draft without submitting. Expects an empty draft by default.",
     "Claude TUI composer · onChange and onChangeCursorOffset",
@@ -48,7 +48,7 @@ pub const EDIT: Operation = Operation::new(
     ])),
 });
 
-pub const SEND: Operation = Operation::new(
+pub const SEND: Binding = Binding::new(
     "prompt.submit",
     "Submit plain text once to an idle, empty prompt",
     "Claude TUI · runAction(chat:submit)",
@@ -65,7 +65,7 @@ pub const SEND: Operation = Operation::new(
     response: Response::Json(Shape::Object(&[("accepted", Shape::Boolean)])),
 });
 
-pub const OBSERVE: Operation = Operation::new(
+pub const OBSERVE: Binding = Binding::new(
     "turn.observe",
     "Stream initial turn status and state changes as NDJSON",
     "Claude TUI · turn.subscribe and getSnapshot",
@@ -99,7 +99,7 @@ const QUEUE_OBSERVE_ROUTES: &Implementation = &Implementation {
     "interactive prompt on a private inspector socket",
 );
 
-pub const QUEUE_OBSERVE: Operation = Operation::new(
+pub const QUEUE_OBSERVE: Binding = Binding::new(
     "queue.observe",
     "Stream initial pending queue and queue changes as NDJSON",
     "Claude TUI · messageQueue.subscribe and getCommandQueueSnapshot",
@@ -138,7 +138,7 @@ const SUBAGENTS_OBSERVE_ROUTES: &Implementation = &Implementation {
     "interactive prompt on a private inspector socket",
 );
 
-pub const SUBAGENTS_OBSERVE: Operation = Operation::new(
+pub const SUBAGENTS_OBSERVE: Binding = Binding::new(
     "subagents.observe",
     "Stream initial running subagent count and count transitions as NDJSON",
     "Claude TUI · store.subscribe and getState().runningSubagents",
@@ -158,7 +158,7 @@ pub const SUBAGENTS_OBSERVE: Operation = Operation::new(
     ])),
 });
 
-pub const HOLD: Operation = Operation::new(
+pub const HOLD: Binding = Binding::new(
     "prompt.hold",
     "Hold one matching Enter on an exact draft for up to 10 seconds",
     "Claude TUI · textEntry onKeyDown",
@@ -179,7 +179,7 @@ pub const HOLD: Operation = Operation::new(
     response: Response::Stream(Shape::Object(&[("event", Shape::String)])),
 });
 
-pub const HOLD_BACKSPACE: Operation = Operation::new(
+pub const HOLD_BACKSPACE: Binding = Binding::new(
     "prompt.hold.backspace",
     "Hold one unmodified Backspace on an exact draft for up to 10 seconds",
     "Claude TUI · textEntry onKeyDown",
@@ -234,7 +234,7 @@ pub(super) fn invoke(
     }
 }
 
-fn emit(op: &Operation, shape: Shape, item: Value) -> Result<()> {
+fn emit(op: &Binding, shape: Shape, item: Value) -> Result<()> {
     if !shape.accepts(&item) {
         return Err("unexpected live event".into());
     }
@@ -248,7 +248,7 @@ fn emit(op: &Operation, shape: Shape, item: Value) -> Result<()> {
 fn stream(
     conn: &mut Inspector,
     script: &str,
-    op: &Operation,
+    op: &Binding,
     options: &ArgMatches,
     shape: Shape,
 ) -> Result<Output> {
@@ -326,7 +326,7 @@ fn stream(
 
 pub fn execute(
     conn: &mut Inspector,
-    op: &Operation,
+    op: &Binding,
     script: &str,
     options: &ArgMatches,
 ) -> Result<Output> {

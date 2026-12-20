@@ -1,4 +1,4 @@
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::DaemonClient;
 use clap::Arg;
 use serde_json::json;
@@ -47,7 +47,7 @@ pub fn home_target(matches: &clap::ArgMatches) -> Result<Option<std::path::PathB
     Ok(Some(path))
 }
 
-pub const LOADED_LIST: Operation = Operation::new(
+pub const LOADED_LIST: Binding = Binding::new(
     "session.thread.loaded.list",
     "List currently loaded in-memory thread IDs via an explicit socket or the control socket under --codex-home",
     "app-server client->server thread/loaded/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadLoadedList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
@@ -66,7 +66,7 @@ pub const LOADED_LIST: Operation = Operation::new(
 )
 .bind(Contract::read("app-server session loaded", arguments, RESPONSE_SHAPE));
 
-pub const OPERATIONS: &[Operation] = &[LOADED_LIST];
+pub const OPERATIONS: &[Binding] = &[LOADED_LIST];
 
 pub fn parse_query(matches: &clap::ArgMatches) -> Result<(Option<&str>, Option<u32>)> {
     let cursor = matches.get_one::<String>("cursor").map(String::as_str);

@@ -1,4 +1,4 @@
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::Arg;
 use serde_json::{Value, json};
@@ -58,7 +58,7 @@ fn target() -> Vec<Arg> {
     ]
 }
 
-pub const INSPECT: Operation = Operation::new(
+pub const INSPECT: Binding = Binding::new(
     "context.usage",
     "Read runtime context token usage, context window and compaction status without triggering token counting requests (experimental)",
     "Claude TUI · transcript.getSnapshot, session.requestJournal, session.costLedger.modelUsage and turn.getSnapshot",
@@ -66,7 +66,7 @@ pub const INSPECT: Operation = Operation::new(
 )
 .bind(Contract::read("runtime inspect context.usage", target, SHAPE));
 
-pub fn handles(op: &Operation) -> bool {
+pub fn handles(op: &Binding) -> bool {
     op.name == INSPECT.name
 }
 

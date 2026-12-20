@@ -1,6 +1,6 @@
 use super::control::{invoke, target};
 use super::draft::confirm_draft;
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::ArgMatches;
 use serde_json::json;
@@ -18,7 +18,7 @@ const QUEUE_SUBMIT_ROUTES: &Implementation = &Implementation {
     "interactive prompt on a private inspector socket",
 );
 
-pub const SUBMIT: Operation = Operation::new(
+pub const SUBMIT: Binding = Binding::new(
     "prompt.queue",
     "Queue plain text once to an empty draft while busy. Expects an empty queue by default.",
     "Claude TUI · runAction(chat:queueSubmit)",
@@ -43,7 +43,7 @@ pub const SUBMIT: Operation = Operation::new(
     ])),
 });
 
-pub fn handles(op: &Operation) -> bool {
+pub fn handles(op: &Binding) -> bool {
     op.name == SUBMIT.name
 }
 
@@ -56,7 +56,7 @@ pub fn validate_plain_text(text: &str) -> Result<()> {
 
 pub fn execute(
     conn: &mut Inspector,
-    op: &Operation,
+    op: &Binding,
     script: &str,
     options: &ArgMatches,
 ) -> Result<Output> {

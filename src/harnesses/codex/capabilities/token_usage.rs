@@ -6,7 +6,7 @@
 //! `until_turn_end` termination on `turn/completed`, passive abort on server requests, and
 //! best-effort `thread/unsubscribe`), collecting only typed `thread/tokenUsage/updated` updates.
 
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::codex::capabilities::events::{
     self, DAEMON_SHAPE, EventsError, INITIAL_STATUS_SHAPE, ObserveQuery, ObservedEvent,
     SUBSCRIPTION_SHAPE, StopReason,
@@ -69,7 +69,7 @@ fn arguments() -> Vec<Arg> {
     events::base_arguments()
 }
 
-pub const THREAD_TOKEN_USAGE_UPDATED: Operation = Operation::new(
+pub const THREAD_TOKEN_USAGE_UPDATED: Binding = Binding::new(
     "session.event.thread.token_usage.updated",
     "Observe bounded live thread/tokenUsage/updated notifications for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread",
     "app-server server->client thread/tokenUsage/updated (via thread/read + thread/resume(excludeTurns) + thread/unsubscribe) · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadTokenUsageUpdated",
@@ -93,7 +93,7 @@ pub const THREAD_TOKEN_USAGE_UPDATED: Operation = Operation::new(
     response: Response::Json(RESPONSE_SHAPE),
 });
 
-pub const OPERATIONS: &[Operation] = &[THREAD_TOKEN_USAGE_UPDATED];
+pub const OPERATIONS: &[Binding] = &[THREAD_TOKEN_USAGE_UPDATED];
 
 pub fn handles(selector: &str) -> bool {
     selector == SELECTOR

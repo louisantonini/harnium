@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use clap::Arg;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -67,7 +67,7 @@ fn quota_args() -> Vec<Arg> {
     vec![option("project", "DIR").help("Working directory for the read-only control process")]
 }
 
-pub const OPERATION: Operation = Operation::new(
+pub const OPERATION: Binding = Binding::new(
     "usage",
     "[--project DIR]  Read account plan quota and rate-limit utilization via non-UI get_usage control request without running a model turn",
     "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET · claude -p --input-format stream-json --output-format stream-json (get_usage)",

@@ -1,4 +1,4 @@
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
@@ -46,7 +46,7 @@ fn target() -> Vec<Arg> {
     ]
 }
 
-pub const INSPECT: Operation = Operation::new(
+pub const INSPECT: Binding = Binding::new(
     "model",
     "Inspect the active interactive model, override state and source (experimental)",
     "Claude TUI · store.getState().mainLoopModel, mainLoopModelForSession and session.modelSelection",
@@ -54,7 +54,7 @@ pub const INSPECT: Operation = Operation::new(
 )
 .bind(Contract::read("runtime inspect model", target, INSPECT_SHAPE));
 
-pub const SET: Operation = Operation::new(
+pub const SET: Binding = Binding::new(
     "model.set",
     "Set or clear the in-session interactive model override without persisting settings (experimental)",
     "Claude TUI · store.setState(mainLoopModelForSession)",
@@ -84,7 +84,7 @@ pub const SET: Operation = Operation::new(
     response: Response::Json(SET_SHAPE),
 });
 
-pub fn handles(op: &Operation) -> bool {
+pub fn handles(op: &Binding) -> bool {
     op.name == INSPECT.name || op.name == SET.name
 }
 
@@ -127,7 +127,7 @@ fn invoke(conn: &mut Inspector, script: &str, input: Value) -> Result<Value> {
 
 pub fn execute(
     conn: &mut Inspector,
-    op: &Operation,
+    op: &Binding,
     script: &str,
     options: &ArgMatches,
 ) -> Result<Output> {

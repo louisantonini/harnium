@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, InitializeCapabilities, NeutralWorkdir, codex_stdio_command,
 };
@@ -37,7 +37,7 @@ fn list_args() -> Vec<Arg> {
     vec![option("project", "DIR")]
 }
 
-pub const INVENTORY: &[Operation] = &[Operation::new(
+pub const INVENTORY: &[Binding] = &[Binding::new(
     "protocol.collaboration_mode.list",
     "List available collaboration mode presets via disposable stdio App Server (experimentalApi)",
     "client->server collaborationMode/list (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::CollaborationModeList",

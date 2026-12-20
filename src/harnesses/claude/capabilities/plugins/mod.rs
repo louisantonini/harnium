@@ -6,119 +6,119 @@ mod marketplaces;
 mod prune;
 mod tag;
 mod validate;
-use crate::core::Operation;
+use crate::core::Binding;
 
 #[rustfmt::skip]
-pub const INVENTORY:&[Operation]=&[
+pub const INVENTORY:&[Binding]=&[
     configure::OPERATION,
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.configure.save",
         "Save plugin configuration supplied on stdin",
         "claude plugin configure --help · --values-stdin",
     ),
     details::OPERATION,
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.disable",
         "Disable selected plugins in a given scope",
         "claude plugin disable --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.enable",
         "Enable a plugin in a given scope",
         "claude plugin enable --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.eval",
         "Run a plugin evaluation suite and report scores",
         "claude plugin eval --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.eval.init",
         "Create an evaluation suite interactively or from a template",
         "claude plugin eval init --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.eval.publish",
         "Publish a plugin evaluation report",
         "claude plugin eval --help · --publish-report",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.init",
         "Scaffold a named plugin",
         "claude plugin init --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.install",
         "Install a plugin from a marketplace",
         "claude plugin install --help",
     ),
     list::OPERATION,
     available::OPERATION,
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.prune",
         "Remove unneeded automatic dependencies",
         "claude plugin prune --help",
     ),
     prune::OPERATION,
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.restore-set-aside",
         "Restore plugin options and secrets set aside after a source change",
         "claude plugin restore-set-aside --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.discard-set-aside",
         "Discard plugin options and secrets set aside after a source change",
         "claude plugin restore-set-aside --help · --discard",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.tag",
         "Validate the version and create a plugin release tag",
         "claude plugin tag --help",
     ),
     tag::OPERATION,
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.tag.push",
         "Publish the plugin release tag to a Git remote",
         "claude plugin tag --help · --push",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.test",
         "Run tests for a mod directory",
         "claude plugin test --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.uninstall",
         "Uninstall a plugin with optional data retention and pruning",
         "claude plugin uninstall --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.update",
         "Update an installed plugin for the next launch",
         "claude plugin update --help",
     ),
     validate::OPERATION,
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.marketplace.add",
         "Register a marketplace source",
         "claude plugin marketplace add --help",
     ),
     marketplaces::OPERATION,
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.marketplace.remove",
         "Remove a registered marketplace",
         "claude plugin marketplace remove --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.marketplace.update",
         "Refresh selected marketplaces from their sources",
         "claude plugin marketplace update --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.plugin.load",
         "Load session plugins from directories, archives or URLs",
         "claude --help · --plugin-dir --plugin-url",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.plugin",
         "Manage plugins and marketplaces interactively",
         "/plugin /plugins /marketplace",

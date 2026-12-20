@@ -1,4 +1,4 @@
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::Arg;
 use serde_json::{Value, json};
@@ -61,7 +61,7 @@ fn target() -> Vec<Arg> {
     ]
 }
 
-pub const INSPECT: Operation = Operation::new(
+pub const INSPECT: Binding = Binding::new(
     "permission.mode",
     "Read interactive TUI permission mode and permission context state without changing permissions (experimental)",
     "Claude TUI · store.getState().toolPermissionContext and turn.getSnapshot",
@@ -69,7 +69,7 @@ pub const INSPECT: Operation = Operation::new(
 )
 .bind(Contract::read("runtime inspect permission.mode", target, SHAPE));
 
-pub fn handles(op: &Operation) -> bool {
+pub fn handles(op: &Binding) -> bool {
     op.name == INSPECT.name
 }
 

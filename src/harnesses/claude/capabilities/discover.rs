@@ -1,6 +1,6 @@
 use super::inspector;
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use serde_json::{Value, json};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -45,7 +45,7 @@ const DISCOVER_SHAPE: Shape = Shape::Object(&[
     ("skipped", SKIPPED_SHAPE),
 ]);
 
-pub const DISCOVER: Operation = Operation::new(
+pub const DISCOVER: Binding = Binding::new(
     "session.discover",
     "[--project DIR] [--socket PATH]  Discover live interactive Claude sessions from provider registry metadata",
     "<CLAUDE_CONFIG_DIR>/sessions/*.json · opt-in inspector socket",

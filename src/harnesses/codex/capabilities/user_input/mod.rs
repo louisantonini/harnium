@@ -6,9 +6,9 @@ pub mod rpc;
 
 pub use daemon::{execute, handles, validate_args};
 
-use crate::core::{Implementation, Operation, Target, contract::*};
+use crate::core::{Binding, Implementation, Target, contract::*};
 
-pub const PENDING: Operation = Operation::new(
+pub const PENDING: Binding = Binding::new(
     "protocol.tool.request_user_input.pending",
     "Observe pending item/tool/requestUserInput server requests on an already-loaded waiting thread via an explicitly targeted local daemon socket (requires explicit --attach; no policy overrides or implicit rejection).",
     "server->client item/tool/requestUserInput + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::ToolRequestUserInput · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
@@ -31,7 +31,7 @@ pub const PENDING: Operation = Operation::new(
     daemon::PENDING_RESPONSE_SHAPE,
 ));
 
-pub const REPLY: Operation = Operation::new(
+pub const REPLY: Binding = Binding::new(
     "protocol.tool.request_user_input",
     "Answer an exact pending item/tool/requestUserInput server request on an already-loaded waiting thread via an explicitly targeted local daemon socket (requires explicit --attach and exact payload digest).",
     "server->client item/tool/requestUserInput · app-server-protocol/src/protocol/common.rs#ServerRequest::ToolRequestUserInput · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
@@ -55,7 +55,7 @@ pub const REPLY: Operation = Operation::new(
     response: Response::Json(daemon::REPLY_RESPONSE_SHAPE),
 });
 
-pub const INVENTORY: &[Operation] = &[PENDING, REPLY];
+pub const INVENTORY: &[Binding] = &[PENDING, REPLY];
 
 #[cfg(test)]
 mod tests {

@@ -12,11 +12,11 @@ pub mod quota;
 pub mod reply;
 pub mod runtime;
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Target};
+use crate::core::{Binding, Implementation, Target};
 
 macro_rules! live {
     ($id:literal,$purpose:literal,$source:literal,$file:literal,$shape:expr,$test:literal $(,)?) => {
-        Operation::new(
+        Binding::new(
             $id,
             concat!($purpose, " (experimental)"),
             $source,
@@ -42,7 +42,7 @@ macro_rules! live {
     };
 }
 
-pub const OPERATIONS: &[Operation] = &[
+pub const OPERATIONS: &[Binding] = &[
     live!(
         "draft",
         "Read the focused composer's text and cursor offset",
@@ -151,23 +151,23 @@ pub const OPERATIONS: &[Operation] = &[
 ];
 
 #[rustfmt::skip]
-pub const INVENTORY:&[Operation]=&[
-    Operation::discovered(
+pub const INVENTORY:&[Binding]=&[
+    Binding::discovered("tui",
         "interactive.command.clear",
         "Start a fresh conversation while retaining loops",
         "/clear /new /reset",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.compact",
         "Summarize the conversation with optional instructions",
         "/compact",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.rewind",
         "Restore code, conversation or both from a checkpoint",
         "/rewind /checkpoint /undo",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.usage",
         "Inspect session costs, activity and usage limits",
         "/usage /cost /stats",

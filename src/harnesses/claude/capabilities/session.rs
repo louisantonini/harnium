@@ -1,10 +1,10 @@
 use super::native;
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use serde_json::Value;
 use std::process::Command;
 
-pub const LIST: Operation = Operation::new(
+pub const LIST: Binding = Binding::new(
     "list",
     "[--all]  Print native session records as JSON",
     "claude agents --help · --json",
@@ -24,7 +24,7 @@ pub const LIST: Operation = Operation::new(
     Shape::Array(&Shape::Any),
 ));
 
-pub const INSPECT: Operation = Operation::new(
+pub const INSPECT: Binding = Binding::new(
     "inspect",
     "ID  Print one listed session as JSON",
     "claude agents --help · --json --all",
@@ -41,7 +41,7 @@ pub const INSPECT: Operation = Operation::new(
     Shape::Object(&[]),
 ));
 
-pub const LOGS: Operation = Operation::new(
+pub const LOGS: Binding = Binding::new(
     "logs",
     "ID  Print recent background session output",
     "claude logs --help",
@@ -58,7 +58,7 @@ pub const LOGS: Operation = Operation::new(
     effect: Effect::Read,
     response: Response::Native("text"),
 });
-pub const ATTACH: Operation = Operation::new(
+pub const ATTACH: Binding = Binding::new(
     "attach",
     "ID  Open a background session in this terminal",
     "claude attach --help",
@@ -75,7 +75,7 @@ pub const ATTACH: Operation = Operation::new(
     effect: Effect::Attach,
     response: Response::Native("terminal"),
 });
-pub const STOP: Operation = Operation::new(
+pub const STOP: Binding = Binding::new(
     "stop",
     "ID  Stop a background session",
     "claude stop --help · /stop",
@@ -187,104 +187,104 @@ fn sdk_inputs() -> Vec<clap::Arg> {
 }
 
 #[rustfmt::skip]
-pub const INVENTORY:&[Operation]=&[
+pub const INVENTORY:&[Binding]=&[
     super::agents::OPERATION,
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.respawn",
         "Restart selected background sessions on the current binary",
         "claude respawn --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.rm",
         "Remove a background session and its worktree while retaining the transcript",
         "claude rm --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.daemon.run",
         "Run the background supervisor in the foreground",
         "claude daemon --help · run",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.daemon.status",
         "Read the supervisor process identity, version and uptime",
         "claude daemon --help · status",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.daemon.logs",
         "Follow the supervisor log",
         "claude daemon --help · logs",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.daemon.uninstall",
         "Remove the installed background service",
         "claude daemon --help · uninstall",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.daemon.stop",
         "Stop the supervisor and terminate background sessions",
         "claude daemon --help · stop",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.daemon.detach",
         "Stop the supervisor while leaving workers running",
         "claude daemon --help · stop --keep-workers",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.remote-control",
         "Serve local sessions to remote clients with a spawn mode and capacity",
         "claude remote-control --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.remote-control.reattach",
         "Reconnect the remote server to a previously recorded session",
         "claude remote-control --help · --continue --session-id",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.remote-control.interactive",
         "Start remote control alongside the interactive session",
         "claude --help · --remote-control",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.agents",
         "Display the migration notice for subagent management",
         "/agents",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.background",
         "Move the current foreground session into the background",
         "/background /bg",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.branch",
         "Branch from the current conversation point",
         "/branch",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.daemon",
         "Manage background services and routines interactively",
         "/daemon",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.fork",
         "Start a background copy while retaining this session",
         "/fork",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.remote-control",
         "Connect or disconnect remote access to the current session",
         "/remote-control /rc",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.rename",
         "Rename the current conversation",
         "/rename /name",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.resume",
         "Resume another conversation from the running client",
         "/resume /continue",
     ),
-    Operation::discovered(
+    Binding::discovered("tui",
         "interactive.command.session",
         "Display this cloud session’s URL and QR code",
         "/session",
@@ -292,15 +292,15 @@ pub const INVENTORY:&[Operation]=&[
     export!("session.query",query,"Start an SDK query session with a prompt or message stream"),
     export!("session.startup",startup,"Pre-warm a Claude Code subprocess for a known SDK session configuration"),
     export!("session.prewarm",prewarm,"Start a parked spare Claude Code process to claim later for a session"),
-    Operation::new("sessions.list","List persisted sessions for one project with optional pagination and SDK filters","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#listSessions",SDK_LIST)
+    Binding::new("sessions.list","List persisted sessions for one project with optional pagination and SDK filters","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#listSessions",SDK_LIST)
         .bind(Contract::read("sdk listSessions",||{let mut args=sdk_inputs();args.extend([option("limit","COUNT"),option("offset","COUNT"),flag("include-worktrees"),flag("exclude-programmatic")]);args},Shape::Array(&SESSION_INFO))),
-    Operation::new("session.info","Read persisted session metadata by ID","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSessionInfo",SDK_INFO)
+    Binding::new("session.info","Read persisted session metadata by ID","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSessionInfo",SDK_INFO)
         .bind(Contract::read("sdk getSessionInfo",||{let mut args=sdk_inputs();args.push(positional("SESSION_ID"));args},SESSION_INFO)),
-    Operation::new("session.messages","Read chronological conversation messages from a persisted session transcript","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSessionMessages",SDK_MESSAGES)
+    Binding::new("session.messages","Read chronological conversation messages from a persisted session transcript","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSessionMessages",SDK_MESSAGES)
         .bind(Contract::read("sdk getSessionMessages",||{let mut args=sdk_inputs();args.extend([positional("SESSION_ID"),option("limit","COUNT"),option("offset","COUNT"),flag("include-system-messages")]);args},Shape::Array(&SESSION_MESSAGE))),
-    Operation::new("session.subagents","List subagent IDs recorded under a persisted session","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#listSubagents",SDK_SUBAGENTS)
+    Binding::new("session.subagents","List subagent IDs recorded under a persisted session","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#listSubagents",SDK_SUBAGENTS)
         .bind(Contract::read("sdk listSubagents",||{let mut args=sdk_inputs();args.push(positional("SESSION_ID"));args},Shape::Array(&Shape::String))),
-    Operation::new("session.subagent-messages","Read chronological conversation messages from a subagent transcript","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSubagentMessages",SDK_SUBAGENT_MESSAGES)
+    Binding::new("session.subagent-messages","Read chronological conversation messages from a subagent transcript","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#getSubagentMessages",SDK_SUBAGENT_MESSAGES)
         .bind(Contract::read("sdk getSubagentMessages",||{let mut args=sdk_inputs();args.extend([positional("SESSION_ID"),positional("AGENT_ID"),option("limit","COUNT"),option("offset","COUNT")]);args},Shape::Array(&SESSION_MESSAGE))),
     export!("session.fork",forkSession,"Fork a persisted session transcript into a new branch with fresh UUIDs"),
     export!("session.rename",renameSession,"Rename a persisted session by appending a custom-title entry"),

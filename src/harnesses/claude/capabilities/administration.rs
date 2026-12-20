@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use serde_json::{Value, json};
 use std::process::{Command, Stdio};
 
@@ -11,7 +11,7 @@ const AUTH_STATUS_SHAPE: Shape = Shape::Object(&[
     ("provider", Shape::Nullable(&Shape::String)),
 ]);
 
-const AUTH_STATUS: Operation = Operation::new(
+const AUTH_STATUS: Binding = Binding::new(
     "cli.auth.status",
     "Report read-only authentication status without identifying data",
     "claude auth status --help",
@@ -28,64 +28,64 @@ const AUTH_STATUS: Operation = Operation::new(
 ));
 
 #[rustfmt::skip]
-pub const INVENTORY:&[Operation]=&[
-    Operation::discovered(
+pub const INVENTORY:&[Binding]=&[
+    Binding::discovered("cli",
         "cli.auth.login",
         "Sign in to Claude",
         "claude auth login --help · /login",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.auth.logout",
         "Sign out of the current account",
         "claude auth logout --help · /logout",
     ),
     AUTH_STATUS,
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.doctor",
         "Inspect installation and settings health",
         "claude doctor --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.gateway",
         "Run the enterprise authentication and telemetry gateway",
         "claude gateway --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.import",
         "Import configuration from another coding agent",
         "claude import --help · /import",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.import.preview",
         "Preview a configuration import",
         "claude import --help · --dry-run",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.install",
         "Install a selected native build",
         "claude install --help · /install",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.update",
         "Check for updates and apply an available update",
         "claude update --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.setup-token",
         "Set up a long-lived subscription token",
         "claude setup-token --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.purge",
         "Delete local Claude data for selected projects",
         "claude purge --help",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.purge.preview",
         "Preview deletion of local project data",
         "claude purge --help · --dry-run",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.ultrareview",
         "Request cloud review of a branch or pull request",
         "claude ultrareview --help · /ultrareview",

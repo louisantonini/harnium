@@ -2,7 +2,7 @@
 mod interfaces;
 mod capabilities;
 mod coverage;
-use crate::core::{Implementation, Operation, Output, Result, Target};
+use crate::core::{Binding, Implementation, Output, Result, Target};
 use capabilities::{launch, session};
 use interfaces::{inspector, native::capture as native};
 
@@ -10,7 +10,7 @@ pub const NAME: &str = "claude";
 const TARGET: &str = "2.1.332";
 pub const HELP: &str = launch::HELP;
 
-pub const GROUPS: &[(&str, &[Operation])] = &[
+pub const GROUPS: &[(&str, &[Binding])] = &[
     ("adapter", &[coverage::CAPABILITIES]),
     (
         "session",
@@ -40,7 +40,7 @@ pub const GROUPS: &[(&str, &[Operation])] = &[
     ("administration", capabilities::administration::INVENTORY),
 ];
 
-pub fn operations() -> impl Iterator<Item = &'static Operation> {
+pub fn operations() -> impl Iterator<Item = &'static Binding> {
     GROUPS.iter().flat_map(|(_, ops)| ops.iter())
 }
 
@@ -109,12 +109,12 @@ impl Access<'_> {
 }
 
 #[cfg(test)]
-pub fn dispatch(op: &Operation, args: &[String]) -> Result<Output> {
+pub fn dispatch(op: &Binding, args: &[String]) -> Result<Output> {
     execute(op, args, None, None)
 }
 
 pub fn execute(
-    op: &Operation,
+    op: &Binding,
     args: &[String],
     trace: Option<Box<dyn std::io::Write>>,
     matches: Option<&clap::ArgMatches>,

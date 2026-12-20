@@ -9,7 +9,7 @@ from surface import select
 class Surface(unittest.TestCase):
     def setUp(self):
         names = ["launch", "interactive.panel", "interactive.rename", "draft", "hook.SessionEnd"]
-        ref = {k: dict(group="test", source=k, contract=None, implementation=None) for k in names}
+        ref = {k: dict(namespace="cli", group="test", source=k, contract=None, implementation=None) for k in names}
         ref["launch"]["implementation"] = dict(id="cli", access="global", available=True, verified=True)
         self.caps = dict(reference=ref, commands={"launch": "launch"}, reference_version="1",
                          installed_version="1", version_match=True, counts_provisional=True,

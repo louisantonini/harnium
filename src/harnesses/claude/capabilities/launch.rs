@@ -1,4 +1,4 @@
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use clap::{Arg, ArgAction};
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
@@ -75,7 +75,7 @@ fn arguments() -> Vec<Arg> {
     ]
 }
 
-pub const LAUNCH: Operation = Operation::new(
+pub const LAUNCH: Binding = Binding::new(
     "launch",
     "Launch Claude with composable session controls",
     "claude --help · --settings and --bg",
@@ -114,7 +114,7 @@ macro_rules! control {
         )
     };
     ($id:literal,$name:literal,$effect:literal,$source:expr,$test:literal,$scope:literal) => {
-        Operation::new(
+        Binding::new(
             $id,
             $effect,
             $source,
@@ -124,7 +124,7 @@ macro_rules! control {
         .parameter("cli launch", $name)
     };
 }
-pub const CONTROLS: &[Operation] = &[
+pub const CONTROLS: &[Binding] = &[
     control!(
         "cli.prompt",
         "prompt",
@@ -207,12 +207,14 @@ pub const CONTROLS: &[Operation] = &[
         "tests/claude_config.py",
         "JSON settings file in print mode with local Messages endpoint"
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "cli",
         "cli.continue",
         "Resume the most recent conversation",
         "claude --help · --continue",
     ),
-    Operation::discovered(
+    Binding::discovered(
+        "cli",
         "cli.from-pr",
         "Resume by pull request",
         "claude --help · --from-pr",
@@ -751,123 +753,123 @@ fn launch(args: &[String]) -> Result<Command> {
 }
 
 #[rustfmt::skip]
-pub const INVENTORY:&[Operation]=&[
-    Operation::discovered(
+pub const INVENTORY:&[Binding]=&[
+    Binding::discovered("cli",
         "cli.teleport",
         "Resume a teleport session locally",
         "claude --help · --teleport · /teleport /tp",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.cloud.create",
         "Start a cloud session from a description and optional environment",
         "claude --help · --cloud --environment",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.cloud.attach",
         "Attach to a cloud session by ID or URL",
         "claude --help · --cloud",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.desktop",
         "Open the session in Claude Desktop",
         "claude --help · --desktop · /desktop /app",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.worktree",
         "Create a Git worktree for a session, optionally with tmux",
         "claude --help · --worktree --tmux",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.agent",
         "Select the primary session agent",
         "claude --help · --agent",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.agent.define",
         "Supply custom agent definitions at launch",
         "claude --help · --agents",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.fallback-model",
         "Set fallback models for print mode",
         "claude --help · --fallback-model",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.system-prompt.snapshot",
         "Control recording of the session system prompt",
         "claude --help · --system-prompt-snapshot",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.system-prompt.dynamic",
         "Move dynamic instructions into the first user message",
         "claude --help · --exclude-dynamic-system-prompt-sections",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.autocompact",
         "Select an automatic or explicit compaction window",
         "claude --help · --autocompact",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.permission-prompts",
         "Choose who answers permission prompts in print mode",
         "claude --help · --permission-prompts",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.add-dir",
         "Grant access to additional directories at launch",
         "claude --help · --add-dir",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.tools.allow",
         "Supply tool allow rules",
         "claude --help · --allowedTools",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.brief",
         "Enable the SendUserMessage tool at launch",
         "claude --help · --brief",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.bare",
         "Start in minimal mode",
         "claude --help · --bare",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.safe-mode",
         "Start with customizations disabled subject to managed policy",
         "claude --help · --safe-mode",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.restricted",
         "Restrict code execution tools and settings sources",
         "claude --help · --restricted",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.disable-slash-commands",
         "Disable skills and commands",
         "claude --help · --disable-slash-commands",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.file",
         "Download specified files at startup",
         "claude --help · --file",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.chrome",
         "Control the Chrome integration at startup",
         "claude --help · --chrome --no-chrome",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.ide",
         "Connect to an IDE at startup",
         "claude --help · --ide",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.debug",
         "Enable diagnostic logging with optional filtering and file output",
         "claude --help · --debug --debug-file --verbose",
     ),
-    Operation::discovered(
+    Binding::discovered("cli",
         "cli.prompt-suggestions",
         "Configure predicted prompts after each turn",
         "claude --help · --prompt-suggestions",

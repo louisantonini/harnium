@@ -15,7 +15,7 @@
 //!   to server-initiated requests (such as approvals or user-input prompts) during preflight,
 //!   resume, observation, or unsubscribe, leaving them unanswered for other clients.
 
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::codex::capabilities::status::ThreadStatus;
 use crate::harnesses::codex::interfaces::daemon::{
     DaemonClient, Error as DaemonError, Notification,
@@ -127,7 +127,7 @@ fn stream_arguments() -> Vec<Arg> {
     ]
 }
 
-pub const TURN_EVENTS: Operation = Operation::new(
+pub const TURN_EVENTS: Binding = Binding::new(
     "protocol.turn.events",
     "Observe bounded live turn and item notifications for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread",
     "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe + ServerNotification · app-server-protocol/src/protocol/common.rs#ServerNotification · app-server/src/request_processors/thread_lifecycle.rs#handle_pending_thread_resume_request",
@@ -151,7 +151,7 @@ pub const TURN_EVENTS: Operation = Operation::new(
     response: Response::Json(RESPONSE_SHAPE),
 });
 
-pub const TURN_EVENTS_STREAM: Operation = Operation::new(
+pub const TURN_EVENTS_STREAM: Binding = Binding::new(
     "protocol.turn.events.stream",
     "Stream live turn and item notifications as NDJSON for one specified active turn on an explicitly targeted local daemon socket until terminal completion without cold-loading or mutating the thread",
     "app-server thread/read + thread/turns/list + thread/resume(excludeTurns) + thread/unsubscribe + ServerNotification · app-server-protocol/src/protocol/common.rs#ServerNotification · app-server/src/request_processors/thread_lifecycle.rs#handle_pending_thread_resume_request",
@@ -175,7 +175,7 @@ pub const TURN_EVENTS_STREAM: Operation = Operation::new(
     response: Response::Stream(EVENT_SHAPE),
 });
 
-pub const OPERATIONS: &[Operation] = &[TURN_EVENTS, TURN_EVENTS_STREAM];
+pub const OPERATIONS: &[Binding] = &[TURN_EVENTS, TURN_EVENTS_STREAM];
 
 pub fn handles(selector: &str) -> bool {
     selector == SELECTOR || selector == STREAM_SELECTOR

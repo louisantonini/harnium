@@ -60,7 +60,8 @@ impl Implementation {
     }
 }
 
-pub struct Operation {
+pub struct Binding {
+    native_interface: Option<&'static str>,
     pub name: &'static str,
     pub usage: &'static str,
     pub source: &'static str,
@@ -70,7 +71,7 @@ pub struct Operation {
     pub parent: Option<&'static str>,
 }
 
-impl Operation {
+impl Binding {
     pub const fn new(
         name: &'static str,
         usage: &'static str,
@@ -79,11 +80,32 @@ impl Operation {
     ) -> Self {
         Self {
             implementation: Some(implementation),
-            ..Self::discovered(name, usage, source)
+            ..Self::entry(name, usage, source)
         }
     }
-    pub const fn discovered(name: &'static str, usage: &'static str, source: &'static str) -> Self {
+    pub const fn discovered(
+        namespace: &'static str,
+        name: &'static str,
+        usage: &'static str,
+        source: &'static str,
+    ) -> Self {
         Self {
+            native_interface: Some(namespace),
+            ..Self::entry(name, usage, source)
+        }
+    }
+
+    pub fn namespace(&self) -> &'static str {
+        match self.command() {
+            Some("capabilities") => "adapter",
+            Some(path) => path.split_once(' ').expect("missing interface prefix").0,
+            None => self.native_interface.expect("missing native interface"),
+        }
+    }
+
+    const fn entry(name: &'static str, usage: &'static str, source: &'static str) -> Self {
+        Self {
+            native_interface: None,
             name,
             usage,
             source,

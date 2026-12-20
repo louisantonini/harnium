@@ -1,4 +1,4 @@
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
@@ -32,7 +32,7 @@ const STEER_ROUTES: &Implementation = &Implementation {
     "opt-in interactive TUI mid-turn steering without interrupt or restart on a private inspector socket",
 );
 
-pub const STEER: Operation = Operation::new(
+pub const STEER: Binding = Binding::new(
     "turn.steer",
     "Submit plain text for the next model step of an active local turn with an empty draft. Confirms admission only (experimental)",
     "Claude TUI · turn._host.onSubmit(wait: false) and messageQueue",
@@ -52,9 +52,9 @@ pub const STEER: Operation = Operation::new(
     response: Response::Json(RESPONSE_SHAPE),
 });
 
-pub const OPERATIONS: &[Operation] = &[STEER];
+pub const OPERATIONS: &[Binding] = &[STEER];
 
-pub fn handles(op: &Operation) -> bool {
+pub fn handles(op: &Binding) -> bool {
     op.name == STEER.name
 }
 
@@ -87,7 +87,7 @@ fn checked(value: Value) -> Result<Value> {
 
 pub fn execute(
     conn: &mut Inspector,
-    op: &Operation,
+    op: &Binding,
     script: &str,
     options: &ArgMatches,
 ) -> Result<Output> {

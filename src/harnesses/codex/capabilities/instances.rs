@@ -5,7 +5,7 @@
 //! metadata (never raw command lines, prompts, credentials, or environment variables) and
 //! distinguishes attachability by verifying local App Server Unix control sockets read-only.
 
-use crate::core::{Implementation, Operation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
 use crate::harnesses::codex::TARGET;
 use crate::harnesses::codex::interfaces::daemon::{
     Config as DaemonConfig, DaemonClient, Error as DaemonError, ServerRequestPolicy,
@@ -94,7 +94,7 @@ fn arguments() -> Vec<Arg> {
     ]
 }
 
-pub const LIST: Operation = Operation::new(
+pub const LIST: Binding = Binding::new(
     "instance.process.list",
     "List running same-user Codex CLI and daemon process instances matching explicit selectors",
     "local same-user lsof/ps process inspection + App Server daemon control socket handshake · cli/src/main.rs#MultitoolCli · app-server-transport/src/transport/mod.rs#app_server_control_socket_path",
@@ -113,7 +113,7 @@ pub const LIST: Operation = Operation::new(
 )
 .bind(Contract::read("process instance list", arguments, RESPONSE_SHAPE));
 
-pub const OPERATIONS: &[Operation] = &[LIST];
+pub const OPERATIONS: &[Binding] = &[LIST];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ProcessKind {
