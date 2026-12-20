@@ -1,6 +1,6 @@
 """Scoped Codex bounded subagent activity observation verification over an owned temporary isolated daemon."""
 
-MEMBERS = ['subagents.protocol.observe-activity']
+MEMBERS = ['subagents.protocol.observe-activity', 'protocol.turn.status', 'protocol.turn.start', 'session.thread.read']
 
 import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -36,7 +36,7 @@ def run_cli(args, *, env, cwd, timeout=20):
     )
 
 
-def spawn_agent_response(call_id, task_name, message, response_id):
+def collaboration_response(name, arguments, call_id, response_id):
     return [
         fx_mod.ev_response_created(response_id),
         {
@@ -45,14 +45,8 @@ def spawn_agent_response(call_id, task_name, message, response_id):
                 "type": "function_call",
                 "call_id": call_id,
                 "namespace": "collaboration",
-                "name": "spawn_agent",
-                "arguments": json.dumps(
-                    {
-                        "task_name": task_name,
-                        "message": message,
-                        "fork_turns": "none",
-                    }
-                ),
+                "name": name,
+                "arguments": json.dumps(arguments),
             },
         },
         fx_mod.ev_completed(response_id),
@@ -109,23 +103,31 @@ class GatedResponsesServer:
 
                 hold = None
                 if "worker ping" in body_str and "spawn a worker" not in body_str:
+                    again = "worker followup" in body_str
+                    if not again:
+                        hold = worker_gate
                     events = fx_mod.text_response(
-                        "worker-finished",
-                        response_id="resp_worker",
-                        item_id="msg_worker",
+                        "second reply" if again else "worker-finished",
+                        response_id="resp_second" if again else "resp_worker",
+                        item_id="msg_second" if again else "msg_worker",
                     )
                 else:
                     with server._lock:
                         server._parent_step += 1
                         step = server._parent_step
                     if step == 1:
-                        events = spawn_agent_response(
-                            "call_spawn_1",
-                            "worker_a",
-                            "worker ping",
-                            "resp_parent_1",
+                        events = collaboration_response(
+                            "spawn_agent",
+                            {"task_name": "worker_a", "message": "worker ping", "fork_turns": "none"},
+                            "call_spawn_1", "resp_parent_1",
                         )
                         hold = server._turn_gate
+                    elif "continue the worker" in body_str and "call_continue" not in captured.function_call_outputs():
+                        events = collaboration_response(
+                            "followup_task",
+                            {"target": "/root/worker_a", "message": "worker followup"},
+                            "call_continue", "resp_continue",
+                        )
                     else:
                         events = fx_mod.text_response(
                             "parent-finished",
@@ -322,6 +324,7 @@ class LocalDaemonWs:
         self._sock.close()
 
 
+worker_gate = threading.Event()
 turn_gate = threading.Event()
 
 with GatedResponsesServer(turn_gate) as server, tempfile.TemporaryDirectory(prefix="harnctl-cxsact-") as tmp:
@@ -559,6 +562,64 @@ trust_level = "trusted"
             assert idle_payload["truncated"] is False, idle_payload
             assert idle_payload["subscription"]["unsubscribed"] is True, idle_payload
 
+            child = started_items[0]["agent_thread_id"]
+
+            def status(tid):
+                run = run_cli(
+                    ["codex", f"--trace={trace_file}", "app-server", "turn", "status",
+                     "--socket", str(sock_path), "--thread", tid],
+                    env=env, cwd=proj,
+                )
+                assert run.returncode == 0, run.stderr
+                return json.loads(run.stdout)["result"]
+
+            def completed(tid, previous=None):
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline:
+                    current = status(tid)
+                    latest = current["latest_turn"]
+                    if (current["thread_status"] == "idle" and latest and
+                            latest["status"] == "completed" and latest["id"] != previous):
+                        return latest["id"]
+                    time.sleep(0.1)
+                raise AssertionError(current)
+
+            # The parent can finish while a worker is still running.
+            assert completed(thread_id) == turn_id
+            running = status(child)
+            assert running["parent_thread_id"] == thread_id, running
+            assert running["thread_status"] == "active", running
+            assert running["can_accept_direct_input"] is False, running
+            child_turn = running["active_turn"]["id"]
+            driver.close()
+            driver = LocalDaemonWs(sock_path)
+            assert status(child)["active_turn"]["id"] == child_turn
+            worker_gate.set()
+            assert completed(child) == child_turn
+
+            # V2 rejects direct input. Continue through the parent after the initiating client leaves.
+            assert status(child)["can_accept_direct_input"] is False
+            denied = run_cli(
+                ["codex", "app-server", "turn", "start", "--socket", str(sock_path),
+                 "--thread", child, "forbidden-direct-prompt"],
+                env=env, cwd=proj,
+            )
+            assert denied.returncode != 0 and not denied.stdout
+            assert "direct app-server input is not allowed" in denied.stderr, denied.stderr
+            followup = run_cli(
+                ["codex", f"--trace={trace_file}", "app-server", "turn", "start",
+                 "--socket", str(sock_path), "--thread", thread_id, "continue the worker"],
+                env=env, cwd=proj,
+            )
+            assert followup.returncode == 0, followup.stderr
+            assert completed(thread_id, turn_id) == json.loads(followup.stdout)["result"]["turn_id"]
+            next_child_turn = completed(child, child_turn)
+            assert status(child)["parent_thread_id"] == thread_id
+            inputs = [json.dumps(r.body["input"]) for r in server.requests]
+            assert not any("forbidden-direct-prompt" in body for body in inputs)
+            assert any("worker followup" in body and "worker-finished" in body
+                       and "worker ping" in body and "spawn a worker" not in body for body in inputs)
+
             # 6. Unknown/unloaded thread must fail closed and never mutate loaded threads.
             before_loaded = driver.call("thread/loaded/list", {})["data"]
             unknown_res = run_cli(
@@ -581,6 +642,7 @@ trust_level = "trusted"
             after_loaded = driver.call("thread/loaded/list", {})["data"]
             assert after_loaded == before_loaded, (before_loaded, after_loaded)
         finally:
+            worker_gate.set()
             turn_gate.set()
             driver.close()
     finally:
@@ -592,6 +654,21 @@ trust_level = "trusted"
             except subprocess.TimeoutExpired:
                 daemon_proc.kill()
                 daemon_proc.wait(timeout=5)
+
+    # After daemon shutdown, a fresh stdio reader can recover both child turns.
+    persisted = run_cli(
+        ["codex", f"--trace={trace_file}", "app-server", "session", "read",
+         "--project", str(proj), child, "--include-turns"],
+        env=env, cwd=proj,
+    )
+    assert persisted.returncode == 0, persisted.stderr
+    saved = json.loads(persisted.stdout)["result"]["thread"]
+    assert saved["id"] == child and saved["parentThreadId"] == thread_id
+    assert [(t["id"], t["status"]) for t in saved["turns"]] == [
+        (child_turn, "completed"), (next_child_turn, "completed"),
+    ]
+    assert "worker-finished" in json.dumps(saved["turns"][0])
+    assert "second reply" in json.dumps(saved["turns"][1])
 
     assert not server.unexpected, f"unexpected HTTP requests: {server.unexpected}"
     assert trace_file.is_file(), "trace file was not created"

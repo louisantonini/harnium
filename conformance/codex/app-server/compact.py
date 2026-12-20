@@ -453,7 +453,13 @@ trust_level = "trusted"
     try:
         driver = LocalDaemonWs(sock_path)
         try:
-            thread_id = driver.call("thread/start", {"cwd": str(proj), "model": fx_mod.DEFAULT_MODEL})["thread"]["id"]
+            initial = driver.call("thread/start", {
+                "cwd": str(proj), "model": "gpt-5.3-codex", "approvalPolicy": "on-request",
+                "sandbox": "read-only", "config": {"model_reasoning_effort": "low"},
+            })
+            assert initial["model"] == "gpt-5.3-codex" and initial["reasoningEffort"] == "low"
+            assert initial["approvalPolicy"] == "on-request" and initial["sandbox"]["type"] == "readOnly"
+            thread_id = initial["thread"]["id"]
             assert thread_id
 
             # Unknown thread ID is rejected before thread/compact/start.
@@ -624,6 +630,24 @@ trust_level = "trusted"
         loaded_ids = json.loads(loaded_check.stdout)["result"]["threads"]
         assert thread_id not in loaded_ids, loaded_ids
         assert len(server.requests) == 3, len(server.requests)
+
+        # Verify the summary reaches the next model request across a daemon restart.
+        resumed = LocalDaemonWs(sock_path2)
+        try:
+            state = resumed.call("thread/resume", {"threadId": thread_id})
+            assert state["thread"]["id"] == thread_id
+            for key in ("model", "reasoningEffort", "approvalPolicy", "sandbox", "cwd"):
+                assert state[key] == initial[key], (key, initial[key], state[key])
+            followup = resumed.call("turn/start", {
+                "threadId": thread_id,
+                "input": [{"type": "text", "text": "after-compact-cedar", "text_elements": []}],
+            })["turn"]["id"]
+            assert resumed.wait_for_turn_event("turn/completed", thread_id, followup) == "completed"
+            continuation = json.dumps(server.requests[-1].body["input"])
+            assert "after-compact-cedar" in continuation
+            assert "MANUAL_COMPACT_SUMMARY_0179" in continuation, continuation[-500:]
+        finally:
+            resumed.close()
     finally:
         stop_daemon(daemon_proc2)
 

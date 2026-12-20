@@ -504,6 +504,17 @@ trust_level = "trusted"
                 )
                 assert sr2["params"]["threadId"] == thread_id
 
+                # Disconnect the initiating client with the file approval still pending.
+                driver.close()
+                status = run_cli(
+                    ["codex", "app-server", "turn", "status", "--socket", str(sock_path), "--thread", thread_id],
+                    env=env, cwd=proj,
+                )
+                assert status.returncode == 0, status.stderr
+                active = json.loads(status.stdout)["result"]
+                assert active["active_turn"]["id"] == turn2_id
+                assert "waitingOnApproval" in active["active_flags"]
+
                 pend2 = run_cli(
                     [
                         "codex",
@@ -526,6 +537,10 @@ trust_level = "trusted"
                 req2_id = reqs2[0]["request_id"]
                 req2_sha = reqs2[0]["payload_sha256"]
                 assert req2_id == sr2["id"]
+
+                # Reconnect an observer to verify that the same turn ends after the decision.
+                driver = LocalDaemonWs(sock_path)
+                driver.call("thread/resume", {"threadId": thread_id, "excludeTurns": True})
 
                 # Kind mismatch: approval command MUST reject a file_change request.
                 wrong_kind = run_cli(
