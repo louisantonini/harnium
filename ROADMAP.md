@@ -25,7 +25,6 @@ Aim for complete coverage of every independently accessible native harness inter
 - Observe every lifecycle event and expose every supported response.
 - Verify every native binding through [conformance checks](conformance).
 - Test every [derived binding](tests/bindings) and verify [cleanup](cleanup) for every binding.
-- [ ] (High priority) Enable valid harness-native interactions with subagents and child sessions, respecting native ownership, lifecycle and input restrictions.
 
 ## Boundaries
 
