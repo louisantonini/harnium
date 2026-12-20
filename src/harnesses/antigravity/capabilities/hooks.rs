@@ -20,7 +20,7 @@ fn args() -> Vec<clap::Arg> {
         option("matcher", "REGEX")
             .help("Tool name matcher shared by pre and post tool handlers (default *)"),
     ];
-    for op in INVENTORY {
+    for op in BINDINGS {
         if let Some(input) = op.parameter {
             args.push(option(input, "EXECUTABLE").help(op.usage));
         }
@@ -28,7 +28,7 @@ fn args() -> Vec<clap::Arg> {
     args
 }
 
-pub const INVENTORY: &[Binding] = &[
+pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "hooks.register.config",
         "Create .agents/hooks.json in an explicit workspace only if absent",
@@ -97,7 +97,7 @@ fn create(m: &clap::ArgMatches) -> Result<Output> {
     }
     let mut handlers = json!({});
     let mut names = vec![];
-    for op in INVENTORY {
+    for op in BINDINGS {
         let Some(input) = op.parameter else { continue };
         let Some(raw) = m.get_one::<String>(input) else {
             continue;

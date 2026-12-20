@@ -46,7 +46,7 @@ pub const STEER: Binding = Binding::new(
     response: Response::Json(RESPONSE_SHAPE),
 });
 
-pub const OPERATIONS: &[Binding] = &[STEER];
+pub const BINDINGS: &[Binding] = &[STEER];
 
 pub fn handles(op: &Binding) -> bool {
     op.name == STEER.name

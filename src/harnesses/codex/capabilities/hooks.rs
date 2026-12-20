@@ -74,7 +74,7 @@ fn user_prompt_submit_args() -> Vec<Arg> {
     hook_registration_args(false)
 }
 
-pub const INVENTORY: &[Binding] = &[
+pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "hooks.session_start.inject_context",
         "Register and confirm a SessionStart command hook that injects additionalContext into model input via disposable stdio App Server.",
@@ -758,7 +758,7 @@ mod tests {
     use super::*;
 
     fn parse_session_start(argv: &[&str]) -> Result<RegistrationSpec> {
-        let op = INVENTORY
+        let op = BINDINGS
             .iter()
             .find(|o| o.name == "hooks.session_start.inject_context")
             .unwrap();
@@ -769,7 +769,7 @@ mod tests {
     }
 
     fn parse_user_prompt_submit(argv: &[&str]) -> Result<RegistrationSpec> {
-        let op = INVENTORY
+        let op = BINDINGS
             .iter()
             .find(|o| o.name == "hooks.user_prompt_submit.inject_context")
             .unwrap();

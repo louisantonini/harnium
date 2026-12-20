@@ -31,7 +31,7 @@ fn list_args() -> Vec<Arg> {
     vec![option("project", "DIR")]
 }
 
-pub const INVENTORY: &[Binding] = &[Binding::new(
+pub const BINDINGS: &[Binding] = &[Binding::new(
     "protocol.collaboration_mode.list",
     "List available collaboration mode presets via disposable stdio App Server (experimentalApi)",
     "client->server collaborationMode/list (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::CollaborationModeList",
@@ -205,7 +205,7 @@ mod tests {
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     fn parse_matches(argv: &[&str]) -> ArgMatches {
-        let contract = INVENTORY[0]
+        let contract = BINDINGS[0]
             .contract
             .expect("collaboration-mode list contract");
         contract

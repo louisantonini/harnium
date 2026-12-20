@@ -57,7 +57,7 @@ fn activity_args() -> Vec<Arg> {
     args
 }
 
-pub const INVENTORY: &[Binding] = &[
+pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "subagents.list",
         "List direct children recorded by a parent, including idle agents",

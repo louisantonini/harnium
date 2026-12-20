@@ -87,7 +87,7 @@ pub const THREAD_TOKEN_USAGE_UPDATED: Binding = Binding::new(
     response: Response::Json(RESPONSE_SHAPE),
 });
 
-pub const OPERATIONS: &[Binding] = &[THREAD_TOKEN_USAGE_UPDATED];
+pub const BINDINGS: &[Binding] = &[THREAD_TOKEN_USAGE_UPDATED];
 
 pub fn handles(selector: &str) -> bool {
     selector == SELECTOR

@@ -43,7 +43,7 @@ fn list_args() -> Vec<Arg> {
     ]
 }
 
-pub const INVENTORY: &[Binding] = &[Binding::new(
+pub const BINDINGS: &[Binding] = &[Binding::new(
     "protocol.skills.list",
     "List discovered skills for an explicit project directory",
     "client->server skills/list · app-server-protocol/src/protocol/common.rs#ClientRequest::SkillsList",
@@ -207,7 +207,7 @@ mod tests {
     }
 
     fn list_parser() -> clap::Command {
-        INVENTORY[0].contract.unwrap().parser()
+        BINDINGS[0].contract.unwrap().parser()
     }
 
     fn mock_server(script: &str) -> Command {

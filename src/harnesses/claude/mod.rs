@@ -1,6 +1,6 @@
 mod interfaces;
 mod capabilities;
-mod coverage;
+mod discovery;
 use crate::core::{Binding, Implementation, Output, Result, Target};
 use capabilities::{launch, session};
 use interfaces::{inspector, native::capture as native};
@@ -10,7 +10,7 @@ const TARGET: &str = "2.1.332";
 pub const HELP: &str = launch::HELP;
 
 pub const GROUPS: &[(&str, &[Binding])] = &[
-    ("adapter", &[coverage::CAPABILITIES]),
+    ("adapter", &[discovery::CAPABILITIES]),
     (
         "session",
         &[
@@ -24,18 +24,18 @@ pub const GROUPS: &[(&str, &[Binding])] = &[
     ),
     ("launch", &[launch::LAUNCH]),
     ("launch", launch::CONTROLS),
-    ("launch", capabilities::print::OPERATIONS),
-    ("conversation", capabilities::conversation::OPERATIONS),
-    ("conversation", capabilities::approval::OPERATIONS),
-    ("conversation", capabilities::steer::OPERATIONS),
-    ("plugins", capabilities::plugins::OPERATIONS),
-    ("settings", capabilities::settings::OPERATIONS),
-    ("mcp", capabilities::mcp::OPERATIONS),
-    ("session", capabilities::session::OPERATIONS),
-    ("administration", capabilities::administration::OPERATIONS),
+    ("launch", capabilities::print::BINDINGS),
+    ("conversation", capabilities::conversation::BINDINGS),
+    ("conversation", capabilities::approval::BINDINGS),
+    ("conversation", capabilities::steer::BINDINGS),
+    ("plugins", capabilities::plugins::BINDINGS),
+    ("settings", capabilities::settings::BINDINGS),
+    ("mcp", capabilities::mcp::BINDINGS),
+    ("session", capabilities::session::BINDINGS),
+    ("administration", capabilities::administration::BINDINGS),
 ];
 
-pub fn operations() -> impl Iterator<Item = &'static Binding> {
+pub fn bindings() -> impl Iterator<Item = &'static Binding> {
     GROUPS.iter().flat_map(|(_, ops)| ops.iter())
 }
 
@@ -178,7 +178,7 @@ pub fn execute(
                 .ok_or("missing session")?,
         ),
         Target::Library(handle) => handle(matches.ok_or("missing SDK options")?),
-        Target::Global(handle) if op.name == coverage::CAPABILITIES.name => handle(target_args),
+        Target::Global(handle) if op.name == discovery::CAPABILITIES.name => handle(target_args),
         Target::Global(handle) => handle(args),
         Target::Socket(selector) => {
             let mut connection = connection.ok_or("missing inspector")?;

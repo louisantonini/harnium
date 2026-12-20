@@ -1,5 +1,5 @@
 use super::{GROUPS, NAME, TARGET, installed};
-use crate::core::inventory;
+use crate::core::discovery;
 use crate::core::{
     Binding, Implementation, Output, Target,
     contract::{Contract, Shape},
@@ -15,7 +15,7 @@ pub const CAPABILITIES: Binding = Binding::new(
 .bind(Contract::read("capabilities", Vec::new, Shape::Object(&[])));
 
 fn report(version: &str) -> Value {
-    let mut result = inventory::report(NAME, version, TARGET, GROUPS, |op, route| {
+    let mut result = discovery::report(NAME, version, TARGET, GROUPS, |op, route| {
         let kind = match route.id {
             "acp" => "acp_stdio",
             "terminal-process" => "process",
@@ -37,7 +37,7 @@ fn report(version: &str) -> Value {
             Some(false) => Some("unsupported revision"),
             _ => None,
         };
-        inventory::Access {
+        discovery::Access {
             kind,
             available,
             reason,
@@ -45,14 +45,14 @@ fn report(version: &str) -> Value {
     });
     result["limits"] = json!([
         super::HELP,
-        "Authenticated operations require an existing login. Native launch reports handoff only."
+        "Authenticated bindings require an existing login. Native launch reports handoff only."
     ]);
     result
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::operations;
+    use super::super::bindings;
     use super::*;
 
     #[test]
@@ -75,7 +75,7 @@ mod tests {
         for group in ["interactive", "config", "cli"] {
             assert!(r["groups"].get(group).is_none(), "unexpected empty/discovery group {group}");
         }
-        assert_eq!(operations().count(), reference.len());
+        assert_eq!(bindings().count(), reference.len());
 
         for (name, entry) in reference {
             assert_eq!(entry["implemented"], true, "unimplemented entry {name}");

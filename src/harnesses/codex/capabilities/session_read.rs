@@ -79,7 +79,7 @@ fn read_args() -> Vec<Arg> {
     ]
 }
 
-pub const INVENTORY: &[Binding] = &[
+pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.thread.list",
         "List persisted threads for an explicit project with optional filtering, sorting, and cursor pagination",
@@ -369,7 +369,7 @@ mod tests {
     }
 
     fn list_parser() -> clap::Command {
-        INVENTORY
+        BINDINGS
             .iter()
             .find(|op| op.name == "session.thread.list")
             .unwrap()
@@ -379,7 +379,7 @@ mod tests {
     }
 
     fn read_parser() -> clap::Command {
-        INVENTORY
+        BINDINGS
             .iter()
             .find(|op| op.name == "session.thread.read")
             .unwrap()

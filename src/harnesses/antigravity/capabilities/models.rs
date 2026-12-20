@@ -4,7 +4,7 @@ use crate::core::{
 };
 use std::process::Command;
 
-pub const INVENTORY: &[Binding] = &[Binding::new(
+pub const BINDINGS: &[Binding] = &[Binding::new(
     "models.list",
     "List available models",
     "agy 1.5.31 · agy models",
@@ -59,7 +59,7 @@ mod tests {
 
     #[test]
     fn operation_contract_is_readonly_native_handoff() {
-        let op = &INVENTORY[0];
+        let op = &BINDINGS[0];
         assert_eq!(op.name, "models.list");
         assert_eq!(op.implementation.id, "cli");
         assert!(!op.implementation.custom);

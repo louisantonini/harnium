@@ -24,7 +24,7 @@ fn conversations_list_args() -> Vec<Arg> {
     ]
 }
 
-pub const INVENTORY: &[Binding] = &[
+pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.conversations.list",
         "List account-wide saved conversations via native CLI (read-only; unlike project-scoped ACP session list)",

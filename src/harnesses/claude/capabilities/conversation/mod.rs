@@ -40,7 +40,7 @@ macro_rules! live {
     };
 }
 
-pub const OPERATIONS: &[Binding] = &[
+pub const BINDINGS: &[Binding] = &[
     live!(
         "draft",
         "Read the focused composer's text and cursor offset",

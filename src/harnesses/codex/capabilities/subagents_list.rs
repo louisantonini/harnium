@@ -508,7 +508,7 @@ mod tests {
     }
 
     fn parser() -> clap::Command {
-        super::super::INVENTORY
+        super::super::BINDINGS
             .iter()
             .find(|op| op.name == "subagents.protocol.list")
             .unwrap()

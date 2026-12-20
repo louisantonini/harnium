@@ -1,6 +1,6 @@
 use super::{Access, GROUPS, NAME, TARGET};
 use crate::core::contract::*;
-use crate::core::inventory;
+use crate::core::discovery;
 use crate::core::{Binding, Implementation, Output, Target};
 use serde_json::{Value, json};
 
@@ -16,7 +16,7 @@ pub const CAPABILITIES: Binding = Binding::new(
 .bind(Contract::read("capabilities", Vec::new, Shape::Object(&[])));
 
 pub(crate) fn report(installed: &str) -> Value {
-    let mut result = inventory::report(NAME, installed, TARGET, GROUPS, |_, route| {
+    let mut result = discovery::report(NAME, installed, TARGET, GROUPS, |_, route| {
         let (eligible, reason) = Access {
             installed: Some(installed),
             socket: None,
@@ -29,7 +29,7 @@ pub(crate) fn report(installed: &str) -> Value {
             Target::Session { .. } => "listed_instance",
             Target::Socket(_) => "app_server",
         };
-        inventory::Access {
+        discovery::Access {
             kind: target,
             available: eligible,
             reason,
@@ -87,7 +87,7 @@ mod tests {
             assert_eq!(r["version_match"], version == TARGET);
             assert_eq!(r["harness"], "codex");
             assert_no_evidence_fields(&r);
-            for binding in super::super::operations() {
+            for binding in super::super::bindings() {
                 let name = binding.name;
                 let entry = &r["reference"][name];
                 let path = binding.command().unwrap();
@@ -161,7 +161,7 @@ mod tests {
                 op.name
             );
         }
-        for op in super::super::operations() {
+        for op in super::super::bindings() {
             if let Some(param) = op.parameter {
                 let parent = op.parent.expect("parameter missing parent");
                 let contract = contracts_by_path

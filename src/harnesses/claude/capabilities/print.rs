@@ -112,7 +112,7 @@ pub const PRINT_STREAM: Binding = Binding::new(
     response: Response::Stream(STREAM_EVENT_SHAPE),
 });
 
-pub const OPERATIONS: &[Binding] = &[PRINT, PRINT_STREAM];
+pub const BINDINGS: &[Binding] = &[PRINT, PRINT_STREAM];
 
 fn parse_for(op: &Binding, args: &[String]) -> Result<clap::ArgMatches> {
     let contract = op.contract.ok_or("missing print contract")?;

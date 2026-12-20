@@ -67,7 +67,7 @@ pub const PERMISSIONS: Binding = Binding::new(
     response: Response::Json(RESPONSE_SHAPE),
 });
 
-pub const OPERATIONS: &[Binding] = &[PERMISSIONS];
+pub const BINDINGS: &[Binding] = &[PERMISSIONS];
 
 pub fn handles(selector: &str) -> bool {
     selector == SELECTOR

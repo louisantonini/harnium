@@ -176,7 +176,7 @@ fn sdk_inputs() -> Vec<clap::Arg> {
 }
 
 #[rustfmt::skip]
-pub const OPERATIONS: &[Binding] = &[
+pub const BINDINGS: &[Binding] = &[
     super::agents::OPERATION,
     Binding::new("sessions.list","List persisted sessions for one project with optional pagination and SDK filters","@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#listSessions",SDK_LIST)
         .bind(Contract::read("sdk listSessions",||{let mut args=sdk_inputs();args.extend([option("limit","COUNT"),option("offset","COUNT"),flag("include-worktrees"),flag("exclude-programmatic")]);args},Shape::Array(&SESSION_INFO))),

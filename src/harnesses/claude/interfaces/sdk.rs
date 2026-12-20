@@ -191,10 +191,10 @@ pub fn subagent_messages(args: &clap::ArgMatches) -> Result<Output> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::harnesses::claude::capabilities::session::OPERATIONS;
+    use crate::harnesses::claude::capabilities::session::BINDINGS;
 
     fn list_parser() -> clap::Command {
-        OPERATIONS
+        BINDINGS
             .iter()
             .find(|op| op.name == "sessions.list")
             .expect("sessions.list operation")

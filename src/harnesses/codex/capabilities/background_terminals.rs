@@ -72,7 +72,7 @@ pub const BACKGROUND_TERMINALS_LIST: Binding = Binding::new(
     RESPONSE_SHAPE,
 ));
 
-pub const OPERATIONS: &[Binding] = &[BACKGROUND_TERMINALS_LIST];
+pub const BINDINGS: &[Binding] = &[BACKGROUND_TERMINALS_LIST];
 
 pub fn handles(selector: &str) -> bool {
     selector == SELECTOR

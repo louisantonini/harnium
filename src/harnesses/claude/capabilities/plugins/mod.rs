@@ -8,7 +8,7 @@ mod tag;
 mod validate;
 use crate::core::Binding;
 
-pub const OPERATIONS: &[Binding] = &[
+pub const BINDINGS: &[Binding] = &[
     configure::OPERATION,
     details::OPERATION,
     list::OPERATION,

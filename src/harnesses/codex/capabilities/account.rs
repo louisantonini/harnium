@@ -51,7 +51,7 @@ const APP_SERVER_READ: &Implementation = &Implementation {
     target: Target::Library(read),
 };
 
-pub const INVENTORY: &[Binding] = &[Binding::new(
+pub const BINDINGS: &[Binding] = &[Binding::new(
     "protocol.account.read",
     "Read sanitised account and authentication status without tokens, emails, or identifying fields (refreshToken=false) via disposable stdio App Server",
     "client->server account/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccount",

@@ -69,7 +69,7 @@ pub const TURN_START: Binding = Binding::new(
     response: Response::Json(RESPONSE_SHAPE),
 });
 
-pub const OPERATIONS: &[Binding] = &[TURN_START];
+pub const BINDINGS: &[Binding] = &[TURN_START];
 
 pub fn handles(selector: &str) -> bool {
     selector == SELECTOR

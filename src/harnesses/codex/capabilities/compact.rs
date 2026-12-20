@@ -63,7 +63,7 @@ pub const COMPACT_START: Binding = Binding::new(
     response: Response::Json(RESPONSE_SHAPE),
 });
 
-pub const OPERATIONS: &[Binding] = &[COMPACT_START];
+pub const BINDINGS: &[Binding] = &[COMPACT_START];
 
 pub fn handles(selector: &str) -> bool {
     selector == SELECTOR

@@ -44,7 +44,7 @@ pub const INTERRUPT: Binding = Binding::new(
     response: Response::Json(daemon::INTERRUPT_RESPONSE_SHAPE),
 });
 
-pub const INVENTORY: &[Binding] = &[STEER, INTERRUPT];
+pub const BINDINGS: &[Binding] = &[STEER, INTERRUPT];
 
 #[cfg(test)]
 mod tests {
@@ -52,7 +52,7 @@ mod tests {
 
     #[test]
     fn turn_inventory_binds_steer_and_interrupt_to_daemon_socket_contracts() {
-        let names: Vec<&str> = INVENTORY.iter().map(|op| op.name).collect();
+        let names: Vec<&str> = BINDINGS.iter().map(|op| op.name).collect();
         assert_eq!(
             names,
             vec!["protocol.turn.steer", "protocol.turn.interrupt"]
@@ -62,7 +62,7 @@ mod tests {
             INTERRUPT.contract.unwrap().path,
             "app-server turn interrupt"
         );
-        for op in INVENTORY {
+        for op in BINDINGS {
             assert!(op.parameter.is_none());
             assert_eq!(op.implementation.id, "daemon");
             assert!(matches!(op.implementation.target, Target::Socket(_)));

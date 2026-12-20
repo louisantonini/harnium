@@ -60,7 +60,7 @@ pub const LOADED_LIST: Binding = Binding::new(
 )
 .bind(Contract::read("app-server session loaded", arguments, RESPONSE_SHAPE));
 
-pub const OPERATIONS: &[Binding] = &[LOADED_LIST];
+pub const BINDINGS: &[Binding] = &[LOADED_LIST];
 
 pub fn parse_query(matches: &clap::ArgMatches) -> Result<(Option<&str>, Option<u32>)> {
     let cursor = matches.get_one::<String>("cursor").map(String::as_str);

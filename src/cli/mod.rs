@@ -15,7 +15,7 @@ struct Adapter {
     name: &'static str,
     summary: &'static str,
     help: &'static str,
-    operations: fn() -> Box<dyn Iterator<Item = &'static Binding>>,
+    bindings: fn() -> Box<dyn Iterator<Item = &'static Binding>>,
     execute: Execute,
 }
 
@@ -24,21 +24,21 @@ const ADAPTERS: &[Adapter] = &[
         name: claude::NAME,
         summary: "Claude Code adapter",
         help: claude::HELP,
-        operations: || Box::new(claude::operations()),
+        bindings: || Box::new(claude::bindings()),
         execute: claude::execute,
     },
     Adapter {
         name: codex::NAME,
         summary: "Codex CLI adapter",
         help: codex::HELP,
-        operations: || Box::new(codex::operations()),
+        bindings: || Box::new(codex::bindings()),
         execute: codex::execute,
     },
     Adapter {
         name: antigravity::NAME,
         summary: "Antigravity CLI adapter",
         help: antigravity::HELP,
-        operations: || Box::new(antigravity::operations()),
+        bindings: || Box::new(antigravity::bindings()),
         execute: antigravity::execute,
     },
 ];
@@ -55,7 +55,7 @@ fn root_help() -> Result<()> {
 
 fn harness_help(adapter: &Adapter, prefix: &[String]) -> Result<()> {
     let mut found = false;
-    for op in (adapter.operations)() {
+    for op in (adapter.bindings)() {
         let Some(spec) = op.contract else { continue };
         if !spec
             .path
@@ -113,7 +113,7 @@ pub fn run() -> Result<()> {
     if rest.is_empty() || rest[0] == "--help" {
         return harness_help(adapter, &[]);
     }
-    let Some((op, spec)) = (adapter.operations)()
+    let Some((op, spec)) = (adapter.bindings)()
         .filter_map(|op| Some((op, op.contract?)))
         .filter(|(_, spec)| {
             rest.iter()
@@ -136,7 +136,7 @@ pub fn run() -> Result<()> {
             .split_once("  ")
             .map_or(op.usage, |(_, description)| description),
     );
-    for control in (adapter.operations)().filter(|item| item.parent == Some(spec.path)) {
+    for control in (adapter.bindings)().filter(|item| item.parent == Some(spec.path)) {
         parser = parser.mut_arg(control.parameter.unwrap(), |arg| arg.help(control.usage));
     }
     let matches = match parser
@@ -168,14 +168,14 @@ mod tests {
     fn every_callable_binding_has_a_unique_path_or_a_declared_input() {
         for adapter in ADAPTERS {
             let mut commands = BTreeMap::new();
-            for binding in (adapter.operations)() {
+            for binding in (adapter.bindings)() {
                 assert!(!binding.namespace().is_empty());
                 if let Some(contract) = binding.contract {
                     assert!(commands.insert(contract.path, contract).is_none());
                     assert!(binding.parent.is_none());
                 }
             }
-            for binding in (adapter.operations)() {
+            for binding in (adapter.bindings)() {
                 assert!(binding.command().is_some());
                 assert_eq!(binding.parent.is_some(), binding.parameter.is_some());
                 if let Some(parent) = binding.parent {

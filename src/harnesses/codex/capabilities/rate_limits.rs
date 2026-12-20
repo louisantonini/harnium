@@ -90,7 +90,7 @@ fn read_args() -> Vec<Arg> {
     ]
 }
 
-pub const INVENTORY: &[Binding] = &[Binding::new(
+pub const BINDINGS: &[Binding] = &[Binding::new(
     "protocol.account.rate_limits.read",
     "Read current account rate limit snapshots via disposable stdio App Server",
     "client->server account/rateLimits/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccountRateLimits",
@@ -395,7 +395,7 @@ mod tests {
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     fn parse_matches(argv: &[&str]) -> ArgMatches {
-        let contract = INVENTORY[0].contract.expect("account rate-limits contract");
+        let contract = BINDINGS[0].contract.expect("account rate-limits contract");
         contract
             .parser()
             .try_get_matches_from(

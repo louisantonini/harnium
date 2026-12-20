@@ -163,7 +163,7 @@ pub const TURN_EVENTS_STREAM: Binding = Binding::new(
     response: Response::Stream(EVENT_SHAPE),
 });
 
-pub const OPERATIONS: &[Binding] = &[TURN_EVENTS, TURN_EVENTS_STREAM];
+pub const BINDINGS: &[Binding] = &[TURN_EVENTS, TURN_EVENTS_STREAM];
 
 pub fn handles(selector: &str) -> bool {
     selector == SELECTOR || selector == STREAM_SELECTOR

@@ -61,7 +61,7 @@ pub const FILE_CHANGE: Binding = Binding::new(
     response: Response::Json(daemon::DECIDE_RESPONSE_SHAPE),
 });
 
-pub const INVENTORY: &[Binding] = &[PENDING, COMMAND, FILE_CHANGE];
+pub const BINDINGS: &[Binding] = &[PENDING, COMMAND, FILE_CHANGE];
 
 #[cfg(test)]
 mod tests {
@@ -69,7 +69,7 @@ mod tests {
 
     #[test]
     fn decisions_inventory_binds_pending_command_and_file_change_to_daemon_contracts() {
-        let names: Vec<&str> = INVENTORY.iter().map(|op| op.name).collect();
+        let names: Vec<&str> = BINDINGS.iter().map(|op| op.name).collect();
         assert_eq!(
             names,
             vec![
@@ -90,7 +90,7 @@ mod tests {
             FILE_CHANGE.contract.unwrap().path,
             "app-server approval file-change"
         );
-        for op in INVENTORY {
+        for op in BINDINGS {
             assert!(op.parameter.is_none());
             assert_eq!(op.implementation.id, "daemon");
             assert!(matches!(op.implementation.target, Target::Socket(_)));

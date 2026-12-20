@@ -13,7 +13,7 @@ const fn stdio(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
 const STREAM_SHAPE: Shape =
     Shape::Object(&[("event", Shape::String), ("session_id", Shape::String)]);
 
-pub const INVENTORY: &[Binding] = &[
+pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "acp.session.new",
         "Create an ACP session in a disposable connection. Empty sessions may not persist",
@@ -192,7 +192,7 @@ pub const INVENTORY: &[Binding] = &[
                 flag("include-context"),
                 option("cancel-grace-ms", "MS"),
             ]);
-            for op in INVENTORY {
+            for op in BINDINGS {
                 if let Some(name) = op.parameter
                     && op.parent == Some("acp turn start")
                 {
@@ -839,15 +839,15 @@ fn model(m: &ArgMatches) -> Result<Output> {
 
 #[cfg(test)]
 mod tests {
-    use super::INVENTORY;
+    use super::BINDINGS;
     use crate::core::contract::{Effect, Response};
 
     #[test]
     fn session_model_contract_is_typed_and_scoped() {
-        let op = INVENTORY
+        let op = BINDINGS
             .iter()
             .find(|op| op.name == "acp.session.model")
-            .expect("acp.session.model registered in INVENTORY");
+            .expect("acp.session.model registered in BINDINGS");
         assert_eq!(op.implementation.id, "acp");
         let spec = op.contract.expect("acp.session.model has contract");
         assert_eq!(spec.path, "acp session model");

@@ -4,7 +4,7 @@ use std::process::Command;
 
 const OUTPUT_FORMATS: [&str; 3] = ["text", "json", "stream-json"];
 
-pub const INVENTORY: &[Binding] = &[Binding::new(
+pub const BINDINGS: &[Binding] = &[Binding::new(
     "launch.print",
     "Run a single prompt non-interactively and print the response",
     "agy --help · --print, --output-format, --print-timeout",
@@ -132,7 +132,7 @@ mod tests {
     use super::*;
 
     fn parse(args: &[&str]) -> std::result::Result<ArgMatches, clap::Error> {
-        INVENTORY[0]
+        BINDINGS[0]
             .contract
             .expect("launch.print contract")
             .parser()
@@ -222,7 +222,7 @@ mod tests {
 
     #[test]
     fn contract_descriptor_has_no_raw_passthrough() {
-        let desc = INVENTORY[0]
+        let desc = BINDINGS[0]
             .contract
             .expect("launch.print contract")
             .describe();

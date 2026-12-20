@@ -74,7 +74,7 @@ pub const SWITCH_MODEL: Binding = Binding::new(
     response: Response::Json(RESPONSE_SHAPE),
 });
 
-pub const OPERATIONS: &[Binding] = &[SWITCH_MODEL];
+pub const BINDINGS: &[Binding] = &[SWITCH_MODEL];
 
 pub fn handles(selector: &str) -> bool {
     selector == SELECTOR

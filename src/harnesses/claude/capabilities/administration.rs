@@ -23,7 +23,7 @@ const AUTH_STATUS: Binding = Binding::new(
     AUTH_STATUS_SHAPE,
 ));
 
-pub const OPERATIONS: &[Binding] = &[AUTH_STATUS];
+pub const BINDINGS: &[Binding] = &[AUTH_STATUS];
 
 fn auth_status(args: &[String]) -> Result<Output> {
     if !args.is_empty() {

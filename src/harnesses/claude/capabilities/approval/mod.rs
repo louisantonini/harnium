@@ -69,7 +69,7 @@ pub const RESOLVE: Binding = Binding::new(
     ])),
 });
 
-pub const OPERATIONS: &[Binding] = &[INSPECT, RESOLVE];
+pub const BINDINGS: &[Binding] = &[INSPECT, RESOLVE];
 
 pub fn handles(op: &Binding) -> bool {
     op.name == INSPECT.name || op.name == RESOLVE.name

@@ -365,7 +365,7 @@ mod tests {
     use crate::harnesses::codex::capabilities::subagents;
 
     fn activity_op() -> &'static crate::core::Binding {
-        subagents::INVENTORY
+        subagents::BINDINGS
             .iter()
             .find(|op| op.name == "subagents.protocol.observe-activity")
             .expect("subagents.protocol.observe-activity registered")

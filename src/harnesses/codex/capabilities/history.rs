@@ -125,7 +125,7 @@ fn items_read_args() -> Vec<Arg> {
     ]
 }
 
-pub const INVENTORY: &[Binding] = &[
+pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.thread.turns.list",
         "Recover a paginated snapshot of persisted turns for an exact project and thread ID (deferImages/metadata require --experimental)",
@@ -789,7 +789,7 @@ mod tests {
     }
 
     fn parser_for(op_name: &str) -> clap::Command {
-        INVENTORY
+        BINDINGS
             .iter()
             .find(|op| op.name == op_name)
             .unwrap()

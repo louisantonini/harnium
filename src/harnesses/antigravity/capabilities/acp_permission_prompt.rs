@@ -61,7 +61,7 @@ const fn acp_stdio(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation
     }
 }
 
-pub const INVENTORY: &[Binding] = &[Binding::new(
+pub const BINDINGS: &[Binding] = &[Binding::new(
     "acp.permission.prompt",
     "Submit a caller-owned ACP prompt with one-time explicit stdin permission interaction",
     "agy acp · session/prompt · session/request_permission",

@@ -64,7 +64,7 @@ pub fn register_subagent_stop(args: &ArgMatches) -> Result<Output> {
 #[cfg(test)]
 mod tests {
     use super::super::{
-        DEFAULT_TIMEOUT_SEC, INVENTORY, RegistrationSpec, extract_user_config_snapshot,
+        DEFAULT_TIMEOUT_SEC, BINDINGS, RegistrationSpec, extract_user_config_snapshot,
         find_registered_hook, hook_state_key_path, parse_listed_hook,
     };
     use super::*;
@@ -106,16 +106,16 @@ mod tests {
         assert!(matches!(stop_contract.effect, Effect::Edit));
 
         assert!(
-            INVENTORY
+            BINDINGS
                 .iter()
                 .any(|op| op.name == SUBAGENT_START_OBSERVE.name)
         );
         assert!(
-            INVENTORY
+            BINDINGS
                 .iter()
                 .any(|op| op.name == SUBAGENT_STOP_OBSERVE.name)
         );
-        assert!(INVENTORY.iter().all(|op| op.contract.is_some()));
+        assert!(BINDINGS.iter().all(|op| op.contract.is_some()));
     }
 
     #[test]

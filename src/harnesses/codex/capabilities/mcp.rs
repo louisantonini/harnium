@@ -70,7 +70,7 @@ fn list_args() -> Vec<Arg> {
     ]
 }
 
-pub const INVENTORY: &[Binding] = &[Binding::new(
+pub const BINDINGS: &[Binding] = &[Binding::new(
     "protocol.mcp_server.status.list",
     "List sanitized status, auth state, tools, and resources of configured MCP servers via project-scoped disposable stdio App Server",
     "client->server mcpServerStatus/list · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerStatusList",
@@ -596,7 +596,7 @@ mod tests {
     }
 
     fn parser() -> clap::Command {
-        INVENTORY[0].contract.unwrap().parser()
+        BINDINGS[0].contract.unwrap().parser()
     }
 
     fn sample_status(name: &str) -> Value {

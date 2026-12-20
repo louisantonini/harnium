@@ -6,7 +6,7 @@ mod list;
 use crate::core::Binding;
 use crate::core::contract::{Contract, Effect, Response};
 
-pub const INVENTORY: &[Binding] = &[
+pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "subagents.protocol.list",
         "List subagent threads for an explicit project and parent thread over App Server JSON-RPC (direct children via parentThreadId, or full tree via --descendants / ancestorThreadId)",

@@ -1,5 +1,5 @@
 mod capabilities;
-mod coverage;
+mod discovery;
 mod interfaces;
 
 use crate::core::{Binding, Implementation, Output, Result, Target};
@@ -10,37 +10,37 @@ pub const TARGET: &str = "0.179.0";
 pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nUse cli launch for an interactive session or cli exec for a non-interactive request. Use process instance list to find local processes. Live control requires an explicit App Server socket. See capabilities for route requirements and availability.";
 
 pub const GROUPS: &[(&str, &[Binding])] = &[
-    ("adapter", &[coverage::CAPABILITIES]),
+    ("adapter", &[discovery::CAPABILITIES]),
     ("launch", &[capabilities::launch::LAUNCH]),
     ("launch", capabilities::launch::CONTROLS),
     ("launch", &[capabilities::exec::EXEC]),
     ("launch", capabilities::exec::CONTROLS),
-    ("protocol", capabilities::account::INVENTORY),
-    ("protocol", capabilities::models::INVENTORY),
-    ("protocol", capabilities::collaboration_modes::INVENTORY),
-    ("protocol", capabilities::rate_limits::INVENTORY),
-    ("protocol", capabilities::mcp::INVENTORY),
-    ("protocol", capabilities::skills::INVENTORY),
-    ("protocol", capabilities::turn::INVENTORY),
-    ("protocol", capabilities::turn_start::OPERATIONS),
-    ("protocol", capabilities::status::OPERATIONS),
-    ("protocol", capabilities::events::OPERATIONS),
-    ("protocol", capabilities::decisions::INVENTORY),
-    ("protocol", capabilities::permissions::OPERATIONS),
-    ("protocol", capabilities::user_input::INVENTORY),
-    ("hooks", capabilities::hooks::INVENTORY),
-    ("session", capabilities::session_read::INVENTORY),
-    ("session", capabilities::history::INVENTORY),
-    ("session", capabilities::daemon::OPERATIONS),
-    ("session", capabilities::token_usage::OPERATIONS),
-    ("session", capabilities::compact::OPERATIONS),
-    ("session", capabilities::background_terminals::OPERATIONS),
-    ("session", capabilities::switch_model::OPERATIONS),
-    ("instance", capabilities::instances::OPERATIONS),
-    ("subagents", capabilities::subagents::INVENTORY),
+    ("protocol", capabilities::account::BINDINGS),
+    ("protocol", capabilities::models::BINDINGS),
+    ("protocol", capabilities::collaboration_modes::BINDINGS),
+    ("protocol", capabilities::rate_limits::BINDINGS),
+    ("protocol", capabilities::mcp::BINDINGS),
+    ("protocol", capabilities::skills::BINDINGS),
+    ("protocol", capabilities::turn::BINDINGS),
+    ("protocol", capabilities::turn_start::BINDINGS),
+    ("protocol", capabilities::status::BINDINGS),
+    ("protocol", capabilities::events::BINDINGS),
+    ("protocol", capabilities::decisions::BINDINGS),
+    ("protocol", capabilities::permissions::BINDINGS),
+    ("protocol", capabilities::user_input::BINDINGS),
+    ("hooks", capabilities::hooks::BINDINGS),
+    ("session", capabilities::session_read::BINDINGS),
+    ("session", capabilities::history::BINDINGS),
+    ("session", capabilities::daemon::BINDINGS),
+    ("session", capabilities::token_usage::BINDINGS),
+    ("session", capabilities::compact::BINDINGS),
+    ("session", capabilities::background_terminals::BINDINGS),
+    ("session", capabilities::switch_model::BINDINGS),
+    ("instance", capabilities::instances::BINDINGS),
+    ("subagents", capabilities::subagents::BINDINGS),
 ];
 
-pub fn operations() -> impl Iterator<Item = &'static Binding> {
+pub fn bindings() -> impl Iterator<Item = &'static Binding> {
     GROUPS.iter().flat_map(|(_, ops)| ops.iter())
 }
 

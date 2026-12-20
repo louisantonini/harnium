@@ -2,7 +2,7 @@ use crate::core::contract::{Contract, Effect, Response, flag, positional};
 use crate::core::{Binding, Implementation, Output, Result, Target};
 use std::process::Command;
 
-pub const INVENTORY: &[Binding] = &[
+pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "extensions.plugin.list",
         "List installed plugins as JSON",
@@ -110,7 +110,7 @@ mod tests {
     use std::ffi::OsStr;
 
     fn operation(name: &str) -> &'static Binding {
-        INVENTORY
+        BINDINGS
             .iter()
             .find(|op| op.name == name)
             .expect("operation in inventory")
@@ -255,8 +255,8 @@ mod tests {
 
     #[test]
     fn readonly_extension_operations_are_implemented_with_contracts() {
-        assert_eq!(INVENTORY.len(), 3);
-        for op in INVENTORY {
+        assert_eq!(BINDINGS.len(), 3);
+        for op in BINDINGS {
             assert!(op.contract.is_some(), "contract {}", op.name);
         }
     }
@@ -285,7 +285,7 @@ mod tests {
 
     #[test]
     fn operation_contract_is_readonly_native_handoff() {
-        let op = INVENTORY
+        let op = BINDINGS
             .iter()
             .find(|op| op.name == "extensions.agent.list")
             .expect("extensions.agent.list operation");

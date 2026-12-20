@@ -43,7 +43,7 @@ pub const REPLY: Binding = Binding::new(
     response: Response::Json(daemon::REPLY_RESPONSE_SHAPE),
 });
 
-pub const INVENTORY: &[Binding] = &[PENDING, REPLY];
+pub const BINDINGS: &[Binding] = &[PENDING, REPLY];
 
 #[cfg(test)]
 mod tests {
@@ -51,7 +51,7 @@ mod tests {
 
     #[test]
     fn user_input_inventory_binds_pending_and_reply_to_daemon_socket_contracts() {
-        let names: Vec<&str> = INVENTORY.iter().map(|op| op.name).collect();
+        let names: Vec<&str> = BINDINGS.iter().map(|op| op.name).collect();
         assert_eq!(
             names,
             vec![
@@ -64,7 +64,7 @@ mod tests {
             "app-server user-input pending"
         );
         assert_eq!(REPLY.contract.unwrap().path, "app-server user-input reply");
-        for op in INVENTORY {
+        for op in BINDINGS {
             assert!(op.parameter.is_none());
             assert_eq!(op.implementation.id, "daemon");
             assert!(matches!(op.implementation.target, Target::Socket(_)));

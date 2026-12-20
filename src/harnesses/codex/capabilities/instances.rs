@@ -107,7 +107,7 @@ pub const LIST: Binding = Binding::new(
 )
 .bind(Contract::read("process instance list", arguments, RESPONSE_SHAPE));
 
-pub const OPERATIONS: &[Binding] = &[LIST];
+pub const BINDINGS: &[Binding] = &[LIST];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ProcessKind {

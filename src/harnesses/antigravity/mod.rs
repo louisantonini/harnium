@@ -31,7 +31,7 @@ pub mod acp_permission_client;
 pub mod acp_runtime;
 pub mod interfaces;
 
-mod coverage;
+mod discovery;
 use crate::core::{
     Binding, Output, Result, Target,
     contract::{Effect, Response},
@@ -44,23 +44,23 @@ pub const NAME: &str = "antigravity";
 pub const TARGET: &str = interfaces::acp::TARGET_ANTIGRAVITY_REVISION;
 pub const HELP: &str = "Antigravity CLI 1.5.31 (agy). ACP commands start a disposable stdio server. Session targets are scoped to a canonical project directory. A saved session ID does not identify a running TUI.";
 const GROUPS: &[(&str, &[Binding])] = &[
-    ("adapter", &[coverage::CAPABILITIES]),
-    ("hooks", capabilities::hooks::INVENTORY),
+    ("adapter", &[discovery::CAPABILITIES]),
+    ("hooks", capabilities::hooks::BINDINGS),
     ("instance", &[capabilities::instances::DISCOVER]),
-    ("subagents", capabilities::subagents::INVENTORY),
-    ("launch", launch::INVENTORY),
-    ("print", print::INVENTORY),
-    ("session", session::INVENTORY),
-    ("extensions", extensions::INVENTORY),
-    ("models", models::INVENTORY),
-    ("acp", acp::INVENTORY),
-    ("permission", capabilities::acp_permission_prompt::INVENTORY),
+    ("subagents", capabilities::subagents::BINDINGS),
+    ("launch", launch::BINDINGS),
+    ("print", print::BINDINGS),
+    ("session", session::BINDINGS),
+    ("extensions", extensions::BINDINGS),
+    ("models", models::BINDINGS),
+    ("acp", acp::BINDINGS),
+    ("permission", capabilities::acp_permission_prompt::BINDINGS),
 ];
-pub fn operations() -> impl Iterator<Item = &'static Binding> {
+pub fn bindings() -> impl Iterator<Item = &'static Binding> {
     GROUPS.iter().flat_map(|(_, ops)| ops.iter())
 }
 fn command_controls(command_path: &str, matches: &clap::ArgMatches) -> Vec<&'static str> {
-    operations()
+    bindings()
         .filter_map(|op| {
             let input = op.parameter?;
             (op.parent == Some(command_path)
@@ -206,7 +206,7 @@ fn unique_inventory_and_command_paths() {
                 );
             }
             let mut parser = spec.parser();
-            for control in operations().filter(|item| item.parent == Some(spec.path)) {
+            for control in bindings().filter(|item| item.parent == Some(spec.path)) {
                 parser = parser.mut_arg(control.parameter.unwrap(), |arg| arg.help(control.usage));
             }
             parser.debug_assert();

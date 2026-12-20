@@ -63,7 +63,7 @@ pub const TURN_STATUS: Binding = Binding::new(
 )
 .bind(Contract::read("app-server turn status", arguments, RESPONSE_SHAPE));
 
-pub const OPERATIONS: &[Binding] = &[TURN_STATUS];
+pub const BINDINGS: &[Binding] = &[TURN_STATUS];
 
 pub fn handles(selector: &str) -> bool {
     selector == SELECTOR

@@ -1,6 +1,6 @@
 use super::{Access, GROUPS, NAME, TARGET};
 use crate::core::contract::*;
-use crate::core::inventory;
+use crate::core::discovery;
 use crate::core::{Binding, Implementation, Output, Target};
 use serde_json::{Value, json};
 
@@ -43,7 +43,7 @@ fn report(
     socket: Option<bool>,
     sdk: Option<bool>,
 ) -> Value {
-    let mut result = inventory::report(NAME, installed, TARGET, GROUPS, |_, route| {
+    let mut result = discovery::report(NAME, installed, TARGET, GROUPS, |_, route| {
         let (eligible, reason) = Access {
             row: instance,
             installed: Some(installed),
@@ -57,7 +57,7 @@ fn report(
             Target::Session { .. } => "listed_instance",
             Target::Socket(_) => "interactive_socket",
         };
-        inventory::Access {
+        discovery::Access {
             kind: target,
             available: eligible,
             reason,
@@ -81,7 +81,7 @@ fn report(
 
 #[cfg(test)]
 mod tests {
-    use super::super::operations;
+    use super::super::bindings;
     use super::*;
 
     #[test]
@@ -101,7 +101,7 @@ mod tests {
     fn registry_has_unique_names_and_valid_contracts() {
         let mut names = std::collections::BTreeSet::new();
         let mut commands = std::collections::BTreeSet::new();
-        for op in operations() {
+        for op in bindings() {
             if let Some(contract) = op.contract {
                 assert!(commands.insert(contract.path));
                 assert!(

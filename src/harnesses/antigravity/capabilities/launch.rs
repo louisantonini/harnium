@@ -1,6 +1,6 @@
 use crate::core::Binding;
 
-pub const INVENTORY: &[Binding] = &[
+pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "launch.acp",
         "Hand off stdin and stdout to the native ACP server",
