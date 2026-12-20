@@ -88,8 +88,25 @@ with tempfile.TemporaryDirectory(dir="/tmp") as work, ThreadingHTTPServer(("127.
         entries = json.loads(observed.stdout)["result"]["entries"]
         native = [row for row in map(json.loads, transcript.read_text().splitlines())
                   if (row.get("origin") or {}).get("kind") == "peer"]
-        assert native and [row for row in entries if row["origin_kind"] == "peer"] == [
-            dict(uuid=row["uuid"], parent_uuid=row.get("parentUuid"), origin_kind="peer") for row in native
+        assert native and [
+            dict(
+                uuid=row["uuid"],
+                parent_uuid=row["parent_uuid"],
+                origin_kind=row["origin_kind"],
+                origin=row["origin"],
+                body_omitted=row["body_omitted"],
+            )
+            for row in entries
+            if row["origin_kind"] == "peer"
+        ] == [
+            dict(
+                uuid=row["uuid"],
+                parent_uuid=row.get("parentUuid"),
+                origin_kind="peer",
+                origin={k: v for k, v in row["origin"].items() if k != "body"},
+                body_omitted=("body" in row["origin"]),
+            )
+            for row in native
         ]
     finally:
         stop_pty(plain_proc, plain_master)

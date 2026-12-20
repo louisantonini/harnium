@@ -1,7 +1,11 @@
 {
   "session.message.origin": {
-    "source": "<CLAUDE_CONFIG_DIR>/projects/<project>/<session-id>.jsonl · origin.kind",
-    "description": "Read recorded message provenance, including peer delivery"
+    "source": "<CLAUDE_CONFIG_DIR>/projects/<project>/<session-id>.jsonl · origin",
+    "description": "Read recorded message provenance, including peer and coordinator delivery"
+  },
+  "session.messages": {
+    "source": "<CLAUDE_CONFIG_DIR>/projects/<project>/<session-id>.jsonl · <session-id>/subagents/agent-<agent-id>.jsonl",
+    "description": "Read persisted root or subagent transcript records in chronological order, preserving branches, tool blocks, coordinator origin, UUIDs and parent links"
   },
   "session.subagent.metadata": {
     "source": "<CLAUDE_CONFIG_DIR>/projects/<project>/<session-id>/subagents/agent-<agent-id>.meta.json",

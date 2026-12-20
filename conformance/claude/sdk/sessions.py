@@ -78,6 +78,22 @@ def check(home, port, package):
             assert record["meta"]["implementation"] == "sdk"
         return record["result"]
 
+    def native_sdk(fn_name, *fn_args):
+        script = (
+            'import {pathToFileURL} from "node:url";\n'
+            'const [entry, fn, raw] = process.argv.slice(1);\n'
+            'const mod = await import(pathToFileURL(entry).href);\n'
+            'const args = JSON.parse(raw);\n'
+            'const res = await mod[fn](...args);\n'
+            'if (fn === "getSessionMessages" || fn === "getSubagentMessages") {\n'
+            '  for (const r of res ?? []) if (r.type === "system" && r.message === undefined) r.message = null;\n'
+            '}\n'
+            'process.stdout.write(JSON.stringify(res ?? null));\n'
+        )
+        p = run("node", "--input-type=module", "--eval", script, "--", str(Path(package) / "sdk.mjs"), fn_name, json.dumps(list(fn_args)))
+        assert p.returncode == 0, (fn_name, p.stderr)
+        return json.loads(p.stdout)
+
     assert cli("bindings")["interfaces"]["sdk"]["session.info"]["available"] is None
     assert cli("bindings")["interfaces"]["sdk"]["session.messages"]["available"] is None
     assert cli("bindings")["interfaces"]["sdk"]["session.subagents"]["available"] is None
@@ -96,12 +112,15 @@ def check(home, port, package):
     sid = json.loads(result.stdout)["session_id"]
     row, = cli("sdk", "listSessions", *args)
     assert row["sessionId"] == sid and "sdk-test-orchid" in row["summary"]
+    assert [row] == native_sdk("listSessions", {"dir": str(home), "includeWorktrees": False})
     info = cli("sdk", "getSessionInfo", sid, *args)
     assert info["sessionId"] == sid and info["summary"] == row["summary"]
+    assert info == native_sdk("getSessionInfo", sid, {"dir": str(home)})
     turn2 = run("claude", "--resume", sid, "-p", "--output-format", "json", "sdk-test-cedar")
     assert turn2.returncode == 0, turn2.stderr
     assert json.loads(turn2.stdout)["session_id"] == sid
     messages = cli("sdk", "getSessionMessages", sid, *args)
+    assert messages == native_sdk("getSessionMessages", sid, {"dir": str(home)})
     assert [m["type"] for m in messages] == ["user", "assistant", "user", "assistant"], messages
     assert all(m["session_id"] == sid and m["uuid"] for m in messages)
     assert all(m["parent_tool_use_id"] is None and m["parent_agent_id"] is None for m in messages)
@@ -123,6 +142,7 @@ def check(home, port, package):
     rows.insert(index, boundary)
     transcript.write_text("".join(json.dumps(row) + "\n" for row in rows))
     with_system = cli("sdk", "getSessionMessages", sid, "--include-system-messages", *args)
+    assert with_system == native_sdk("getSessionMessages", sid, {"dir": str(home), "includeSystemMessages": True})
     assert any(m["uuid"] == boundary["uuid"] and m["message"] is None for m in with_system), [m["type"] for m in with_system]
     assert [m for m in with_system if m["type"] in ("user", "assistant")] == messages
     assert cli("sdk", "listSubagents", sid, *args) == []
@@ -131,8 +151,10 @@ def check(home, port, package):
     assert sub_run.returncode == 0, sub_run.stderr
     sub_sid = json.loads(sub_run.stdout)["session_id"]
     agent_id, = cli("sdk", "listSubagents", sub_sid, *args)
+    assert [agent_id] == native_sdk("listSubagents", sub_sid, {"dir": str(home)})
     assert isinstance(agent_id, str) and agent_id
     sub_messages = cli("sdk", "getSubagentMessages", sub_sid, agent_id, *args)
+    assert sub_messages == native_sdk("getSubagentMessages", sub_sid, agent_id, {"dir": str(home)})
     assert [m["type"] for m in sub_messages] == ["user", "assistant"], sub_messages
     assert all(m["session_id"] == sub_sid and m["uuid"] for m in sub_messages)
     assert all(m["parent_tool_use_id"] == "toolu_probe" and m["parent_agent_id"] is None for m in sub_messages)
@@ -208,7 +230,21 @@ def check(home, port, package):
     assert followup_run.returncode == 0, followup_run.stderr
     assert json.loads(followup_run.stdout)["session_id"] == nested_sid
     child_after = cli("sdk", "getSubagentMessages", nested_sid, child_id, *args)
-    assert len(child_after) >= 5 and child_after[:3] == child_msgs[:3], child_after
+    assert child_after == native_sdk("getSubagentMessages", nested_sid, child_id, {"dir": str(home)})
+    # Native SDK getSubagentMessages walks one parentUuid chain from the final entry, so a SendMessage
+    # follow-up branching off child_msgs[2] drops child_msgs[3] in SDK output while JSONL keeps all 6.
+    child_jsonl, = (config / "projects").glob(f"*/{nested_sid}/subagents/agent-{child_id}.jsonl")
+    disk_rows = [json.loads(line) for line in child_jsonl.read_text().splitlines() if line.strip()]
+    disk_conv = [r for r in disk_rows if r.get("type") in ("user", "assistant")]
+    assert len(child_msgs) == 4 and len(disk_conv) == 6
+    assert disk_conv[3]["uuid"] == child_msgs[3]["uuid"]
+    assert disk_conv[4]["parentUuid"] == disk_conv[3]["parentUuid"]
+    by_uuid = {r["uuid"]: r for r in disk_rows if "uuid" in r}
+    anc = by_uuid[disk_conv[4]["parentUuid"]]
+    while anc.get("type") not in ("user", "assistant"):
+        anc = by_uuid[anc["parentUuid"]]
+    assert anc["uuid"] == child_msgs[2]["uuid"]
+    assert [m["uuid"] for m in child_after] == [m["uuid"] for m in child_msgs[:3]] + [disk_conv[4]["uuid"], disk_conv[5]["uuid"]]
     assert "sdk-followup-message" in json.dumps(child_after[-2]["message"])
     assert child_after[-2]["parent_agent_id"] is None and child_after[-1]["parent_agent_id"] is None
     assert child_after[-1]["type"] == "assistant"
