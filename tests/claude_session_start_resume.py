@@ -47,7 +47,7 @@ def check_rejected_inputs(home, env):
     non_exec.chmod(0o600)
     requests.clear()
     bad_exec = subprocess.run(
-        [*harnctl, "launch", "--on", "SessionStart", non_exec,
+        [*harnctl, "cli", "launch", "--on", "SessionStart", non_exec,
          "--", "-p", "--", "session-start-rejected"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert bad_exec.returncode != 0 and not requests, (bad_exec.returncode, bad_exec.stderr, requests)
@@ -56,7 +56,7 @@ def check_rejected_inputs(home, env):
     exec_hook.write_text("#!/usr/bin/env python3\n")
     exec_hook.chmod(0o700)
     native_conflict = subprocess.run(
-        [*harnctl, "launch", "--on", "SessionStart", exec_hook,
+        [*harnctl, "cli", "launch", "--on", "SessionStart", exec_hook,
          "--", "--settings={}", "-p", "--", "session-start-rejected"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert native_conflict.returncode != 0 and not requests, (
@@ -65,14 +65,14 @@ def check_rejected_inputs(home, env):
     settings_file = home / "extra-settings.json"
     settings_file.write_text("{}")
     flag_conflict = subprocess.run(
-        [*harnctl, "launch", "--settings", settings_file, "--on", "SessionStart", exec_hook,
+        [*harnctl, "cli", "launch", "--settings", settings_file, "--on", "SessionStart", exec_hook,
          "--", "-p", "--", "session-start-rejected"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert flag_conflict.returncode != 0 and not requests, (
         flag_conflict.returncode, flag_conflict.stderr, requests)
 
     bad_event = subprocess.run(
-        [*harnctl, "launch", "--on", "Session-Start", exec_hook,
+        [*harnctl, "cli", "launch", "--on", "Session-Start", exec_hook,
          "--", "-p", "--", "session-start-rejected"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert bad_event.returncode != 0 and not requests, (
@@ -112,7 +112,7 @@ print(json.dumps({
     # 1. Seed a persisted session via launch --on SessionStart.
     requests.clear()
     seed = subprocess.run(
-        [*harnctl, "launch", "--on", "SessionStart", hook,
+        [*harnctl, "cli", "launch", "--on", "SessionStart", hook,
          "--", "-p", "--output-format", "json", "--", "seed-turn-cypress"],
         env=env, cwd=home, timeout=30, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert seed.returncode == 0, (seed.returncode, seed.stderr, seed.stdout)
@@ -136,7 +136,7 @@ print(json.dumps({
     # 2. Resume the persisted session and verify source='resume', identity continuity and context delivery.
     requests.clear()
     resumed = subprocess.run(
-        [*harnctl, "launch", "--resume", sid, "--on", "SessionStart", hook,
+        [*harnctl, "cli", "launch", "--resume", sid, "--on", "SessionStart", hook,
          "--", "-p", "--output-format", "json", "--", "resumed-turn-cedar"],
         env=env, cwd=home, timeout=30, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert resumed.returncode == 0, (resumed.returncode, resumed.stderr, resumed.stdout)
@@ -167,7 +167,7 @@ print(json.dumps({
     explicit_fork_sid = "33333333-3333-4333-8333-333333333333"
     requests.clear()
     forked = subprocess.run(
-        [*harnctl, "launch", "--fork-session", "--resume", sid,
+        [*harnctl, "cli", "launch", "--fork-session", "--resume", sid,
          "--session-id", explicit_fork_sid, "--on", "SessionStart", hook,
          "--", "-p", "--output-format", "json", "--", "forked-turn-maple"],
         env=env, cwd=home, timeout=30, stdin=subprocess.DEVNULL, capture_output=True, text=True)
@@ -199,7 +199,7 @@ print(json.dumps({
     missing_sid = "00000000-0000-4000-8000-000000000000"
     requests.clear()
     missing = subprocess.run(
-        [*harnctl, "launch", "--resume", missing_sid, "--on", "SessionStart", hook,
+        [*harnctl, "cli", "launch", "--resume", missing_sid, "--on", "SessionStart", hook,
          "--", "-p", "--output-format", "json", "--", "missing-resume-turn"],
         env=env, cwd=home, timeout=30, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert missing.returncode != 0 and missing_sid in missing.stderr, (

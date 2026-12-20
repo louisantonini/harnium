@@ -108,7 +108,7 @@ def run_test(home: Path, port: int) -> None:
     assert disc_cap["implemented"] is True, disc_cap
     assert disc_cap["verified"] is True, disc_cap
     assert disc_cap["available"] is True, disc_cap
-    assert disc_cap["command"] == "session discover", disc_cap
+    assert disc_cap["command"] == "registry session discover", disc_cap
 
     (config / ".claude.json").write_text(
         json.dumps(
@@ -125,7 +125,7 @@ def run_test(home: Path, port: int) -> None:
     )
 
     # Empty discovery before any interactive sessions start.
-    empty = invoke("session", "discover", "--project", str(proj_a))
+    empty = invoke("registry", "session", "discover", "--project", str(proj_a))
     assert empty.returncode == 0, empty.stderr
     empty_body = json.loads(empty.stdout)
     assert empty_body["meta"] == {
@@ -149,7 +149,7 @@ def run_test(home: Path, port: int) -> None:
         while time.monotonic() < deadline:
             drain(plain_master, 0.1)
             assert plain_proc.poll() is None, "plain interactive Claude exited early"
-            res = invoke("session", "discover", "--project", str(proj_a))
+            res = invoke("registry", "session", "discover", "--project", str(proj_a))
             assert res.returncode == 0, res.stderr
             body = json.loads(res.stdout)
             if body["result"]["sessions"]:
@@ -176,7 +176,7 @@ def run_test(home: Path, port: int) -> None:
 
         # Verify exact project filter rejects sibling, child, and parent directories.
         for other_dir in (proj_b, proj_a_sub, home):
-            other = invoke("session", "discover", "--project", str(other_dir))
+            other = invoke("registry", "session", "discover", "--project", str(other_dir))
             assert other.returncode == 0, other.stderr
             other_res = json.loads(other.stdout)["result"]
             assert other_res["sessions"] == [], (other_dir, other_res)
@@ -184,7 +184,7 @@ def run_test(home: Path, port: int) -> None:
 
         # 2. Start a second live interactive Claude session WITH --inspect-socket in proj_a.
         inspected_proc, inspected_master = start_pty(
-            [*harnctl, "launch", "--inspect-socket", str(sock), "--", "--permission-mode", "acceptEdits"],
+            [*harnctl, "cli", "launch", "--inspect-socket", str(sock), "--", "--permission-mode", "acceptEdits"],
             proj_a,
             env,
         )
@@ -196,7 +196,7 @@ def run_test(home: Path, port: int) -> None:
             drain(plain_master, 0.05)
             drain(inspected_master, 0.05)
             assert inspected_proc.poll() is None, "inspected interactive Claude exited early"
-            res = invoke("session", "discover", "--project", str(proj_a), "--socket", str(sock))
+            res = invoke("registry", "session", "discover", "--project", str(proj_a), "--socket", str(sock))
             if res.returncode == 0:
                 sessions = json.loads(res.stdout)["result"]["sessions"]
                 if len(sessions) == 2 and any(s["attachment"]["available"] for s in sessions):
@@ -221,9 +221,9 @@ def run_test(home: Path, port: int) -> None:
 
         # Negative cases: invalid socket and invalid project fail closed.
         missing_sock = home / "missing.sock"
-        assert invoke("session", "discover", "--socket", str(missing_sock)).returncode != 0
-        assert invoke("session", "discover", "--project", str(home / "no-such-dir")).returncode != 0
-        assert invoke("session", "discover", "--bogus").returncode != 0
+        assert invoke("registry", "session", "discover", "--socket", str(missing_sock)).returncode != 0
+        assert invoke("registry", "session", "discover", "--project", str(home / "no-such-dir")).returncode != 0
+        assert invoke("registry", "session", "discover", "--bogus").returncode != 0
     finally:
         if inspected_master != -1:
             stop_pty(inspected_proc, inspected_master)
@@ -232,13 +232,13 @@ def run_test(home: Path, port: int) -> None:
 
     # After exit, stale <pid>.json files remain in sessions/ and must be filtered out as stale,
     # and the dead inspector socket must fail closed.
-    after = invoke("session", "discover", "--project", str(proj_a))
+    after = invoke("registry", "session", "discover", "--project", str(proj_a))
     assert after.returncode == 0, after.stderr
     after_res = json.loads(after.stdout)["result"]
     assert after_res["sessions"] == [], after_res
     assert after_res["skipped"]["stale"] >= 2, after_res
 
-    dead_sock = invoke("session", "discover", "--project", str(proj_a), "--socket", str(sock))
+    dead_sock = invoke("registry", "session", "discover", "--project", str(proj_a), "--socket", str(sock))
     assert dead_sock.returncode != 0 and not dead_sock.stdout, (dead_sock.returncode, dead_sock.stdout, dead_sock.stderr)
 
     print("Claude interactive session discovery (registry, exact project filter, live identity, attachment, sanitization, stale cleanup) verified.")

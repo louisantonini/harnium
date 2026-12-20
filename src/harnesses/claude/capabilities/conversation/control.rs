@@ -32,7 +32,7 @@ pub const EDIT: Operation = Operation::new(
     ROUTES,
 )
 .bind(Contract {
-    path: "draft edit",
+    path: "runtime draft edit",
     args: || {
         let mut args = target();
         args.extend([
@@ -55,7 +55,7 @@ pub const SEND: Operation = Operation::new(
     ROUTES,
 )
 .bind(Contract {
-    path: "send",
+    path: "runtime send",
     args: || {
         let mut args = target();
         args.push(option("text", "TEXT").required(true));
@@ -72,7 +72,7 @@ pub const OBSERVE: Operation = Operation::new(
     ROUTES,
 )
 .bind(Contract {
-    path: "observe turn",
+    path: "runtime observe turn",
     args: || {
         let mut args = target();
         args.push(option("limit", "RECORDS"));
@@ -106,7 +106,7 @@ pub const QUEUE_OBSERVE: Operation = Operation::new(
     QUEUE_OBSERVE_ROUTES,
 )
 .bind(Contract {
-    path: "observe queue",
+    path: "runtime observe queue",
     args: || {
         let mut args = target();
         args.push(option("limit", "RECORDS"));
@@ -145,7 +145,7 @@ pub const SUBAGENTS_OBSERVE: Operation = Operation::new(
     SUBAGENTS_OBSERVE_ROUTES,
 )
 .bind(Contract {
-    path: "observe subagents",
+    path: "runtime observe subagents",
     args: || {
         let mut args = target();
         args.push(option("limit", "RECORDS"));
@@ -165,7 +165,7 @@ pub const HOLD: Operation = Operation::new(
     ROUTES,
 )
 .bind(Contract {
-    path: "intercept enter",
+    path: "runtime intercept enter",
     args: || {
         let mut args = target();
         args.extend([
@@ -186,7 +186,7 @@ pub const HOLD_BACKSPACE: Operation = Operation::new(
     ROUTES,
 )
 .bind(Contract {
-    path: "intercept backspace",
+    path: "runtime intercept backspace",
     args: || {
         let mut args = target();
         args.extend([
@@ -391,7 +391,7 @@ mod tests {
         let parser = HOLD.contract.unwrap().parser();
         for modifier in [None, Some("none"), Some("shift"), Some("meta")] {
             let mut argv = vec![
-                "intercept enter",
+                "runtime intercept enter",
                 "--socket",
                 "/tmp/test.sock",
                 "--expect",
@@ -413,7 +413,7 @@ mod tests {
                 parser
                     .clone()
                     .try_get_matches_from([
-                        "intercept enter",
+                        "runtime intercept enter",
                         "--socket",
                         "/tmp/test.sock",
                         "--expect",
@@ -435,7 +435,7 @@ mod tests {
             parser
                 .clone()
                 .try_get_matches_from([
-                    "intercept backspace",
+                    "runtime intercept backspace",
                     "--socket",
                     "/tmp/test.sock",
                     "--expect",
@@ -448,7 +448,7 @@ mod tests {
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["intercept backspace", "--socket", "/tmp/test.sock"])
+                .try_get_matches_from(["runtime intercept backspace", "--socket", "/tmp/test.sock"])
                 .is_err()
         );
     }

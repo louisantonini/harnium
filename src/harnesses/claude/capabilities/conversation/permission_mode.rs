@@ -64,7 +64,7 @@ pub const INSPECT: Operation = Operation::new(
     "Claude TUI · store.getState().toolPermissionContext and turn.getSnapshot",
     ROUTES,
 )
-.bind(Contract::read("inspect permission.mode", target, SHAPE));
+.bind(Contract::read("runtime inspect permission.mode", target, SHAPE));
 
 pub fn handles(op: &Operation) -> bool {
     op.name == INSPECT.name
@@ -174,14 +174,14 @@ mod tests {
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["inspect permission.mode", "--socket", "/tmp/c.sock"])
+                .try_get_matches_from(["runtime inspect permission.mode", "--socket", "/tmp/c.sock"])
                 .is_ok()
         );
         assert!(
             parser
                 .clone()
                 .try_get_matches_from([
-                    "inspect permission.mode",
+                    "runtime inspect permission.mode",
                     "--socket",
                     "/tmp/c.sock",
                     "--instance",
@@ -191,7 +191,7 @@ mod tests {
         );
         assert!(
             parser
-                .try_get_matches_from(["inspect permission.mode"])
+                .try_get_matches_from(["runtime inspect permission.mode"])
                 .is_err()
         );
     }

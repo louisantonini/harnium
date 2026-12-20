@@ -25,7 +25,7 @@ pub const SUBMIT: Operation = Operation::new(
     QUEUE_SUBMIT_ROUTES,
 )
 .bind(Contract {
-    path: "queue submit",
+    path: "runtime queue submit",
     args: || {
         let mut args = target();
         args.extend([
@@ -110,7 +110,7 @@ mod tests {
         let parser = SUBMIT.contract.unwrap().parser();
         let parsed = parser
             .clone()
-            .try_get_matches_from(["queue submit", "--socket", "/tmp/s", "--text", "follow-up"])
+            .try_get_matches_from(["runtime queue submit", "--socket", "/tmp/s", "--text", "follow-up"])
             .unwrap();
         assert_eq!(
             parsed.get_one::<String>("text").map(String::as_str),
@@ -124,7 +124,7 @@ mod tests {
         let with_len = parser
             .clone()
             .try_get_matches_from([
-                "queue submit",
+                "runtime queue submit",
                 "--socket",
                 "/tmp/s",
                 "--text",
@@ -143,7 +143,7 @@ mod tests {
                 parser
                     .clone()
                     .try_get_matches_from([
-                        "queue submit",
+                        "runtime queue submit",
                         "--socket",
                         "/tmp/s",
                         "--text",
@@ -157,7 +157,7 @@ mod tests {
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["queue submit", "--socket", "/tmp/s"])
+                .try_get_matches_from(["runtime queue submit", "--socket", "/tmp/s"])
                 .is_err()
         );
     }

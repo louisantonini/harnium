@@ -93,7 +93,7 @@ pub const PRINT: Operation = Operation::new(
     &[Implementation::native(Target::Global(run_print)).tested_on("2.1.332", "tests/claude_print.py", "noninteractive results and streamed events with a local Messages endpoint")],
 )
 .bind(Contract {
-    path: "print",
+    path: "cli print",
     args: print_arguments,
     effect: Effect::Submit,
     response: Response::Json(PRINT_RESULT_SHAPE),
@@ -106,7 +106,7 @@ pub const PRINT_STREAM: Operation = Operation::new(
     &[Implementation::native(Target::Global(run_stream)).tested_on("2.1.332", "tests/claude_print.py", "noninteractive results and streamed events with a local Messages endpoint")],
 )
 .bind(Contract {
-    path: "print stream",
+    path: "cli print stream",
     args: stream_arguments,
     effect: Effect::Submit,
     response: Response::Stream(STREAM_EVENT_SHAPE),

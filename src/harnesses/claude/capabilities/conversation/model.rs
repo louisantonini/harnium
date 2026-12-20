@@ -52,7 +52,7 @@ pub const INSPECT: Operation = Operation::new(
     "Claude TUI · store.getState().mainLoopModel, mainLoopModelForSession and session.modelSelection",
     ROUTES,
 )
-.bind(Contract::read("inspect model", target, INSPECT_SHAPE));
+.bind(Contract::read("runtime inspect model", target, INSPECT_SHAPE));
 
 pub const SET: Operation = Operation::new(
     "model.set",
@@ -61,7 +61,7 @@ pub const SET: Operation = Operation::new(
     ROUTES,
 )
 .bind(Contract {
-    path: "model set",
+    path: "runtime model set",
     args: || {
         let mut args = target();
         args.extend([
@@ -227,16 +227,16 @@ mod tests {
         assert!(
             inspect
                 .clone()
-                .try_get_matches_from(["inspect model", "--socket", "/tmp/m.sock"])
+                .try_get_matches_from(["runtime inspect model", "--socket", "/tmp/m.sock"])
                 .is_ok()
         );
-        assert!(inspect.try_get_matches_from(["inspect model"]).is_err());
+        assert!(inspect.try_get_matches_from(["runtime inspect model"]).is_err());
 
         let set = SET.contract.unwrap().parser();
         assert!(
             set.clone()
                 .try_get_matches_from([
-                    "model set",
+                    "runtime model set",
                     "--socket",
                     "/tmp/m.sock",
                     "--expect-default",
@@ -248,7 +248,7 @@ mod tests {
         assert!(
             set.clone()
                 .try_get_matches_from([
-                    "model set",
+                    "runtime model set",
                     "--socket",
                     "/tmp/m.sock",
                     "--expect",
@@ -260,14 +260,14 @@ mod tests {
         // Missing guard
         assert!(
             set.clone()
-                .try_get_matches_from(["model set", "--socket", "/tmp/m.sock", "--model", "haiku"])
+                .try_get_matches_from(["runtime model set", "--socket", "/tmp/m.sock", "--model", "haiku"])
                 .is_err()
         );
         // Conflicting guards
         assert!(
             set.clone()
                 .try_get_matches_from([
-                    "model set",
+                    "runtime model set",
                     "--socket",
                     "/tmp/m.sock",
                     "--expect",
@@ -281,13 +281,13 @@ mod tests {
         // Missing target model / clear
         assert!(
             set.clone()
-                .try_get_matches_from(["model set", "--socket", "/tmp/m.sock", "--expect-default"])
+                .try_get_matches_from(["runtime model set", "--socket", "/tmp/m.sock", "--expect-default"])
                 .is_err()
         );
         // Conflicting --model and --clear
         assert!(
             set.try_get_matches_from([
-                "model set",
+                "runtime model set",
                 "--socket",
                 "/tmp/m.sock",
                 "--expect",

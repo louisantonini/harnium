@@ -56,7 +56,7 @@ pub const INSPECT: Operation = Operation::new(
     "Claude TUI · claudeAiLimits and turn.getSnapshot",
     ROUTES,
 )
-.bind(Contract::read("inspect account.usage", target, SHAPE));
+.bind(Contract::read("runtime inspect account.usage", target, SHAPE));
 
 pub fn handles(op: &Operation) -> bool {
     op.name == INSPECT.name
@@ -192,14 +192,14 @@ mod tests {
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["inspect account.usage", "--socket", "/tmp/c.sock"])
+                .try_get_matches_from(["runtime inspect account.usage", "--socket", "/tmp/c.sock"])
                 .is_ok()
         );
         assert!(
             parser
                 .clone()
                 .try_get_matches_from([
-                    "inspect account.usage",
+                    "runtime inspect account.usage",
                     "--socket",
                     "/tmp/c.sock",
                     "--instance",
@@ -209,7 +209,7 @@ mod tests {
         );
         assert!(
             parser
-                .try_get_matches_from(["inspect account.usage"])
+                .try_get_matches_from(["runtime inspect account.usage"])
                 .is_err()
         );
     }

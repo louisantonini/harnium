@@ -26,7 +26,7 @@ def run_pty_launch(home: Path, env: dict, args: list[str], expected_prompt: str,
     try:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
         proc = subprocess.Popen(
-            [*harnctl, "launch", *args],
+            [*harnctl, "cli", "launch", *args],
             cwd=home,
             env=env,
             stdin=slave,
@@ -76,7 +76,7 @@ def run_pty_launch(home: Path, env: dict, args: list[str], expected_prompt: str,
                     except OSError:
                         pass
                 res = subprocess.run(
-                    [*harnctl, "inspect", "reply", "--socket", str(sock)],
+                    [*harnctl, "runtime", "inspect", "reply", "--socket", str(sock)],
                     cwd=home,
                     env=env,
                     stdin=subprocess.DEVNULL,
@@ -143,7 +143,7 @@ def check(home: Path, port: int) -> None:
         and prompt_ref["verified"] is True
         and prompt_ref["available"] is True
         and prompt_ref["parameter"] == "prompt"
-        and prompt_ref["command"] == "launch"
+        and prompt_ref["command"] == "cli launch"
     ), prompt_ref
     launch_inputs = {
         item["name"]: item for item in caps["reference"]["launch"]["contract"]["inputs"]
@@ -211,7 +211,7 @@ def check(home: Path, port: int) -> None:
         ("--prompt", "hi", "--", "--permission-mode", "plan", "extra"),
     ):
         requests.clear()
-        res = invoke("launch", *bad)
+        res = invoke("cli", "launch", *bad)
         assert res.returncode != 0 and not res.stdout and not requests, (
             bad,
             res.returncode,

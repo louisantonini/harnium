@@ -163,7 +163,7 @@ fn discovery_exposes_read_only_permission_mode_operation() {
     assert_eq!(op["implemented"], true);
     assert_eq!(op["verified"], true);
     assert_eq!(op["available"], Value::Null);
-    assert_eq!(op["command"], "inspect permission.mode");
+    assert_eq!(op["command"], "runtime inspect permission.mode");
     assert_eq!(op["contract"]["effect"], "read");
     let inputs = op["contract"]["inputs"].as_array().unwrap();
     let socket = inputs.iter().find(|i| i["name"] == "socket").unwrap();
@@ -182,7 +182,7 @@ fn inspects_known_permission_mode_and_is_strictly_read_only() {
 
     let out = run_harnctl(
         &dir,
-        &["inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
+        &["runtime", "inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
     );
     let decls = server.join().unwrap();
     assert!(
@@ -220,7 +220,7 @@ fn handles_unknown_permission_mode_explicitly() {
 
     let out = run_harnctl(
         &dir,
-        &["inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
+        &["runtime", "inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
     );
     let _ = server.join().unwrap();
     assert!(
@@ -268,7 +268,7 @@ fn fails_closed_on_ambiguous_or_inconsistent_state() {
 
         let out = run_harnctl(
             &dir,
-            &["inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
+            &["runtime", "inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
         );
         let _ = server.join().unwrap();
         assert!(!out.status.success(), "{label} should fail closed");
@@ -290,7 +290,7 @@ fn fails_closed_on_socket_identity_and_revision_mismatches() {
     let server = spawn_mock_inspector(&sock, "2.1.999", 4242, |_| sample_payload("default", true));
     let out = run_harnctl(
         &dir,
-        &["inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
+        &["runtime", "inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
     );
     let _ = server.join().unwrap();
     assert!(!out.status.success());
@@ -305,7 +305,7 @@ fn fails_closed_on_socket_identity_and_revision_mismatches() {
     let sock = dir.join("i.sock");
     let out = run_harnctl(
         &dir,
-        &["inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
+        &["runtime", "inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
     );
     assert!(!out.status.success());
     let _ = fs::remove_dir_all(&dir);
@@ -319,7 +319,7 @@ fn fails_closed_on_socket_identity_and_revision_mismatches() {
     let sock = pub_dir.join("i.sock");
     let out = run_harnctl(
         &dir,
-        &["inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
+        &["runtime", "inspect", "permission.mode", "--socket", sock.to_str().unwrap()],
     );
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("0700"));
@@ -328,7 +328,7 @@ fn fails_closed_on_socket_identity_and_revision_mismatches() {
     // 4. Missing --socket
     let dir = temp_dir("cl-perm-nosock");
     write_fake_claude(&dir, "2.1.332");
-    let out = run_harnctl(&dir, &["inspect", "permission.mode"]);
+    let out = run_harnctl(&dir, &["runtime", "inspect", "permission.mode"]);
     assert!(!out.status.success());
     let _ = fs::remove_dir_all(&dir);
 }
@@ -351,7 +351,7 @@ fn discovery_exposes_typed_cli_permissions_without_bypass() {
         cfg!(all(target_os = "macos", target_arch = "aarch64"))
     );
     assert_eq!(op["available"], true);
-    assert_eq!(op["command"], "launch");
+    assert_eq!(op["command"], "cli launch");
     assert_eq!(op["parameter"], "permission-mode");
 
     let launch_inputs = doc["result"]["reference"]["launch"]["contract"]["inputs"]
@@ -406,6 +406,7 @@ fn typed_permission_mode_launch_forwards_and_fails_closed_before_exec() {
         &dir,
         &[
             "--trace",
+            "cli",
             "launch",
             "--permission-mode",
             "plan",
@@ -431,9 +432,11 @@ fn typed_permission_mode_launch_forwards_and_fails_closed_before_exec() {
 
     // Negative: bypass, invalid values, duplicates, and conflicts fail closed before exec.
     for bad in [
-        &["launch", "--permission-mode", "bypassPermissions"][..],
-        &["launch", "--permission-mode", "bogus"][..],
+        &["launch"][..],
+        &["cli", "launch", "--permission-mode", "bypassPermissions"][..],
+        &["cli", "launch", "--permission-mode", "bogus"][..],
         &[
+            "cli",
             "launch",
             "--permission-mode",
             "plan",
@@ -441,6 +444,7 @@ fn typed_permission_mode_launch_forwards_and_fails_closed_before_exec() {
             "acceptEdits",
         ][..],
         &[
+            "cli",
             "launch",
             "--permission-mode",
             "plan",
@@ -449,6 +453,7 @@ fn typed_permission_mode_launch_forwards_and_fails_closed_before_exec() {
             "acceptEdits",
         ][..],
         &[
+            "cli",
             "launch",
             "--permission-mode",
             "plan",
@@ -456,6 +461,7 @@ fn typed_permission_mode_launch_forwards_and_fails_closed_before_exec() {
             "--permission-mode=acceptEdits",
         ][..],
         &[
+            "cli",
             "launch",
             "--permission-mode",
             "plan",
@@ -463,6 +469,7 @@ fn typed_permission_mode_launch_forwards_and_fails_closed_before_exec() {
             "--dangerously-skip-permissions",
         ][..],
         &[
+            "cli",
             "launch",
             "--permission-mode",
             "plan",
@@ -470,6 +477,7 @@ fn typed_permission_mode_launch_forwards_and_fails_closed_before_exec() {
             "--allow-dangerously-skip-permissions",
         ][..],
         &[
+            "cli",
             "launch",
             "--tools",
             "Read",
@@ -477,6 +485,7 @@ fn typed_permission_mode_launch_forwards_and_fails_closed_before_exec() {
             "acceptEdits",
         ][..],
         &[
+            "cli",
             "launch",
             "--disallowed-tools",
             "Bash",

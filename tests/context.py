@@ -111,7 +111,7 @@ def check(home, port):
 
     # Baseline default system prompt without system prompt controls.
     requests.clear()
-    baseline_out = cli("launch", "--", "-p", "baseline probe")
+    baseline_out = cli("cli", "launch", "--", "-p", "baseline probe")
     assert "local-ok" in baseline_out, baseline_out
     baseline_sys = system_text(requests)
     assert baseline_sys and default_marker in baseline_sys, len(baseline_sys)
@@ -120,7 +120,7 @@ def check(home, port):
 
     # --- cli.system-prompt (--system-prompt) ---
     requests.clear()
-    out = cli("launch", "--system-prompt", replace_text, "--", "-p", "replace probe")
+    out = cli("cli", "launch", "--system-prompt", replace_text, "--", "-p", "replace probe")
     assert "local-ok" in out, out
     replaced_sys = system_text(requests)
     messages_json = json.dumps([r.get("messages") for r in requests])
@@ -133,7 +133,7 @@ def check(home, port):
     requests.clear()
     composed_replace = f"COMPOSED_{replace_marker}"
     out = cli(
-        "launch",
+        "cli", "launch",
         "--model",
         "claude-sonnet-4-6",
         f"--system-prompt={composed_replace}",
@@ -149,14 +149,14 @@ def check(home, port):
     # Native -- passthrough still works when launch control is not used.
     requests.clear()
     passthrough_replace = f"PASSTHROUGH_{replace_marker}"
-    out = cli("launch", "--", "--system-prompt", passthrough_replace, "-p", "passthrough replace probe")
+    out = cli("cli", "launch", "--", "--system-prompt", passthrough_replace, "-p", "passthrough replace probe")
     assert "local-ok" in out, out
     pt_sys = system_text(requests)
     assert passthrough_replace in pt_sys and default_marker not in pt_sys
 
     # --- cli.system-prompt (--system-prompt-file) ---
     requests.clear()
-    out = cli("launch", "--system-prompt-file", str(replace_file), "--", "-p", "replace file probe")
+    out = cli("cli", "launch", "--system-prompt-file", str(replace_file), "--", "-p", "replace file probe")
     assert "local-ok" in out, out
     replaced_file_sys = system_text(requests)
     messages_json = json.dumps([r.get("messages") for r in requests])
@@ -168,7 +168,7 @@ def check(home, port):
     # Composable with other launch controls and =value form.
     requests.clear()
     out = cli(
-        "launch",
+        "cli", "launch",
         "--model",
         "claude-sonnet-4-6",
         f"--system-prompt-file={replace_file}",
@@ -183,14 +183,14 @@ def check(home, port):
 
     # Native -- passthrough still works when launch control is not used.
     requests.clear()
-    out = cli("launch", "--", "--system-prompt-file", str(replace_file), "-p", "passthrough replace file probe")
+    out = cli("cli", "launch", "--", "--system-prompt-file", str(replace_file), "-p", "passthrough replace file probe")
     assert "local-ok" in out, out
     pt_file_sys = system_text(requests)
     assert replace_file_text in pt_file_sys and default_marker not in pt_file_sys
 
     # --- cli.system-prompt.append (--append-system-prompt) ---
     requests.clear()
-    out = cli("launch", "--append-system-prompt", append_text, "--", "-p", "append probe")
+    out = cli("cli", "launch", "--append-system-prompt", append_text, "--", "-p", "append probe")
     assert "local-ok" in out, out
     appended_sys = system_text(requests)
     messages_json = json.dumps([r.get("messages") for r in requests])
@@ -203,7 +203,7 @@ def check(home, port):
     requests.clear()
     composed_append = f"COMPOSED_{append_marker}"
     out = cli(
-        "launch",
+        "cli", "launch",
         "--model",
         "claude-sonnet-4-6",
         f"--append-system-prompt={composed_append}",
@@ -219,13 +219,13 @@ def check(home, port):
     # Native -- passthrough still works when launch control is not used.
     requests.clear()
     passthrough_append = f"PASSTHROUGH_{append_marker}"
-    out = cli("launch", "--", "--append-system-prompt", passthrough_append, "-p", "passthrough append probe")
+    out = cli("cli", "launch", "--", "--append-system-prompt", passthrough_append, "-p", "passthrough append probe")
     assert "local-ok" in out, out
     assert passthrough_append in system_text(requests)
 
     # --- cli.system-prompt.append (--append-system-prompt-file) ---
     requests.clear()
-    out = cli("launch", "--append-system-prompt-file", str(append_file), "--", "-p", "append file probe")
+    out = cli("cli", "launch", "--append-system-prompt-file", str(append_file), "--", "-p", "append file probe")
     assert "local-ok" in out, out
     appended_file_sys = system_text(requests)
     messages_json = json.dumps([r.get("messages") for r in requests])
@@ -240,7 +240,7 @@ def check(home, port):
     # Composable with other launch controls and =value form.
     requests.clear()
     out = cli(
-        "launch",
+        "cli", "launch",
         "--model",
         "claude-sonnet-4-6",
         f"--append-system-prompt-file={append_file}",
@@ -255,7 +255,7 @@ def check(home, port):
 
     # Native -- passthrough still works when launch control is not used.
     requests.clear()
-    out = cli("launch", "--", "--append-system-prompt-file", str(append_file), "-p", "passthrough append file probe")
+    out = cli("cli", "launch", "--", "--append-system-prompt-file", str(append_file), "-p", "passthrough append file probe")
     assert "local-ok" in out, out
     pt_append_file_sys = system_text(requests)
     assert append_file_text in pt_append_file_sys and default_marker in pt_append_file_sys
@@ -295,7 +295,7 @@ def check(home, port):
             (valid_val, "--", f"--append-system-prompt-file={prompt_file}", "-p", "probe"),
         ):
             requests.clear()
-            res = invoke(*harnctl, "launch", flag, *bad)
+            res = invoke(*harnctl, "cli", "launch", flag, *bad)
             assert res.returncode != 0 and not res.stdout and not requests, (
                 flag,
                 bad,
@@ -334,7 +334,7 @@ def check(home, port):
             (valid_file, "--", f"--append-system-prompt-file={append_file}", "-p", "probe"),
         ):
             requests.clear()
-            res = invoke(*harnctl, "launch", flag, *bad)
+            res = invoke(*harnctl, "cli", "launch", flag, *bad)
             assert res.returncode != 0 and not res.stdout and not requests, (
                 flag,
                 bad,

@@ -150,7 +150,7 @@ def launch_claude(home: Path, config: Path, sock: Path, port: int, token: str):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
     proc = subprocess.Popen(
-        [*harnctl, "launch", "--inspect-socket", str(sock), "--model", "haiku"],
+        [*harnctl, "cli", "launch", "--inspect-socket", str(sock), "--model", "haiku"],
         cwd=home,
         env=env,
         stdin=slave,
@@ -184,7 +184,7 @@ def launch_claude(home: Path, config: Path, sock: Path, port: int, token: str):
         while time.monotonic() < deadline:
             drain()
             assert proc.poll() is None, "claude exited early"
-            last = invoke("inspect", "draft", "--socket", str(sock), timeout=5.0)
+            last = invoke("runtime", "inspect", "draft", "--socket", str(sock), timeout=5.0)
             if last.returncode == 0:
                 return
         raise AssertionError(("timed out waiting for claude TUI", last.stderr if last else None))
@@ -193,7 +193,7 @@ def launch_claude(home: Path, config: Path, sock: Path, port: int, token: str):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             drain(0.05)
-            ts = invoke("inspect", "turn.status", "--socket", str(sock), timeout=5.0)
+            ts = invoke("runtime", "inspect", "turn.status", "--socket", str(sock), timeout=5.0)
             if ts.returncode == 0:
                 st = json.loads(ts.stdout)["result"]
                 if len(requests) >= min_reqs and not st["query_active"] and not st["loading"]:
@@ -230,7 +230,7 @@ def run_gateway_quota_lifecycle(port: int) -> None:
         try:
             # Missing socket fails closed.
             missing_sock = home / "missing.sock"
-            assert invoke("inspect", "account.usage", "--socket", str(missing_sock)).returncode != 0
+            assert invoke("runtime", "inspect", "account.usage", "--socket", str(missing_sock)).returncode != 0
 
             wait_ready()
 
@@ -250,6 +250,7 @@ def run_gateway_quota_lifecycle(port: int) -> None:
             # Wrong --instance fails closed.
             assert (
                 invoke(
+                    "runtime",
                     "inspect",
                     "account.usage",
                     "--socket",
@@ -262,7 +263,7 @@ def run_gateway_quota_lifecycle(port: int) -> None:
 
             # 1. Initial state before any turn: unavailable, no fabricated allowance.
             before_reqs = len(requests)
-            r0 = invoke("inspect", "account.usage", "--socket", str(sock))
+            r0 = invoke("runtime", "inspect", "account.usage", "--socket", str(sock))
             assert r0.returncode == 0, (r0.returncode, r0.stderr)
             payload0 = json.loads(r0.stdout)
             assert payload0["meta"] == dict(
@@ -289,12 +290,12 @@ def run_gateway_quota_lifecycle(port: int) -> None:
             assert len(requests) == before_reqs, "read-only inspect must not trigger API requests"
 
             # 2. After turn 1 with unified rate-limit headers: observed allowance status.
-            sent1 = invoke("send", "--socket", str(sock), "--text", "quota probe turn 1")
+            sent1 = invoke("runtime", "send", "--socket", str(sock), "--text", "quota probe turn 1")
             assert sent1.returncode == 0, (sent1.returncode, sent1.stderr)
             wait_idle(1)
 
             before_reqs = len(requests)
-            r1 = invoke("inspect", "account.usage", "--socket", str(sock))
+            r1 = invoke("runtime", "inspect", "account.usage", "--socket", str(sock))
             assert r1.returncode == 0, (r1.returncode, r1.stderr)
             u1 = json.loads(r1.stdout)["result"]
             assert u1["allowance_status"] == "observed", u1
@@ -310,12 +311,12 @@ def run_gateway_quota_lifecycle(port: int) -> None:
 
             # 3. After turn 2 with 429 rejected headers: rejected allowance + overage disabled reason.
             response_mode["kind"] = "rejected"
-            sent2 = invoke("send", "--socket", str(sock), "--text", "quota probe turn 2")
+            sent2 = invoke("runtime", "send", "--socket", str(sock), "--text", "quota probe turn 2")
             assert sent2.returncode == 0, (sent2.returncode, sent2.stderr)
             wait_idle(2)
 
             before_reqs = len(requests)
-            r2 = invoke("inspect", "account.usage", "--socket", str(sock))
+            r2 = invoke("runtime", "inspect", "account.usage", "--socket", str(sock))
             assert r2.returncode == 0, (r2.returncode, r2.stderr)
             u2 = json.loads(r2.stdout)["result"]
             assert u2["allowance_status"] == "observed", u2
@@ -344,11 +345,11 @@ def run_non_gateway_unavailable_check(port: int) -> None:
         )
         try:
             wait_ready()
-            sent = invoke("send", "--socket", str(sock), "--text", "non-gateway turn")
+            sent = invoke("runtime", "send", "--socket", str(sock), "--text", "non-gateway turn")
             assert sent.returncode == 0, (sent.returncode, sent.stderr)
             wait_idle(1)
 
-            r = invoke("inspect", "account.usage", "--socket", str(sock))
+            r = invoke("runtime", "inspect", "account.usage", "--socket", str(sock))
             assert r.returncode == 0, (r.returncode, r.stderr)
             u = json.loads(r.stdout)["result"]
             assert u["allowance_status"] == "unavailable", u

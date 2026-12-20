@@ -12,7 +12,7 @@ pub(super) const OPERATION: Operation = Operation::new(
     )],
 )
 .bind(Contract::read(
-    "plugin configure",
+    "cli plugin configure",
     || vec![positional("PLUGIN")],
     Shape::Object(&[]),
 ));
@@ -24,7 +24,7 @@ fn handle(args: &[String]) -> Result<Output> {
 
 fn parse_plugin_id(args: &[String]) -> Result<&str> {
     let [id] = args else {
-        return Err("expected plugin configure <PLUGIN>".into());
+        return Err("expected cli plugin configure <PLUGIN>".into());
     };
     if id.trim().is_empty() || id.starts_with('-') {
         return Err("expected a plugin id".into());

@@ -53,7 +53,7 @@ def check_rejected_inputs(home, env):
     non_exec.chmod(0o600)
     requests.clear()
     bad_exec = subprocess.run(
-        [*harnctl, "launch", "--on", "PreCompact", non_exec,
+        [*harnctl, "cli", "launch", "--on", "PreCompact", non_exec,
          "--", "-p", "--", "pre-compact-rejected"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert bad_exec.returncode != 0 and not requests, (bad_exec.returncode, bad_exec.stderr, requests)
@@ -62,7 +62,7 @@ def check_rejected_inputs(home, env):
     exec_hook.write_text("#!/usr/bin/env python3\n")
     exec_hook.chmod(0o700)
     native_conflict = subprocess.run(
-        [*harnctl, "launch", "--on", "PreCompact", exec_hook,
+        [*harnctl, "cli", "launch", "--on", "PreCompact", exec_hook,
          "--", "--settings={}", "-p", "--", "pre-compact-rejected"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert native_conflict.returncode != 0 and not requests, (
@@ -71,14 +71,14 @@ def check_rejected_inputs(home, env):
     settings_file = home / "extra-settings.json"
     settings_file.write_text("{}")
     flag_conflict = subprocess.run(
-        [*harnctl, "launch", "--settings", settings_file, "--on", "PreCompact", exec_hook,
+        [*harnctl, "cli", "launch", "--settings", settings_file, "--on", "PreCompact", exec_hook,
          "--", "-p", "--", "pre-compact-rejected"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert flag_conflict.returncode != 0 and not requests, (
         flag_conflict.returncode, flag_conflict.stderr, requests)
 
     bad_event = subprocess.run(
-        [*harnctl, "launch", "--on", "Pre-Compact", exec_hook,
+        [*harnctl, "cli", "launch", "--on", "Pre-Compact", exec_hook,
          "--", "-p", "--", "pre-compact-rejected"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert bad_event.returncode != 0 and not requests, (
@@ -112,7 +112,7 @@ if event["hook_event_name"] == "PreCompact":
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
     proc = subprocess.Popen(
-        [*harnctl, "launch",
+        [*harnctl, "cli", "launch",
          "--on", "SessionStart", hook,
          "--on", "PreCompact", hook,
          "--on", "PostCompact", hook],

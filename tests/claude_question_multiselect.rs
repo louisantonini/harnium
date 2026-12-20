@@ -132,7 +132,7 @@ fn capabilities_exposes_multi_select_contract_and_gates_version() {
     let payload: Value = serde_json::from_slice(&out.stdout).unwrap();
     let entry = &payload["result"]["reference"]["question.answer-multi"];
     assert_eq!(entry["implemented"], true);
-    assert_eq!(entry["command"], "question answer-multi");
+    assert_eq!(entry["command"], "runtime question answer-multi");
     assert_eq!(entry["contract"]["effect"], "submit");
     let inputs = entry["contract"]["inputs"].as_array().unwrap();
     let choice = inputs.iter().find(|i| i["name"] == "choice").unwrap();
@@ -191,6 +191,7 @@ fn two_stage_multi_select_protocol_waits_for_submit_tab_and_confirms_clear() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "question",
             "answer-multi",
             "--socket",
@@ -266,6 +267,7 @@ fn rejects_duplicate_and_reserved_choices_before_dispatching_any_mutation() {
             json!({"error": "should not have been called"})
         });
         let mut args = vec![
+            "runtime",
             "question",
             "answer-multi",
             "--socket",
@@ -304,6 +306,7 @@ fn fails_closed_when_prepare_rejects_or_submit_fails_or_revision_mismatches() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "question",
             "answer-multi",
             "--socket",
@@ -345,6 +348,7 @@ fn fails_closed_when_prepare_rejects_or_submit_fails_or_revision_mismatches() {
         &dir,
         &[
             "--trace",
+            "runtime",
             "question",
             "answer-multi",
             "--socket",
@@ -401,6 +405,7 @@ fn fails_closed_when_prepare_rejects_or_submit_fails_or_revision_mismatches() {
         &dir,
         &[
             "--trace",
+            "runtime",
             "question",
             "answer-multi",
             "--socket",
@@ -432,6 +437,7 @@ fn fails_closed_when_prepare_rejects_or_submit_fails_or_revision_mismatches() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "question",
             "answer-multi",
             "--socket",

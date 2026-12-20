@@ -67,10 +67,10 @@ def run_test(home: Path) -> None:
             ref = caps["reference"]["cli.mcp.get"]
             assert ref["implemented"] is True, ref
             assert ref["available"] is True, ref
-            assert ref["command"] == "mcp get", ref
+            assert ref["command"] == "config mcp get", ref
             assert ref["implementation"]["id"] == "local-config", ref
 
-            help_proc = invoke(binary, "claude", "--trace", "mcp", "get", "--help")
+            help_proc = invoke(binary, "claude", "--trace", "config", "mcp", "get", "--help")
             assert help_proc.returncode == 0 and "Usage:" in help_proc.stdout and not help_proc.stderr
 
             # Canary stdio command that must NEVER be executed by cli.mcp.get.
@@ -134,7 +134,7 @@ def run_test(home: Path) -> None:
             hits.clear()
 
             # Read local stdio server via harnctl.
-            got_local = invoke(*harnctl, "mcp", "get", "local-canary")
+            got_local = invoke(*harnctl, "config", "mcp", "get", "local-canary")
             assert got_local.returncode == 0, (got_local.stdout, got_local.stderr)
             for secret in ("FAKE_LOCAL_ENV_SECRET", "FAKE_LOCAL_ARG_SECRET"):
                 assert secret not in got_local.stdout and secret not in got_local.stderr
@@ -157,7 +157,7 @@ def run_test(home: Path) -> None:
             assert local_res["config"]["args"] == ["--token", "[REDACTED]"]
 
             # Read user HTTP server via harnctl.
-            got_http = invoke(*harnctl, "mcp", "get", "user-http")
+            got_http = invoke(*harnctl, "config", "mcp", "get", "user-http")
             assert got_http.returncode == 0, (got_http.stdout, got_http.stderr)
             for secret in ("FAKE_USER_HDR_SECRET", "FAKE_USER_QUERY_SECRET"):
                 assert secret not in got_http.stdout and secret not in got_http.stderr
@@ -169,7 +169,7 @@ def run_test(home: Path) -> None:
             assert http_res["config"]["url"] == f"http://127.0.0.1:{srv.server_port}/mcp?api_key=[REDACTED]"
 
             # Read project stdio server via harnctl.
-            got_proj = invoke(*harnctl, "mcp", "get", "proj-canary", "--scope", "project")
+            got_proj = invoke(*harnctl, "config", "mcp", "get", "proj-canary", "--scope", "project")
             assert got_proj.returncode == 0, (got_proj.stdout, got_proj.stderr)
             for secret in ("FAKE_PROJ_ENV_SECRET", "FAKE_PROJ_ARG_SECRET"):
                 assert secret not in got_proj.stdout and secret not in got_proj.stderr
@@ -187,7 +187,7 @@ def run_test(home: Path) -> None:
                 ("local-canary", "--scope", "bogus"),
                 ("local-canary", "extra"),
             ):
-                res = invoke(*harnctl, "mcp", "get", *bad)
+                res = invoke(*harnctl, "config", "mcp", "get", *bad)
                 assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stdout, res.stderr)
 
             # Confirm zero command executions, zero HTTP requests, and read-only config files.

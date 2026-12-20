@@ -32,7 +32,7 @@ fn write_fake_claude(dir: &Path, body: &str) {
 fn run_auth_status(bin_dir: &Path, home: &Path, extra_args: &[&str]) -> std::process::Output {
     let path = format!("{}:/usr/bin:/bin", bin_dir.display());
     Command::new(harnctl_bin())
-        .args(["claude", "auth", "status"])
+        .args(["claude", "cli", "auth", "status"])
         .args(extra_args)
         .current_dir(home)
         .env_clear()

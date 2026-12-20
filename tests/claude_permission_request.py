@@ -26,7 +26,7 @@ def check_rejected_inputs(home, env):
     non_exec.chmod(0o600)
     requests.clear()
     bad_exec = subprocess.run(
-        [*harnctl, "launch", "--on", "PermissionRequest", non_exec,
+        [*harnctl, "cli", "launch", "--on", "PermissionRequest", non_exec,
          "--", "-p", "--", "perm-rejected"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert bad_exec.returncode != 0 and not requests, (bad_exec.returncode, bad_exec.stderr, requests)
@@ -35,7 +35,7 @@ def check_rejected_inputs(home, env):
     exec_hook.write_text("#!/usr/bin/env python3\n")
     exec_hook.chmod(0o700)
     native_conflict = subprocess.run(
-        [*harnctl, "launch", "--on", "PermissionRequest", exec_hook,
+        [*harnctl, "cli", "launch", "--on", "PermissionRequest", exec_hook,
          "--", "--settings={}", "-p", "--", "perm-rejected"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert native_conflict.returncode != 0 and not requests, (
@@ -44,14 +44,14 @@ def check_rejected_inputs(home, env):
     settings_file = home / "extra-settings.json"
     settings_file.write_text("{}")
     flag_conflict = subprocess.run(
-        [*harnctl, "launch", "--settings", settings_file, "--on", "PermissionRequest", exec_hook,
+        [*harnctl, "cli", "launch", "--settings", settings_file, "--on", "PermissionRequest", exec_hook,
          "--", "-p", "--", "perm-rejected"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert flag_conflict.returncode != 0 and not requests, (
         flag_conflict.returncode, flag_conflict.stderr, requests)
 
     bad_event = subprocess.run(
-        [*harnctl, "launch", "--on", "Permission-Request", exec_hook,
+        [*harnctl, "cli", "launch", "--on", "Permission-Request", exec_hook,
          "--", "-p", "--", "perm-rejected"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert bad_event.returncode != 0 and not requests, (
@@ -64,7 +64,7 @@ def check_interception(home, env, server):
     requests.clear()
     server.target = home / "control-unapproved.txt"
     control = subprocess.run(
-        [*harnctl, "launch", "--", "-p", "--tools", "Write", "--", "perm-write-probe"],
+        [*harnctl, "cli", "launch", "--", "-p", "--tools", "Write", "--", "perm-write-probe"],
         env=env, cwd=home, timeout=30, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert control.returncode == 0 and "local-ok" in control.stdout, (control.returncode, control.stderr, control.stdout)
     assert not server.target.exists(), "Unapproved Write executed without PermissionRequest hook"
@@ -114,7 +114,7 @@ print(json.dumps({
         requests.clear()
         server.target = home / f"{mode}.txt"
         result = subprocess.run(
-            [*harnctl, "launch", "--on", "PermissionRequest", hook,
+            [*harnctl, "cli", "launch", "--on", "PermissionRequest", hook,
              "--", "-p", "--tools", "Write", "--output-format", "json", "--", "perm-write-probe"],
             env=env, cwd=home, timeout=30, stdin=subprocess.DEVNULL, capture_output=True, text=True)
         assert result.returncode == 0, (mode, result.returncode, result.stderr, result.stdout)

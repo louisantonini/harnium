@@ -347,6 +347,7 @@ def run_test(home: Path, port: int) -> None:
     # Fails closed before launch
     assert (
         invoke(
+            "runtime",
             "question",
             "answer-multi",
             "--socket",
@@ -382,6 +383,7 @@ def run_test(home: Path, port: int) -> None:
         proc = subprocess.Popen(
             [
                 *harnctl,
+                "cli",
                 "launch",
                 "--inspect-socket",
                 str(sock),
@@ -426,7 +428,7 @@ def run_test(home: Path, port: int) -> None:
         while time.monotonic() < deadline:
             drain()
             assert proc.poll() is None, output[-250:]
-            reply = invoke("inspect", "draft", "--socket", str(sock), timeout=5)
+            reply = invoke("runtime", "inspect", "draft", "--socket", str(sock), timeout=5)
             if reply.returncode == 0 and json.loads(reply.stdout)["result"] == {
                 "text": "",
                 "cursor_offset": 0,
@@ -435,7 +437,7 @@ def run_test(home: Path, port: int) -> None:
                 break
         assert ready, "Claude composer did not become ready"
 
-        instances = json.loads(invoke("instances", "--all").stdout)["result"]
+        instances = json.loads(invoke("cli", "instances", "--all").stdout)["result"]
         (instance,) = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
@@ -443,7 +445,7 @@ def run_test(home: Path, port: int) -> None:
         assert connected["reference"]["question.answer-multi"]["available"] is True
 
         def inspect_question():
-            res = invoke("inspect", "question", *target)
+            res = invoke("runtime", "inspect", "question", *target)
             assert res.returncode == 0, (res.stderr, res.stdout)
             return json.loads(res.stdout)["result"]
 
@@ -451,7 +453,7 @@ def run_test(home: Path, port: int) -> None:
             deadline = time.monotonic() + timeout
             while time.monotonic() < deadline:
                 drain(0.05)
-                res = invoke("inspect", "turn.status", *target)
+                res = invoke("runtime", "inspect", "turn.status", *target)
                 if res.returncode == 0 and json.loads(res.stdout)["result"] == {
                     "query_active": False,
                     "loading": False,
@@ -464,7 +466,7 @@ def run_test(home: Path, port: int) -> None:
             last = None
             while time.monotonic() < deadline:
                 drain(0.05)
-                res = invoke("inspect", "question", *target)
+                res = invoke("runtime", "inspect", "question", *target)
                 if res.returncode == 0:
                     last = json.loads(res.stdout)["result"]
                     q = last.get("question")
@@ -473,7 +475,7 @@ def run_test(home: Path, port: int) -> None:
             raise AssertionError(f"Question {request_id} did not become ready: last={last}")
 
         def submit_prompt(text: str) -> None:
-            sent = invoke("send", *target, "--text", text)
+            sent = invoke("runtime", "send", *target, "--text", text)
             assert sent.returncode == 0 and json.loads(sent.stdout)["result"]["accepted"], (
                 text,
                 sent.stderr,
@@ -484,6 +486,7 @@ def run_test(home: Path, port: int) -> None:
         assert inspect_question() == {"pending": False, "question": None}
         assert (
             invoke(
+                "runtime",
                 "question",
                 "answer-multi",
                 *target,
@@ -498,6 +501,7 @@ def run_test(home: Path, port: int) -> None:
         )
         assert (
             invoke(
+                "runtime",
                 "question",
                 "answer-multi",
                 "--socket",
@@ -551,12 +555,13 @@ def run_test(home: Path, port: int) -> None:
             ["--request-id", "toolu_q_multi_two", "--expect", "Which features should we enable?", "--choice", "__chat__"],
             ["--request-id", "toolu_q_multi_two", "--expect", "Which features should we enable?", "--choice", ""],
         ):
-            bad = invoke("question", "answer-multi", *target, *bad_args)
+            bad = invoke("runtime", "question", "answer-multi", *target, *bad_args)
             assert bad.returncode != 0, (bad_args, bad.stdout, bad.stderr)
 
         # Existing single-select control still refuses multi-select
         assert (
             invoke(
+                "runtime",
                 "question",
                 "answer",
                 *target,
@@ -575,6 +580,7 @@ def run_test(home: Path, port: int) -> None:
 
         # Valid multi-select answer with 2 choices
         ans = invoke(
+            "runtime",
             "question",
             "answer-multi",
             *target,
@@ -617,6 +623,7 @@ def run_test(home: Path, port: int) -> None:
         # Stale replay fails closed
         assert (
             invoke(
+                "runtime",
                 "question",
                 "answer-multi",
                 *target,
@@ -635,6 +642,7 @@ def run_test(home: Path, port: int) -> None:
         q_one = wait_pending("toolu_q_multi_one")
         assert q_one["multi_select"] is True
         ans_one = invoke(
+            "runtime",
             "question",
             "answer-multi",
             *target,
@@ -666,6 +674,7 @@ def run_test(home: Path, port: int) -> None:
         os.write(master, b" ")
         drain(0.25)
         dirty_res = invoke(
+            "runtime",
             "question",
             "answer-multi",
             *target,
@@ -687,6 +696,7 @@ def run_test(home: Path, port: int) -> None:
         assert q_single["multi_select"] is False
         assert (
             invoke(
+                "runtime",
                 "question",
                 "answer-multi",
                 *target,
@@ -701,6 +711,7 @@ def run_test(home: Path, port: int) -> None:
         )
         assert inspect_question()["question"]["request_id"] == "toolu_q_single"
         single_ok = invoke(
+            "runtime",
             "question",
             "answer",
             *target,
@@ -724,6 +735,7 @@ def run_test(home: Path, port: int) -> None:
         assert q_two["multi_select"] is True and q_two["question_count"] == 2
         assert (
             invoke(
+                "runtime",
                 "question",
                 "answer-multi",
                 *target,
@@ -748,7 +760,7 @@ def run_test(home: Path, port: int) -> None:
         mounted_approval = None
         while time.monotonic() < deadline:
             drain(0.05)
-            ap_res = invoke("inspect", "approval", *target)
+            ap_res = invoke("runtime", "inspect", "approval", *target)
             if ap_res.returncode == 0:
                 ap_pending = json.loads(ap_res.stdout)["result"]["pending"]
                 if ap_pending is not None and ap_pending["id"] == "toolu_write_perm":
@@ -757,6 +769,7 @@ def run_test(home: Path, port: int) -> None:
         assert mounted_approval is not None, "Write tool permission dialog did not mount"
         assert (
             invoke(
+                "runtime",
                 "question",
                 "answer-multi",
                 *target,
@@ -789,6 +802,7 @@ def run_test(home: Path, port: int) -> None:
 
     assert (
         invoke(
+            "runtime",
             "question",
             "answer-multi",
             "--socket",

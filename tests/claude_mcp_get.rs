@@ -33,7 +33,7 @@ fn run_mcp_get(
     args: &[&str],
 ) -> std::process::Output {
     let mut cmd = Command::new(harnctl_bin());
-    cmd.args(["claude", "mcp", "get"])
+    cmd.args(["claude", "config", "mcp", "get"])
         .args(args)
         .current_dir(cwd)
         .env_clear()
@@ -429,7 +429,7 @@ fn fails_closed_on_missing_malformed_symlinked_or_invalid_inputs() {
 
     // Missing both CLAUDE_CONFIG_DIR and HOME fails closed.
     let no_env = Command::new(harnctl_bin())
-        .args(["claude", "mcp", "get", "s"])
+        .args(["claude", "config", "mcp", "get", "s"])
         .current_dir(&project)
         .env_clear()
         .env("PATH", "/usr/bin:/bin")

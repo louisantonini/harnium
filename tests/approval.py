@@ -194,9 +194,9 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
     assert resolve_inputs["decision"]["choices"] == ["allow", "deny"], resolve_inputs
 
     # Pre-launch negative cases
-    assert invoke("inspect", "approval", "--socket", str(sock)).returncode != 0
-    assert invoke("approval", "resolve", "--socket", str(sock), "--id", "toolu_x", "--decision", "deny").returncode != 0
-    assert invoke("approval", "resolve", "--socket", str(sock), "--id", "toolu_x", "--decision", "allow-session").returncode != 0
+    assert invoke("runtime", "inspect", "approval", "--socket", str(sock)).returncode != 0
+    assert invoke("runtime", "approval", "resolve", "--socket", str(sock), "--id", "toolu_x", "--decision", "deny").returncode != 0
+    assert invoke("runtime", "approval", "resolve", "--socket", str(sock), "--id", "toolu_x", "--decision", "allow-session").returncode != 0
 
     (config / ".claude.json").write_text(
         json.dumps(
@@ -220,6 +220,7 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         proc = subprocess.Popen(
             [
                 *harnctl,
+                "cli",
                 "launch",
                 "--inspect-socket",
                 str(sock),
@@ -265,13 +266,13 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         while time.monotonic() < deadline:
             drain()
             assert proc.poll() is None, output[-250:]
-            reply = invoke("inspect", "draft", "--socket", str(sock), timeout=5)
+            reply = invoke("runtime", "inspect", "draft", "--socket", str(sock), timeout=5)
             if reply.returncode == 0 and json.loads(reply.stdout)["result"] == {"text": "", "cursor_offset": 0}:
                 break
         else:
             raise AssertionError("Claude composer did not become ready")
 
-        instances = json.loads(invoke("instances", "--all").stdout)["result"]
+        instances = json.loads(invoke("cli", "instances", "--all").stdout)["result"]
         instance, = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
@@ -280,17 +281,17 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         assert connected["reference"]["approval.resolve"]["available"] is True
 
         # Wrong instance identity fails closed
-        assert invoke("inspect", "approval", "--socket", str(sock), "--instance", "unknown").returncode != 0
+        assert invoke("runtime", "inspect", "approval", "--socket", str(sock), "--instance", "unknown").returncode != 0
         assert (
             invoke(
-                "approval", "resolve", "--socket", str(sock), "--instance", "unknown",
+                "runtime", "approval", "resolve", "--socket", str(sock), "--instance", "unknown",
                 "--id", "toolu_x", "--decision", "deny",
             ).returncode
             != 0
         )
 
         def inspect_approval():
-            r = invoke("inspect", "approval", *target)
+            r = invoke("runtime", "inspect", "approval", *target)
             assert r.returncode == 0, (r.stderr, r.stdout)
             rec = json.loads(r.stdout)
             assert rec["meta"] == {
@@ -305,7 +306,7 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
             deadline = time.monotonic() + timeout
             while time.monotonic() < deadline:
                 drain(0.05)
-                r = invoke("inspect", "turn.status", *target)
+                r = invoke("runtime", "inspect", "turn.status", *target)
                 if r.returncode == 0 and json.loads(r.stdout)["result"] == {
                     "query_active": False,
                     "loading": False,
@@ -325,12 +326,12 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
 
         def submit(text: str) -> None:
             wait_idle()
-            r = invoke("send", *target, "--text", text)
+            r = invoke("runtime", "send", *target, "--text", text)
             assert r.returncode == 0 and json.loads(r.stdout)["result"]["accepted"], (text, r.stderr, r.stdout)
 
         # Idle state: no pending prompt
         assert inspect_approval() is None
-        assert invoke("approval", "resolve", *target, "--id", "toolu_none", "--decision", "deny").returncode != 0
+        assert invoke("runtime", "approval", "resolve", *target, "--id", "toolu_none", "--decision", "deny").returncode != 0
 
         # 1. Clarification question (AskUserQuestion) must be excluded (prove mounted via inspect question)
         before_q = len(requests)
@@ -340,7 +341,7 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         last_q = None
         while time.monotonic() < deadline:
             drain(0.05)
-            q_res = invoke("inspect", "question", *target)
+            q_res = invoke("runtime", "inspect", "question", *target)
             last_q = (q_res.returncode, q_res.stdout, q_res.stderr)
             if q_res.returncode == 0:
                 q_body = json.loads(q_res.stdout)["result"]
@@ -349,8 +350,8 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
                     break
         assert mounted_q is not None, f"AskUserQuestion dialog did not mount: reqs={len(requests)-before_q} last_q={last_q}"
         assert inspect_approval() is None
-        assert invoke("approval", "resolve", *target, "--id", "toolu_q_01", "--decision", "allow").returncode != 0
-        assert invoke("approval", "resolve", *target, "--id", "toolu_q_01", "--decision", "deny").returncode != 0
+        assert invoke("runtime", "approval", "resolve", *target, "--id", "toolu_q_01", "--decision", "allow").returncode != 0
+        assert invoke("runtime", "approval", "resolve", *target, "--id", "toolu_q_01", "--decision", "deny").returncode != 0
         os.write(master, b"\x1b")
         wait_idle()
 
@@ -364,13 +365,13 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         assert not denied_file.exists()
 
         # Mismatched ID fails closed and leaves prompt intact
-        assert invoke("approval", "resolve", *target, "--id", "toolu_wrong", "--decision", "allow").returncode != 0
-        assert invoke("approval", "resolve", *target, "--id", "toolu_write_deny", "--decision", "allow-session").returncode != 0
+        assert invoke("runtime", "approval", "resolve", *target, "--id", "toolu_wrong", "--decision", "allow").returncode != 0
+        assert invoke("runtime", "approval", "resolve", *target, "--id", "toolu_write_deny", "--decision", "allow-session").returncode != 0
         assert inspect_approval()["id"] == "toolu_write_deny"
         assert not denied_file.exists()
 
         # Explicit deny succeeds and clears prompt without creating the file
-        deny_proc = invoke("approval", "resolve", *target, "--id", "toolu_write_deny", "--decision", "deny")
+        deny_proc = invoke("runtime", "approval", "resolve", *target, "--id", "toolu_write_deny", "--decision", "deny")
         assert deny_proc.returncode == 0, (deny_proc.stderr, deny_proc.stdout)
         deny_rec = json.loads(deny_proc.stdout)
         assert deny_rec["meta"] == {
@@ -387,7 +388,7 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         }
         assert inspect_approval() is None
         # Stale ID replay fails closed
-        assert invoke("approval", "resolve", *target, "--id", "toolu_write_deny", "--decision", "deny").returncode != 0
+        assert invoke("runtime", "approval", "resolve", *target, "--id", "toolu_write_deny", "--decision", "deny").returncode != 0
         wait_idle()
         assert not denied_file.exists()
 
@@ -397,7 +398,7 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         assert pending["tool"] == "Write"
         assert not allowed_file_1.exists()
 
-        allow_proc = invoke("approval", "resolve", *target, "--id", "toolu_write_allow_1", "--decision", "allow")
+        allow_proc = invoke("runtime", "approval", "resolve", *target, "--id", "toolu_write_allow_1", "--decision", "allow")
         assert allow_proc.returncode == 0, (allow_proc.stderr, allow_proc.stdout)
         allow_rec = json.loads(allow_proc.stdout)
         assert allow_rec["result"] == {
@@ -415,7 +416,7 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         assert pending2["tool"] == "Write"
         assert not allowed_file_2.exists()
         assert (
-            invoke("approval", "resolve", *target, "--id", "toolu_write_allow_2", "--decision", "deny").returncode
+            invoke("runtime", "approval", "resolve", *target, "--id", "toolu_write_allow_2", "--decision", "deny").returncode
             == 0
         )
         wait_idle()
@@ -429,13 +430,13 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         while time.monotonic() < deadline:
             drain(0.05)
             if len(requests) > before_bash:
-                r = invoke("inspect", "approval", *target)
+                r = invoke("runtime", "inspect", "approval", *target)
                 if r.returncode != 0 and "no supported single-shot permission options" in r.stderr:
                     rejected_bash = r
                     break
         assert rejected_bash is not None, "Bash prompt without explicit option metadata should fail closed"
         assert (
-            invoke("approval", "resolve", *target, "--id", "toolu_bash_allow", "--decision", "allow").returncode
+            invoke("runtime", "approval", "resolve", *target, "--id", "toolu_bash_allow", "--decision", "allow").returncode
             != 0
         )
         os.write(master, b"\x1b")
@@ -459,8 +460,8 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         os.close(master)
 
     # Post-exit negative cases
-    assert invoke("inspect", "approval", "--socket", str(sock)).returncode != 0
-    assert invoke("approval", "resolve", "--socket", str(sock), "--id", "toolu_x", "--decision", "deny").returncode != 0
+    assert invoke("runtime", "inspect", "approval", "--socket", str(sock)).returncode != 0
+    assert invoke("runtime", "approval", "resolve", "--socket", str(sock), "--id", "toolu_x", "--decision", "deny").returncode != 0
 
 
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-") as tmp, ThreadingHTTPServer(

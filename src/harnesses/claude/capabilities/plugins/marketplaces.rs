@@ -12,7 +12,7 @@ pub(super) const OPERATION: Operation = Operation::new(
     )],
 )
 .bind(Contract::read(
-    "plugin marketplace list",
+    "cli plugin marketplace list",
     Vec::new,
     Shape::Array(&Shape::Any),
 ));

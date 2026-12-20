@@ -69,7 +69,7 @@ def launch_and_inspect(extra_args=(), extra_env=None, settings=None, check_capab
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
         proc = subprocess.Popen(
-            [*harnctl, "launch", "--inspect-socket", str(sock), *extra_args],
+            [*harnctl, "cli", "launch", "--inspect-socket", str(sock), *extra_args],
             cwd=home,
             env=env,
             stdin=slave,
@@ -103,7 +103,7 @@ def launch_and_inspect(extra_args=(), extra_env=None, settings=None, check_capab
             while time.monotonic() < deadline:
                 drain()
                 assert proc.poll() is None, "claude exited early"
-                last = invoke("inspect", "draft", "--socket", str(sock), timeout=5.0)
+                last = invoke("runtime", "inspect", "draft", "--socket", str(sock), timeout=5.0)
                 if last.returncode == 0:
                     break
             else:
@@ -135,23 +135,29 @@ def launch_and_inspect(extra_args=(), extra_env=None, settings=None, check_capab
                 )
                 for cap in ("model.choices", "effort"):
                     mismatch = invoke(
-                        "inspect", cap, "--socket", str(sock), "--instance", "wrong-instance-id"
+                        "runtime",
+                        "inspect",
+                        cap,
+                        "--socket",
+                        str(sock),
+                        "--instance",
+                        "wrong-instance-id",
                     )
                     assert mismatch.returncode != 0, (cap, mismatch.stdout, mismatch.stderr)
-                    missing = invoke("inspect", cap)
+                    missing = invoke("runtime", "inspect", cap)
                     assert missing.returncode != 0, cap
 
-            choices1 = invoke("inspect", "model.choices", "--socket", str(sock))
+            choices1 = invoke("runtime", "inspect", "model.choices", "--socket", str(sock))
             assert choices1.returncode == 0, choices1.stderr
             choices1_doc = json.loads(choices1.stdout)
-            choices2 = invoke("inspect", "model.choices", "--socket", str(sock))
+            choices2 = invoke("runtime", "inspect", "model.choices", "--socket", str(sock))
             assert choices2.returncode == 0, choices2.stderr
             assert json.loads(choices2.stdout)["result"] == choices1_doc["result"]
 
-            effort1 = invoke("inspect", "effort", "--socket", str(sock))
+            effort1 = invoke("runtime", "inspect", "effort", "--socket", str(sock))
             assert effort1.returncode == 0, effort1.stderr
             effort1_doc = json.loads(effort1.stdout)
-            effort2 = invoke("inspect", "effort", "--socket", str(sock))
+            effort2 = invoke("runtime", "inspect", "effort", "--socket", str(sock))
             assert effort2.returncode == 0, effort2.stderr
             assert json.loads(effort2.stdout)["result"] == effort1_doc["result"]
 

@@ -28,7 +28,7 @@ fn harnctl_bin() -> &'static str {
 
 fn run_discover(config_dir: &Path, cwd: &Path, args: &[&str]) -> std::process::Output {
     Command::new(harnctl_bin())
-        .args(["claude", "session", "discover"])
+        .args(["claude", "registry", "session", "discover"])
         .args(args)
         .current_dir(cwd)
         .env_clear()

@@ -31,9 +31,9 @@ def check(home, port):
                               capture_output=True, timeout=20, text=True)
 
     def cli(*args):
-        p = invoke(*harnctl, *args[0].removeprefix("cli.").replace(".", " ").split(), *args[1:])
+        p = invoke(*harnctl, *args[0].replace(".", " ").split(), *args[1:])
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
-        if args[0] in ("launch","logs","stop","cli.plugin.validate"):
+        if args[0] in ("cli launch", "cli logs", "cli stop", "cli.plugin.validate"):
             return p.stdout
         record=json.loads(p.stdout)
         assert record["meta"]["implementation"]=="cli" and record["meta"]["outcome"]=="observed"
@@ -51,6 +51,8 @@ def check(home, port):
     assert caps["counts"]["commands"] == len(caps["commands"])
     assert caps["counts"]["verified"] == sum(r["verified"] for r in caps["reference"].values())
     assert invoke(*harnctl, "send").returncode != 0
+    assert invoke(*harnctl, "launch").returncode != 0
+    assert invoke(*harnctl, "instances").returncode != 0
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True, theme="dark", lastOnboardingVersion=caps["installed_version"],
         projects={str(home): dict(hasTrustDialogAccepted=True)})))
@@ -83,7 +85,7 @@ def check(home, port):
     compare(plugins, native, "--data-size")
     sized = compare(plugins, native, "--data-size", "iris@test")
     assert sized == json.loads(cli(plugins, "--data-size=iris@test"))
-    missing = invoke(*harnctl, *plugins.removeprefix("cli.").split("."), "--data-size", "missing-test-plugin")
+    missing = invoke(*harnctl, *plugins.split("."), "--data-size", "missing-test-plugin")
     assert missing.returncode != 0 and not missing.stdout
     available = compare("cli.plugin.available", ["plugin", "list", "--available", "--json"])
     assert any(p["id"] == "iris@test" for p in available["installed"]) and "available" in available
@@ -98,7 +100,7 @@ def check(home, port):
     (warn / ".claude-plugin").mkdir(parents=True)
     (warn / ".claude-plugin/plugin.json").write_text(json.dumps(dict(name="warn", version="1.0.0")))
     strict_expected = invoke("claude", "plugin", "validate", "--json", str(warn), "--strict")
-    strict_actual = invoke(*harnctl, *validate.removeprefix("cli.").split("."), str(warn), "--strict")
+    strict_actual = invoke(*harnctl, *validate.split("."), str(warn), "--strict")
     assert strict_expected.returncode != 0 and strict_actual.returncode == strict_expected.returncode
     assert json.loads(strict_actual.stdout) == json.loads(strict_expected.stdout)
     assert json.loads(strict_actual.stdout)["success"] is False
@@ -109,7 +111,7 @@ def check(home, port):
         actual = json.loads(cli(prune, *options))
         assert actual == {"output": expected.stdout} and actual["output"], options
     assert json.loads(cli(prune, "--scope=user")) == json.loads(cli(prune, "--scope", "user"))
-    assert invoke(*harnctl, *prune.removeprefix("cli.").split("."), "--yes").returncode != 0
+    assert invoke(*harnctl, *prune.split("."), "--yes").returncode != 0
     print("Default rules, config, plugin, validate, configure, prune and marketplace outputs matched Claude CLI.")
     hook = home / "user's hook"
     hook.write_text("""#!/usr/bin/env python3
@@ -118,30 +120,30 @@ event = json.load(sys.stdin)["hook_event_name"]
 print(json.dumps({"hookSpecificOutput":{"hookEventName":event,"additionalContext":"marker-"+event}}))
 """)
     hook.chmod(0o700)
-    assert "local-ok" in cli("launch", "--on", "SessionStart", hook,
+    assert "local-ok" in cli("cli launch", "--on", "SessionStart", hook,
                              "--on", "UserPromptSubmit", hook, "--", "-p", "local probe")
     assert any(all(marker in json.dumps(r["messages"]) for marker in
                    ("marker-SessionStart", "marker-UserPromptSubmit", "local probe"))
                for r in requests if "messages" in r), [list(r.keys()) for r in requests]
     print("Both hook contributions reached the mock endpoint.")
     try:
-        cli("launch", "--", "--bg", "--name", "orchid")
+        cli("cli launch", "--", "--bg", "--name", "orchid")
         for _ in range(25):
-            rows = json.loads(cli("instances"))
+            rows = json.loads(cli("cli instances"))
             if rows:
                 break
             time.sleep(.2)
         assert len(rows) == 1 and rows[0]["name"] == "orchid", rows
         sid = rows[0]["id"]
-        assert json.loads(cli("inspect session", sid))["sessionId"] == rows[0]["sessionId"]
+        assert json.loads(cli("cli inspect session", sid))["sessionId"] == rows[0]["sessionId"]
         live = json.loads(cli("capabilities", "--instance", sid))["reference"]
         assert live["stop"]["available"] and live["attach"]["available"]
-        assert invoke(*harnctl, "stop", sid[:4]).returncode != 0
-        cli("logs", sid)
+        assert invoke(*harnctl, "cli", "stop", sid[:4]).returncode != 0
+        cli("cli logs", sid)
         master, slave = pty.openpty()
         try:
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
-            client = subprocess.Popen([*harnctl, "attach", sid], env=env, cwd=home,
+            client = subprocess.Popen([*harnctl, "cli", "attach", sid], env=env, cwd=home,
                                       stdin=slave, stdout=slave, stderr=slave)
             try:
                 output = bytearray()
@@ -167,10 +169,10 @@ print(json.dumps({"hookSpecificOutput":{"hookEventName":event,"additionalContext
         finally:
             os.close(slave)
             os.close(master)
-        cli("stop", sid)
-        assert json.loads(cli("inspect session", sid))["state"] == "stopped"
+        cli("cli stop", sid)
+        assert json.loads(cli("cli inspect session", sid))["state"] == "stopped"
         stopped = json.loads(cli("capabilities", "--instance", sid))["reference"]
-        assert not stopped["stop"]["available"] and stopped["inspect"]["available"], (stopped["stop"],cli("inspect",sid))
+        assert not stopped["stop"]["available"] and stopped["inspect"]["available"], (stopped["stop"],cli("cli inspect session",sid))
         print("Background discovery, inspection, logs, attach and exact-id stop passed.")
     finally:
         invoke("claude", "daemon", "stop", "--any")

@@ -77,14 +77,14 @@ def check(home: Path) -> None:
                 i += 1
         expected = invoke(*native_args)
         assert expected.returncode == 0, (native_args, expected.stderr)
-        actual = cli_json("agents", *options, expected_capability="cli.agents")
+        actual = cli_json("cli", "agents", *options, expected_capability="cli.agents")
         assert actual == json.loads(expected.stdout), (options, actual, expected.stdout)
         return actual
 
     caps = cli_json("capabilities", expected_capability="capabilities")
     assert caps["version_match"], caps["installed_version"]
     ref = caps["reference"]["cli.agents"]
-    assert ref["command"] == "agents", ref
+    assert ref["command"] == "cli agents", ref
     assert ref["implemented"] is True, ref
     assert ref["available"] is True, ref
     assert ref["implementation"]["id"] == "cli", ref
@@ -178,7 +178,7 @@ def check(home: Path) -> None:
             ("--restricted",),
             ("extra",),
         ):
-            res = invoke(*harnctl, "agents", *bad)
+            res = invoke(*harnctl, "cli", "agents", *bad)
             assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stderr, res.stdout)
     finally:
         for proc in (proc_a, proc_b):

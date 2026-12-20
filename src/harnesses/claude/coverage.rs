@@ -154,14 +154,14 @@ fn report(
         "instance_id":instance.and_then(|row|row["id"].as_str()),
         "checked_hooks":checked_hooks,
         "hook_checks":HOOKS.iter().map(|(name,scope,test)|json!({
-            "event":name,"scope":scope,"test":test,"verified":tested,"command":"launch","implementation":"cli"
+            "event":name,"scope":scope,"test":test,"verified":tested,"command":"cli launch","implementation":"cli"
         })).collect::<Vec<_>>(),
         "tested_version":TESTED,
         "limits":[
             "Verification is scoped to the exercised implementation and fixture. Access summaries cover implemented routes only.",
             "Sources describe the reference revision. Discovery is incomplete.",
             "Capability counts include independently exposed launch controls. Native passthrough alone earns no coverage.",
-            "Hook checks verify specific responses through launch. Other event responses remain unverified.",
+            "Hook checks verify specific responses through cli launch. Other event responses remain unverified.",
             "Inspector availability confirms access and launch revision only. UI state can change.",
             "The inspector socket grants full debugger access to anyone who can connect.",
             "Interactive session discovery reads the Claude sessions registry and cannot attach to sessions started without an opt-in --inspect-socket.",
@@ -193,9 +193,20 @@ mod tests {
         for op in operations() {
             if let Some(contract) = op.contract {
                 assert!(commands.insert(contract.path));
+                assert!(
+                    contract.path == "capabilities"
+                        || ["cli ", "runtime ", "registry ", "config ", "sdk "]
+                            .iter()
+                            .any(|prefix| contract.path.starts_with(prefix)),
+                    "command path {:?} for {} must declare an explicit interface prefix",
+                    contract.path,
+                    op.name
+                );
                 contract.parser().debug_assert();
             }
             if let Some(name) = op.parameter {
+                assert_eq!(op.parent, Some("cli launch"), "{}", op.name);
+                assert_eq!(op.command(), Some("cli launch"), "{}", op.name);
                 assert!(
                     super::super::launch::LAUNCH
                         .contract
@@ -259,7 +270,7 @@ mod tests {
                 .find(|item| item["event"] == event)
                 .expect("subagent hook check present");
             assert_eq!(entry["test"], "tests/claude_subagent_hooks.py");
-            assert_eq!(entry["command"], "launch");
+            assert_eq!(entry["command"], "cli launch");
             assert_eq!(entry["implementation"], "cli");
             assert_eq!(entry["verified"], expected_verified);
         }
@@ -287,7 +298,7 @@ mod tests {
             .find(|item| item["event"] == "PostToolUseFailure")
             .expect("PostToolUseFailure hook check present");
         assert_eq!(entry["test"], "tests/claude_tool_failure.py");
-        assert_eq!(entry["command"], "launch");
+        assert_eq!(entry["command"], "cli launch");
         assert_eq!(entry["implementation"], "cli");
         assert_eq!(entry["verified"], expected_verified);
         assert_eq!(
@@ -319,7 +330,7 @@ mod tests {
             .find(|item| item["event"] == "SessionEnd")
             .expect("SessionEnd hook check present");
         assert_eq!(entry["test"], "tests/claude_session_end.py");
-        assert_eq!(entry["command"], "launch");
+        assert_eq!(entry["command"], "cli launch");
         assert_eq!(entry["implementation"], "cli");
         assert_eq!(entry["verified"], expected_verified);
         assert_eq!(
@@ -359,7 +370,7 @@ mod tests {
             .find(|item| item["event"] == "InstructionsLoaded")
             .expect("InstructionsLoaded hook check present");
         assert_eq!(entry["test"], "tests/claude_instructions_loaded.py");
-        assert_eq!(entry["command"], "launch");
+        assert_eq!(entry["command"], "cli launch");
         assert_eq!(entry["implementation"], "cli");
         assert_eq!(entry["verified"], expected_verified);
         assert_eq!(
@@ -399,7 +410,7 @@ mod tests {
                     && item["test"] == "tests/claude_session_start_resume.py"
             })
             .expect("SessionStart resume hook check present");
-        assert_eq!(entry["command"], "launch");
+        assert_eq!(entry["command"], "cli launch");
         assert_eq!(entry["implementation"], "cli");
         assert_eq!(entry["verified"], expected_verified);
         assert_eq!(
@@ -440,7 +451,7 @@ mod tests {
             .find(|item| item["event"] == "PermissionRequest")
             .expect("PermissionRequest hook check present");
         assert_eq!(entry["test"], "tests/claude_permission_request.py");
-        assert_eq!(entry["command"], "launch");
+        assert_eq!(entry["command"], "cli launch");
         assert_eq!(entry["implementation"], "cli");
         assert_eq!(entry["verified"], expected_verified);
         assert_eq!(
@@ -478,7 +489,7 @@ mod tests {
             .find(|item| item["event"] == "PreCompact")
             .expect("PreCompact hook check present");
         assert_eq!(entry["test"], "tests/claude_pre_compact.py");
-        assert_eq!(entry["command"], "launch");
+        assert_eq!(entry["command"], "cli launch");
         assert_eq!(entry["implementation"], "cli");
         assert_eq!(entry["verified"], expected_verified);
         assert_eq!(
@@ -510,7 +521,7 @@ mod tests {
         let current = report(TARGET, None, None, None);
         let expected_verified = cfg!(all(target_os = "macos", target_arch = "aarch64"));
         let entry = &current["reference"]["session.discover"];
-        assert_eq!(entry["command"], "session discover");
+        assert_eq!(entry["command"], "registry session discover");
         assert_eq!(entry["implemented"], true);
         assert_eq!(entry["available"], true);
         assert_eq!(entry["verified"], expected_verified);
@@ -526,7 +537,7 @@ mod tests {
         let current = report(TARGET, None, None, None);
         let expected_verified = cfg!(all(target_os = "macos", target_arch = "aarch64"));
         let entry = &current["reference"]["cli.auth.status"];
-        assert_eq!(entry["command"], "auth status");
+        assert_eq!(entry["command"], "cli auth status");
         assert_eq!(entry["implemented"], true);
         assert_eq!(entry["available"], true);
         assert_eq!(entry["verified"], expected_verified);
@@ -545,7 +556,7 @@ mod tests {
     fn cli_agents_verification_tracks_installed_revision() {
         let current = report(TARGET, None, None, None);
         let entry = &current["reference"]["cli.agents"];
-        assert_eq!(entry["command"], "agents");
+        assert_eq!(entry["command"], "cli agents");
         assert_eq!(entry["implemented"], true);
         assert_eq!(entry["available"], true);
         assert_eq!(
@@ -564,7 +575,7 @@ mod tests {
         let current = report(TARGET, None, None, None);
 
         let print_entry = &current["reference"]["cli.print"];
-        assert_eq!(print_entry["command"], "print");
+        assert_eq!(print_entry["command"], "cli print");
         assert_eq!(print_entry["implemented"], true);
         assert_eq!(print_entry["available"], true);
         assert_eq!(
@@ -576,7 +587,7 @@ mod tests {
         assert_eq!(print_entry["implementation"]["id"], "cli");
 
         let stream_entry = &current["reference"]["cli.print.stream"];
-        assert_eq!(stream_entry["command"], "print stream");
+        assert_eq!(stream_entry["command"], "cli print stream");
         assert_eq!(stream_entry["implemented"], true);
         assert_eq!(stream_entry["available"], true);
         assert_eq!(

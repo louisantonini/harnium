@@ -13,7 +13,7 @@ pub(crate) const OPERATION: Operation = Operation::new(
     )],
 )
 .bind(Contract::read(
-    "agents",
+    "cli agents",
     || vec![flag("all"), option("cwd", "DIR")],
     Shape::Array(&Shape::Object(&[])),
 ));
@@ -55,7 +55,7 @@ fn parse_args(args: &[String]) -> Result<AgentsArgs> {
             parsed.cwd = Some(validate_cwd_dir(raw)?);
             i += 2;
         } else {
-            return Err("expected agents [--all] [--cwd DIR]".into());
+            return Err("expected cli agents [--all] [--cwd DIR]".into());
         }
     }
     Ok(parsed)

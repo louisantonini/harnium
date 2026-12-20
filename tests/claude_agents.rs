@@ -88,7 +88,7 @@ esac
         ),
     );
 
-    let out = run_harnctl(&bin_dir, &home, &["claude", "--trace", "agents"]);
+    let out = run_harnctl(&bin_dir, &home, &["claude", "--trace", "cli", "agents"]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let payload: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(payload["meta"]["harness"], "claude");
@@ -111,7 +111,7 @@ esac
     let out = run_harnctl(
         &bin_dir,
         &home,
-        &["claude", "agents", "--all", "--cwd", &link_str],
+        &["claude", "cli", "agents", "--all", "--cwd", &link_str],
     );
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 
@@ -152,16 +152,17 @@ exit 0
     let file_str = file.to_string_lossy().into_owned();
 
     for bad_args in [
-        vec!["claude", "agents", "--json"],
-        vec!["claude", "agents", "--cwd", &missing],
-        vec!["claude", "agents", "--cwd", &file_str],
-        vec!["claude", "agents", "--cwd", ""],
-        vec!["claude", "agents", "--all", "--all"],
-        vec!["claude", "agents", "--dangerously-skip-permissions"],
-        vec!["claude", "agents", "--model", "sonnet"],
-        vec!["claude", "agents", "--permission-mode", "plan"],
-        vec!["claude", "agents", "--restricted"],
-        vec!["claude", "agents", "extra"],
+        vec!["claude", "agents"],
+        vec!["claude", "cli", "agents", "--json"],
+        vec!["claude", "cli", "agents", "--cwd", &missing],
+        vec!["claude", "cli", "agents", "--cwd", &file_str],
+        vec!["claude", "cli", "agents", "--cwd", ""],
+        vec!["claude", "cli", "agents", "--all", "--all"],
+        vec!["claude", "cli", "agents", "--dangerously-skip-permissions"],
+        vec!["claude", "cli", "agents", "--model", "sonnet"],
+        vec!["claude", "cli", "agents", "--permission-mode", "plan"],
+        vec!["claude", "cli", "agents", "--restricted"],
+        vec!["claude", "cli", "agents", "extra"],
     ] {
         let out = run_harnctl(&bin_dir, &home, &bad_args);
         assert!(!out.status.success(), "expected failure for {bad_args:?}");
@@ -194,7 +195,7 @@ if [ "$1" = "--version" ]; then echo '2.1.332 (Claude Code)'; exit 0; fi"#,
             1,
         );
         install_fake_claude(&bin_dir, &script);
-        let out = run_harnctl(&bin_dir, &home, &["claude", "--trace", "agents"]);
+        let out = run_harnctl(&bin_dir, &home, &["claude", "--trace", "cli", "agents"]);
         assert!(!out.status.success(), "expected failure for script: {script}");
         assert!(out.stdout.is_empty());
         let stderr = String::from_utf8_lossy(&out.stderr);

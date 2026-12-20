@@ -35,7 +35,7 @@ pub(super) const OPERATION: Operation = Operation::new(
     }.tested_on("2.1.332", "tests/claude_mcp_get.py", "redacted reads of CLI-created local configuration without server contact")],
 )
 .bind(Contract::read(
-    "mcp get",
+    "config mcp get",
     || {
         vec![
             positional("NAME"),
@@ -122,7 +122,7 @@ fn parse_args(args: &[String]) -> Result<ParsedArgs> {
         i += 1;
     }
 
-    let name = name.ok_or("expected mcp get <NAME>")?;
+    let name = name.ok_or("expected config mcp get <NAME>")?;
     Ok(ParsedArgs {
         name,
         project,

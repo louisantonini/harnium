@@ -23,7 +23,7 @@ const AUTH_STATUS: Operation = Operation::new(
         ),
     ],
 )
-.bind(Contract::read("auth status", Vec::new, AUTH_STATUS_SHAPE));
+.bind(Contract::read("cli auth status", Vec::new, AUTH_STATUS_SHAPE));
 
 #[rustfmt::skip]
 pub const INVENTORY:&[Operation]=&[

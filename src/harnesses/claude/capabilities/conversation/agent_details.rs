@@ -82,7 +82,7 @@ pub const INSPECT: Operation = Operation::new(
     "Claude TUI · store.getState().runningSubagents and tasks",
     ROUTES,
 )
-.bind(Contract::read("inspect subagents.details", inputs, INSPECT_SHAPE));
+.bind(Contract::read("runtime inspect subagents.details", inputs, INSPECT_SHAPE));
 
 pub fn handles(op: &Operation) -> bool {
     op.name == INSPECT.name
@@ -182,14 +182,14 @@ mod tests {
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["inspect subagents.details", "--socket", "/tmp/a.sock"])
+                .try_get_matches_from(["runtime inspect subagents.details", "--socket", "/tmp/a.sock"])
                 .is_ok()
         );
         assert!(
             parser
                 .clone()
                 .try_get_matches_from([
-                    "inspect subagents.details",
+                    "runtime inspect subagents.details",
                     "--socket",
                     "/tmp/a.sock",
                     "--id",
@@ -202,13 +202,13 @@ mod tests {
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["inspect subagents.details"])
+                .try_get_matches_from(["runtime inspect subagents.details"])
                 .is_err()
         );
         assert!(
             parser
                 .try_get_matches_from([
-                    "inspect subagents.details",
+                    "runtime inspect subagents.details",
                     "--socket",
                     "/tmp/a.sock",
                     "--status",

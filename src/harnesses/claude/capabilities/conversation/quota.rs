@@ -73,7 +73,7 @@ pub const OPERATION: Operation = Operation::new(
     "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET · claude -p --input-format stream-json --output-format stream-json (get_usage)",
     ROUTES,
 )
-.bind(Contract::read("account usage", quota_args, SHAPE));
+.bind(Contract::read("cli account usage", quota_args, SHAPE));
 
 fn parse_args(args: &[String]) -> Result<Option<PathBuf>> {
     let mut project: Option<String> = None;
@@ -538,18 +538,18 @@ mod tests {
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["account usage"])
+                .try_get_matches_from(["cli account usage"])
                 .is_ok()
         );
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["account usage", "--project", "/tmp"])
+                .try_get_matches_from(["cli account usage", "--project", "/tmp"])
                 .is_ok()
         );
         assert!(
             parser
-                .try_get_matches_from(["account usage", "extra"])
+                .try_get_matches_from(["cli account usage", "extra"])
                 .is_err()
         );
 

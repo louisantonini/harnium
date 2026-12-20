@@ -106,7 +106,7 @@ def launch_claude(home: Path, config: Path, sock: Path, port: int, extra_args=()
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
     proc = subprocess.Popen(
-        [*harnctl, "launch", "--inspect-socket", str(sock), *extra_args],
+        [*harnctl, "cli", "launch", "--inspect-socket", str(sock), *extra_args],
         cwd=home,
         env=env,
         stdin=slave,
@@ -140,19 +140,19 @@ def launch_claude(home: Path, config: Path, sock: Path, port: int, extra_args=()
         while time.monotonic() < deadline:
             drain()
             assert proc.poll() is None, "claude exited early"
-            last = invoke("inspect", "draft", "--socket", str(sock), timeout=5.0)
+            last = invoke("runtime", "inspect", "draft", "--socket", str(sock), timeout=5.0)
             if last.returncode == 0:
                 return
         raise AssertionError(("timed out waiting for claude TUI", last.stderr if last else None))
 
     def send_and_wait_model(text: str) -> str:
         before = len(requests)
-        sent = invoke("send", "--socket", str(sock), "--text", text, timeout=10.0)
+        sent = invoke("runtime", "send", "--socket", str(sock), "--text", text, timeout=10.0)
         assert sent.returncode == 0, (sent.returncode, sent.stderr, sent.stdout)
         deadline = time.monotonic() + 12.0
         while time.monotonic() < deadline:
             drain()
-            ts = invoke("inspect", "turn.status", "--socket", str(sock), timeout=5.0)
+            ts = invoke("runtime", "inspect", "turn.status", "--socket", str(sock), timeout=5.0)
             if ts.returncode == 0:
                 st = json.loads(ts.stdout)["result"]
                 if len(requests) > before and not st["query_active"] and not st["loading"]:
@@ -186,9 +186,9 @@ def run_default_and_switching(port: int) -> None:
         try:
             # Unavailable before socket is ready / on missing socket
             missing_sock = home / "missing.sock"
-            assert invoke("inspect", "model", "--socket", str(missing_sock)).returncode != 0
+            assert invoke("runtime", "inspect", "model", "--socket", str(missing_sock)).returncode != 0
             assert invoke(
-                "model", "set", "--socket", str(missing_sock), "--expect-default", "--model", "haiku"
+                "runtime", "model", "set", "--socket", str(missing_sock), "--expect-default", "--model", "haiku"
             ).returncode != 0
 
             wait_ready()
@@ -221,12 +221,12 @@ def run_default_and_switching(port: int) -> None:
                 )
             )
             mismatch = invoke(
-                "inspect", "model", "--socket", str(sock), "--instance", "wrong-instance-id"
+                "runtime", "inspect", "model", "--socket", str(sock), "--instance", "wrong-instance-id"
             )
             assert mismatch.returncode != 0, (mismatch.returncode, mismatch.stdout, mismatch.stderr)
 
             # Read-only initial default state
-            insp = invoke("inspect", "model", "--socket", str(sock))
+            insp = invoke("runtime", "inspect", "model", "--socket", str(sock))
             assert insp.returncode == 0, (insp.returncode, insp.stderr)
             rec = json.loads(insp.stdout)
             assert rec["meta"] == {
@@ -250,7 +250,7 @@ def run_default_and_switching(port: int) -> None:
 
             # Wrong guard fails closed without mutating
             wrong_guard = invoke(
-                "model", "set", "--socket", str(sock), "--expect", "sonnet", "--model", "haiku"
+                "runtime", "model", "set", "--socket", str(sock), "--expect", "sonnet", "--model", "haiku"
             )
             assert wrong_guard.returncode != 0 and "current model changed" in wrong_guard.stderr, (
                 wrong_guard.returncode,
@@ -259,7 +259,7 @@ def run_default_and_switching(port: int) -> None:
 
             # Invalid model name fails closed before touching state
             bad_model = invoke(
-                "model", "set", "--socket", str(sock), "--expect-default", "--model", "bad model"
+                "runtime", "model", "set", "--socket", str(sock), "--expect-default", "--model", "bad model"
             )
             assert bad_model.returncode != 0 and "invalid model name" in bad_model.stderr, (
                 bad_model.returncode,
@@ -268,7 +268,7 @@ def run_default_and_switching(port: int) -> None:
 
             # Guarded switch from default -> haiku
             sw1 = invoke(
-                "model", "set", "--socket", str(sock), "--expect-default", "--model", "haiku"
+                "runtime", "model", "set", "--socket", str(sock), "--expect-default", "--model", "haiku"
             )
             assert sw1.returncode == 0, (sw1.returncode, sw1.stderr, sw1.stdout)
             sw1_rec = json.loads(sw1.stdout)
@@ -289,7 +289,7 @@ def run_default_and_switching(port: int) -> None:
             }
 
             # Readback confirms exact state
-            after1 = json.loads(invoke("inspect", "model", "--socket", str(sock)).stdout)["result"]
+            after1 = json.loads(invoke("runtime", "inspect", "model", "--socket", str(sock)).stdout)["result"]
             assert after1["effective"] == "haiku"
             assert after1["configured"] is None
             assert after1["session_override"] == "haiku"
@@ -303,7 +303,7 @@ def run_default_and_switching(port: int) -> None:
             # Guarded switch to full model ID
             full_id = "claude-sonnet-4-6"
             sw2 = invoke(
-                "model", "set", "--socket", str(sock), "--expect", "haiku", "--model", full_id
+                "runtime", "model", "set", "--socket", str(sock), "--expect", "haiku", "--model", full_id
             )
             assert sw2.returncode == 0, (sw2.returncode, sw2.stderr)
             sw2_res = json.loads(sw2.stdout)["result"]
@@ -316,7 +316,7 @@ def run_default_and_switching(port: int) -> None:
             held_entered.clear()
             held_release.clear()
             hold_next.set()
-            sent = invoke("send", "--socket", str(sock), "--text", "hold during turn")
+            sent = invoke("runtime", "send", "--socket", str(sock), "--text", "hold during turn")
             assert sent.returncode == 0, sent.stderr
             # Keep reading the PTY so a full output buffer cannot stall the TUI.
             deadline = time.monotonic() + 10
@@ -325,10 +325,10 @@ def run_default_and_switching(port: int) -> None:
                 assert proc.poll() is None, "claude exited before the held turn"
             assert held_entered.is_set(), "expected mock server to hold turn"
             drain(0.1)
-            busy_insp = json.loads(invoke("inspect", "model", "--socket", str(sock)).stdout)["result"]
+            busy_insp = json.loads(invoke("runtime", "inspect", "model", "--socket", str(sock)).stdout)["result"]
             assert busy_insp["turn_active"] is True
             busy_sw = invoke(
-                "model", "set", "--socket", str(sock), "--expect", full_id, "--model", "haiku"
+                "runtime", "model", "set", "--socket", str(sock), "--expect", full_id, "--model", "haiku"
             )
             assert busy_sw.returncode != 0 and "idle" in busy_sw.stderr, (
                 busy_sw.returncode,
@@ -338,13 +338,13 @@ def run_default_and_switching(port: int) -> None:
             deadline = time.monotonic() + 10.0
             while time.monotonic() < deadline:
                 drain()
-                st = json.loads(invoke("inspect", "model", "--socket", str(sock)).stdout)["result"]
+                st = json.loads(invoke("runtime", "inspect", "model", "--socket", str(sock)).stdout)["result"]
                 if not st["turn_active"]:
                     break
             assert st["effective"] == full_id
 
             # Guarded clear restores default
-            cleared = invoke("model", "set", "--socket", str(sock), "--expect", full_id, "--clear")
+            cleared = invoke("runtime", "model", "set", "--socket", str(sock), "--expect", full_id, "--clear")
             assert cleared.returncode == 0, (cleared.returncode, cleared.stderr)
             cleared_res = json.loads(cleared.stdout)["result"]
             assert cleared_res["effective"] is None
@@ -359,7 +359,7 @@ def run_default_and_switching(port: int) -> None:
             close()
 
         # Dead socket fails closed
-        assert invoke("inspect", "model", "--socket", str(sock)).returncode != 0
+        assert invoke("runtime", "inspect", "model", "--socket", str(sock)).returncode != 0
 
 
 def run_settings_non_persistence(port: int) -> None:
@@ -376,7 +376,7 @@ def run_settings_non_persistence(port: int) -> None:
         settings_before = (config / "settings.json").read_text()
         try:
             wait_ready()
-            st = json.loads(invoke("inspect", "model", "--socket", str(sock)).stdout)["result"]
+            st = json.loads(invoke("runtime", "inspect", "model", "--socket", str(sock)).stdout)["result"]
             assert st["effective"] == "sonnet"
             assert st["configured"] == "sonnet"
             assert st["session_override"] is None
@@ -388,7 +388,7 @@ def run_settings_non_persistence(port: int) -> None:
 
             # Override in session without touching settings.json
             sw = invoke(
-                "model", "set", "--socket", str(sock), "--expect", "sonnet", "--model", "haiku"
+                "runtime", "model", "set", "--socket", str(sock), "--expect", "sonnet", "--model", "haiku"
             )
             assert sw.returncode == 0, (sw.returncode, sw.stderr)
             sw_res = json.loads(sw.stdout)["result"]
@@ -400,7 +400,7 @@ def run_settings_non_persistence(port: int) -> None:
             assert (config / "settings.json").read_text() == settings_before
 
             # Clear restores settings-configured sonnet
-            clr = invoke("model", "set", "--socket", str(sock), "--expect", "haiku", "--clear")
+            clr = invoke("runtime", "model", "set", "--socket", str(sock), "--expect", "haiku", "--clear")
             assert clr.returncode == 0, (clr.returncode, clr.stderr)
             clr_res = json.loads(clr.stdout)["result"]
             assert clr_res["effective"] == "sonnet"
@@ -426,7 +426,7 @@ def run_cli_flag_inspection(port: int) -> None:
         )
         try:
             wait_ready()
-            st = json.loads(invoke("inspect", "model", "--socket", str(sock)).stdout)["result"]
+            st = json.loads(invoke("runtime", "inspect", "model", "--socket", str(sock)).stdout)["result"]
             assert st["effective"] == "haiku"
             assert st["configured"] == "haiku"
             assert st["session_override"] is None

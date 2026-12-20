@@ -91,30 +91,30 @@ def check(home, server):
 
     # Baseline default tool set includes Read, Edit, Write, Bash.
     requests.clear()
-    assert "local-ok" in cli("launch", "--", "-p", "baseline probe")
+    assert "local-ok" in cli("cli", "launch", "--", "-p", "baseline probe")
     baseline = tool_names(requests)
     assert {"Read", "Edit", "Write", "Bash"}.issubset(baseline), sorted(baseline)
 
     # Positive: --tools "" removes all built-in tools.
     requests.clear()
-    assert "local-ok" in cli("launch", "--tools", "", "--", "-p", "empty tools probe")
+    assert "local-ok" in cli("cli", "launch", "--tools", "", "--", "-p", "empty tools probe")
     assert tool_names(requests) == set(), sorted(tool_names(requests))
 
     # Positive: --tools Read,Grep restricts to Read and Grep and removes Bash/Edit/Write.
     requests.clear()
-    assert "local-ok" in cli("launch", "--tools", "Read,Grep", "--", "-p", "subset probe")
+    assert "local-ok" in cli("cli", "launch", "--tools", "Read,Grep", "--", "-p", "subset probe")
     subset = tool_names(requests)
     assert {"Read", "Grep"}.issubset(subset), sorted(subset)
     assert subset.isdisjoint({"Bash", "Edit", "Write"}), sorted(subset)
 
     # Positive: --tools default preserves the default built-in set.
     requests.clear()
-    assert "local-ok" in cli("launch", "--tools=default", "--", "-p", "default probe")
+    assert "local-ok" in cli("cli", "launch", "--tools=default", "--", "-p", "default probe")
     assert {"Read", "Edit", "Write", "Bash"}.issubset(tool_names(requests))
 
     # Positive: --disallowed-tools Bash,Edit removes Bash and Edit from offered tools.
     requests.clear()
-    assert "local-ok" in cli("launch", "--disallowed-tools", "Bash,Edit", "--", "-p", "deny probe")
+    assert "local-ok" in cli("cli", "launch", "--disallowed-tools", "Bash,Edit", "--", "-p", "deny probe")
     denied_set = tool_names(requests)
     assert {"Read", "Write"}.issubset(denied_set), sorted(denied_set)
     assert denied_set.isdisjoint({"Bash", "Edit"}), sorted(denied_set)
@@ -122,7 +122,7 @@ def check(home, server):
     # Positive: compose --tools default with --disallowed-tools Bash and positional prompt.
     requests.clear()
     assert "local-ok" in cli(
-        "launch",
+        "cli", "launch",
         "--model",
         "claude-sonnet-4-6",
         "--tools=default",
@@ -137,14 +137,14 @@ def check(home, server):
 
     # Positive: runtime enforcement of scoped --disallowed-tools rule against control Read.
     requests.clear()
-    assert "local-ok" in cli("launch", "--tools", "Read,Grep", "--", "-p", "read-probe")
+    assert "local-ok" in cli("cli", "launch", "--tools", "Read,Grep", "--", "-p", "read-probe")
     control_results = tool_results(requests)
     assert control_results and not control_results[-1].get("is_error"), control_results
     assert "SECRET_TOOL_PROBE_42" in json.dumps(control_results[-1]), control_results
 
     requests.clear()
     assert "local-ok" in cli(
-        "launch",
+        "cli", "launch",
         "--tools",
         "Read,Grep",
         "--disallowed-tools",
@@ -162,12 +162,12 @@ def check(home, server):
 
     # Positive: native -- passthrough still works when typed controls are not used.
     requests.clear()
-    assert "local-ok" in cli("launch", "--", "--tools", "Read", "-p", "native tools probe")
+    assert "local-ok" in cli("cli", "launch", "--", "--tools", "Read", "-p", "native tools probe")
     native_tools = tool_names(requests)
     assert "Read" in native_tools and "Bash" not in native_tools, sorted(native_tools)
 
     requests.clear()
-    assert "local-ok" in cli("launch", "--", "--disallowedTools", "Bash", "-p", "native deny probe")
+    assert "local-ok" in cli("cli", "launch", "--", "--disallowedTools", "Bash", "-p", "native deny probe")
     assert "Bash" not in tool_names(requests)
 
     # Negative: rejected inputs, duplicates, conflicts, and auto-approval fail before launch.
@@ -202,7 +202,7 @@ def check(home, server):
         ("--tools", "Read,Edit", "--disallowed-tools", "Read", "--", "-p", "probe"),
     ):
         requests.clear()
-        res = invoke(*harnctl, "launch", *bad)
+        res = invoke(*harnctl, "cli", "launch", *bad)
         assert res.returncode != 0 and not res.stdout and not requests, (
             bad,
             res.returncode,

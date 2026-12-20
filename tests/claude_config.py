@@ -105,7 +105,7 @@ def check(home, port):
 
     # Baseline without --setting-sources: local overrides project and user.
     requests.clear()
-    assert "local-ok" in cli("launch", "--", "-p", "baseline probe")
+    assert "local-ok" in cli("cli", "launch", "--", "-p", "baseline probe")
     assert [r.get("model") for r in requests] == ["claude-opus-4-6"], [r.get("model") for r in requests]
 
     # Positive: individual explicit setting sources.
@@ -115,13 +115,13 @@ def check(home, port):
         ("local", "claude-opus-4-6"),
     ):
         requests.clear()
-        assert "local-ok" in cli("launch", "--setting-sources", source, "--", "-p", f"source {source}")
+        assert "local-ok" in cli("cli", "launch", "--setting-sources", source, "--", "-p", f"source {source}")
         models = [r.get("model") for r in requests]
         assert expected_model in models, (source, models)
 
     # Positive: combined sources exclude unselected local source while merging user + project.
     requests.clear()
-    assert "local-ok" in cli("launch", "--setting-sources", "user,project", "--", "-p", "combined sources")
+    assert "local-ok" in cli("cli", "launch", "--setting-sources", "user,project", "--", "-p", "combined sources")
     assert [r.get("model") for r in requests] == ["claude-sonnet-4-6"], [r.get("model") for r in requests]
     assert [r.get("output_config", {}).get("effort") for r in requests] == ["low"], requests
 
@@ -138,13 +138,13 @@ def check(home, port):
 
     for flag_args in (("--setting-sources", ""), ("--setting-sources=",)):
         requests.clear()
-        assert "local-ok" in cli("launch", *flag_args, "--", "-p", "empty sources")
+        assert "local-ok" in cli("cli", "launch", *flag_args, "--", "-p", "empty sources")
         assert [r.get("model") for r in requests] == native_empty_models, (flag_args, requests)
 
     # Positive: --setting-sources composes with --on without breaking hook delivery.
     requests.clear()
     assert "local-ok" in cli(
-        "launch",
+        "cli", "launch",
         "--setting-sources",
         "",
         "--on",
@@ -159,14 +159,14 @@ def check(home, port):
 
     # Positive: --settings loads an explicit JSON settings file overriding file sources.
     requests.clear()
-    assert "local-ok" in cli("launch", "--settings", str(extra_full), "--", "-p", "settings file")
+    assert "local-ok" in cli("cli", "launch", "--settings", str(extra_full), "--", "-p", "settings file")
     assert [r.get("model") for r in requests] == ["claude-sonnet-4-6"], [r.get("model") for r in requests]
     assert [r.get("output_config", {}).get("effort") for r in requests] == ["medium"], requests
 
     # Positive: --settings composes with --setting-sources user (settings file overrides model, user keeps effort).
     requests.clear()
     assert "local-ok" in cli(
-        "launch",
+        "cli", "launch",
         "--setting-sources",
         "user",
         f"--settings={extra_model}",
@@ -180,7 +180,7 @@ def check(home, port):
     # Positive: --settings composes with empty --setting-sources (file applies, user effort is excluded).
     requests.clear()
     assert "local-ok" in cli(
-        "launch",
+        "cli", "launch",
         "--setting-sources",
         "",
         "--settings",
@@ -209,7 +209,7 @@ def check(home, port):
         ("--setting-sources", "user", "--", "--setting-sources=project", "-p", "probe"),
     ):
         requests.clear()
-        res = invoke(*harnctl, "launch", *bad)
+        res = invoke(*harnctl, "cli", "launch", *bad)
         assert res.returncode != 0 and not res.stdout and not requests, (
             bad,
             res.returncode,
@@ -234,7 +234,7 @@ def check(home, port):
         ("--on", "SessionStart", str(hook), "--settings", str(extra_model), "--", "-p", "probe"),
     ):
         requests.clear()
-        res = invoke(*harnctl, "launch", *bad)
+        res = invoke(*harnctl, "cli", "launch", *bad)
         assert res.returncode != 0 and not res.stdout and not requests, (
             bad,
             res.returncode,

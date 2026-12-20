@@ -153,8 +153,8 @@ def verify_real_claude():
         assert caps_proc.returncode == 0, caps_proc.stderr
         caps = json.loads(caps_proc.stdout)["result"]
         assert caps["version_match"], caps["installed_version"]
-        assert caps["commands"]["print"] == "cli.print"
-        assert caps["commands"]["print stream"] == "cli.print.stream"
+        assert caps["commands"]["cli print"] == "cli.print"
+        assert caps["commands"]["cli print stream"] == "cli.print.stream"
 
         print_ref = caps["reference"]["cli.print"]
         assert print_ref["implemented"] is True
@@ -168,12 +168,12 @@ def verify_real_claude():
         assert stream_ref["contract"]["effect"] == "submit"
         assert stream_ref["contract"]["output"]["mode"] == "ndjson"
 
-        help_print = run_cli(["claude", "--trace", "print", "--help"], env=env, cwd=home)
+        help_print = run_cli(["claude", "--trace", "cli", "print", "--help"], env=env, cwd=home)
         assert help_print.returncode == 0 and not help_print.stderr, help_print.stderr
         for token in ("--output-format", "--json-schema", "--max-budget-usd", "--no-session-persistence", "<PROMPT>"):
             assert token in help_print.stdout, (token, help_print.stdout)
 
-        help_stream = run_cli(["claude", "--trace", "print", "stream", "--help"], env=env, cwd=home)
+        help_stream = run_cli(["claude", "--trace", "cli", "print", "stream", "--help"], env=env, cwd=home)
         assert help_stream.returncode == 0 and not help_stream.stderr, help_stream.stderr
         for token in ("--include-partial-messages", "--include-hook-events", "--forward-subagent-text", "<PROMPT>"):
             assert token in help_stream.stdout, (token, help_stream.stdout)
@@ -184,6 +184,7 @@ def verify_real_claude():
             [
                 "claude",
                 f"--trace={trace_file}",
+                "cli",
                 "print",
                 "--output-format",
                 "json",
@@ -242,6 +243,7 @@ def verify_real_claude():
         res_text = run_cli(
             [
                 "claude",
+                "cli",
                 "print",
                 "--output-format",
                 "text",
@@ -277,6 +279,7 @@ def verify_real_claude():
             res_schema = run_cli(
                 [
                     "claude",
+                    "cli",
                     "print",
                     "--json-schema",
                     schema,
@@ -304,6 +307,7 @@ def verify_real_claude():
             [
                 "claude",
                 f"--trace={trace_file}",
+                "cli",
                 "print",
                 "stream",
                 "--include-partial-messages",
@@ -418,19 +422,20 @@ sys.exit(0)
         # Pre-spawn validation guards must reject bad inputs without spawning claude.
         for bad in (
             ["print"],
-            ["print", ""],
-            ["print", "   "],
-            ["print", "--output-format", "stream-json", "hi"],
-            ["print", "--model", "-bad", "hi"],
-            ["print", "--effort", "ultra", "hi"],
-            ["print", "--system-prompt", "a", "--append-system-prompt", "b", "hi"],
-            ["print", "--json-schema", "not-json", "hi"],
-            ["print", "--max-budget-usd", "0", "hi"],
-            ["print", "--resume", "not-a-uuid", "hi"],
-            ["print", "--setting-sources", "managed", "hi"],
-            ["print", "stream"],
-            ["print", "stream", "   "],
-            ["print", "stream", "--output-format", "json", "hi"],
+            ["cli", "print"],
+            ["cli", "print", ""],
+            ["cli", "print", "   "],
+            ["cli", "print", "--output-format", "stream-json", "hi"],
+            ["cli", "print", "--model", "-bad", "hi"],
+            ["cli", "print", "--effort", "ultra", "hi"],
+            ["cli", "print", "--system-prompt", "a", "--append-system-prompt", "b", "hi"],
+            ["cli", "print", "--json-schema", "not-json", "hi"],
+            ["cli", "print", "--max-budget-usd", "0", "hi"],
+            ["cli", "print", "--resume", "not-a-uuid", "hi"],
+            ["cli", "print", "--setting-sources", "managed", "hi"],
+            ["cli", "print", "stream"],
+            ["cli", "print", "stream", "   "],
+            ["cli", "print", "stream", "--output-format", "json", "hi"],
         ):
             failed = run_cli(["claude", *bad], env=env, cwd=work)
             assert failed.returncode != 0 and not failed.stdout, (bad, failed.returncode, failed.stderr)
@@ -443,7 +448,7 @@ sys.exit(0)
             ("nonzero", "mock claude fatal"),
         ):
             mode_file.write_text(mode, encoding="utf-8")
-            failed = run_cli(["claude", "--trace", "print", "hello"], env=env, cwd=work)
+            failed = run_cli(["claude", "--trace", "cli", "print", "hello"], env=env, cwd=work)
             assert failed.returncode != 0 and not failed.stdout, (mode, failed.stdout, failed.stderr)
             assert expected_err in failed.stderr, (mode, failed.stderr)
             traces = [json.loads(l) for l in failed.stderr.splitlines() if l.startswith("{")]
@@ -459,7 +464,7 @@ sys.exit(0)
             ("nonzero", "mock claude fatal"),
         ):
             mode_file.write_text(mode, encoding="utf-8")
-            failed = run_cli(["claude", "--trace", "print", "stream", "hello"], env=env, cwd=work)
+            failed = run_cli(["claude", "--trace", "cli", "print", "stream", "hello"], env=env, cwd=work)
             assert failed.returncode != 0, (mode, failed.stdout, failed.stderr)
             assert expected_err in failed.stderr, (mode, failed.stderr)
             traces = [json.loads(l) for l in failed.stderr.splitlines() if l.startswith("{")]

@@ -193,9 +193,9 @@ def run_test(home: Path, port: int) -> None:
         assert caps["reference"][op]["verified"] is True, op
         assert caps["reference"][op]["available"] is None, op
         # Negative cases before launch
-        assert invoke("inspect", op).returncode != 0, op
-        assert invoke("inspect", op, "--socket", str(sock)).returncode != 0, op
-        assert invoke("inspect", op, "--socket", str(sock), "extra").returncode != 0, op
+        assert invoke("runtime", "inspect", op).returncode != 0, op
+        assert invoke("runtime", "inspect", op, "--socket", str(sock)).returncode != 0, op
+        assert invoke("runtime", "inspect", op, "--socket", str(sock), "extra").returncode != 0, op
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
@@ -212,6 +212,7 @@ def run_test(home: Path, port: int) -> None:
         proc = subprocess.Popen(
             [
                 *harnctl,
+                "cli",
                 "launch",
                 "--inspect-socket",
                 str(sock),
@@ -251,7 +252,7 @@ def run_test(home: Path, port: int) -> None:
                     del output[:-131072]
 
         def read(operation: str):
-            result = invoke("inspect", operation, "--socket", str(sock))
+            result = invoke("runtime", "inspect", operation, "--socket", str(sock))
             assert result.returncode == 0, (operation, result.stderr)
             record=json.loads(result.stdout)
             assert record["meta"] == {"harness":"claude","capability":operation,"implementation":"inspector","outcome":"observed"}
@@ -263,7 +264,7 @@ def run_test(home: Path, port: int) -> None:
         while time.monotonic() < deadline:
             drain()
             assert proc.poll() is None, output[-250:]
-            reply = invoke("inspect", "draft", "--socket", str(sock), timeout=5)
+            reply = invoke("runtime", "inspect", "draft", "--socket", str(sock), timeout=5)
             if reply.returncode == 0 and json.loads(reply.stdout)["result"] == {"text": "", "cursor_offset": 0}:
                 ready = True
                 break
@@ -358,7 +359,7 @@ def run_test(home: Path, port: int) -> None:
 
     # Negative cases after process exit
     for op in ("subagents", "turn.stream"):
-        assert invoke("inspect", op, "--socket", str(sock)).returncode != 0, op
+        assert invoke("runtime", "inspect", op, "--socket", str(sock)).returncode != 0, op
 
 
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-") as tmp, ThreadingHTTPServer(

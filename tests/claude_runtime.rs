@@ -180,8 +180,8 @@ fn discovery_exposes_read_only_model_choices_and_effort_operations() {
     );
     let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
     for (name, cmd) in [
-        ("model.choices", "inspect model.choices"),
-        ("effort", "inspect effort"),
+        ("model.choices", "runtime inspect model.choices"),
+        ("effort", "runtime inspect effort"),
     ] {
         let op = &doc["result"]["reference"][name];
         assert_eq!(op["implemented"], true, "{name}");
@@ -195,6 +195,43 @@ fn discovery_exposes_read_only_model_choices_and_effort_operations() {
         let instance = inputs.iter().find(|i| i["name"] == "instance").unwrap();
         assert_eq!(instance["required"], false, "{name}");
     }
+
+    // Harness help exposes explicit interface prefixes and rejects legacy unprefixed help.
+    for (args, expected) in [
+        (&["--help"][..], "cli launch"),
+        (&["cli", "--help"][..], "cli auth status"),
+        (&["runtime", "--help"][..], "runtime inspect effort"),
+        (&["registry", "--help"][..], "registry session discover"),
+        (&["config", "--help"][..], "config mcp get"),
+        (&["sdk", "--help"][..], "sdk listSessions"),
+        (&["cli", "launch", "--help"][..], "--permission-mode"),
+    ] {
+        let help = run_harnctl(&dir, args);
+        assert!(help.status.success(), "{args:?}: {}", String::from_utf8_lossy(&help.stderr));
+        let stdout = String::from_utf8_lossy(&help.stdout);
+        assert!(stdout.contains(expected), "{args:?}: {stdout}");
+    }
+    for legacy in [
+        &["launch", "--help"][..],
+        &["inspect", "--help"][..],
+        &["session", "discover", "--help"][..],
+        &["mcp", "get", "--help"][..],
+    ] {
+        let res = run_harnctl(&dir, legacy);
+        assert!(!res.status.success(), "legacy help {legacy:?} must fail");
+    }
+    for legacy in [
+        &["launch"][..],
+        &["instances"][..],
+        &["auth", "status"][..],
+        &["session", "discover"][..],
+        &["mcp", "get", "s"][..],
+    ] {
+        let res = run_harnctl(&dir, legacy);
+        assert!(!res.status.success(), "legacy command {legacy:?} must fail");
+        assert!(res.stdout.is_empty(), "{legacy:?}");
+    }
+
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -208,6 +245,7 @@ fn inspects_model_choices_and_is_strictly_read_only() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "inspect",
             "model.choices",
             "--socket",
@@ -257,7 +295,7 @@ fn inspects_known_and_unknown_effort_levels() {
 
         let out = run_harnctl(
             &dir,
-            &["inspect", "effort", "--socket", sock.to_str().unwrap()],
+            &["runtime", "inspect", "effort", "--socket", sock.to_str().unwrap()],
         );
         let calls = server.join().unwrap();
         assert!(
@@ -316,7 +354,7 @@ fn fails_closed_on_ambiguous_or_inconsistent_runtime_payloads() {
         let sock = dir.join("i.sock");
         let server = spawn_mock_inspector(&sock, "2.1.332", 4242, move |_, _| payload.clone());
 
-        let out = run_harnctl(&dir, &["inspect", cmd, "--socket", sock.to_str().unwrap()]);
+        let out = run_harnctl(&dir, &["runtime", "inspect", cmd, "--socket", sock.to_str().unwrap()]);
         let _ = server.join().unwrap();
         assert!(!out.status.success(), "{label} should fail closed");
         let stderr = String::from_utf8_lossy(&out.stderr);
@@ -338,6 +376,7 @@ fn fails_closed_on_socket_identity_and_revision_mismatches() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "inspect",
             "model.choices",
             "--socket",
@@ -357,7 +396,7 @@ fn fails_closed_on_socket_identity_and_revision_mismatches() {
     let sock = dir.join("i.sock");
     let out = run_harnctl(
         &dir,
-        &["inspect", "effort", "--socket", sock.to_str().unwrap()],
+        &["runtime", "inspect", "effort", "--socket", sock.to_str().unwrap()],
     );
     assert!(!out.status.success());
     let _ = fs::remove_dir_all(&dir);
@@ -371,7 +410,7 @@ fn fails_closed_on_socket_identity_and_revision_mismatches() {
     let sock = pub_dir.join("i.sock");
     let out = run_harnctl(
         &dir,
-        &["inspect", "effort", "--socket", sock.to_str().unwrap()],
+        &["runtime", "inspect", "effort", "--socket", sock.to_str().unwrap()],
     );
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("0700"));
@@ -381,10 +420,16 @@ fn fails_closed_on_socket_identity_and_revision_mismatches() {
     let dir = temp_dir("cl-rt-nosock");
     write_fake_claude(&dir, "2.1.332");
     assert!(
-        !run_harnctl(&dir, &["inspect", "model.choices"])
+        !run_harnctl(&dir, &["runtime", "inspect", "model.choices"])
             .status
             .success()
     );
+    assert!(
+        !run_harnctl(&dir, &["runtime", "inspect", "effort"])
+            .status
+            .success()
+    );
+    assert!(!run_harnctl(&dir, &["inspect", "model.choices"]).status.success());
     assert!(!run_harnctl(&dir, &["inspect", "effort"]).status.success());
     let _ = fs::remove_dir_all(&dir);
 }

@@ -359,6 +359,7 @@ def launch_pty(home: Path, env: dict, sock: Path, extra_launch: list[str], extra
     proc = subprocess.Popen(
         [
             *harnctl,
+            "cli",
             "launch",
             "--inspect-socket",
             str(sock),
@@ -449,12 +450,12 @@ def run_test(home: Path, port: int) -> None:
     assert reply_cap["implemented"] is True, reply_cap
     assert reply_cap["verified"] is True, reply_cap
     assert reply_cap["available"] is None, reply_cap
-    assert reply_cap["command"] == "inspect reply", reply_cap
+    assert reply_cap["command"] == "runtime inspect reply", reply_cap
 
     # Negative cases before launch
-    assert invoke("inspect", "reply").returncode != 0
-    assert invoke("inspect", "reply", "--socket", str(sock)).returncode != 0
-    assert invoke("inspect", "reply", "--socket", str(sock), "extra").returncode != 0
+    assert invoke("runtime", "inspect", "reply").returncode != 0
+    assert invoke("runtime", "inspect", "reply", "--socket", str(sock)).returncode != 0
+    assert invoke("runtime", "inspect", "reply", "--socket", str(sock), "extra").returncode != 0
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
@@ -472,14 +473,14 @@ def run_test(home: Path, port: int) -> None:
         while time.monotonic() < deadline:
             drain()
             assert proc.poll() is None, output[-250:]
-            reply = invoke("inspect", "draft", "--socket", str(sock), timeout=5)
+            reply = invoke("runtime", "inspect", "draft", "--socket", str(sock), timeout=5)
             if reply.returncode == 0 and json.loads(reply.stdout)["result"] == {"text": "", "cursor_offset": 0}:
                 ready = True
                 break
         assert ready, "Claude composer did not become ready"
         drain(0.1)
 
-        instances = json.loads(invoke("instances", "--all").stdout)["result"]
+        instances = json.loads(invoke("cli", "instances", "--all").stdout)["result"]
         instance_row, = [item for item in instances if item.get("pid") == proc.pid]
         instance = instance_row["id"]
         session_id = instance_row["sessionId"]
@@ -488,10 +489,10 @@ def run_test(home: Path, port: int) -> None:
         connected = json.loads(invoke("capabilities", *target).stdout)["result"]
         assert connected["instance_id"] == instance
         assert connected["reference"]["reply"]["available"] is True
-        assert invoke("inspect", "reply", "--socket", str(sock), "--instance", "unknown").returncode != 0
+        assert invoke("runtime", "inspect", "reply", "--socket", str(sock), "--instance", "unknown").returncode != 0
 
         def read_reply():
-            res = invoke("inspect", "reply", *target)
+            res = invoke("runtime", "inspect", "reply", *target)
             assert res.returncode == 0, res.stderr
             record = json.loads(res.stdout)
             assert record["meta"] == {
@@ -523,7 +524,7 @@ def run_test(home: Path, port: int) -> None:
         }
 
         # 2. Turn 1 submitted, waiting before model emits any text -> absent, turn_active=True
-        sent = invoke("send", *target, "--text", "turn-one-prompt")
+        sent = invoke("runtime", "send", *target, "--text", "turn-one-prompt")
         assert sent.returncode == 0 and json.loads(sent.stdout)["result"]["accepted"], sent.stderr
         deadline = time.monotonic() + 10
         while not t1_entered.is_set() and time.monotonic() < deadline:
@@ -570,7 +571,7 @@ def run_test(home: Path, port: int) -> None:
         }, done_t1
 
         # 5. Turn 2 submitted, waiting for model -> MUST be absent (no stale Turn 1 attribution)
-        sent2 = invoke("send", *target, "--text", "turn-two-prompt")
+        sent2 = invoke("runtime", "send", *target, "--text", "turn-two-prompt")
         assert sent2.returncode == 0 and json.loads(sent2.stdout)["result"]["accepted"], sent2.stderr
         deadline = time.monotonic() + 10
         while not t2_entered.is_set() and time.monotonic() < deadline:
@@ -640,7 +641,7 @@ def run_test(home: Path, port: int) -> None:
         }, done_t2
 
         # 9. Turn 3 interrupted mid-stream -> stopped turn must never report completed or leak stale preview
-        sent3 = invoke("send", *target, "--text", "turn-three-interrupt")
+        sent3 = invoke("runtime", "send", *target, "--text", "turn-three-interrupt")
         assert sent3.returncode == 0 and json.loads(sent3.stdout)["result"]["accepted"], sent3.stderr
         deadline = time.monotonic() + 10
         while not t3_partial_sent.is_set() and time.monotonic() < deadline:
@@ -650,20 +651,20 @@ def run_test(home: Path, port: int) -> None:
         partial_t3 = wait_reply(lambda r: r["status"] == "partial" and r["text"] == "Interrupted partial ")
         assert partial_t3["message_id"] == "msg_reply_3", partial_t3
 
-        active3 = json.loads(invoke("inspect", "turn.active", *target).stdout)["result"]
+        active3 = json.loads(invoke("runtime", "inspect", "turn.active", *target).stdout)["result"]
         assert active3["active"] is True and active3["interruptible"] is True, active3
-        cancelled3 = invoke("turn", "cancel", *target, "--generation", str(active3["generation"]))
+        cancelled3 = invoke("runtime", "turn", "cancel", *target, "--generation", str(active3["generation"]))
         assert cancelled3.returncode == 0, (cancelled3.stderr, cancelled3.stdout)
 
         stopped_t3 = wait_reply(lambda r: r["turn_active"] is False)
         assert stopped_t3["status"] != "completed", stopped_t3
 
         # 10. Turn 4 after interrupt -> pre-stream MUST be absent (no stale Turn 3 preview/transcript attribution)
-        draft3 = json.loads(invoke("inspect", "draft", *target).stdout)["result"]["text"]
+        draft3 = json.loads(invoke("runtime", "inspect", "draft", *target).stdout)["result"]["text"]
         if draft3:
-            assert invoke("draft", "edit", *target, "--expect", draft3, "--text", "").returncode == 0
+            assert invoke("runtime", "draft", "edit", *target, "--expect", draft3, "--text", "").returncode == 0
 
-        sent4 = invoke("send", *target, "--text", "turn-four-after-interrupt")
+        sent4 = invoke("runtime", "send", *target, "--text", "turn-four-after-interrupt")
         assert sent4.returncode == 0 and json.loads(sent4.stdout)["result"]["accepted"], sent4.stderr
         deadline = time.monotonic() + 10
         while not t4_entered.is_set() and time.monotonic() < deadline:
@@ -687,7 +688,7 @@ def run_test(home: Path, port: int) -> None:
         close()
 
     # Negative case after first process exit
-    assert invoke("inspect", "reply", "--socket", str(sock)).returncode != 0
+    assert invoke("runtime", "inspect", "reply", "--socket", str(sock)).returncode != 0
 
     # 11. Resumed session (--resume): UI submitCount resets to 0 while transcript turn_index >= 3.
     # Verify idle readback and that a new active turn does NOT falsely attribute Turn 4.
@@ -700,7 +701,7 @@ def run_test(home: Path, port: int) -> None:
         while time.monotonic() < deadline:
             drain2()
             assert proc2.poll() is None, output2[-250:]
-            reply = invoke("inspect", "draft", "--socket", str(sock_resumed), timeout=5)
+            reply = invoke("runtime", "inspect", "draft", "--socket", str(sock_resumed), timeout=5)
             if reply.returncode == 0 and json.loads(reply.stdout)["result"] == {"text": "", "cursor_offset": 0}:
                 ready2 = True
                 break
@@ -710,7 +711,7 @@ def run_test(home: Path, port: int) -> None:
         target2 = ["--socket", str(sock_resumed)]
 
         def read_reply2():
-            res = invoke("inspect", "reply", *target2)
+            res = invoke("runtime", "inspect", "reply", *target2)
             assert res.returncode == 0, res.stderr
             return json.loads(res.stdout)["result"]
 
@@ -728,7 +729,7 @@ def run_test(home: Path, port: int) -> None:
         assert resumed_idle["turn_active"] is False, resumed_idle
         assert resumed_idle["turn_index"] == resumed_turn_index, resumed_idle
 
-        sent5 = invoke("send", *target2, "--text", "turn-five-resumed")
+        sent5 = invoke("runtime", "send", *target2, "--text", "turn-five-resumed")
         assert sent5.returncode == 0 and json.loads(sent5.stdout)["result"]["accepted"], sent5.stderr
         deadline = time.monotonic() + 10
         while not t5_entered.is_set() and time.monotonic() < deadline:

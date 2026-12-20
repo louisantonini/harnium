@@ -80,7 +80,7 @@ pub const INSPECT: Operation = Operation::new(
     "Claude TUI · AskUserQuestion dialog payload and question state",
     ROUTES,
 )
-.bind(Contract::read("inspect question", target, INSPECT_SHAPE));
+.bind(Contract::read("runtime inspect question", target, INSPECT_SHAPE));
 
 pub const ANSWER: Operation = Operation::new(
     "question.answer",
@@ -89,7 +89,7 @@ pub const ANSWER: Operation = Operation::new(
     ROUTES,
 )
 .bind(Contract {
-    path: "question answer",
+    path: "runtime question answer",
     args: || {
         let mut args = target();
         args.extend([
@@ -110,7 +110,7 @@ pub const ANSWER_MULTI: Operation = Operation::new(
     MULTI_ROUTES,
 )
 .bind(Contract {
-    path: "question answer-multi",
+    path: "runtime question answer-multi",
     args: || {
         let mut args = target();
         args.extend([
@@ -383,7 +383,7 @@ mod tests {
             parser
                 .clone()
                 .try_get_matches_from([
-                    "question answer",
+                    "runtime question answer",
                     "--socket",
                     "/tmp/s",
                     "--expect",
@@ -396,7 +396,7 @@ mod tests {
         assert!(
             parser
                 .try_get_matches_from([
-                    "question answer",
+                    "runtime question answer",
                     "--socket",
                     "/tmp/s",
                     "--request-id",
@@ -435,7 +435,7 @@ mod tests {
             parser
                 .clone()
                 .try_get_matches_from([
-                    "question answer-multi",
+                    "runtime question answer-multi",
                     "--socket",
                     "/tmp/s",
                     "--expect",
@@ -449,7 +449,7 @@ mod tests {
             parser
                 .clone()
                 .try_get_matches_from([
-                    "question answer-multi",
+                    "runtime question answer-multi",
                     "--socket",
                     "/tmp/s",
                     "--request-id",
@@ -461,7 +461,7 @@ mod tests {
         );
         let parsed = parser
             .try_get_matches_from([
-                "question answer-multi",
+                "runtime question answer-multi",
                 "--socket",
                 "/tmp/s",
                 "--request-id",

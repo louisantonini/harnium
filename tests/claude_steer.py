@@ -183,14 +183,14 @@ def run_test(home: Path, port: int) -> None:
     assert cap["implemented"] is True, cap
     assert cap["verified"] is True, cap
     assert cap["available"] is None, cap
-    assert cap["command"] == "turn steer", cap
+    assert cap["command"] == "runtime turn steer", cap
     assert cap["contract"]["effect"] == "submit", cap
 
     # Negative CLI checks before launch.
-    assert invoke("turn", "steer").returncode != 0
-    assert invoke("turn", "steer", "--socket", str(sock)).returncode != 0
-    assert invoke("turn", "steer", "--text", "early").returncode != 0
-    assert invoke("turn", "steer", "--socket", str(sock), "--text", "early").returncode != 0
+    assert invoke("runtime", "turn", "steer").returncode != 0
+    assert invoke("runtime", "turn", "steer", "--socket", str(sock)).returncode != 0
+    assert invoke("runtime", "turn", "steer", "--text", "early").returncode != 0
+    assert invoke("runtime", "turn", "steer", "--socket", str(sock), "--text", "early").returncode != 0
 
     (config / ".claude.json").write_text(
         json.dumps(
@@ -213,6 +213,7 @@ def run_test(home: Path, port: int) -> None:
         proc = subprocess.Popen(
             [
                 *harnctl,
+                "cli",
                 "launch",
                 "--inspect-socket",
                 str(sock),
@@ -259,7 +260,7 @@ def run_test(home: Path, port: int) -> None:
             time.sleep(duration)
 
         def read(operation: str):
-            result = invoke("inspect", operation, "--socket", str(sock))
+            result = invoke("runtime", "inspect", operation, "--socket", str(sock))
             assert result.returncode == 0, (operation, result.stderr)
             record = json.loads(result.stdout)
             assert record["meta"] == {
@@ -276,7 +277,7 @@ def run_test(home: Path, port: int) -> None:
             while time.monotonic() < deadline:
                 drain()
                 assert proc.poll() is None, output[-250:]
-                reply = invoke("inspect", "draft", "--socket", str(sock), timeout=5)
+                reply = invoke("runtime", "inspect", "draft", "--socket", str(sock), timeout=5)
                 if reply.returncode == 0:
                     state = json.loads(reply.stdout)["result"]
                     if state == {"text": text, "cursor_offset": cursor}:
@@ -285,7 +286,7 @@ def run_test(home: Path, port: int) -> None:
 
         expect_draft("", 0, timeout=12.0)
 
-        instances = json.loads(invoke("instances", "--all").stdout)["result"]
+        instances = json.loads(invoke("cli", "instances", "--all").stdout)["result"]
         (instance,) = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
@@ -296,18 +297,18 @@ def run_test(home: Path, port: int) -> None:
         assert read("turn.status") == idle
 
         # Reject steering while idle (must never start a turn).
-        idle_rej = invoke("turn", "steer", *target, "--text", "too-early")
+        idle_rej = invoke("runtime", "turn", "steer", *target, "--text", "too-early")
         assert idle_rej.returncode != 0 and "no active turn" in idle_rej.stderr, (idle_rej.returncode, idle_rej.stderr)
         assert len(requests) == 0
 
         # Reject invalid text and generation inputs.
         for bad_text in ("", "   ", "\n\t", "/clear", "!ls"):
-            assert invoke("turn", "steer", *target, "--text", bad_text).returncode != 0
+            assert invoke("runtime", "turn", "steer", *target, "--text", bad_text).returncode != 0
         for bad_gen in ("0", "-1", "abc", ""):
-            assert invoke("turn", "steer", *target, "--generation", bad_gen, "--text", "ok").returncode != 0
+            assert invoke("runtime", "turn", "steer", *target, "--generation", bad_gen, "--text", "ok").returncode != 0
 
         # Start Turn 1 (multi-step turn with a Bash tool call).
-        sent1 = invoke("send", *target, "--text", "turn-1-steer")
+        sent1 = invoke("runtime", "send", *target, "--text", "turn-1-steer")
         assert sent1.returncode == 0, (sent1.stderr, sent1.stdout)
         assert turn1_entered.wait(timeout=10.0), "turn 1 model request never started"
         drain(0.15)
@@ -317,20 +318,20 @@ def run_test(home: Path, port: int) -> None:
 
         # Populate user composer draft via inspector (never keystrokes) and verify turn steer refuses to overwrite it.
         keep_draft = "KEEP_USER_DRAFT"
-        edited = invoke("draft", "edit", *target, "--text", keep_draft)
+        edited = invoke("runtime", "draft", "edit", *target, "--text", keep_draft)
         assert edited.returncode == 0, (edited.stderr, edited.stdout)
         expect_draft(keep_draft, len(keep_draft))
 
-        draft_rej = invoke("turn", "steer", *target, "--generation", "1", "--text", "do-not-overwrite")
+        draft_rej = invoke("runtime", "turn", "steer", *target, "--generation", "1", "--text", "do-not-overwrite")
         assert draft_rej.returncode != 0 and "empty draft" in draft_rej.stderr, (draft_rej.returncode, draft_rej.stderr)
         expect_draft(keep_draft, len(keep_draft))
 
-        cleared = invoke("draft", "edit", *target, "--text", "", "--expect", keep_draft)
+        cleared = invoke("runtime", "draft", "edit", *target, "--text", "", "--expect", keep_draft)
         assert cleared.returncode == 0, cleared.stderr
         expect_draft("", 0)
 
         steer1_text = "STEER_SAME_TURN_ALPHA"
-        steer1 = invoke("turn", "steer", *target, "--generation", "1", "--text", steer1_text)
+        steer1 = invoke("runtime", "turn", "steer", *target, "--generation", "1", "--text", steer1_text)
         assert steer1.returncode == 0, (steer1.stderr, steer1.stdout)
         assert json.loads(steer1.stdout) == {
             "meta": {
@@ -379,11 +380,11 @@ def run_test(home: Path, port: int) -> None:
         assert reply1["status"] == "completed" and reply1["turn_index"] == 1 and reply1["text"] == "steered-ack-1", reply1
 
         # Idle again: stale generation 1 rejects.
-        stale_idle = invoke("turn", "steer", *target, "--generation", "1", "--text", "too-late")
+        stale_idle = invoke("runtime", "turn", "steer", *target, "--generation", "1", "--text", "too-late")
         assert stale_idle.returncode != 0 and "no active turn" in stale_idle.stderr, stale_idle.stderr
 
         # Start Turn 2: verify stale generation mismatch and omitted --generation steering.
-        sent2 = invoke("send", *target, "--text", "turn-2-steer")
+        sent2 = invoke("runtime", "send", *target, "--text", "turn-2-steer")
         assert sent2.returncode == 0, sent2.stderr
         assert turn2_entered.wait(timeout=10.0), "turn 2 model request never started"
         drain(0.15)
@@ -391,11 +392,11 @@ def run_test(home: Path, port: int) -> None:
         active2 = read("turn.active")
         assert active2["active"] is True and active2["generation"] == 2, active2
 
-        mismatch = invoke("turn", "steer", *target, "--generation", "1", "--text", "wrong-gen")
+        mismatch = invoke("runtime", "turn", "steer", *target, "--generation", "1", "--text", "wrong-gen")
         assert mismatch.returncode != 0 and "mismatch" in mismatch.stderr, mismatch.stderr
 
         steer2_text = "STEER_SAME_TURN_BETA"
-        steer2 = invoke("turn", "steer", *target, "--text", f"  {steer2_text}  ")
+        steer2 = invoke("runtime", "turn", "steer", *target, "--text", f"  {steer2_text}  ")
         assert steer2.returncode == 0, (steer2.stderr, steer2.stdout)
         assert json.loads(steer2.stdout) == {
             "meta": {
@@ -441,16 +442,16 @@ def run_test(home: Path, port: int) -> None:
         assert reply2["status"] == "completed" and reply2["turn_index"] == 2 and reply2["text"] == "steered-ack-2", reply2
 
         # Start Turn 3 and cancel it: steering an interrupted/cancelled turn must reject.
-        sent3 = invoke("send", *target, "--text", "turn-3-cancel")
+        sent3 = invoke("runtime", "send", *target, "--text", "turn-3-cancel")
         assert sent3.returncode == 0, sent3.stderr
         assert turn3_entered.wait(timeout=10.0), "turn 3 never entered"
         drain(0.15)
         active3 = read("turn.active")
         assert active3["active"] is True and active3["generation"] == 3, active3
-        cancelled = invoke("turn", "cancel", *target, "--generation", "3")
+        cancelled = invoke("runtime", "turn", "cancel", *target, "--generation", "3")
         assert cancelled.returncode == 0, cancelled.stderr
         turn3_release.set()
-        after_cancel = invoke("turn", "steer", *target, "--generation", "3", "--text", "after-cancel")
+        after_cancel = invoke("runtime", "turn", "steer", *target, "--generation", "3", "--text", "after-cancel")
         assert after_cancel.returncode != 0
         print("True active-turn steering without interrupt or UI driving verified.")
     finally:
@@ -468,7 +469,7 @@ def run_test(home: Path, port: int) -> None:
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait(timeout=3)
         os.close(master)
-    assert invoke("turn", "steer", "--socket", str(sock), "--text", "after-exit").returncode != 0
+    assert invoke("runtime", "turn", "steer", "--socket", str(sock), "--text", "after-exit").returncode != 0
 
 
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-") as tmp, ThreadingHTTPServer(

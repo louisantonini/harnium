@@ -74,7 +74,7 @@ def check_rejected_inputs(root, proj, env):
     non_exec.chmod(0o600)
     requests.clear()
     bad_exec = subprocess.run(
-        [*harnctl, "launch", "--on", "InstructionsLoaded", non_exec,
+        [*harnctl, "cli", "launch", "--on", "InstructionsLoaded", non_exec,
          "--", "-p", "--", "rejected-probe"],
         env=env, cwd=proj, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert bad_exec.returncode != 0 and not requests, (bad_exec.returncode, bad_exec.stderr, requests)
@@ -83,7 +83,7 @@ def check_rejected_inputs(root, proj, env):
     exec_hook.write_text("#!/bin/sh\n")
     exec_hook.chmod(0o700)
     conflict_native = subprocess.run(
-        [*harnctl, "launch", "--on", "InstructionsLoaded", exec_hook,
+        [*harnctl, "cli", "launch", "--on", "InstructionsLoaded", exec_hook,
          "--", "--settings={}", "-p", "--", "rejected-probe"],
         env=env, cwd=proj, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert conflict_native.returncode != 0 and not requests, (
@@ -92,7 +92,7 @@ def check_rejected_inputs(root, proj, env):
     settings_file = root / "extra-settings.json"
     settings_file.write_text("{}\n")
     conflict_flag = subprocess.run(
-        [*harnctl, "launch", "--on", "InstructionsLoaded", exec_hook,
+        [*harnctl, "cli", "launch", "--on", "InstructionsLoaded", exec_hook,
          "--settings", settings_file, "--", "-p", "--", "rejected-probe"],
         env=env, cwd=proj, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert conflict_flag.returncode != 0 and not requests, (
@@ -144,7 +144,7 @@ def check_full_lifecycle(proj, files, hook, events_dir, env):
     EXPECTED_EVENTS = 7
 
     result = subprocess.run(
-        [*harnctl, "launch",
+        [*harnctl, "cli", "launch",
          "--on", "InstructionsLoaded", hook,
          "--append-system-prompt", "APPENDED_PROMPT_MARKER",
          "--", "-p", "--tools", "Read", "--allowedTools", "Read",
@@ -261,7 +261,7 @@ def check_setting_sources_scoping(proj, files, hook, events_dir, env):
     clear_events(events_dir)
     EXPECTED_EVENTS = 3
     proj_only = subprocess.run(
-        [*harnctl, "launch",
+        [*harnctl, "cli", "launch",
          "--setting-sources", "project",
          "--on", "InstructionsLoaded", hook,
          "--append-system-prompt", "APPENDED_PROMPT_MARKER",
@@ -287,7 +287,7 @@ def check_setting_sources_scoping(proj, files, hook, events_dir, env):
     clear_events(events_dir)
     EXPECTED_EVENTS = 0
     no_sources = subprocess.run(
-        [*harnctl, "launch",
+        [*harnctl, "cli", "launch",
          "--setting-sources", "",
          "--on", "InstructionsLoaded", hook,
          "--append-system-prompt", "APPENDED_PROMPT_MARKER",

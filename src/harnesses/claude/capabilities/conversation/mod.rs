@@ -30,7 +30,7 @@ macro_rules! live {
             .tested_on("2.1.332", $test, "opt-in interactive TUI")],
         )
         .bind(Contract::read(
-            concat!("inspect ", $id),
+            concat!("runtime inspect ", $id),
             || {
                 vec![
                     option("socket", "PATH").required(true),

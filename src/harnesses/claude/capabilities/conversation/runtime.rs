@@ -79,7 +79,7 @@ pub const MODEL_CHOICES: Operation = Operation::new(
     ROUTES,
 )
 .bind(Contract::read(
-    "inspect model.choices",
+    "runtime inspect model.choices",
     target,
     MODEL_CHOICES_SHAPE,
 ));
@@ -90,7 +90,7 @@ pub const EFFORT: Operation = Operation::new(
     "Claude TUI · store.getState().sessionEffort, settingsEffortTable and session.modelSelection.mainLoopEffortState",
     ROUTES,
 )
-.bind(Contract::read("inspect effort", target, EFFORT_SHAPE));
+.bind(Contract::read("runtime inspect effort", target, EFFORT_SHAPE));
 
 pub fn handles(op: &Operation) -> bool {
     op.name == MODEL_CHOICES.name || op.name == EFFORT.name
@@ -310,8 +310,8 @@ mod tests {
     #[test]
     fn contracts_require_socket_and_allow_optional_instance() {
         for (op, cmd) in [
-            (&MODEL_CHOICES, "inspect model.choices"),
-            (&EFFORT, "inspect effort"),
+            (&MODEL_CHOICES, "runtime inspect model.choices"),
+            (&EFFORT, "runtime inspect effort"),
         ] {
             let parser = op.contract.unwrap().parser();
             assert!(

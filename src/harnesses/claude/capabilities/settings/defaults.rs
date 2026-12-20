@@ -11,7 +11,7 @@ pub(super) const OPERATION: Operation = Operation::new(
     .tested_on("2.1.332", "tests/claude.py", "native CLI")],
 )
 .bind(Contract::read(
-    "auto-mode defaults",
+    "cli auto-mode defaults",
     || vec![option("label", "PREFIX")],
     Shape::Any,
 ));

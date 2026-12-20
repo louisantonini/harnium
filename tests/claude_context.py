@@ -112,7 +112,7 @@ def launch_claude(home: Path, config: Path, sock: Path, port: int, extra_args=()
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
     proc = subprocess.Popen(
-        [*harnctl, "launch", "--inspect-socket", str(sock), *extra_args],
+        [*harnctl, "cli", "launch", "--inspect-socket", str(sock), *extra_args],
         cwd=home,
         env=env,
         stdin=slave,
@@ -146,7 +146,7 @@ def launch_claude(home: Path, config: Path, sock: Path, port: int, extra_args=()
         while time.monotonic() < deadline:
             drain()
             assert proc.poll() is None, "claude exited early"
-            last = invoke("inspect", "draft", "--socket", str(sock), timeout=5.0)
+            last = invoke("runtime", "inspect", "draft", "--socket", str(sock), timeout=5.0)
             if last.returncode == 0:
                 return
         raise AssertionError(("timed out waiting for claude TUI", last.stderr if last else None))
@@ -155,7 +155,7 @@ def launch_claude(home: Path, config: Path, sock: Path, port: int, extra_args=()
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             drain(0.05)
-            ts = invoke("inspect", "turn.status", "--socket", str(sock), timeout=5.0)
+            ts = invoke("runtime", "inspect", "turn.status", "--socket", str(sock), timeout=5.0)
             if ts.returncode == 0:
                 st = json.loads(ts.stdout)["result"]
                 if len(requests) >= min_reqs and not st["query_active"] and not st["loading"]:
@@ -191,7 +191,7 @@ def run_context_lifecycle(port: int) -> None:
         try:
             # Missing socket fails closed.
             missing_sock = home / "missing.sock"
-            assert invoke("inspect", "context.usage", "--socket", str(missing_sock)).returncode != 0
+            assert invoke("runtime", "inspect", "context.usage", "--socket", str(missing_sock)).returncode != 0
 
             wait_ready()
 
@@ -210,7 +210,7 @@ def run_context_lifecycle(port: int) -> None:
 
             # 1. Initial state before any turn: unavailable, no fabricated window or tokens.
             before_reqs = len(requests)
-            r0 = invoke("inspect", "context.usage", "--socket", str(sock))
+            r0 = invoke("runtime", "inspect", "context.usage", "--socket", str(sock))
             assert r0.returncode == 0, (r0.returncode, r0.stderr)
             payload0 = json.loads(r0.stdout)
             assert payload0["meta"] == dict(
@@ -238,12 +238,12 @@ def run_context_lifecycle(port: int) -> None:
             assert len(requests) == before_reqs, "read-only inspect must not trigger API requests"
 
             # 2. After turn 1: exact observed API usage and cost_ledger context window.
-            sent1 = invoke("send", "--socket", str(sock), "--text", "context probe turn 1")
+            sent1 = invoke("runtime", "send", "--socket", str(sock), "--text", "context probe turn 1")
             assert sent1.returncode == 0, (sent1.returncode, sent1.stderr)
             wait_idle(1)
 
             before_reqs = len(requests)
-            r1 = invoke("inspect", "context.usage", "--socket", str(sock))
+            r1 = invoke("runtime", "inspect", "context.usage", "--socket", str(sock))
             assert r1.returncode == 0, (r1.returncode, r1.stderr)
             c1 = json.loads(r1.stdout)["result"]
             assert c1["token_status"] == "observed", c1
@@ -274,7 +274,7 @@ def run_context_lifecycle(port: int) -> None:
             wait_idle(before_compact + 1)
 
             before_reqs = len(requests)
-            r_cmp = invoke("inspect", "context.usage", "--socket", str(sock))
+            r_cmp = invoke("runtime", "inspect", "context.usage", "--socket", str(sock))
             assert r_cmp.returncode == 0, (r_cmp.returncode, r_cmp.stderr)
             cc = json.loads(r_cmp.stdout)["result"]
             assert cc["token_status"] == "estimated", cc
@@ -293,14 +293,14 @@ def run_context_lifecycle(port: int) -> None:
 
             # 4. After turn 2 (post-compaction): observed API usage restored, compacted remains true.
             before_t2 = len(requests)
-            sent2 = invoke("send", "--socket", str(sock), "--text", "context probe turn 2")
+            sent2 = invoke("runtime", "send", "--socket", str(sock), "--text", "context probe turn 2")
             assert sent2.returncode == 0, (sent2.returncode, sent2.stderr)
             wait_idle(before_t2 + 1)
             n2 = len(requests)
             expected_t2 = (1000 * n2 + 10) + (200 * n2 + 2) + (300 * n2 + 3) + (50 * n2 + 5)
 
             before_reqs = len(requests)
-            r2 = invoke("inspect", "context.usage", "--socket", str(sock))
+            r2 = invoke("runtime", "inspect", "context.usage", "--socket", str(sock))
             assert r2.returncode == 0, (r2.returncode, r2.stderr)
             c2 = json.loads(r2.stdout)["result"]
             assert c2["token_status"] == "observed", c2
@@ -319,7 +319,7 @@ def run_context_lifecycle(port: int) -> None:
             c_clear = None
             while time.monotonic() < deadline:
                 drain(0.1)
-                rc = invoke("inspect", "context.usage", "--socket", str(sock))
+                rc = invoke("runtime", "inspect", "context.usage", "--socket", str(sock))
                 if rc.returncode == 0:
                     c_clear = json.loads(rc.stdout)["result"]
                     if c_clear["token_status"] == "unavailable" and c_clear["compaction"]["compacted"] is False:
@@ -335,14 +335,14 @@ def run_context_lifecycle(port: int) -> None:
 
             # 6. Unknown --instance identity fails closed.
             bad_inst = invoke(
-                "inspect", "context.usage", "--socket", str(sock), "--instance", "nonexistent-id"
+                "runtime", "inspect", "context.usage", "--socket", str(sock), "--instance", "nonexistent-id"
             )
             assert bad_inst.returncode != 0
         finally:
             close()
 
         # 7. Dead socket fails closed.
-        assert invoke("inspect", "context.usage", "--socket", str(sock)).returncode != 0
+        assert invoke("runtime", "inspect", "context.usage", "--socket", str(sock)).returncode != 0
 
 
 with ThreadingHTTPServer(("127.0.0.1", 0), ContextMessages) as server:

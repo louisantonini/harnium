@@ -12,7 +12,7 @@ pub(super) const OPERATION: Operation = Operation::new(
     )],
 )
 .bind(Contract::read(
-    "plugin available",
+    "cli plugin available",
     Vec::new,
     Shape::Object(&[]),
 ));

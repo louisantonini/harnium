@@ -387,10 +387,10 @@ def run_test(home: Path, port: int) -> None:
         assert cap["available"] is None, cap
         assert cap["implementation"]["observation"] == "subscription", cap
         # Negative cases before launch
-        assert invoke("observe", subcmd).returncode != 0
-        assert invoke("observe", subcmd, "--socket", str(sock)).returncode != 0
-        assert invoke("observe", subcmd, "--socket", str(sock), "--limit", "0").returncode != 0
-        assert invoke("observe", subcmd, "--socket", str(sock), "--limit", "bad").returncode != 0
+        assert invoke("runtime", "observe", subcmd).returncode != 0
+        assert invoke("runtime", "observe", subcmd, "--socket", str(sock)).returncode != 0
+        assert invoke("runtime", "observe", subcmd, "--socket", str(sock), "--limit", "0").returncode != 0
+        assert invoke("runtime", "observe", subcmd, "--socket", str(sock), "--limit", "bad").returncode != 0
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
@@ -410,6 +410,7 @@ def run_test(home: Path, port: int) -> None:
         proc = subprocess.Popen(
             [
                 *harnctl,
+                "cli",
                 "launch",
                 "--inspect-socket",
                 str(sock),
@@ -459,7 +460,7 @@ def run_test(home: Path, port: int) -> None:
             while time.monotonic() < deadline:
                 drain()
                 assert proc.poll() is None, output[-250:]
-                reply = invoke("inspect", "draft", "--socket", str(sock), timeout=5)
+                reply = invoke("runtime", "inspect", "draft", "--socket", str(sock), timeout=5)
                 if reply.returncode == 0:
                     state = json.loads(reply.stdout)["result"]
                     if state == {"text": text, "cursor_offset": cursor}:
@@ -468,7 +469,7 @@ def run_test(home: Path, port: int) -> None:
 
         expect_draft("", 0, timeout=12)
 
-        instances = json.loads(invoke("instances", "--all").stdout)["result"]
+        instances = json.loads(invoke("cli", "instances", "--all").stdout)["result"]
         instance, = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
@@ -479,11 +480,11 @@ def run_test(home: Path, port: int) -> None:
 
         # Live negative cases
         for subcmd in ("queue", "subagents"):
-            assert invoke("observe", subcmd, "--socket", str(sock), "--instance", "unknown").returncode != 0
-            assert invoke("observe", subcmd, *target, "--limit", "0").returncode != 0
+            assert invoke("runtime", "observe", subcmd, "--socket", str(sock), "--instance", "unknown").returncode != 0
+            assert invoke("runtime", "observe", subcmd, *target, "--limit", "0").returncode != 0
 
         def read(operation: str):
-            result = invoke("inspect", operation, *target)
+            result = invoke("runtime", "inspect", operation, *target)
             assert result.returncode == 0, (operation, result.stderr)
             return json.loads(result.stdout)["result"]
 
@@ -520,8 +521,8 @@ def run_test(home: Path, port: int) -> None:
         ) == {"subscribes": 0, "unsubscribes": 0, "active": 0}
 
         # --- Part 1: queue.observe (concurrent clients, nonempty queue, drain, lease cleanup) ---
-        watch_a = stream("observe", "queue", "--limit", "3")
-        watch_b = stream("observe", "queue", "--limit", "3", trace=False)
+        watch_a = stream("runtime", "observe", "queue", "--limit", "3")
+        watch_b = stream("runtime", "observe", "queue", "--limit", "3", trace=False)
 
         queue_meta = {
             "harness": "claude", "capability": "queue.observe",
@@ -541,7 +542,7 @@ def run_test(home: Path, port: int) -> None:
         assert not select.select([watch_a.stdout], [], [], 0)[0], "unexpected duplicate queue event"
         assert not select.select([watch_b.stdout], [], [], 0)[0], "unexpected duplicate queue event"
 
-        sent = invoke("send", *target, "--text", "queue-first-probe")
+        sent = invoke("runtime", "send", *target, "--text", "queue-first-probe")
         assert sent.returncode == 0 and json.loads(sent.stdout)["result"]["accepted"], sent.stderr
         deadline = time.monotonic() + 8
         while not entered.is_set() and time.monotonic() < deadline:
@@ -587,7 +588,7 @@ def run_test(home: Path, port: int) -> None:
         assert "queue-second-probe" in json.dumps(requests[1]["messages"])
 
         # Abrupt client kill (SIGKILL) must release queue subscription via lease timeout (~3s).
-        doomed_q = stream("observe", "queue", trace=False)
+        doomed_q = stream("runtime", "observe", "queue", trace=False)
         assert next_record(doomed_q)["result"] == {"event": "snapshot", "messages": []}
         q_stats = probe_renderer(sock, WRAP_SUBSCRIBE, {"kind": "queue", "action": "read"})
         assert q_stats == {"subscribes": 3, "unsubscribes": 2, "active": 1}, q_stats
@@ -603,14 +604,14 @@ def run_test(home: Path, port: int) -> None:
                 break
         assert q_stats == {"subscribes": 3, "unsubscribes": 3, "active": 0}, q_stats
 
-        after_q = invoke("observe", "queue", *target, "--limit", "1")
+        after_q = invoke("runtime", "observe", "queue", *target, "--limit", "1")
         assert after_q.returncode == 0, after_q.stderr
         q_lines = [json.loads(line) for line in after_q.stdout.splitlines()]
         assert len(q_lines) == 1 and q_lines[0]["result"] == {"event": "snapshot", "messages": []}, q_lines
 
         # --- Part 2: subagents.observe (concurrent clients, 0 -> 1 -> 0 transitions, lease cleanup) ---
-        sub_a = stream("observe", "subagents", "--limit", "3")
-        sub_b = stream("observe", "subagents", "--limit", "3", trace=False)
+        sub_a = stream("runtime", "observe", "subagents", "--limit", "3")
+        sub_b = stream("runtime", "observe", "subagents", "--limit", "3", trace=False)
 
         sub_meta = {
             "harness": "claude", "capability": "subagents.observe",
@@ -625,7 +626,7 @@ def run_test(home: Path, port: int) -> None:
         s_stats = probe_renderer(sock, WRAP_SUBSCRIBE, {"kind": "subagents", "action": "read"})
         assert s_stats == {"subscribes": 2, "unsubscribes": 0, "active": 2}, s_stats
 
-        sent_sub = invoke("send", *target, "--text", "observe-subagent-trigger")
+        sent_sub = invoke("runtime", "send", *target, "--text", "observe-subagent-trigger")
         assert sent_sub.returncode == 0 and json.loads(sent_sub.stdout)["result"]["accepted"], sent_sub.stderr
 
         deadline = time.monotonic() + 10
@@ -657,7 +658,7 @@ def run_test(home: Path, port: int) -> None:
         assert subagent_turn_done.is_set(), "main turn after subagent did not finish"
 
         # Abrupt client kill (SIGKILL) must release subagents subscription via lease timeout (~3s).
-        doomed_s = stream("observe", "subagents", trace=False)
+        doomed_s = stream("runtime", "observe", "subagents", trace=False)
         assert next_record(doomed_s)["result"] == {"event": "snapshot", "running": 0}
         s_stats = probe_renderer(sock, WRAP_SUBSCRIBE, {"kind": "subagents", "action": "read"})
         assert s_stats == {"subscribes": 3, "unsubscribes": 2, "active": 1}, s_stats
@@ -699,7 +700,7 @@ def run_test(home: Path, port: int) -> None:
 
     # Negative cases after process exit
     for subcmd in ("queue", "subagents"):
-        assert invoke("observe", subcmd, "--socket", str(sock)).returncode != 0
+        assert invoke("runtime", "observe", subcmd, "--socket", str(sock)).returncode != 0
 
 
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-") as tmp, ThreadingHTTPServer(

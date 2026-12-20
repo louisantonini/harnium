@@ -29,7 +29,7 @@ pub const ACTIVE: Operation = Operation::new(
     )],
 )
 .bind(Contract::read(
-    "inspect turn.active",
+    "runtime inspect turn.active",
     target,
     Shape::Object(&[
         ("active", Shape::Boolean),
@@ -58,7 +58,7 @@ pub const CANCEL: Operation = Operation::new(
     )],
 )
 .bind(Contract {
-    path: "turn cancel",
+    path: "runtime turn cancel",
     args: || {
         let mut args = target();
         args.push(option("generation", "GENERATION").required(true));
@@ -160,12 +160,12 @@ mod tests {
         assert!(
             active
                 .clone()
-                .try_get_matches_from(["inspect turn.active", "--socket", "/tmp/a.sock"])
+                .try_get_matches_from(["runtime inspect turn.active", "--socket", "/tmp/a.sock"])
                 .is_ok()
         );
         assert!(
             active
-                .try_get_matches_from(["inspect turn.active"])
+                .try_get_matches_from(["runtime inspect turn.active"])
                 .is_err()
         );
 
@@ -174,7 +174,7 @@ mod tests {
             cancel
                 .clone()
                 .try_get_matches_from([
-                    "turn cancel",
+                    "runtime turn cancel",
                     "--socket",
                     "/tmp/a.sock",
                     "--generation",
@@ -184,7 +184,7 @@ mod tests {
         );
         assert!(
             cancel
-                .try_get_matches_from(["turn cancel", "--socket", "/tmp/a.sock"])
+                .try_get_matches_from(["runtime turn cancel", "--socket", "/tmp/a.sock"])
                 .is_err()
         );
     }

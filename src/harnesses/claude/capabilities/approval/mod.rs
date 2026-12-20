@@ -43,7 +43,7 @@ pub const INSPECT: Operation = Operation::new(
     ROUTES,
 )
 .bind(Contract::read(
-    "inspect approval",
+    "runtime inspect approval",
     target,
     Shape::Object(&[("pending", Shape::Nullable(&PENDING_SHAPE))]),
 ));
@@ -55,7 +55,7 @@ pub const RESOLVE: Operation = Operation::new(
     ROUTES,
 )
 .bind(Contract {
-    path: "approval resolve",
+    path: "runtime approval resolve",
     args: || {
         let mut args = target();
         args.extend([
@@ -164,7 +164,7 @@ mod tests {
             parser
                 .clone()
                 .try_get_matches_from([
-                    "approval resolve",
+                    "runtime approval resolve",
                     "--socket",
                     "/tmp/s",
                     "--id",
@@ -178,7 +178,7 @@ mod tests {
             parser
                 .clone()
                 .try_get_matches_from([
-                    "approval resolve",
+                    "runtime approval resolve",
                     "--socket",
                     "/tmp/s",
                     "--id",
@@ -193,7 +193,7 @@ mod tests {
                 parser
                     .clone()
                     .try_get_matches_from([
-                        "approval resolve",
+                        "runtime approval resolve",
                         "--socket",
                         "/tmp/s",
                         "--id",
@@ -209,7 +209,7 @@ mod tests {
             parser
                 .clone()
                 .try_get_matches_from([
-                    "approval resolve",
+                    "runtime approval resolve",
                     "--socket",
                     "/tmp/s",
                     "--decision",

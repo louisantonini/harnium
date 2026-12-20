@@ -130,14 +130,14 @@ fn capabilities_exposes_account_usage_contract() {
     );
     let body: Value = serde_json::from_slice(&out.stdout).unwrap();
     let result = &body["result"];
-    assert_eq!(result["commands"]["inspect account.usage"], "account.usage");
+    assert_eq!(result["commands"]["runtime inspect account.usage"], "account.usage");
 
     let entry = &result["reference"]["account.usage"];
     assert_eq!(entry["implemented"], true);
     assert_eq!(entry["verified"], true);
     assert!(entry["available"].is_null());
     assert_eq!(entry["contract"]["effect"], "read");
-    assert_eq!(entry["contract"]["command"], "inspect account.usage");
+    assert_eq!(entry["contract"]["command"], "runtime inspect account.usage");
     assert_eq!(
         entry["implementation"]["test"],
         "tests/claude_account_usage.py"
@@ -173,7 +173,7 @@ fn inspect_account_usage_observes_valid_payload_over_mock_inspector() {
 
     let out = run_harnctl(
         &dir,
-        &["inspect", "account.usage", "--socket", sock.to_str().unwrap()],
+        &["runtime", "inspect", "account.usage", "--socket", sock.to_str().unwrap()],
     );
     assert!(
         out.status.success(),
@@ -208,6 +208,7 @@ fn inspect_account_usage_fails_closed_on_errors_and_bad_revision() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "inspect",
             "account.usage",
             "--socket",
@@ -224,6 +225,7 @@ fn inspect_account_usage_fails_closed_on_errors_and_bad_revision() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "inspect",
             "account.usage",
             "--socket",
@@ -261,6 +263,7 @@ fn inspect_account_usage_fails_closed_on_errors_and_bad_revision() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "inspect",
             "account.usage",
             "--socket",
@@ -276,6 +279,7 @@ fn inspect_account_usage_fails_closed_on_errors_and_bad_revision() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "inspect",
             "account.usage",
             "--socket",

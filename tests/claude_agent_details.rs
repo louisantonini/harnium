@@ -214,7 +214,7 @@ fn capabilities_exposes_subagents_details_and_gates_version() {
     assert_eq!(entry["implemented"], true);
     assert_eq!(entry["verified"], true);
     assert_eq!(entry["available"], Value::Null);
-    assert_eq!(entry["command"], "inspect subagents.details");
+    assert_eq!(entry["command"], "runtime inspect subagents.details");
     assert_eq!(entry["contract"]["effect"], "read");
     let inputs = entry["contract"]["inputs"].as_array().unwrap();
     let socket = inputs.iter().find(|i| i["name"] == "socket").unwrap();
@@ -253,6 +253,7 @@ fn inspect_empty_and_filtered_via_mock_socket() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "inspect",
             "subagents.details",
             "--socket",
@@ -284,6 +285,7 @@ fn inspect_empty_and_filtered_via_mock_socket() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "inspect",
             "subagents.details",
             "--socket",
@@ -325,6 +327,7 @@ fn fails_closed_on_ambiguous_state_bad_shape_socket_identity_and_bad_inputs() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "inspect",
             "subagents.details",
             "--socket",
@@ -349,6 +352,7 @@ fn fails_closed_on_ambiguous_state_bad_shape_socket_identity_and_bad_inputs() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "inspect",
             "subagents.details",
             "--socket",
@@ -365,6 +369,7 @@ fn fails_closed_on_ambiguous_state_bad_shape_socket_identity_and_bad_inputs() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "inspect",
             "subagents.details",
             "--socket",
@@ -381,6 +386,7 @@ fn fails_closed_on_ambiguous_state_bad_shape_socket_identity_and_bad_inputs() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "inspect",
             "subagents.details",
             "--socket",
@@ -403,6 +409,7 @@ fn fails_closed_on_ambiguous_state_bad_shape_socket_identity_and_bad_inputs() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "inspect",
             "subagents.details",
             "--socket",
@@ -416,6 +423,7 @@ fn fails_closed_on_ambiguous_state_bad_shape_socket_identity_and_bad_inputs() {
     let out = run_harnctl(
         &dir,
         &[
+            "runtime",
             "inspect",
             "subagents.details",
             "--socket",

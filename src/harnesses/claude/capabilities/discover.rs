@@ -63,7 +63,7 @@ pub const DISCOVER: Operation = Operation::new(
     )],
 )
 .bind(Contract::read(
-    "session discover",
+    "registry session discover",
     || vec![option("project", "DIR"), option("socket", "PATH")],
     DISCOVER_SHAPE,
 ));

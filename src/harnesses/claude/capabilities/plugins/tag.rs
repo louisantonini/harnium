@@ -13,7 +13,7 @@ pub(super) const OPERATION: Operation = Operation::new(
     )],
 )
 .bind(Contract::read(
-    "plugin tag preview",
+    "cli plugin tag preview",
     || {
         vec![
             positional("PATH").required(false),

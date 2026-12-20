@@ -179,11 +179,11 @@ def run_test(home: Path, port: int) -> None:
     assert ref["implemented"] is True, ref
     assert ref["verified"] is True, ref
     assert ref["available"] is None, ref
-    assert invoke("inspect", "subagents.details").returncode != 0
-    assert invoke("inspect", "subagents.details", "--socket", str(sock)).returncode != 0
-    assert invoke("inspect", "subagents.details", "--socket", str(sock), "--status", "bogus").returncode != 0
-    assert invoke("inspect", "subagents.details", "--socket", str(sock), "--id", "bad id").returncode != 0
-    assert invoke("inspect", "subagents.details", "--socket", str(sock), "extra").returncode != 0
+    assert invoke("runtime", "inspect", "subagents.details").returncode != 0
+    assert invoke("runtime", "inspect", "subagents.details", "--socket", str(sock)).returncode != 0
+    assert invoke("runtime", "inspect", "subagents.details", "--socket", str(sock), "--status", "bogus").returncode != 0
+    assert invoke("runtime", "inspect", "subagents.details", "--socket", str(sock), "--id", "bad id").returncode != 0
+    assert invoke("runtime", "inspect", "subagents.details", "--socket", str(sock), "extra").returncode != 0
 
     (config / ".claude.json").write_text(
         json.dumps(
@@ -204,6 +204,7 @@ def run_test(home: Path, port: int) -> None:
         proc = subprocess.Popen(
             [
                 *harnctl,
+                "cli",
                 "launch",
                 "--inspect-socket",
                 str(sock),
@@ -243,7 +244,7 @@ def run_test(home: Path, port: int) -> None:
                     del output[:-131072]
 
         def read_details(*extra_args):
-            res = invoke("inspect", "subagents.details", "--socket", str(sock), *extra_args)
+            res = invoke("runtime", "inspect", "subagents.details", "--socket", str(sock), *extra_args)
             assert res.returncode == 0, (extra_args, res.stderr, res.stdout)
             for secret in (SECRET_DESC, SECRET_PROMPT, SECRET_TRANSCRIPT):
                 assert secret not in res.stdout, f"private text leaked: {secret}"
@@ -262,7 +263,7 @@ def run_test(home: Path, port: int) -> None:
         while time.monotonic() < deadline:
             drain()
             assert proc.poll() is None, output[-250:]
-            reply = invoke("inspect", "draft", "--socket", str(sock), timeout=5)
+            reply = invoke("runtime", "inspect", "draft", "--socket", str(sock), timeout=5)
             if reply.returncode == 0 and json.loads(reply.stdout)["result"] == {"text": "", "cursor_offset": 0}:
                 ready = True
                 break
@@ -284,11 +285,11 @@ def run_test(home: Path, port: int) -> None:
         }, idle
 
         # Reject malformed --id even on live socket
-        bad_id = invoke("inspect", "subagents.details", "--socket", str(sock), "--id", "../escape")
+        bad_id = invoke("runtime", "inspect", "subagents.details", "--socket", str(sock), "--id", "../escape")
         assert bad_id.returncode != 0 and "invalid subagent id" in bad_id.stderr
 
         # Submit prompt to trigger background subagent
-        sent = invoke("send", "--socket", str(sock), "--text", "details-subagent-trigger")
+        sent = invoke("runtime", "send", "--socket", str(sock), "--text", "details-subagent-trigger")
         assert sent.returncode == 0, (sent.stderr, sent.stdout)
 
         # 2. Running subagent state
@@ -373,7 +374,7 @@ def run_test(home: Path, port: int) -> None:
         assert read_details("--status", "running")["matched"] == 0
 
         # Existing `inspect subagents` still reports empty running list (behavior preserved)
-        legacy = invoke("inspect", "subagents", "--socket", str(sock))
+        legacy = invoke("runtime", "inspect", "subagents", "--socket", str(sock))
         assert legacy.returncode == 0, legacy.stderr
         assert json.loads(legacy.stdout)["result"] == {"running": 0, "subagents": []}
 
@@ -392,7 +393,7 @@ def run_test(home: Path, port: int) -> None:
         os.close(master)
 
     # Post-exit negative case
-    assert invoke("inspect", "subagents.details", "--socket", str(sock)).returncode != 0
+    assert invoke("runtime", "inspect", "subagents.details", "--socket", str(sock)).returncode != 0
 
 
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-agents-") as tmp, ThreadingHTTPServer(

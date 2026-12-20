@@ -84,7 +84,7 @@ elif mode == "block":
     for mode in ("observe", "context", "block"):
         requests.clear()
         server.target = home / f"{mode}.txt"
-        result = subprocess.run([*harnctl, "launch", "--on", "PostToolUse", hook,
+        result = subprocess.run([*harnctl, "cli", "launch", "--on", "PostToolUse", hook,
                                  "--", "-p", "--tools", "Write", "--allowedTools", "Write",
                                  "--", "post-tool-probe"], env=env, cwd=home, timeout=30,
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True)
@@ -139,7 +139,7 @@ if not event["stop_hook_active"]:
         if log.exists():
             log.unlink()
         mode_file.write_text(mode)
-        result = subprocess.run([*harnctl, "launch", "--on", "Stop", hook,
+        result = subprocess.run([*harnctl, "cli", "launch", "--on", "Stop", hook,
                                  "--", "-p", "--", f"stop-probe {mode}"], env=env, cwd=home, timeout=30,
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True)
         assert result.returncode == 0, (mode, result.stderr, result.stdout)

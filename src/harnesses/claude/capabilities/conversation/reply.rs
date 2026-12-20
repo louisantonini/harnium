@@ -28,7 +28,7 @@ pub const REPLY: Operation = Operation::new(
     )],
 )
 .bind(Contract::read(
-    "inspect reply",
+    "runtime inspect reply",
     || {
         vec![
             option("socket", "PATH").required(true),

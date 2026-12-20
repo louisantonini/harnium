@@ -88,7 +88,7 @@ def check_rejected_inputs(home, env):
     non_exec.chmod(0o600)
     requests.clear()
     bad_exec = subprocess.run(
-        [*harnctl, "launch", "--on", "SubagentStart", non_exec,
+        [*harnctl, "cli", "launch", "--on", "SubagentStart", non_exec,
          "--", "-p", "--", "parent-subagent-probe"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert bad_exec.returncode != 0 and not requests, (bad_exec.returncode, bad_exec.stderr, requests)
@@ -97,7 +97,7 @@ def check_rejected_inputs(home, env):
     exec_hook.write_text("#!/usr/bin/env python3\n")
     exec_hook.chmod(0o700)
     conflict = subprocess.run(
-        [*harnctl, "launch", "--on", "SubagentStop", exec_hook,
+        [*harnctl, "cli", "launch", "--on", "SubagentStop", exec_hook,
          "--", "--settings={}", "-p", "--", "parent-subagent-probe"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert conflict.returncode != 0 and not requests, (conflict.returncode, conflict.stderr, requests)
@@ -137,7 +137,7 @@ if mode == "context":
             log.unlink()
         mode_file.write_text(mode)
         result = subprocess.run(
-            [*harnctl, "launch", "--on", "SubagentStart", hook,
+            [*harnctl, "cli", "launch", "--on", "SubagentStart", hook,
              "--", "-p", "--tools", "Agent", "--allowedTools", "Agent",
              "--", f"parent-subagent-probe start-{mode}"],
             env=env, cwd=home, timeout=30, stdin=subprocess.DEVNULL, capture_output=True, text=True)
@@ -204,7 +204,7 @@ if not event["stop_hook_active"]:
             log.unlink()
         mode_file.write_text(mode)
         result = subprocess.run(
-            [*harnctl, "launch", "--on", "SubagentStop", hook,
+            [*harnctl, "cli", "launch", "--on", "SubagentStop", hook,
              "--", "-p", "--tools", "Agent", "--allowedTools", "Agent",
              "--", f"parent-subagent-probe stop-{mode}"],
             env=env, cwd=home, timeout=30, stdin=subprocess.DEVNULL, capture_output=True, text=True)

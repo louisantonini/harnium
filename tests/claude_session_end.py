@@ -24,7 +24,7 @@ def check_rejected_inputs(home, env):
     non_exec.chmod(0o600)
     requests.clear()
     bad_exec = subprocess.run(
-        [*harnctl, "launch", "--on", "SessionEnd", non_exec,
+        [*harnctl, "cli", "launch", "--on", "SessionEnd", non_exec,
          "--", "-p", "--", "session-end-rejected"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert bad_exec.returncode != 0 and not requests, (bad_exec.returncode, bad_exec.stderr, requests)
@@ -33,7 +33,7 @@ def check_rejected_inputs(home, env):
     exec_hook.write_text("#!/usr/bin/env python3\n")
     exec_hook.chmod(0o700)
     native_conflict = subprocess.run(
-        [*harnctl, "launch", "--on", "SessionEnd", exec_hook,
+        [*harnctl, "cli", "launch", "--on", "SessionEnd", exec_hook,
          "--", "--settings={}", "-p", "--", "session-end-rejected"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert native_conflict.returncode != 0 and not requests, (
@@ -42,14 +42,14 @@ def check_rejected_inputs(home, env):
     settings_file = home / "extra-settings.json"
     settings_file.write_text("{}")
     flag_conflict = subprocess.run(
-        [*harnctl, "launch", "--settings", settings_file, "--on", "SessionEnd", exec_hook,
+        [*harnctl, "cli", "launch", "--settings", settings_file, "--on", "SessionEnd", exec_hook,
          "--", "-p", "--", "session-end-rejected"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert flag_conflict.returncode != 0 and not requests, (
         flag_conflict.returncode, flag_conflict.stderr, requests)
 
     bad_event = subprocess.run(
-        [*harnctl, "launch", "--on", "Session-End", exec_hook,
+        [*harnctl, "cli", "launch", "--on", "Session-End", exec_hook,
          "--", "-p", "--", "session-end-rejected"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert bad_event.returncode != 0 and not requests, (
@@ -84,7 +84,7 @@ if event["hook_event_name"] == "SessionEnd":
             log.unlink()
         mode_file.write_text(mode)
         result = subprocess.run(
-            [*harnctl, "launch",
+            [*harnctl, "cli", "launch",
              "--on", "SessionStart", hook,
              "--on", "SessionEnd", hook,
              "--", "-p", "--output-format", "json", "--", f"session-end-print-{mode}"],
@@ -135,7 +135,7 @@ with (Path.cwd() / "pty-events.jsonl").open("a") as fh:
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
     proc = subprocess.Popen(
-        [*harnctl, "launch",
+        [*harnctl, "cli", "launch",
          "--on", "SessionStart", hook,
          "--on", "SessionEnd", hook],
         cwd=home, env=pty_env, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
@@ -240,7 +240,7 @@ time.sleep(cfg["sleep"])
     # Default SessionEnd hook timeout (~1.5s) aborts a 3.5s handler without blocking exit.
     cfg_file.write_text(json.dumps({"tag": "default", "sleep": 3.5}))
     default_res = subprocess.run(
-        [*harnctl, "launch", "--on", "SessionEnd", hook,
+        [*harnctl, "cli", "launch", "--on", "SessionEnd", hook,
          "--", "-p", "--output-format", "json", "--", "session-end-timeout-default"],
         env=env, cwd=home, timeout=30, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert default_res.returncode == 0, (default_res.returncode, default_res.stderr, default_res.stdout)
@@ -253,7 +253,7 @@ time.sleep(cfg["sleep"])
     cfg_file.write_text(json.dumps({"tag": "extended", "sleep": 2.2}))
     extended_env = dict(env, CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS="4000")
     extended_res = subprocess.run(
-        [*harnctl, "launch", "--on", "SessionEnd", hook,
+        [*harnctl, "cli", "launch", "--on", "SessionEnd", hook,
          "--", "-p", "--output-format", "json", "--", "session-end-timeout-extended"],
         env=extended_env, cwd=home, timeout=30, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert extended_res.returncode == 0, (extended_res.returncode, extended_res.stderr, extended_res.stdout)

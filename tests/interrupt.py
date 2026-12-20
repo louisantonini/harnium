@@ -154,12 +154,12 @@ def run_test(home: Path, port: int) -> None:
     assert caps["reference"]["turn.interrupt"]["implemented"] is False
 
     # Pre-launch negative cases
-    assert invoke("inspect", "turn.active").returncode != 0
-    assert invoke("inspect", "turn.active", "--socket", str(sock)).returncode != 0
-    assert invoke("turn", "cancel", "--socket", str(sock)).returncode != 0
-    assert invoke("turn", "cancel", "--socket", str(sock), "--generation", "1").returncode != 0
+    assert invoke("runtime", "inspect", "turn.active").returncode != 0
+    assert invoke("runtime", "inspect", "turn.active", "--socket", str(sock)).returncode != 0
+    assert invoke("runtime", "turn", "cancel", "--socket", str(sock)).returncode != 0
+    assert invoke("runtime", "turn", "cancel", "--socket", str(sock), "--generation", "1").returncode != 0
     for bad in ("0", "-1", "abc", ""):
-        assert invoke("turn", "cancel", "--socket", str(sock), "--generation", bad).returncode != 0
+        assert invoke("runtime", "turn", "cancel", "--socket", str(sock), "--generation", bad).returncode != 0
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
@@ -174,7 +174,7 @@ def run_test(home: Path, port: int) -> None:
     try:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
         proc = subprocess.Popen(
-            [*harnctl, "launch", "--inspect-socket", str(sock)],
+            [*harnctl, "cli", "launch", "--inspect-socket", str(sock)],
             cwd=home,
             env=env,
             stdin=slave,
@@ -212,14 +212,14 @@ def run_test(home: Path, port: int) -> None:
         while time.monotonic() < deadline:
             drain()
             assert proc.poll() is None, output[-250:]
-            reply = invoke("inspect", "draft", "--socket", str(sock), timeout=5)
+            reply = invoke("runtime", "inspect", "draft", "--socket", str(sock), timeout=5)
             if reply.returncode == 0 and json.loads(reply.stdout)["result"] == {"text": "", "cursor_offset": 0}:
                 ready = True
                 break
         assert ready, "Claude composer did not become ready"
         drain(0.1)
 
-        instances = json.loads(invoke("instances", "--all").stdout)["result"]
+        instances = json.loads(invoke("cli", "instances", "--all").stdout)["result"]
         instance, = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
@@ -229,7 +229,7 @@ def run_test(home: Path, port: int) -> None:
         assert connected["reference"]["turn.cancel"]["available"] is True
 
         def read_active():
-            res = invoke("inspect", "turn.active", *target)
+            res = invoke("runtime", "inspect", "turn.active", *target)
             assert res.returncode == 0, res.stderr
             rec = json.loads(res.stdout)
             assert rec["meta"] == {
@@ -241,15 +241,15 @@ def run_test(home: Path, port: int) -> None:
             return rec["result"]
 
         def read_status():
-            res = invoke("inspect", "turn.status", *target)
+            res = invoke("runtime", "inspect", "turn.status", *target)
             assert res.returncode == 0, res.stderr
             return json.loads(res.stdout)["result"]
 
         idle = {"query_active": False, "loading": False}
 
         # Wrong instance rejected
-        assert invoke("inspect", "turn.active", "--socket", str(sock), "--instance", "unknown").returncode != 0
-        assert invoke("turn", "cancel", "--socket", str(sock), "--instance", "unknown", "--generation", "1").returncode != 0
+        assert invoke("runtime", "inspect", "turn.active", "--socket", str(sock), "--instance", "unknown").returncode != 0
+        assert invoke("runtime", "turn", "cancel", "--socket", str(sock), "--instance", "unknown", "--generation", "1").returncode != 0
 
         # Initial idle state
         assert read_active() == {
@@ -259,10 +259,10 @@ def run_test(home: Path, port: int) -> None:
             "submit_count": 0,
             "last_turn_end": None,
         }
-        assert invoke("turn", "cancel", *target, "--generation", "1").returncode != 0
+        assert invoke("runtime", "turn", "cancel", *target, "--generation", "1").returncode != 0
 
         # Turn 1: complete normally to establish a completed generation (1)
-        sent1 = invoke("send", *target, "--text", "baseline-turn")
+        sent1 = invoke("runtime", "send", *target, "--text", "baseline-turn")
         assert sent1.returncode == 0 and json.loads(sent1.stdout)["result"]["accepted"], sent1.stderr
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
@@ -279,10 +279,10 @@ def run_test(home: Path, port: int) -> None:
             "last_turn_end": "completed",
         }, after1
         # Completed turn must not be interruptible
-        assert invoke("turn", "cancel", *target, "--generation", "1").returncode != 0
+        assert invoke("runtime", "turn", "cancel", *target, "--generation", "1").returncode != 0
 
         # Turn 2: streaming turn held mid-stream
-        sent2 = invoke("send", *target, "--text", "streaming-turn-to-interrupt")
+        sent2 = invoke("runtime", "send", *target, "--text", "streaming-turn-to-interrupt")
         assert sent2.returncode == 0 and json.loads(sent2.stdout)["result"]["accepted"], sent2.stderr
         deadline = time.monotonic() + 10
         while not stream_started.is_set() and time.monotonic() < deadline:
@@ -303,13 +303,13 @@ def run_test(home: Path, port: int) -> None:
 
         # Stale, future, and invalid generations must fail closed without cancelling Turn 2
         for bad_gen in ("0", "1", "99", "-1", "abc"):
-            rejected = invoke("turn", "cancel", *target, "--generation", bad_gen)
+            rejected = invoke("runtime", "turn", "cancel", *target, "--generation", bad_gen)
             assert rejected.returncode != 0, (bad_gen, rejected.stdout)
         still_active = read_active()
         assert still_active["active"] is True and still_active["generation"] == gen2, still_active
 
         # Guarded cancellation of Turn 2 with exact generation
-        cancelled2 = invoke("turn", "cancel", *target, "--generation", str(gen2))
+        cancelled2 = invoke("runtime", "turn", "cancel", *target, "--generation", str(gen2))
         assert cancelled2.returncode == 0, (cancelled2.stderr, cancelled2.stdout)
         rec2 = json.loads(cancelled2.stdout)
         assert rec2["meta"] == {
@@ -326,7 +326,7 @@ def run_test(home: Path, port: int) -> None:
 
         # Verify session process survived and settled cleanly to idle
         assert proc.poll() is None
-        assert json.loads(invoke("inspect", "session", instance).stdout)["result"]["pid"] == proc.pid
+        assert json.loads(invoke("cli", "inspect", "session", instance).stdout)["result"]["pid"] == proc.pid
         assert read_status() == idle
         settled2 = read_active()
         assert settled2 == {
@@ -338,15 +338,15 @@ def run_test(home: Path, port: int) -> None:
         }, settled2
 
         # Replay of cancelled generation or current idle generation must fail closed
-        assert invoke("turn", "cancel", *target, "--generation", str(gen2)).returncode != 0
-        assert invoke("turn", "cancel", *target, "--generation", str(next_gen2)).returncode != 0
+        assert invoke("runtime", "turn", "cancel", *target, "--generation", str(gen2)).returncode != 0
+        assert invoke("runtime", "turn", "cancel", *target, "--generation", str(next_gen2)).returncode != 0
 
         # Clear draft if any, then Turn 3: pre-stream held turn
-        draft2 = json.loads(invoke("inspect", "draft", *target).stdout)["result"]["text"]
+        draft2 = json.loads(invoke("runtime", "inspect", "draft", *target).stdout)["result"]["text"]
         if draft2:
-            assert invoke("draft", "edit", *target, "--expect", draft2, "--text", "").returncode == 0
+            assert invoke("runtime", "draft", "edit", *target, "--expect", draft2, "--text", "").returncode == 0
 
-        sent3 = invoke("send", *target, "--text", "prestream-turn-to-interrupt")
+        sent3 = invoke("runtime", "send", *target, "--text", "prestream-turn-to-interrupt")
         assert sent3.returncode == 0 and json.loads(sent3.stdout)["result"]["accepted"], sent3.stderr
         deadline = time.monotonic() + 10
         while not prestream_entered.is_set() and time.monotonic() < deadline:
@@ -365,7 +365,7 @@ def run_test(home: Path, port: int) -> None:
         gen3 = active3["generation"]
         assert gen3 > next_gen2 and active3["submit_count"] == 3, active3
 
-        cancelled3 = invoke("turn", "cancel", *target, "--generation", str(gen3))
+        cancelled3 = invoke("runtime", "turn", "cancel", *target, "--generation", str(gen3))
         assert cancelled3.returncode == 0, (cancelled3.stderr, cancelled3.stdout)
         rec3 = json.loads(cancelled3.stdout)
         assert rec3["meta"]["outcome"] == "confirmed", rec3
@@ -375,12 +375,12 @@ def run_test(home: Path, port: int) -> None:
         assert read_status() == idle
 
         # Turn 4: verify subsequent session usability (clear restored draft if present, send, complete)
-        draft3 = json.loads(invoke("inspect", "draft", *target).stdout)["result"]["text"]
+        draft3 = json.loads(invoke("runtime", "inspect", "draft", *target).stdout)["result"]["text"]
         if draft3:
-            assert invoke("draft", "edit", *target, "--expect", draft3, "--text", "").returncode == 0
+            assert invoke("runtime", "draft", "edit", *target, "--expect", draft3, "--text", "").returncode == 0
 
         before_reqs = len(requests)
-        sent4 = invoke("send", *target, "--text", "follow-up-after-interrupt")
+        sent4 = invoke("runtime", "send", *target, "--text", "follow-up-after-interrupt")
         assert sent4.returncode == 0 and json.loads(sent4.stdout)["result"]["accepted"], sent4.stderr
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
@@ -410,8 +410,8 @@ def run_test(home: Path, port: int) -> None:
         os.close(master)
 
     # Post-exit negative cases
-    assert invoke("inspect", "turn.active", "--socket", str(sock)).returncode != 0
-    assert invoke("turn", "cancel", "--socket", str(sock), "--generation", "1").returncode != 0
+    assert invoke("runtime", "inspect", "turn.active", "--socket", str(sock)).returncode != 0
+    assert invoke("runtime", "turn", "cancel", "--socket", str(sock), "--generation", "1").returncode != 0
 
 
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-") as tmp, ThreadingHTTPServer(

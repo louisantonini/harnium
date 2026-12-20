@@ -65,7 +65,7 @@ def launch_and_inspect(extra_args=()):
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
         proc = subprocess.Popen(
-            [*harnctl, "launch", "--inspect-socket", str(sock), *extra_args],
+            [*harnctl, "cli", "launch", "--inspect-socket", str(sock), *extra_args],
             cwd=home,
             env=env,
             stdin=slave,
@@ -99,7 +99,7 @@ def launch_and_inspect(extra_args=()):
             while time.monotonic() < deadline:
                 drain()
                 assert proc.poll() is None, "claude exited early"
-                last = invoke("inspect", "draft", "--socket", str(sock), timeout=5.0)
+                last = invoke("runtime", "inspect", "draft", "--socket", str(sock), timeout=5.0)
                 if last.returncode == 0:
                     break
             else:
@@ -107,18 +107,18 @@ def launch_and_inspect(extra_args=()):
                     ("timed out waiting for claude TUI", last.stderr if last else None)
                 )
 
-            first = invoke("inspect", "permission.mode", "--socket", str(sock))
+            first = invoke("runtime", "inspect", "permission.mode", "--socket", str(sock))
             assert first.returncode == 0, first.stderr
             first_doc = json.loads(first.stdout)
 
             # Second read confirms inspection is read-only and idempotent
-            second = invoke("inspect", "permission.mode", "--socket", str(sock))
+            second = invoke("runtime", "inspect", "permission.mode", "--socket", str(sock))
             assert second.returncode == 0, second.stderr
             second_doc = json.loads(second.stdout)
             assert second_doc["result"] == first_doc["result"], (first_doc, second_doc)
 
             # Missing --socket fails closed
-            missing = invoke("inspect", "permission.mode")
+            missing = invoke("runtime", "inspect", "permission.mode")
             assert missing.returncode != 0
 
             return first_doc
@@ -185,7 +185,7 @@ def check_capabilities_and_rejections():
             ref["implemented"] is True
             and ref["verified"] is True
             and ref["available"] is True
-            and ref["command"] == "launch"
+            and ref["command"] == "cli launch"
             and ref["parameter"] == "permission-mode"
         ), ref
         launch_inputs = caps["reference"]["launch"]["contract"]["inputs"]
@@ -205,7 +205,7 @@ def check_capabilities_and_rejections():
             ("--tools", "Read", "--permission-mode", "acceptEdits"),
             ("--disallowed-tools", "Bash", "--permission-mode", "auto"),
         ):
-            res = invoke("launch", *bad)
+            res = invoke("cli", "launch", *bad)
             assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stderr)
 
 

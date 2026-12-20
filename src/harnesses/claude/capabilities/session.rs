@@ -12,14 +12,14 @@ pub const LIST: Operation = Operation::new(
         let all = match args {
             [] => false,
             [flag] if flag == "--all" => true,
-            _ => return Err("expected instances [--all]".into()),
+            _ => return Err("expected cli instances [--all]".into()),
         };
         Ok(Output::Json(Value::Array(records(all)?)))
     }))
     .tested_on("2.1.332", "tests/claude.py", "native CLI")],
 )
 .bind(Contract::read(
-    "instances",
+    "cli instances",
     || vec![flag("all")],
     Shape::Array(&Shape::Any),
 ));
@@ -36,7 +36,7 @@ pub const INSPECT: Operation = Operation::new(
     .tested_on("2.1.332", "tests/claude.py", "native CLI")],
 )
 .bind(Contract::read(
-    "inspect session",
+    "cli inspect session",
     || vec![positional("ID")],
     Shape::Object(&[]),
 ));
@@ -53,7 +53,7 @@ pub const LOGS: Operation = Operation::new(
     .tested_on("2.1.332", "tests/claude.py", "background session")],
 )
 .bind(Contract {
-    path: "logs",
+    path: "cli logs",
     args: || vec![positional("ID")],
     effect: Effect::Read,
     response: Response::Native("text"),
@@ -70,7 +70,7 @@ pub const ATTACH: Operation = Operation::new(
     .tested_on("2.1.332", "tests/claude.py", "background session")],
 )
 .bind(Contract {
-    path: "attach",
+    path: "cli attach",
     args: || vec![positional("ID")],
     effect: Effect::Attach,
     response: Response::Native("terminal"),
@@ -87,7 +87,7 @@ pub const STOP: Operation = Operation::new(
     .tested_on("2.1.332", "tests/claude.py", "background session")],
 )
 .bind(Contract {
-    path: "stop",
+    path: "cli stop",
     args: || vec![positional("ID")],
     effect: Effect::Stop,
     response: Response::Native("native status"),

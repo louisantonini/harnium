@@ -68,16 +68,16 @@ def run_test(home: Path, port: int) -> None:
 
     assert caps["version_match"]
     assert caps["reference"]["draft"]["available"] is None
-    assert invoke("inspect", "draft", "--socket", str(sock)).returncode != 0
+    assert invoke("runtime", "inspect", "draft", "--socket", str(sock)).returncode != 0
     existing = home / "occupied"
     existing.write_text("unchanged")
-    assert invoke("launch", "--inspect-socket", str(existing), "--", "--version").returncode != 0
+    assert invoke("cli", "launch", "--inspect-socket", str(existing), "--", "--version").returncode != 0
     assert existing.read_text() == "unchanged"
     existing.unlink()
     unsafe = home / "shared"
     unsafe.mkdir()
     unsafe.chmod(0o755)
-    assert invoke("launch", "--inspect-socket", str(unsafe / "test"), "--", "--version").returncode != 0
+    assert invoke("cli", "launch", "--inspect-socket", str(unsafe / "test"), "--", "--version").returncode != 0
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
         theme="dark",
@@ -92,7 +92,7 @@ def run_test(home: Path, port: int) -> None:
     try:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
         proc = subprocess.Popen(
-            [*harnctl, "launch", "--inspect-socket", str(sock)],
+            [*harnctl, "cli", "launch", "--inspect-socket", str(sock)],
             cwd=home,
             env=env,
             stdin=slave,
@@ -129,7 +129,7 @@ def run_test(home: Path, port: int) -> None:
             while time.monotonic() < deadline:
                 drain()
                 assert proc.poll() is None, output[-250:]
-                reply = invoke("inspect", "draft", "--socket", str(sock), timeout=5)
+                reply = invoke("runtime", "inspect", "draft", "--socket", str(sock), timeout=5)
                 if reply.returncode == 0:
                     state = json.loads(reply.stdout)["result"]
                     if state == {"text": text, "cursor_offset": cursor}:
@@ -157,7 +157,7 @@ def run_test(home: Path, port: int) -> None:
         assert not entered.is_set()
 
         def read(operation):
-            result = invoke("inspect", operation, "--socket", str(sock))
+            result = invoke("runtime", "inspect", operation, "--socket", str(sock))
             assert result.returncode == 0, (operation, result.stderr)
             record=json.loads(result.stdout)
             assert record["meta"] == {"harness":"claude","capability":operation,"implementation":"inspector","outcome":"observed"}
@@ -167,12 +167,12 @@ def run_test(home: Path, port: int) -> None:
         assert actions == sorted(set(actions))
         assert {"chat:submit", "chat:queueSubmit", "chat:sendNow"} <= set(actions)
         idle = {"query_active": False, "loading": False}
-        instances = json.loads(invoke("instances", "--all").stdout)["result"]
+        instances = json.loads(invoke("cli", "instances", "--all").stdout)["result"]
         instance, = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
-        assert json.loads(invoke("inspect", "session", instance).stdout)["result"]["pid"] == proc.pid
-        assert json.loads(invoke("inspect", "turn.status", *target).stdout)["result"] == idle
-        assert invoke("inspect", "draft", "--socket", str(sock), "--instance", "unknown").returncode != 0
+        assert json.loads(invoke("cli", "inspect", "session", instance).stdout)["result"]["pid"] == proc.pid
+        assert json.loads(invoke("runtime", "inspect", "turn.status", *target).stdout)["result"] == idle
+        assert invoke("runtime", "inspect", "draft", "--socket", str(sock), "--instance", "unknown").returncode != 0
         connected = json.loads(invoke("capabilities", *target).stdout)["result"]
         assert connected["instance_id"] == instance
         assert connected["reference"]["draft"]["available"] is True
@@ -191,12 +191,12 @@ def run_test(home: Path, port: int) -> None:
             assert line, client.communicate(timeout=2)
             return json.loads(line)["result"]
 
-        assert invoke("draft","edit",*target,"--text","stale").returncode != 0
-        assert invoke("send",*target,"--text","overwrite").returncode != 0
+        assert invoke("runtime", "draft","edit",*target,"--text","stale").returncode != 0
+        assert invoke("runtime", "send",*target,"--text","overwrite").returncode != 0
         expect("café",4)
         value = "O'Brien $probe 🎨"
         value_u16 = len(value.encode("utf-16-le")) // 2
-        edit = invoke("draft","edit",*target,"--text",value,"--expect","café")
+        edit = invoke("runtime", "draft","edit",*target,"--text",value,"--expect","café")
         assert edit.returncode == 0, (edit.stderr, edit.stdout)
         assert json.loads(edit.stdout) == {
             "meta": {"harness":"claude","capability": "draft.edit", "implementation": "inspector", "outcome": "confirmed"},
@@ -209,17 +209,17 @@ def run_test(home: Path, port: int) -> None:
         emoji_draft = "a🎨é"
         emoji_u16 = len(emoji_draft.encode("utf-16-le")) // 2
         assert emoji_u16 == 4
-        assert invoke("draft", "edit", *target, "--text", emoji_draft, "--expect", value).returncode == 0
+        assert invoke("runtime", "draft", "edit", *target, "--text", emoji_draft, "--expect", value).returncode == 0
         expect(emoji_draft, emoji_u16)
         for bad in ("-1", "abc", "5", "2"):
-            assert invoke("draft", "cursor", *target, "--expect", emoji_draft, "--expect-cursor", str(emoji_u16), "--offset", bad).returncode != 0
+            assert invoke("runtime", "draft", "cursor", *target, "--expect", emoji_draft, "--expect-cursor", str(emoji_u16), "--offset", bad).returncode != 0
         for bad_cur in ("-1", "abc", "5", "2"):
-            assert invoke("draft", "cursor", *target, "--expect", emoji_draft, "--expect-cursor", bad_cur, "--offset", "0").returncode != 0
-        assert invoke("draft", "cursor", *target, "--expect", "stale", "--expect-cursor", str(emoji_u16), "--offset", "0").returncode != 0
-        assert invoke("draft", "cursor", *target, "--expect", emoji_draft, "--expect-cursor", "0", "--offset", "1").returncode != 0
+            assert invoke("runtime", "draft", "cursor", *target, "--expect", emoji_draft, "--expect-cursor", bad_cur, "--offset", "0").returncode != 0
+        assert invoke("runtime", "draft", "cursor", *target, "--expect", "stale", "--expect-cursor", str(emoji_u16), "--offset", "0").returncode != 0
+        assert invoke("runtime", "draft", "cursor", *target, "--expect", emoji_draft, "--expect-cursor", "0", "--offset", "1").returncode != 0
         cur = emoji_u16
         for nxt in (3, 1, 0, 3, 3):
-            moved = invoke("draft", "cursor", *target, "--expect", emoji_draft, "--expect-cursor", str(cur), "--offset", str(nxt))
+            moved = invoke("runtime", "draft", "cursor", *target, "--expect", emoji_draft, "--expect-cursor", str(cur), "--offset", str(nxt))
             assert moved.returncode == 0, (nxt, moved.stderr, moved.stdout)
             assert json.loads(moved.stdout) == {
                 "meta": {"harness":"claude","capability": "draft.cursor", "implementation": "inspector", "outcome": "confirmed"},
@@ -232,10 +232,10 @@ def run_test(home: Path, port: int) -> None:
         # Draft insertion at cursor with exact expected state and UTF-16 boundaries incl emoji.
         # Currently draft is "a🎨é" with cursor at 3 (right after 🎨, before é).
         for bad_cur in ("-1", "abc", "5", "2"):
-            assert invoke("draft", "insert", *target, "--text", "X", "--expect", emoji_draft, "--expect-cursor", bad_cur).returncode != 0
-        assert invoke("draft", "insert", *target, "--text", "X", "--expect", "stale", "--expect-cursor", "3").returncode != 0
-        assert invoke("draft", "insert", *target, "--text", "X", "--expect", emoji_draft, "--expect-cursor", "0").returncode != 0
-        ins1 = invoke("draft", "insert", *target, "--text", "🚀", "--expect", emoji_draft, "--expect-cursor", "3")
+            assert invoke("runtime", "draft", "insert", *target, "--text", "X", "--expect", emoji_draft, "--expect-cursor", bad_cur).returncode != 0
+        assert invoke("runtime", "draft", "insert", *target, "--text", "X", "--expect", "stale", "--expect-cursor", "3").returncode != 0
+        assert invoke("runtime", "draft", "insert", *target, "--text", "X", "--expect", emoji_draft, "--expect-cursor", "0").returncode != 0
+        ins1 = invoke("runtime", "draft", "insert", *target, "--text", "🚀", "--expect", emoji_draft, "--expect-cursor", "3")
         assert ins1.returncode == 0, (ins1.stderr, ins1.stdout)
         draft_after_1 = "a🎨🚀é"
         assert json.loads(ins1.stdout) == {
@@ -244,21 +244,21 @@ def run_test(home: Path, port: int) -> None:
         }
         expect(draft_after_1, 5)
         # Chain another insert right at cursor (after 🚀, before é).
-        ins2 = invoke("draft", "insert", *target, "--text", "$", "--expect", draft_after_1, "--expect-cursor", "5")
+        ins2 = invoke("runtime", "draft", "insert", *target, "--text", "$", "--expect", draft_after_1, "--expect-cursor", "5")
         assert ins2.returncode == 0, (ins2.stderr, ins2.stdout)
         draft_after_2 = "a🎨🚀$é"
         assert json.loads(ins2.stdout)["result"] == {"text": draft_after_2, "cursor_offset": 6}
         expect(draft_after_2, 6)
         # Move to start (0) and insert at beginning, then move to end and insert at end.
-        assert invoke("draft", "cursor", *target, "--expect", draft_after_2, "--expect-cursor", "6", "--offset", "0").returncode == 0
-        ins3 = invoke("draft", "insert", *target, "--text", "[", "--expect", draft_after_2, "--expect-cursor", "0")
+        assert invoke("runtime", "draft", "cursor", *target, "--expect", draft_after_2, "--expect-cursor", "6", "--offset", "0").returncode == 0
+        ins3 = invoke("runtime", "draft", "insert", *target, "--text", "[", "--expect", draft_after_2, "--expect-cursor", "0")
         assert ins3.returncode == 0, (ins3.stderr, ins3.stdout)
         draft_after_3 = "[a🎨🚀$é"
         end_u16 = len(draft_after_3.encode("utf-16-le")) // 2
         assert json.loads(ins3.stdout)["result"] == {"text": draft_after_3, "cursor_offset": 1}
         expect(draft_after_3, 1)
-        assert invoke("draft", "cursor", *target, "--expect", draft_after_3, "--expect-cursor", "1", "--offset", str(end_u16)).returncode == 0
-        ins4 = invoke("draft", "insert", *target, "--text", "]", "--expect", draft_after_3, "--expect-cursor", str(end_u16))
+        assert invoke("runtime", "draft", "cursor", *target, "--expect", draft_after_3, "--expect-cursor", "1", "--offset", str(end_u16)).returncode == 0
+        ins4 = invoke("runtime", "draft", "insert", *target, "--text", "]", "--expect", draft_after_3, "--expect-cursor", str(end_u16))
         assert ins4.returncode == 0, (ins4.stderr, ins4.stdout)
         draft_final = "[a🎨🚀$é]"
         assert json.loads(ins4.stdout)["result"] == {"text": draft_final, "cursor_offset": end_u16 + 1}
@@ -266,52 +266,52 @@ def run_test(home: Path, port: int) -> None:
         assert not entered.is_set()
 
         # Clearing via draft edit --text '' from non-empty draft with mid-string cursor.
-        assert invoke("draft", "cursor", *target, "--expect", draft_final, "--expect-cursor", str(end_u16 + 1), "--offset", "2").returncode == 0
-        assert invoke("draft", "edit", *target, "--expect", "wrong", "--text", "").returncode != 0
-        cleared = invoke("draft", "edit", *target, "--expect", draft_final, "--text", "")
+        assert invoke("runtime", "draft", "cursor", *target, "--expect", draft_final, "--expect-cursor", str(end_u16 + 1), "--offset", "2").returncode == 0
+        assert invoke("runtime", "draft", "edit", *target, "--expect", "wrong", "--text", "").returncode != 0
+        cleared = invoke("runtime", "draft", "edit", *target, "--expect", draft_final, "--text", "")
         assert cleared.returncode == 0, (cleared.stderr, cleared.stdout)
         assert json.loads(cleared.stdout)["result"] == {"text": "", "cursor_offset": 0}
         expect("", 0)
         assert not entered.is_set()
 
-        restore = invoke("draft", "edit", *target, "--text", value, "--expect", "")
+        restore = invoke("runtime", "draft", "edit", *target, "--text", value, "--expect", "")
         assert restore.returncode == 0, (restore.stderr, restore.stdout)
         expect(value, value_u16)
-        held = stream("intercept","enter","--expect",value,"--timeout-ms","3000")
+        held = stream("runtime", "intercept","enter","--expect",value,"--timeout-ms","3000")
         assert event(held)["event"] == "armed"
-        assert invoke("intercept","enter","--expect",value,"--timeout-ms","500",*target).returncode != 0
+        assert invoke("runtime", "intercept","enter","--expect",value,"--timeout-ms","500",*target).returncode != 0
         os.write(master,b"\r")
         drain(.15)
         assert event(held)["event"] == "held"
         assert held.wait(timeout=3) == 0
         expect(value, value_u16)
         assert not entered.is_set()
-        expiry = invoke("intercept","enter","--expect",value,"--timeout-ms","120",*target)
+        expiry = invoke("runtime", "intercept","enter","--expect",value,"--timeout-ms","120",*target)
         assert [json.loads(line)["result"]["event"] for line in expiry.stdout.splitlines()] == ["armed","expired"], expiry.stderr
-        changed = stream("intercept","enter","--expect",value,"--timeout-ms","5000")
+        changed = stream("runtime", "intercept","enter","--expect",value,"--timeout-ms","5000")
         assert event(changed)["event"] == "armed"
         os.write(master,b"!")
         drain(.15)
         assert event(changed)["event"] == "changed"
         assert changed.wait(timeout=3) == 0
         expect(value + "!",len((value + "!").encode("utf-16-le"))//2)
-        assert invoke("draft","edit",*target,"--expect",value + "!","--text",value).returncode == 0
+        assert invoke("runtime", "draft","edit",*target,"--expect",value + "!","--text",value).returncode == 0
         expect(value,len(value.encode("utf-16-le"))//2)
-        aborted = stream("intercept","enter","--expect",value,"--timeout-ms","10000")
+        aborted = stream("runtime", "intercept","enter","--expect",value,"--timeout-ms","10000")
         assert event(aborted)["event"] == "armed"
         aborted.kill()
         aborted.wait(timeout=3)
         deadline = time.monotonic() + 4
         while time.monotonic() < deadline:
             drain(.15)
-            rearmed = invoke("intercept","enter","--expect",value,"--timeout-ms","80",*target)
+            rearmed = invoke("runtime", "intercept","enter","--expect",value,"--timeout-ms","80",*target)
             if rearmed.returncode == 0:
                 assert [json.loads(line)["result"]["event"] for line in rearmed.stdout.splitlines()] == ["armed","expired"], rearmed.stderr
                 break
         else:
             raise AssertionError("hold binding did not tear down after client kill")
-        assert invoke("intercept","enter","--expect",value,"--timeout-ms","500","--modifier","ctrl",*target).returncode != 0
-        held_shift = stream("intercept","enter","--expect",value,"--timeout-ms","3000","--modifier","shift")
+        assert invoke("runtime", "intercept","enter","--expect",value,"--timeout-ms","500","--modifier","ctrl",*target).returncode != 0
+        held_shift = stream("runtime", "intercept","enter","--expect",value,"--timeout-ms","3000","--modifier","shift")
         assert event(held_shift)["event"] == "armed"
         os.write(master,b"\x1b[13;2u")
         drain(.15)
@@ -321,51 +321,51 @@ def run_test(home: Path, port: int) -> None:
         os.write(master,b"\x1b[13;2u")
         drain(.15)
         expect(value + "\n",len((value + "\n").encode("utf-16-le"))//2)
-        assert invoke("draft","edit",*target,"--expect",value + "\n","--text",value).returncode == 0
+        assert invoke("runtime", "draft","edit",*target,"--expect",value + "\n","--text",value).returncode == 0
         expect(value,len(value.encode("utf-16-le"))//2)
-        held_meta = stream("intercept","enter","--expect",value,"--timeout-ms","3000","--modifier","meta")
+        held_meta = stream("runtime", "intercept","enter","--expect",value,"--timeout-ms","3000","--modifier","meta")
         assert event(held_meta)["event"] == "armed"
         os.write(master,b"\x1b\r")
         drain(.15)
         assert event(held_meta)["event"] == "held"
         assert held_meta.wait(timeout=3) == 0
         expect(value,len(value.encode("utf-16-le"))//2)
-        mismatch = stream("intercept","enter","--expect",value,"--timeout-ms","3000","--modifier","meta")
+        mismatch = stream("runtime", "intercept","enter","--expect",value,"--timeout-ms","3000","--modifier","meta")
         assert event(mismatch)["event"] == "armed"
         os.write(master,b"\x1b[13;2u")
         drain(.15)
         assert event(mismatch)["event"] == "changed"
         assert mismatch.wait(timeout=3) == 0
         expect(value + "\n",len((value + "\n").encode("utf-16-le"))//2)
-        assert invoke("draft","edit",*target,"--expect",value + "\n","--text","keep").returncode == 0
+        assert invoke("runtime", "draft","edit",*target,"--expect",value + "\n","--text","keep").returncode == 0
         expect("keep",4)
-        held_bs = stream("intercept","backspace","--expect","keep","--timeout-ms","3000")
+        held_bs = stream("runtime", "intercept","backspace","--expect","keep","--timeout-ms","3000")
         assert event(held_bs)["event"] == "armed"
         os.write(master,b"\x7f")
         drain(.15)
         assert event(held_bs)["event"] == "held"
         assert held_bs.wait(timeout=3) == 0
         expect("keep",4)
-        bs_expiry = invoke("intercept","backspace","--expect","keep","--timeout-ms","120",*target)
+        bs_expiry = invoke("runtime", "intercept","backspace","--expect","keep","--timeout-ms","120",*target)
         assert [json.loads(line)["result"]["event"] for line in bs_expiry.stdout.splitlines()] == ["armed","expired"], bs_expiry.stderr
         os.write(master,b"\x7f")
         drain(.15)
         expect("kee",3)
-        assert invoke("draft","edit",*target,"--expect","kee","--text","").returncode == 0
+        assert invoke("runtime", "draft","edit",*target,"--expect","kee","--text","").returncode == 0
         expect("",0)
-        abandoned = stream("observe", "turn")
+        abandoned = stream("runtime", "observe", "turn")
         assert event(abandoned) == dict(event="snapshot", **idle)
         abandoned.stdout.close()
         assert abandoned.wait(timeout=3) == 0, abandoned.stderr.read()
-        peer = stream("observe", "turn", "--limit", "2")
+        peer = stream("runtime", "observe", "turn", "--limit", "2")
         assert event(peer) == dict(event="snapshot", **idle)
-        watch = stream("observe","turn","--limit","2")
+        watch = stream("runtime", "observe","turn","--limit","2")
         assert event(watch) == dict(event="snapshot", **idle)
         drain(1.05)
         for rejected in ("", "!", "/exit"):
-            assert invoke("send",*target,"--text",rejected).returncode != 0
+            assert invoke("runtime", "send",*target,"--text",rejected).returncode != 0
         assert not entered.is_set()
-        sent = invoke("send",*target,"--text","submission-probe")
+        sent = invoke("runtime", "send",*target,"--text","submission-probe")
         assert sent.returncode == 0 and json.loads(sent.stdout)["result"]["accepted"], sent.stderr
         first = event(watch)
         assert first["event"] == "change" and (first["query_active"] or first["loading"]), first
@@ -376,7 +376,7 @@ def run_test(home: Path, port: int) -> None:
         while not entered.is_set() and time.monotonic() < deadline:
             drain()
         assert entered.is_set()
-        assert invoke("send",*target,"--text","busy").returncode != 0
+        assert invoke("runtime", "send",*target,"--text","busy").returncode != 0
         assert read("turn.status") == {"query_active": True, "loading": True}
         os.write(master, b"second-probe")
         expect("second-probe", 12)
@@ -408,11 +408,11 @@ def run_test(home: Path, port: int) -> None:
                 attached = snap
                 break
         assert attached is not None and attached["text"], "expected pasted attachment in draft"
-        rej_edit = invoke("draft", "edit", *target, "--expect", attached["text"], "--text", "")
+        rej_edit = invoke("runtime", "draft", "edit", *target, "--expect", attached["text"], "--text", "")
         assert rej_edit.returncode != 0 and "attachments" in rej_edit.stderr, (rej_edit.returncode, rej_edit.stderr)
-        rej_cur = invoke("draft", "cursor", *target, "--expect", attached["text"], "--expect-cursor", str(attached["cursor_offset"]), "--offset", "0")
+        rej_cur = invoke("runtime", "draft", "cursor", *target, "--expect", attached["text"], "--expect-cursor", str(attached["cursor_offset"]), "--offset", "0")
         assert rej_cur.returncode != 0 and "attachments" in rej_cur.stderr, (rej_cur.returncode, rej_cur.stderr)
-        rej_ins = invoke("draft", "insert", *target, "--text", "x", "--expect", attached["text"], "--expect-cursor", str(attached["cursor_offset"]))
+        rej_ins = invoke("runtime", "draft", "insert", *target, "--text", "x", "--expect", attached["text"], "--expect-cursor", str(attached["cursor_offset"]))
         assert rej_ins.returncode != 0 and "attachments" in rej_ins.stderr, (rej_ins.returncode, rej_ins.stderr)
         expect(attached["text"], attached["cursor_offset"])
         print(f"Draft, {len(actions)} actions, queue and turn status verified.")
@@ -432,7 +432,7 @@ def run_test(home: Path, port: int) -> None:
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait(timeout=3)
         os.close(master)
-    assert invoke("inspect", "draft", "--socket", str(sock)).returncode != 0
+    assert invoke("runtime", "inspect", "draft", "--socket", str(sock)).returncode != 0
 
 
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-") as tmp, ThreadingHTTPServer(

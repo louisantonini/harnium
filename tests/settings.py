@@ -41,7 +41,7 @@ def check(home, port):
 
     # Positive: full model ID reaches the mock endpoint unchanged.
     requests.clear()
-    out = cli("launch", "--model", "claude-sonnet-4-6", "--", "-p", "local probe")
+    out = cli("cli", "launch", "--model", "claude-sonnet-4-6", "--", "-p", "local probe")
     assert "local-ok" in out, out
     models = [r.get("model") for r in requests]
     assert "claude-sonnet-4-6" in models, models
@@ -56,7 +56,7 @@ def check(home, port):
         assert expected_models, alias
 
         requests.clear()
-        out = cli("launch", "--model", alias, "--", "-p", "local probe")
+        out = cli("cli", "launch", "--model", alias, "--", "-p", "local probe")
         assert "local-ok" in out, out
         actual_models = [r.get("model") for r in requests]
         assert actual_models == expected_models, (alias, actual_models, expected_models)
@@ -73,7 +73,7 @@ def check(home, port):
         ("sonnet", "--", "--model=haiku", "-p", "local probe"),
     ):
         requests.clear()
-        res = invoke(*harnctl, "launch", "--model", *bad)
+        res = invoke(*harnctl, "cli", "launch", "--model", *bad)
         assert res.returncode != 0 and not res.stdout and not requests, (bad, res.returncode, res.stderr, requests)
 
     print("cli.model positive and negative checks passed:", observed)
@@ -82,7 +82,7 @@ def check(home, port):
     observed_efforts = {}
     for level in ("low", "medium", "high", "xhigh", "max"):
         requests.clear()
-        out = cli("launch", "--effort", level, "--", "-p", "local probe")
+        out = cli("cli", "launch", "--effort", level, "--", "-p", "local probe")
         assert "local-ok" in out, out
         efforts = [r.get("output_config", {}).get("effort") for r in requests]
         assert level in efforts, (level, efforts)
@@ -101,7 +101,7 @@ def check(home, port):
         ("high", "--", "--effort=low", "-p", "local probe"),
     ):
         requests.clear()
-        res = invoke(*harnctl, "launch", "--effort", *bad)
+        res = invoke(*harnctl, "cli", "launch", "--effort", *bad)
         assert res.returncode != 0 and not res.stdout and not requests, (bad, res.returncode, res.stderr, requests)
 
     print("cli.effort positive and negative checks passed:", observed_efforts)

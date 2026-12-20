@@ -39,7 +39,7 @@ pub const STEER: Operation = Operation::new(
     STEER_ROUTES,
 )
 .bind(Contract {
-    path: "turn steer",
+    path: "runtime turn steer",
     args: || {
         let mut args = target();
         args.extend([
@@ -142,7 +142,13 @@ mod tests {
         let parser = STEER.contract.unwrap().parser();
         let basic = parser
             .clone()
-            .try_get_matches_from(["turn steer", "--socket", "/tmp/s.sock", "--text", "adjust"])
+            .try_get_matches_from([
+                "runtime turn steer",
+                "--socket",
+                "/tmp/s.sock",
+                "--text",
+                "adjust",
+            ])
             .unwrap();
         assert_eq!(
             basic.get_one::<String>("text").map(String::as_str),
@@ -153,7 +159,7 @@ mod tests {
         let with_gen = parser
             .clone()
             .try_get_matches_from([
-                "turn steer",
+                "runtime turn steer",
                 "--socket",
                 "/tmp/s.sock",
                 "--instance",
@@ -176,13 +182,13 @@ mod tests {
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["turn steer", "--socket", "/tmp/s.sock"])
+                .try_get_matches_from(["runtime turn steer", "--socket", "/tmp/s.sock"])
                 .is_err()
         );
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["turn steer", "--text", "adjust"])
+                .try_get_matches_from(["runtime turn steer", "--text", "adjust"])
                 .is_err()
         );
     }

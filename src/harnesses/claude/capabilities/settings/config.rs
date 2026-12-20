@@ -12,7 +12,7 @@ pub(super) const OPERATION: Operation = Operation::new(
     )],
 )
 .bind(Contract::read(
-    "auto-mode config",
+    "cli auto-mode config",
     Vec::new,
     Shape::Object(&[]),
 ));

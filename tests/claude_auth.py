@@ -76,14 +76,14 @@ def run_test(root: Path, port: int) -> None:
     assert auth_cap["implemented"] is True, auth_cap
     assert auth_cap["verified"] is True, auth_cap
     assert auth_cap["available"] is True, auth_cap
-    assert auth_cap["command"] == "auth status", auth_cap
+    assert auth_cap["command"] == "cli auth status", auth_cap
     assert auth_cap["implementation"]["id"] == "cli", auth_cap
     assert auth_cap["implementation"]["test"] == "tests/claude_auth.py", auth_cap
     assert auth_cap["implementation"]["scope"] == "logged-out isolated fake home", auth_cap
 
     # 2. Run read-only auth status in the logged-out isolated fake home.
     TrafficSink.hits.clear()
-    status_proc = invoke("auth", "status")
+    status_proc = invoke("cli", "auth", "status")
     assert status_proc.returncode == 0, (status_proc.returncode, status_proc.stderr, status_proc.stdout)
     assert status_proc.stderr == "", status_proc.stderr
     assert TrafficSink.hits == [], f"unexpected network traffic: {TrafficSink.hits}"
@@ -120,14 +120,14 @@ def run_test(root: Path, port: int) -> None:
         assert forbidden not in raw, (forbidden, raw)
 
     # 4. Verify help works cleanly and invalid arguments fail closed with empty stdout.
-    help_proc = invoke("auth", "status", "--help")
-    assert help_proc.returncode == 0 and "auth status" in help_proc.stdout, (
+    help_proc = invoke("cli", "auth", "status", "--help")
+    assert help_proc.returncode == 0 and "cli auth status" in help_proc.stdout, (
         help_proc.returncode,
         help_proc.stdout,
         help_proc.stderr,
     )
     for bad_args in (("--json",), ("--text",), ("--bogus",), ("extra",)):
-        bad = invoke("auth", "status", *bad_args)
+        bad = invoke("cli", "auth", "status", *bad_args)
         assert bad.returncode != 0 and not bad.stdout, (bad_args, bad.returncode, bad.stdout, bad.stderr)
 
     print("Claude read-only cli.auth.status (logged-out isolated fake home, zero traffic, strict redaction) verified.")

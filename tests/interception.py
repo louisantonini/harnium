@@ -39,7 +39,7 @@ if prompt == "block-probe":
         requests.clear()
         if seen.exists():
             seen.unlink()
-        result = subprocess.run([*harnctl, "launch", "--on", "UserPromptSubmit", hook,
+        result = subprocess.run([*harnctl, "cli", "launch", "--on", "UserPromptSubmit", hook,
                                  "--", "-p", "--", prompt], env=env, cwd=home, timeout=30,
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True)
         assert result.returncode == 0, (prompt, result.stderr, result.stdout)
@@ -85,7 +85,7 @@ print(json.dumps({"hookSpecificOutput": output}))
     for decision in ("allow", "deny", "revise"):
         requests.clear()
         server.target = home / (decision + ".txt")
-        result = subprocess.run([*harnctl, "launch", "--on", "PreToolUse", hook,
+        result = subprocess.run([*harnctl, "cli", "launch", "--on", "PreToolUse", hook,
                                  "--", "-p", "--tools", "Write", "--allowedTools", "Write",
                                  "--", "write-probe"], env=env, cwd=home, timeout=30,
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True)

@@ -15,7 +15,7 @@ pub const CURSOR: Operation = Operation::new(
     ROUTES,
 )
 .bind(Contract {
-    path: "draft cursor",
+    path: "runtime draft cursor",
     args: || {
         let mut args = target();
         args.extend([
@@ -40,7 +40,7 @@ pub const INSERT: Operation = Operation::new(
     ROUTES,
 )
 .bind(Contract {
-    path: "draft insert",
+    path: "runtime draft insert",
     args: || {
         let mut args = target();
         args.extend([
@@ -195,7 +195,7 @@ mod tests {
             parser
                 .clone()
                 .try_get_matches_from([
-                    "draft cursor",
+                    "runtime draft cursor",
                     "--socket",
                     "/tmp/s",
                     "--offset",
@@ -212,7 +212,7 @@ mod tests {
                 parser
                     .clone()
                     .try_get_matches_from([
-                        "draft cursor",
+                        "runtime draft cursor",
                         "--socket",
                         "/tmp/s",
                         "--offset",
@@ -228,7 +228,7 @@ mod tests {
                 parser
                     .clone()
                     .try_get_matches_from([
-                        "draft cursor",
+                        "runtime draft cursor",
                         "--socket",
                         "/tmp/s",
                         "--offset",
@@ -276,7 +276,7 @@ mod tests {
             parser
                 .clone()
                 .try_get_matches_from([
-                    "draft insert",
+                    "runtime draft insert",
                     "--socket",
                     "/tmp/s",
                     "--text",
@@ -293,7 +293,7 @@ mod tests {
                 parser
                     .clone()
                     .try_get_matches_from([
-                        "draft insert",
+                        "runtime draft insert",
                         "--socket",
                         "/tmp/s",
                         "--text",

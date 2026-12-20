@@ -36,7 +36,7 @@ def check_rejected_inputs(home, env):
     non_exec.chmod(0o600)
     requests.clear()
     bad_exec = subprocess.run(
-        [*harnctl, "launch", "--on", "PostToolUseFailure", non_exec,
+        [*harnctl, "cli", "launch", "--on", "PostToolUseFailure", non_exec,
          "--", "-p", "--", "read-probe"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert bad_exec.returncode != 0 and not requests, (bad_exec.returncode, bad_exec.stderr, requests)
@@ -45,7 +45,7 @@ def check_rejected_inputs(home, env):
     exec_hook.write_text("#!/usr/bin/env python3\n")
     exec_hook.chmod(0o700)
     conflict = subprocess.run(
-        [*harnctl, "launch", "--on", "PostToolUseFailure", exec_hook,
+        [*harnctl, "cli", "launch", "--on", "PostToolUseFailure", exec_hook,
          "--", "--settings={}", "-p", "--", "read-probe"],
         env=env, cwd=home, timeout=20, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     assert conflict.returncode != 0 and not requests, (conflict.returncode, conflict.stderr, requests)
@@ -116,7 +116,7 @@ elif name == "PostToolUseFailure" and mode == "fail-context":
         server.target = target
 
         result = subprocess.run(
-            [*harnctl, "launch",
+            [*harnctl, "cli", "launch",
              "--on", "PreToolUse", hook,
              "--on", "PostToolUse", hook,
              "--on", "PostToolUseFailure", hook,

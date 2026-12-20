@@ -91,7 +91,7 @@ def check(home, port):
     hook=home/"context"
     hook.write_text("#!/bin/sh\necho context-probe\n")
     hook.chmod(0o700)
-    resumed_raw = cli("launch", "--model", "claude-sonnet-4-6", "--effort", "high", "--on","UserPromptSubmit",str(hook),"--resume", sid, "--", "-p", "--output-format", "json", "resumed-turn-lavender")
+    resumed_raw = cli("cli", "launch", "--model", "claude-sonnet-4-6", "--effort", "high", "--on","UserPromptSubmit",str(hook),"--resume", sid, "--", "-p", "--output-format", "json", "resumed-turn-lavender")
     assert any(r.get("model")=="claude-sonnet-4-6" and r.get("output_config",{}).get("effort")=="high"
                and "context-probe" in json.dumps(r["messages"]) for r in requests if "messages" in r), list(map(dict.keys,requests))
     resumed = json.loads(resumed_raw)
@@ -117,11 +117,11 @@ def check(home, port):
         (sid, "--", "--fork-session", "-p", "conflict"),
         (sid, "--", "--session-id", "22222222-2222-4222-8222-222222222222", "-p", "conflict"),
     ):
-        failed = invoke(*harnctl, "launch", "--resume", *bad)
+        failed = invoke(*harnctl, "cli", "launch", "--resume", *bad)
         assert failed.returncode != 0 and not failed.stdout, (bad, failed.returncode, failed.stdout, failed.stderr)
 
     missing_sid = "00000000-0000-4000-8000-000000000000"
-    missing = invoke(*harnctl, "launch", "--resume", missing_sid, "--", "-p", "--output-format", "json", "missing-probe")
+    missing = invoke(*harnctl, "cli", "launch", "--resume", missing_sid, "--", "-p", "--output-format", "json", "missing-probe")
     assert missing.returncode != 0, (missing.returncode, missing.stdout, missing.stderr)
     assert missing_sid in missing.stderr, missing.stderr
 
@@ -129,7 +129,7 @@ def check(home, port):
 
     # Fork the resumed session under a newly generated session ID and verify transcript continuity.
     requests.clear()
-    forked_raw = cli("launch", "--fork-session", "--resume", sid, "--", "-p", "--output-format", "json", "forked-turn-iris")
+    forked_raw = cli("cli", "launch", "--fork-session", "--resume", sid, "--", "-p", "--output-format", "json", "forked-turn-iris")
     forked = json.loads(forked_raw)
     fork_sid = forked["session_id"]
     assert fork_sid and fork_sid != sid, (fork_sid, sid)
@@ -146,7 +146,7 @@ def check(home, port):
     explicit_fork_sid = "22222222-2222-4222-8222-222222222222"
     requests.clear()
     explicit_fork = json.loads(
-        cli("launch", "--fork-session", "--resume", sid, "--session-id", explicit_fork_sid, "--", "-p", "--output-format", "json", "explicit-fork-turn")
+        cli("cli", "launch", "--fork-session", "--resume", sid, "--session-id", explicit_fork_sid, "--", "-p", "--output-format", "json", "explicit-fork-turn")
     )
     assert explicit_fork["session_id"] == explicit_fork_sid, explicit_fork
     assert any(
@@ -160,7 +160,7 @@ def check(home, port):
 
     # Verify the original session remained isolated from the forked branch.
     requests.clear()
-    orig_again = json.loads(cli("launch", "--resume", sid, "--", "-p", "--output-format", "json", "original-branch-check"))
+    orig_again = json.loads(cli("cli", "launch", "--resume", sid, "--", "-p", "--output-format", "json", "original-branch-check"))
     assert orig_again["session_id"] == sid, orig_again
     orig_msgs = json.dumps([r.get("messages") for r in requests if "messages" in r])
     assert "resumed-turn-lavender" in orig_msgs and "original-branch-check" in orig_msgs
@@ -177,13 +177,13 @@ def check(home, port):
         (sid, "--", "--fork-session", "-p", "duplicate-flag"),
         (sid, "--", "--session-id", explicit_fork_sid, "-p", "forwarded-session-id"),
     ):
-        failed = invoke(*harnctl, "launch", "--fork-session", "--resume", *bad)
+        failed = invoke(*harnctl, "cli", "launch", "--fork-session", "--resume", *bad)
         assert failed.returncode != 0 and not failed.stdout, (bad, failed.returncode, failed.stdout, failed.stderr)
 
-    missing_fork = invoke(*harnctl, "launch", "--fork-session", "--resume", missing_sid, "--", "-p", "--output-format", "json", "missing-fork")
+    missing_fork = invoke(*harnctl, "cli", "launch", "--fork-session", "--resume", missing_sid, "--", "-p", "--output-format", "json", "missing-fork")
     assert missing_fork.returncode != 0 and missing_sid in missing_fork.stderr, (missing_fork.returncode, missing_fork.stderr)
 
-    bad_uuid = invoke(*harnctl, "launch", "--fork-session", "--resume", sid, "--session-id", "not-a-uuid", "--", "-p", "bad-uuid")
+    bad_uuid = invoke(*harnctl, "cli", "launch", "--fork-session", "--resume", sid, "--session-id", "not-a-uuid", "--", "-p", "bad-uuid")
     assert bad_uuid.returncode != 0 and "UUID" in bad_uuid.stderr, (bad_uuid.returncode, bad_uuid.stderr)
 
     print("cli.fork verified: new session identity, branch isolation, and negative cases passed.")

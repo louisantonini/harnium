@@ -109,14 +109,14 @@ def run_test(home: Path, port: int) -> None:
     assert cap["implemented"] is True, cap
     assert cap["verified"] is True, cap
     assert cap["available"] is None, cap
-    assert cap["command"] == "queue submit", cap
+    assert cap["command"] == "runtime queue submit", cap
     assert cap["contract"]["effect"] == "queue", cap
 
     # Negative CLI checks before launch.
-    assert invoke("queue", "submit").returncode != 0
-    assert invoke("queue", "submit", "--socket", str(sock), "--text", "early").returncode != 0
-    assert invoke("queue", "submit", "--socket", str(sock), "--text", "early", "--expect-queue-length", "-1").returncode != 0
-    assert invoke("queue", "submit", "--socket", str(sock), "--text", "early", "--expect-queue-length", "bad").returncode != 0
+    assert invoke("runtime", "queue", "submit").returncode != 0
+    assert invoke("runtime", "queue", "submit", "--socket", str(sock), "--text", "early").returncode != 0
+    assert invoke("runtime", "queue", "submit", "--socket", str(sock), "--text", "early", "--expect-queue-length", "-1").returncode != 0
+    assert invoke("runtime", "queue", "submit", "--socket", str(sock), "--text", "early", "--expect-queue-length", "bad").returncode != 0
 
     (config / ".claude.json").write_text(
         json.dumps(
@@ -137,7 +137,7 @@ def run_test(home: Path, port: int) -> None:
     try:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0))
         proc = subprocess.Popen(
-            [*harnctl, "launch", "--inspect-socket", str(sock)],
+            [*harnctl, "cli", "launch", "--inspect-socket", str(sock)],
             cwd=home,
             env=env,
             stdin=slave,
@@ -175,7 +175,7 @@ def run_test(home: Path, port: int) -> None:
             time.sleep(duration)
 
         def read(operation: str):
-            result = invoke("inspect", operation, "--socket", str(sock))
+            result = invoke("runtime", "inspect", operation, "--socket", str(sock))
             assert result.returncode == 0, (operation, result.stderr)
             record = json.loads(result.stdout)
             assert record["meta"] == {
@@ -191,7 +191,7 @@ def run_test(home: Path, port: int) -> None:
             while time.monotonic() < deadline:
                 drain()
                 assert proc.poll() is None, output[-250:]
-                reply = invoke("inspect", "draft", "--socket", str(sock), timeout=5)
+                reply = invoke("runtime", "inspect", "draft", "--socket", str(sock), timeout=5)
                 if reply.returncode == 0:
                     state = json.loads(reply.stdout)["result"]
                     if state == {"text": text, "cursor_offset": cursor}:
@@ -200,7 +200,7 @@ def run_test(home: Path, port: int) -> None:
 
         expect_draft("", 0, timeout=12)
 
-        instances = json.loads(invoke("instances", "--all").stdout)["result"]
+        instances = json.loads(invoke("cli", "instances", "--all").stdout)["result"]
         (instance,) = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
@@ -212,16 +212,16 @@ def run_test(home: Path, port: int) -> None:
         assert read("queue") == {"messages": []}
 
         # Reject queue submit while idle (never accidentally dispatches).
-        idle_rej = invoke("queue", "submit", *target, "--text", "too-early")
+        idle_rej = invoke("runtime", "queue", "submit", *target, "--text", "too-early")
         assert idle_rej.returncode != 0 and "requires busy chat" in idle_rej.stderr, (idle_rej.returncode, idle_rej.stderr)
         for rejected in ("", "   ", "/exit", "!ls"):
-            assert invoke("queue", "submit", *target, "--text", rejected).returncode != 0
+            assert invoke("runtime", "queue", "submit", *target, "--text", rejected).returncode != 0
         expect_draft("", 0)
         assert read("queue") == {"messages": []}
         assert not entered_first.is_set() and len(requests) == 0
 
         # Dispatch turn 1 via `send` and confirm `dispatched` outcome.
-        sent = invoke("send", *target, "--text", "busy-turn-1")
+        sent = invoke("runtime", "send", *target, "--text", "busy-turn-1")
         assert sent.returncode == 0, (sent.stderr, sent.stdout)
         assert json.loads(sent.stdout) == {
             "meta": {"harness": "claude", "capability": "prompt.submit", "implementation": "inspector", "outcome": "dispatched"},
@@ -233,12 +233,12 @@ def run_test(home: Path, port: int) -> None:
         assert entered_first.is_set()
         assert read("turn.status") == {"query_active": True, "loading": True}
         # `send` still rejects while busy.
-        assert invoke("send", *target, "--text", "still-busy").returncode != 0
+        assert invoke("runtime", "send", *target, "--text", "still-busy").returncode != 0
 
         # Never overwrite or remove existing user draft input while busy.
         os.write(master, b"user-queued-first")
         expect_draft("user-queued-first", 17)
-        draft_rej = invoke("queue", "submit", *target, "--text", "do-not-overwrite")
+        draft_rej = invoke("runtime", "queue", "submit", *target, "--text", "do-not-overwrite")
         assert draft_rej.returncode != 0 and "empty draft" in draft_rej.stderr, (draft_rej.returncode, draft_rej.stderr)
         expect_draft("user-queued-first", 17)
         assert read("queue") == {"messages": []}
@@ -251,12 +251,12 @@ def run_test(home: Path, port: int) -> None:
         assert read("queue") == {"messages": [{"text": "user-queued-first", "wait": True}]}
 
         # Exact queue length guard rejects mismatched lengths without modifying queue.
-        len_default_rej = invoke("queue", "submit", *target, "--text", "wrong-len-0")
+        len_default_rej = invoke("runtime", "queue", "submit", *target, "--text", "wrong-len-0")
         assert len_default_rej.returncode != 0 and "queue length mismatch" in len_default_rej.stderr, (
             len_default_rej.returncode,
             len_default_rej.stderr,
         )
-        len_high_rej = invoke("queue", "submit", *target, "--text", "wrong-len-2", "--expect-queue-length", "2")
+        len_high_rej = invoke("runtime", "queue", "submit", *target, "--text", "wrong-len-2", "--expect-queue-length", "2")
         assert len_high_rej.returncode != 0 and "queue length mismatch" in len_high_rej.stderr, (
             len_high_rej.returncode,
             len_high_rej.stderr,
@@ -266,7 +266,7 @@ def run_test(home: Path, port: int) -> None:
 
         # Guarded queue submit appends after existing user input without reordering or removing it.
         second_text = "queued-second 🎨"
-        q2 = invoke("queue", "submit", *target, "--text", second_text, "--expect-queue-length", "1")
+        q2 = invoke("runtime", "queue", "submit", *target, "--text", second_text, "--expect-queue-length", "1")
         assert q2.returncode == 0, (q2.stderr, q2.stdout)
         assert json.loads(q2.stdout) == {
             "meta": {"harness": "claude", "capability": "prompt.queue", "implementation": "inspector", "outcome": "queued"},
@@ -281,7 +281,7 @@ def run_test(home: Path, port: int) -> None:
         }
 
         # Padded text is trimmed by Claude and still confirmed cleanly as queued.
-        q3 = invoke("queue", "submit", *target, "--text", "  queued-third  ", "--expect-queue-length", "2")
+        q3 = invoke("runtime", "queue", "submit", *target, "--text", "  queued-third  ", "--expect-queue-length", "2")
         assert q3.returncode == 0, (q3.stderr, q3.stdout)
         assert json.loads(q3.stdout) == {
             "meta": {"harness": "claude", "capability": "prompt.queue", "implementation": "inspector", "outcome": "queued"},
@@ -314,16 +314,16 @@ def run_test(home: Path, port: int) -> None:
         assert read("turn.status") == idle
 
         # Verify idle rejection again and default --expect-queue-length (0) on a second busy turn.
-        assert invoke("queue", "submit", *target, "--text", "idle-again").returncode != 0
+        assert invoke("runtime", "queue", "submit", *target, "--text", "idle-again").returncode != 0
 
-        sent2 = invoke("send", *target, "--text", "busy-turn-2")
+        sent2 = invoke("runtime", "send", *target, "--text", "busy-turn-2")
         assert sent2.returncode == 0 and json.loads(sent2.stdout)["meta"]["outcome"] == "dispatched", sent2.stderr
         deadline = time.monotonic() + 6
         while not entered_second.is_set() and time.monotonic() < deadline:
             drain()
         assert entered_second.is_set()
 
-        q_default = invoke("queue", "submit", *target, "--text", "default-zero-queued")
+        q_default = invoke("runtime", "queue", "submit", *target, "--text", "default-zero-queued")
         assert q_default.returncode == 0, (q_default.stderr, q_default.stdout)
         assert json.loads(q_default.stdout) == {
             "meta": {"harness": "claude", "capability": "prompt.queue", "implementation": "inspector", "outcome": "queued"},
@@ -343,7 +343,7 @@ def run_test(home: Path, port: int) -> None:
                 attached = snap
                 break
         assert attached is not None and attached["text"], "expected pasted attachment in draft"
-        att_rej = invoke("queue", "submit", *target, "--text", "blocked-by-paste", "--expect-queue-length", "1")
+        att_rej = invoke("runtime", "queue", "submit", *target, "--text", "blocked-by-paste", "--expect-queue-length", "1")
         assert att_rej.returncode != 0 and "attachments" in att_rej.stderr, (att_rej.returncode, att_rej.stderr)
         expect_draft(attached["text"], attached["cursor_offset"])
         assert read("queue") == {"messages": [{"text": "default-zero-queued", "wait": True}]}
@@ -374,7 +374,7 @@ def run_test(home: Path, port: int) -> None:
         os.close(master)
         if drainer is not None:
             drainer.join(timeout=2)
-    assert invoke("queue", "submit", "--socket", str(sock), "--text", "after-exit").returncode != 0
+    assert invoke("runtime", "queue", "submit", "--socket", str(sock), "--text", "after-exit").returncode != 0
 
 
 with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-") as tmp, ThreadingHTTPServer(

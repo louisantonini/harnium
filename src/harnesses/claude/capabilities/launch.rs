@@ -88,7 +88,7 @@ pub const LAUNCH: Operation = Operation::new(
     ],
 )
 .bind(Contract {
-    path: "launch",
+    path: "cli launch",
     args: arguments,
     effect: Effect::Launch,
     response: Response::Native("Claude streams and exit status"),
@@ -125,7 +125,7 @@ macro_rules! control {
                     .tested_on("2.1.332", $test, $scope),
             ],
         )
-        .parameter("launch", $name)
+        .parameter("cli launch", $name)
     };
 }
 pub const CONTROLS: &[Operation] = &[
@@ -453,7 +453,9 @@ fn parse(args: &[String]) -> Result<clap::ArgMatches> {
         .contract
         .unwrap()
         .parser()
-        .try_get_matches_from(std::iter::once("launch").chain(args.iter().map(String::as_str)))?)
+        .try_get_matches_from(
+            std::iter::once(LAUNCH.contract.unwrap().path).chain(args.iter().map(String::as_str)),
+        )?)
 }
 
 const SYSTEM_PROMPT_FLAGS: &[(&str, &str, bool)] = &[
