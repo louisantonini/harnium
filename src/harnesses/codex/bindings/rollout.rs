@@ -66,6 +66,7 @@ const EVENT_RECORD_SHAPE: Shape = Shape::Object(&[
     ("excluded", Shape::Boolean),
     ("exclusion_reasons", Shape::Array(&Shape::String)),
     ("omitted_fields", Shape::Array(&Shape::String)),
+    ("extra_fields", Shape::Nullable(&Shape::Any)),
     ("data", Shape::Nullable(&Shape::Any)),
 ]);
 
@@ -100,6 +101,9 @@ const EVENTS_RESPONSE_SHAPE: Shape = Shape::Object(&[
             ("excluded_record_count", Shape::Integer),
             ("redacted_field_record_count", Shape::Integer),
             ("by_reason", Shape::Any),
+            ("scanned_excluded_record_count", Shape::Integer),
+            ("scanned_redacted_field_record_count", Shape::Integer),
+            ("scanned_by_reason", Shape::Any),
         ]),
     ),
     ("records", Shape::Array(&EVENT_RECORD_SHAPE)),
@@ -198,7 +202,14 @@ fn extract_rollout_thread_id(path: &Path) -> Result<String> {
     if !path.symlink_metadata()?.is_file() {
         return Err("expected regular rollout file".into());
     }
-    read_header(BufReader::new(File::open(path)?))
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path)?;
+    if !file.metadata()?.file_type().is_file() {
+        return Err("expected regular rollout file".into());
+    }
+    read_header(BufReader::new(file))
 }
 
 fn read_header(reader: impl BufRead) -> Result<String> {
@@ -580,9 +591,6 @@ fn resolve_scoped_rollout_path(
     if file_meta.uid() != expected_uid {
         return Err("rollout file must be owned by the current user".into());
     }
-    if file_meta.len() > MAX_FILE_BYTES {
-        return Err("rollout file exceeded size limit".into());
-    }
     Ok(cur)
 }
 
@@ -601,16 +609,64 @@ fn open_regular_rollout_nofollow(path: &Path, expected_uid: u32) -> Result<(File
     if meta.uid() != expected_uid {
         return Err("rollout file must be owned by the current user".into());
     }
-    if meta.len() > MAX_FILE_BYTES {
-        return Err("rollout file exceeded size limit".into());
-    }
     Ok((file, meta.len()))
 }
 
 fn read_verified_rollout_file(verified: &VerifiedThread, query: &EventsQuery) -> Result<Value> {
-    let (file, file_len) = open_regular_rollout_nofollow(&verified.rollout_path, current_uid())?;
-    let mut reader = BufReader::new(file.take(file_len));
+    read_rollout_file_with_bounds(
+        &verified.rollout_path,
+        &verified.thread_obj,
+        query,
+        MAX_FILE_BYTES,
+        MAX_LINES,
+        MAX_LINE_BYTES,
+    )
+}
+
+fn tally_exclusions(
+    projected: &Value,
+    excluded_count: &mut usize,
+    redacted_count: &mut usize,
+    by_reason: &mut BTreeMap<String, usize>,
+) {
+    if projected["excluded"].as_bool() == Some(true) {
+        *excluded_count += 1;
+    } else if projected["omitted_fields"]
+        .as_array()
+        .is_some_and(|arr| !arr.is_empty())
+    {
+        *redacted_count += 1;
+    }
+    if let Some(reasons) = projected["exclusion_reasons"].as_array() {
+        for r in reasons {
+            if let Some(s) = r.as_str() {
+                *by_reason.entry(s.to_owned()).or_insert(0) += 1;
+            }
+        }
+    }
+}
+
+fn read_rollout_file_with_bounds(
+    rollout_path: &Path,
+    thread_obj: &Map<String, Value>,
+    query: &EventsQuery,
+    max_file_bytes: u64,
+    max_lines: usize,
+    max_line_bytes: usize,
+) -> Result<Value> {
+    if query.start_line >= max_lines {
+        return Err(format!(
+            "--cursor line:{} exceeds max_lines bound ({max_lines})",
+            query.start_line
+        )
+        .into());
+    }
+    let (file, file_len) = open_regular_rollout_nofollow(rollout_path, current_uid())?;
+    let capped_bytes = file_len.min(max_file_bytes);
+    let file_exceeds_byte_cap = file_len > max_file_bytes;
+    let mut reader = BufReader::new(file.take(capped_bytes));
     let mut buf = Vec::new();
+    let mut bytes_consumed: u64 = 0;
     let mut line_index = 0usize;
     let mut header_checked = false;
     let mut session_meta_payload: Option<Map<String, Value>> = None;
@@ -620,27 +676,62 @@ fn read_verified_rollout_file(verified: &VerifiedThread, query: &EventsQuery) ->
     let mut excluded_record_count = 0usize;
     let mut redacted_field_record_count = 0usize;
     let mut by_reason: BTreeMap<String, usize> = BTreeMap::new();
+    let mut scanned_excluded_record_count = 0usize;
+    let mut scanned_redacted_field_record_count = 0usize;
+    let mut scanned_by_reason: BTreeMap<String, usize> = BTreeMap::new();
     let mut truncated = false;
     let mut truncation_reason: Option<&str> = None;
     let mut next_cursor: Option<String> = None;
     let mut total_lines_scanned = 0usize;
 
     loop {
+        if line_index >= max_lines {
+            buf.clear();
+            let probe = reader
+                .by_ref()
+                .take(1)
+                .read_until(b'\n', &mut buf)
+                .map_err(|_| "failed to read rollout line")?;
+            if probe > 0 || file_exceeds_byte_cap {
+                truncated = true;
+                truncation_reason = Some("max_lines");
+                next_cursor = None;
+            }
+            break;
+        }
+
         buf.clear();
         let bytes = reader
             .by_ref()
-            .take(MAX_LINE_BYTES as u64 + 1)
+            .take(max_line_bytes as u64 + 1)
             .read_until(b'\n', &mut buf)
             .map_err(|_| "failed to read rollout line")?;
         if bytes == 0 {
+            if file_exceeds_byte_cap && bytes_consumed >= max_file_bytes {
+                if line_index <= query.start_line {
+                    return Err("requested --cursor exceeds max_file_bytes bound".into());
+                }
+                truncated = true;
+                truncation_reason = Some("max_file_bytes");
+                next_cursor = None;
+            }
             break;
         }
-        if buf.len() > MAX_LINE_BYTES {
+        bytes_consumed += bytes as u64;
+
+        if buf.len() > max_line_bytes {
             return Err("rollout line exceeded size limit".into());
         }
-        if line_index >= MAX_LINES {
-            return Err("rollout file exceeded line count limit".into());
+        if file_exceeds_byte_cap && bytes_consumed >= max_file_bytes && !buf.ends_with(b"\n") {
+            if line_index <= query.start_line {
+                return Err("requested --cursor exceeds max_file_bytes bound".into());
+            }
+            truncated = true;
+            truncation_reason = Some("max_file_bytes");
+            next_cursor = None;
+            break;
         }
+
         let trimmed = std::str::from_utf8(&buf)
             .map_err(|_| "rollout contains invalid UTF-8")?
             .trim();
@@ -682,24 +773,21 @@ fn read_verified_rollout_file(verified: &VerifiedThread, query: &EventsQuery) ->
                 next_cursor = Some(format!("line:{line_index}"));
                 break;
             }
-            if projected["excluded"].as_bool() == Some(true) {
-                excluded_record_count += 1;
-            } else if projected["omitted_fields"]
-                .as_array()
-                .is_some_and(|arr| !arr.is_empty())
-            {
-                redacted_field_record_count += 1;
-            }
-            if let Some(reasons) = projected["exclusion_reasons"].as_array() {
-                for r in reasons {
-                    if let Some(s) = r.as_str() {
-                        *by_reason.entry(s.to_owned()).or_insert(0) += 1;
-                    }
-                }
-            }
-            records.push(projected);
+            tally_exclusions(
+                &projected,
+                &mut excluded_record_count,
+                &mut redacted_field_record_count,
+                &mut by_reason,
+            );
+            records.push(projected.clone());
         }
 
+        tally_exclusions(
+            &projected,
+            &mut scanned_excluded_record_count,
+            &mut scanned_redacted_field_record_count,
+            &mut scanned_by_reason,
+        );
         total_lines_scanned += 1;
         line_index += 1;
     }
@@ -709,13 +797,12 @@ fn read_verified_rollout_file(verified: &VerifiedThread, query: &EventsQuery) ->
     }
 
     let meta_ref = session_meta_payload.as_ref();
-    let thread_summary = build_thread_summary(&verified.thread_obj, meta_ref);
+    let thread_summary = build_thread_summary(thread_obj, meta_ref);
     let project_str = query
         .project
         .to_str()
         .ok_or("expected UTF-8 --project path")?;
-    let rollout_path_str = verified
-        .rollout_path
+    let rollout_path_str = rollout_path
         .to_str()
         .ok_or("expected UTF-8 rollout path")?;
 
@@ -736,9 +823,9 @@ fn read_verified_rollout_file(verified: &VerifiedThread, query: &EventsQuery) ->
         },
         "bounds": {
             "limit": query.limit,
-            "max_file_bytes": MAX_FILE_BYTES,
-            "max_line_bytes": MAX_LINE_BYTES,
-            "max_lines": MAX_LINES,
+            "max_file_bytes": max_file_bytes,
+            "max_line_bytes": max_line_bytes,
+            "max_lines": max_lines,
         },
         "exclusions": {
             "protected_categories": [
@@ -747,14 +834,17 @@ fn read_verified_rollout_file(verified: &VerifiedThread, query: &EventsQuery) ->
                 "raw_reasoning",
                 "sensitive_key",
                 "unrecognized_record",
+                "internal_wrapper",
             ],
             "stripped_internal_wrappers": [
-                "metadata",
                 "internal_chat_message_metadata_passthrough",
             ],
             "excluded_record_count": excluded_record_count,
             "redacted_field_record_count": redacted_field_record_count,
             "by_reason": by_reason,
+            "scanned_excluded_record_count": scanned_excluded_record_count,
+            "scanned_redacted_field_record_count": scanned_redacted_field_record_count,
+            "scanned_by_reason": scanned_by_reason,
         },
         "record_count": records.len(),
         "records": records,
@@ -893,29 +983,125 @@ fn push_unique(vec: &mut Vec<String>, item: &str) {
 
 fn is_sensitive_key(key: &str) -> bool {
     matches!(
-        key,
+        key.to_ascii_lowercase().as_str(),
         "base_instructions"
+            | "baseinstructions"
             | "developer_instructions"
+            | "developerinstructions"
             | "user_instructions"
+            | "userinstructions"
+            | "system_prompt"
+            | "systemprompt"
             | "raw_content"
+            | "rawcontent"
             | "encrypted_content"
+            | "encryptedcontent"
+            | "thinking"
+            | "thought_signature"
+            | "thoughtsignature"
             | "authorization"
             | "api_key"
+            | "apikey"
+            | "x-api-key"
+            | "x_api_key"
             | "access_token"
+            | "accesstoken"
             | "refresh_token"
+            | "refreshtoken"
             | "id_token"
+            | "idtoken"
+            | "auth_token"
+            | "authtoken"
+            | "bearer_token"
+            | "bearertoken"
+            | "client_secret"
+            | "clientsecret"
             | "credentials"
             | "secret"
             | "password"
             | "private_key"
+            | "privatekey"
+            | "cookie"
+            | "set_cookie"
+            | "set-cookie"
     )
 }
 
 fn sensitive_reason(key: &str) -> &'static str {
-    match key {
-        "base_instructions" | "developer_instructions" | "user_instructions" => "internal_prompt",
-        "raw_content" | "encrypted_content" => "raw_reasoning",
+    match key.to_ascii_lowercase().as_str() {
+        "base_instructions"
+        | "baseinstructions"
+        | "developer_instructions"
+        | "developerinstructions"
+        | "user_instructions"
+        | "userinstructions"
+        | "system_prompt"
+        | "systemprompt" => "internal_prompt",
+        "raw_content"
+        | "rawcontent"
+        | "encrypted_content"
+        | "encryptedcontent"
+        | "thinking"
+        | "thought_signature"
+        | "thoughtsignature" => "raw_reasoning",
         _ => "sensitive_key",
+    }
+}
+
+fn sanitize_value_inner(
+    value: &Value,
+    allow_agent_content_encrypted: bool,
+    omitted_fields: &mut Vec<String>,
+    exclusion_reasons: &mut Vec<String>,
+) -> Value {
+    match value {
+        Value::Object(map) => {
+            let is_agent_encrypted_part = allow_agent_content_encrypted
+                && map.get("type").and_then(Value::as_str) == Some("encrypted_content");
+            let mut out = Map::new();
+            for (k, v) in map {
+                if k == "internal_chat_message_metadata_passthrough" {
+                    push_unique(omitted_fields, k);
+                    push_unique(exclusion_reasons, "internal_wrapper");
+                    continue;
+                }
+                if k == "encrypted_content" && is_agent_encrypted_part {
+                    out.insert(
+                        k.clone(),
+                        sanitize_value_inner(v, false, omitted_fields, exclusion_reasons),
+                    );
+                    continue;
+                }
+                if is_sensitive_key(k) {
+                    if !v.is_null() {
+                        push_unique(omitted_fields, k);
+                        push_unique(exclusion_reasons, sensitive_reason(k));
+                    } else {
+                        out.insert(k.clone(), Value::Null);
+                    }
+                    continue;
+                }
+                out.insert(
+                    k.clone(),
+                    sanitize_value_inner(v, false, omitted_fields, exclusion_reasons),
+                );
+            }
+            Value::Object(out)
+        }
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .map(|v| {
+                    sanitize_value_inner(
+                        v,
+                        allow_agent_content_encrypted,
+                        omitted_fields,
+                        exclusion_reasons,
+                    )
+                })
+                .collect(),
+        ),
+        other => other.clone(),
     }
 }
 
@@ -924,32 +1110,34 @@ fn sanitize_value(
     omitted_fields: &mut Vec<String>,
     exclusion_reasons: &mut Vec<String>,
 ) -> Value {
-    match value {
-        Value::Object(map) => {
-            let mut out = Map::new();
-            for (k, v) in map {
-                if k == "internal_chat_message_metadata_passthrough" {
-                    continue;
-                }
-                if is_sensitive_key(k) {
-                    if !v.is_null() {
-                        push_unique(omitted_fields, k);
-                        push_unique(exclusion_reasons, sensitive_reason(k));
-                    }
-                    continue;
-                }
-                out.insert(k.clone(), sanitize_value(v, omitted_fields, exclusion_reasons));
-            }
-            Value::Object(out)
+    sanitize_value_inner(value, false, omitted_fields, exclusion_reasons)
+}
+
+fn sanitize_agent_message_payload(
+    payload: &Map<String, Value>,
+    omitted_fields: &mut Vec<String>,
+    exclusion_reasons: &mut Vec<String>,
+) -> Map<String, Value> {
+    let mut out = Map::new();
+    for (k, v) in payload {
+        if k == "internal_chat_message_metadata_passthrough" {
+            push_unique(omitted_fields, k);
+            push_unique(exclusion_reasons, "internal_wrapper");
+            continue;
         }
-        Value::Array(items) => Value::Array(
-            items
-                .iter()
-                .map(|v| sanitize_value(v, omitted_fields, exclusion_reasons))
-                .collect(),
-        ),
-        other => other.clone(),
+        if is_sensitive_key(k) {
+            if !v.is_null() {
+                push_unique(omitted_fields, k);
+                push_unique(exclusion_reasons, sensitive_reason(k));
+            } else {
+                out.insert(k.clone(), Value::Null);
+            }
+            continue;
+        }
+        let sanitized = sanitize_value_inner(v, k == "content", omitted_fields, exclusion_reasons);
+        out.insert(k.clone(), sanitized);
     }
+    out
 }
 
 fn extract_turn_id(payload: &Map<String, Value>) -> Option<String> {
@@ -1008,13 +1196,20 @@ fn is_environment_snapshot_message(payload: &Map<String, Value>) -> bool {
     })
 }
 
-fn parse_agent_message_fields(payload: &Map<String, Value>, trigger_turn: Option<bool>) -> Value {
+fn build_agent_message_data(
+    sanitized_payload: Map<String, Value>,
+    trigger_turn: Option<bool>,
+) -> Value {
     let mut message_type: Option<String> = None;
     let mut task_name: Option<String> = None;
     let mut sender: Option<String> = None;
     let mut body_parts: Vec<String> = Vec::new();
+    let has_content_array = sanitized_payload
+        .get("content")
+        .and_then(Value::as_array)
+        .is_some();
 
-    if let Some(content) = payload.get("content").and_then(Value::as_array) {
+    if let Some(content) = sanitized_payload.get("content").and_then(Value::as_array) {
         for part in content {
             let Some(obj) = part.as_object() else {
                 continue;
@@ -1052,40 +1247,23 @@ fn parse_agent_message_fields(payload: &Map<String, Value>, trigger_turn: Option
         }
     }
 
-    let mut data = Map::new();
-    data.insert("type".into(), Value::String("agent_message".into()));
-    if let Some(id) = payload.get("id") {
-        data.insert("id".into(), id.clone());
+    let mut data = sanitized_payload;
+    if let Some(mt) = message_type {
+        data.entry("message_type").or_insert(Value::String(mt));
     }
-    data.insert(
-        "author".into(),
-        payload.get("author").cloned().unwrap_or(Value::Null),
-    );
-    data.insert(
-        "recipient".into(),
-        payload.get("recipient").cloned().unwrap_or(Value::Null),
-    );
-    data.insert(
-        "message_type".into(),
-        message_type.map(Value::String).unwrap_or(Value::Null),
-    );
-    data.insert(
-        "task_name".into(),
-        task_name.map(Value::String).unwrap_or(Value::Null),
-    );
-    data.insert(
-        "sender".into(),
-        sender.map(Value::String).unwrap_or(Value::Null),
-    );
-    data.insert("body".into(), Value::String(body_parts.join("")));
-    data.insert(
-        "trigger_turn".into(),
-        trigger_turn.map(Value::Bool).unwrap_or(Value::Null),
-    );
-    data.insert(
-        "content".into(),
-        payload.get("content").cloned().unwrap_or_else(|| json!([])),
-    );
+    if let Some(tn) = task_name {
+        data.entry("task_name").or_insert(Value::String(tn));
+    }
+    if let Some(s) = sender {
+        data.entry("sender").or_insert(Value::String(s));
+    }
+    if has_content_array || !body_parts.is_empty() {
+        data.entry("body")
+            .or_insert_with(|| Value::String(body_parts.join("")));
+    }
+    if let Some(tt) = trigger_turn {
+        data.entry("trigger_turn").or_insert(Value::Bool(tt));
+    }
     Value::Object(data)
 }
 
@@ -1104,6 +1282,34 @@ fn extract_message_text(content: Option<&Value>) -> Option<String> {
     Some(out)
 }
 
+fn extract_top_level_extras(
+    obj: &Map<String, Value>,
+    ordinal_ok: bool,
+    timestamp_ok: bool,
+    omitted_fields: &mut Vec<String>,
+    exclusion_reasons: &mut Vec<String>,
+) -> Value {
+    let mut raw_extra = Map::new();
+    for (k, v) in obj {
+        let is_handled = match k.as_str() {
+            "type" | "payload" => true,
+            "ordinal" => ordinal_ok,
+            "timestamp" => timestamp_ok,
+            _ => false,
+        };
+        if !is_handled {
+            raw_extra.insert(k.clone(), v.clone());
+        }
+    }
+    if raw_extra.is_empty() {
+        return Value::Null;
+    }
+    match sanitize_value(&Value::Object(raw_extra), omitted_fields, exclusion_reasons) {
+        Value::Object(sanitized) if !sanitized.is_empty() => Value::Object(sanitized),
+        _ => Value::Null,
+    }
+}
+
 fn project_rollout_record(
     line_index: usize,
     obj: &Map<String, Value>,
@@ -1114,12 +1320,25 @@ fn project_rollout_record(
         .and_then(Value::as_str)
         .ok_or("rollout record missing string `type`")?;
     let ordinal = obj.get("ordinal").and_then(Value::as_i64);
+    let ordinal_ok = !obj.contains_key("ordinal")
+        || obj.get("ordinal").is_some_and(Value::is_null)
+        || ordinal.is_some();
     let timestamp = obj.get("timestamp").and_then(Value::as_str).map(str::to_owned);
+    let timestamp_ok = !obj.contains_key("timestamp")
+        || obj.get("timestamp").is_some_and(Value::is_null)
+        || timestamp.is_some();
     let payload_val = obj.get("payload").unwrap_or(&Value::Null);
     let payload_obj = payload_val.as_object();
 
     let mut omitted_fields: Vec<String> = Vec::new();
     let mut exclusion_reasons: Vec<String> = Vec::new();
+    let extra_fields = extract_top_level_extras(
+        obj,
+        ordinal_ok,
+        timestamp_ok,
+        &mut omitted_fields,
+        &mut exclusion_reasons,
+    );
 
     if record_type == "inter_agent_communication_metadata" {
         let trigger = payload_obj
@@ -1134,12 +1353,13 @@ fn project_rollout_record(
             "record_type": record_type,
             "event_kind": "inter_agent_communication_metadata",
             "category": "inter_agent_metadata",
-            "turn_id": Value::Null,
+            "turn_id": obj.get("turn_id").and_then(Value::as_str),
             "item_id": Value::Null,
             "role": Value::Null,
             "excluded": false,
             "exclusion_reasons": exclusion_reasons,
             "omitted_fields": omitted_fields,
+            "extra_fields": extra_fields,
             "data": data,
         }));
     }
@@ -1153,7 +1373,9 @@ fn project_rollout_record(
         None
     };
 
-    let turn_id = payload_obj.and_then(extract_turn_id);
+    let turn_id = payload_obj
+        .and_then(extract_turn_id)
+        .or_else(|| obj.get("turn_id").and_then(Value::as_str).map(str::to_owned));
 
     match record_type {
         "session_meta" => {
@@ -1175,6 +1397,7 @@ fn project_rollout_record(
                 "excluded": false,
                 "exclusion_reasons": exclusion_reasons,
                 "omitted_fields": omitted_fields,
+                "extra_fields": extra_fields,
                 "data": data,
             }))
         }
@@ -1194,6 +1417,7 @@ fn project_rollout_record(
                 "excluded": true,
                 "exclusion_reasons": exclusion_reasons,
                 "omitted_fields": omitted_fields,
+                "extra_fields": extra_fields,
                 "data": Value::Null,
             }))
         }
@@ -1212,6 +1436,7 @@ fn project_rollout_record(
                 "excluded": false,
                 "exclusion_reasons": exclusion_reasons,
                 "omitted_fields": omitted_fields,
+                "extra_fields": extra_fields,
                 "data": data,
             }))
         }
@@ -1230,6 +1455,7 @@ fn project_rollout_record(
                 "excluded": false,
                 "exclusion_reasons": exclusion_reasons,
                 "omitted_fields": omitted_fields,
+                "extra_fields": extra_fields,
                 "data": data,
             }))
         }
@@ -1251,7 +1477,12 @@ fn project_rollout_record(
 
             match sub_type {
                 "agent_message" => {
-                    let data = parse_agent_message_fields(payload, trigger_for_this);
+                    let sanitized = sanitize_agent_message_payload(
+                        payload,
+                        &mut omitted_fields,
+                        &mut exclusion_reasons,
+                    );
+                    let data = build_agent_message_data(sanitized, trigger_for_this);
                     Ok(json!({
                         "line_index": line_index,
                         "ordinal": ordinal,
@@ -1265,6 +1496,7 @@ fn project_rollout_record(
                         "excluded": false,
                         "exclusion_reasons": exclusion_reasons,
                         "omitted_fields": omitted_fields,
+                        "extra_fields": extra_fields,
                         "data": data,
                     }))
                 }
@@ -1285,6 +1517,7 @@ fn project_rollout_record(
                             "excluded": true,
                             "exclusion_reasons": exclusion_reasons,
                             "omitted_fields": omitted_fields,
+                            "extra_fields": extra_fields,
                             "data": Value::Null,
                         }));
                     }
@@ -1304,6 +1537,7 @@ fn project_rollout_record(
                             "excluded": true,
                             "exclusion_reasons": exclusion_reasons,
                             "omitted_fields": omitted_fields,
+                            "extra_fields": extra_fields,
                             "data": Value::Null,
                         }));
                     }
@@ -1327,6 +1561,7 @@ fn project_rollout_record(
                         "excluded": false,
                         "exclusion_reasons": exclusion_reasons,
                         "omitted_fields": omitted_fields,
+                        "extra_fields": extra_fields,
                         "data": data,
                     }))
                 }
@@ -1335,7 +1570,7 @@ fn project_rollout_record(
                         sanitize_value(payload_val, &mut omitted_fields, &mut exclusion_reasons);
                     if let Some(map) = data.as_object_mut() {
                         for key in ["content", "raw_content", "encrypted_content"] {
-                            if payload.contains_key(key) {
+                            if payload.get(key).is_some_and(|v| !v.is_null()) {
                                 map.remove(key);
                                 push_unique(&mut omitted_fields, key);
                                 push_unique(&mut exclusion_reasons, "raw_reasoning");
@@ -1355,6 +1590,7 @@ fn project_rollout_record(
                         "excluded": false,
                         "exclusion_reasons": exclusion_reasons,
                         "omitted_fields": omitted_fields,
+                        "extra_fields": extra_fields,
                         "data": data,
                     }))
                 }
@@ -1384,6 +1620,7 @@ fn project_rollout_record(
                         "excluded": false,
                         "exclusion_reasons": exclusion_reasons,
                         "omitted_fields": omitted_fields,
+                        "extra_fields": extra_fields,
                         "data": data,
                     }))
                 }
@@ -1403,6 +1640,7 @@ fn project_rollout_record(
                         "excluded": false,
                         "exclusion_reasons": exclusion_reasons,
                         "omitted_fields": omitted_fields,
+                        "extra_fields": extra_fields,
                         "data": data,
                     }))
                 }
@@ -1450,7 +1688,7 @@ fn project_rollout_record(
                     .and_then(Value::as_object_mut)
             {
                 for key in ["content", "raw_content", "encrypted_content"] {
-                    if raw_item.contains_key(key) {
+                    if raw_item.get(key).is_some_and(|v| !v.is_null()) {
                         item_map.remove(key);
                         push_unique(&mut omitted_fields, key);
                         push_unique(&mut exclusion_reasons, "raw_reasoning");
@@ -1470,6 +1708,7 @@ fn project_rollout_record(
                 "excluded": false,
                 "exclusion_reasons": exclusion_reasons,
                 "omitted_fields": omitted_fields,
+                "extra_fields": extra_fields,
                 "data": data,
             }))
         }
@@ -1489,6 +1728,7 @@ fn project_rollout_record(
                 "excluded": true,
                 "exclusion_reasons": exclusion_reasons,
                 "omitted_fields": omitted_fields,
+                "extra_fields": extra_fields,
                 "data": Value::Null,
             }))
         }
@@ -1959,12 +2199,32 @@ for line in sys.stdin:
 
         let recs = res["records"].as_array().unwrap();
         assert_eq!(recs.len(), 10);
+        assert_eq!(
+            res["exclusions"]["stripped_internal_wrappers"],
+            json!(["internal_chat_message_metadata_passthrough"])
+        );
         assert_eq!(res["exclusions"]["excluded_record_count"], 3);
-        assert_eq!(res["exclusions"]["redacted_field_record_count"], 3);
+        assert_eq!(res["exclusions"]["redacted_field_record_count"], 6);
+        assert_eq!(res["exclusions"]["scanned_excluded_record_count"], 3);
+        assert_eq!(res["exclusions"]["scanned_redacted_field_record_count"], 6);
+        assert_eq!(
+            res["exclusions"]["by_reason"],
+            json!({
+                "environment_snapshot": 2,
+                "internal_prompt": 2,
+                "internal_wrapper": 4,
+                "raw_reasoning": 2,
+            })
+        );
         assert_eq!(recs[5]["category"], "agent_message");
         assert_eq!(recs[5]["data"]["message_type"], "NEW_TASK");
         assert_eq!(recs[5]["data"]["body"], "CHILD_ASSIGNMENT_TEXT");
         assert_eq!(recs[5]["data"]["trigger_turn"], true);
+        assert_eq!(
+            recs[5]["omitted_fields"],
+            json!(["internal_chat_message_metadata_passthrough"])
+        );
+        assert_eq!(recs[5]["exclusion_reasons"], json!(["internal_wrapper"]));
         assert_eq!(recs[9]["category"], "message");
         assert_eq!(recs[9]["role"], "assistant");
         assert_eq!(recs[9]["data"]["phase"], "final_answer");
@@ -1990,6 +2250,10 @@ for line in sys.stdin:
         assert_eq!(p2["next_cursor"], Value::Null);
         assert_eq!(p2["records"][0]["data"]["trigger_turn"], true);
         assert_eq!(p2["records"][0]["data"]["body"], "CHILD_ASSIGNMENT_TEXT");
+        assert_eq!(p2["exclusions"]["excluded_record_count"], 0);
+        assert_eq!(p2["exclusions"]["scanned_excluded_record_count"], 3);
+        assert_eq!(p2["exclusions"]["redacted_field_record_count"], 5);
+        assert_eq!(p2["exclusions"]["scanned_redacted_field_record_count"], 6);
 
         // Negative: wrong parent or cross-project must fail.
         let wrong_parent = EventsQuery {
@@ -2005,7 +2269,7 @@ for line in sys.stdin:
         };
         assert!(read_events_with_command(mock_server(&script), fast_config(), &cross_proj).is_err());
 
-        // Caller-selected filtering by --kind and --turn.
+        // Caller-selected filtering by --kind and --turn distinguishes page vs scanned counts.
         let filtered_q = EventsQuery {
             turn_id: Some("turn-1".to_owned()),
             kinds: Some(vec!["agent_message".to_owned(), "message".to_owned()]),
@@ -2016,11 +2280,288 @@ for line in sys.stdin:
         assert_eq!(filtered["record_count"], 2);
         assert_eq!(filtered["records"][0]["category"], "agent_message");
         assert_eq!(filtered["records"][1]["category"], "message");
+        assert_eq!(filtered["exclusions"]["excluded_record_count"], 0);
+        assert_eq!(filtered["exclusions"]["scanned_excluded_record_count"], 3);
 
         // Negative: malformed JSONL line fails closed (no silent skip).
         let mut f = fs::OpenOptions::new().append(true).open(&child_rollout).unwrap();
         use std::io::Write;
         writeln!(f, "{{not-valid-json").unwrap();
         assert!(read_events_with_command(mock_server(&script), fast_config(), &full_q).is_err());
+    }
+
+    #[test]
+    fn agent_message_sanitizes_secrets_and_preserves_unknown_and_top_level_fields() {
+        let dir = TempDir::new("rollout-agent-sanitize");
+        let rollout = dir
+            .path()
+            .join(format!("rollout-2026-12-20T00-00-00-{CHILD_TID}.jsonl"));
+        let lines = vec![
+            json!({
+                "timestamp": "2026-12-20T22:00:00.000Z",
+                "ordinal": 0,
+                "type": "session_meta",
+                "payload": {"id": CHILD_TID, "cwd": dir.path().to_str().unwrap()}
+            }),
+            json!({
+                "timestamp": "2026-12-20T22:00:00.001Z",
+                "ordinal": 1,
+                "type": "response_item",
+                "rollout_tag": "top-kept",
+                "api_key": "top-secret-key",
+                "payload": {
+                    "type": "agent_message",
+                    "id": "amsg_s1",
+                    "role": "assistant",
+                    "status": "delivered",
+                    "api_key": "sk-live-secret",
+                    "secret": "shh",
+                    "raw_content": "hidden-agent-raw",
+                    "encrypted_content": "top-level-hidden-enc",
+                    "nested_meta": {"ok": 42, "password": "pw-hidden"},
+                    "nullable_secret": null,
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "Message Type: MESSAGE\nTask name: /root/w1\nSender: /root\nPayload:\n",
+                            "token_hint": "kept"
+                        },
+                        {
+                            "type": "encrypted_content",
+                            "encrypted_content": "VISIBLE_V2_BODY",
+                            "secret": "part-secret"
+                        }
+                    ],
+                    "internal_chat_message_metadata_passthrough": {"turn_id": "turn-s1"}
+                }
+            }),
+        ];
+        fs::write(
+            &rollout,
+            lines
+                .iter()
+                .map(|v| serde_json::to_string(v).unwrap())
+                .collect::<Vec<_>>()
+                .join("\n")
+                + "\n",
+        )
+        .unwrap();
+
+        let thread_obj: Map<String, Value> = serde_json::from_value(json!({
+            "id": CHILD_TID,
+            "cwd": dir.path().to_str().unwrap(),
+            "status": {"type": "idle"},
+            "source": "vscode"
+        }))
+        .unwrap();
+        let query = EventsQuery {
+            project: dir.path().to_path_buf(),
+            thread_id: CHILD_TID.to_owned(),
+            parent_id: None,
+            turn_id: None,
+            kinds: None,
+            start_line: 0,
+            limit: DEFAULT_EVENTS_LIMIT,
+        };
+        let res = read_rollout_file_with_bounds(
+            &rollout,
+            &thread_obj,
+            &query,
+            MAX_FILE_BYTES,
+            MAX_LINES,
+            MAX_LINE_BYTES,
+        )
+        .unwrap();
+        assert!(EVENTS_RESPONSE_SHAPE.accepts(&res));
+        let dump = serde_json::to_string(&res).unwrap();
+        for leaked in [
+            "top-secret-key",
+            "sk-live-secret",
+            "shh",
+            "hidden-agent-raw",
+            "top-level-hidden-enc",
+            "pw-hidden",
+            "part-secret",
+        ] {
+            assert!(!dump.contains(leaked), "leaked {leaked} in {dump}");
+        }
+
+        let rec = &res["records"][1];
+        assert_eq!(rec["turn_id"], "turn-s1");
+        assert_eq!(rec["extra_fields"], json!({"rollout_tag": "top-kept"}));
+        assert_eq!(rec["data"]["role"], "assistant");
+        assert_eq!(rec["data"]["status"], "delivered");
+        assert_eq!(rec["data"]["nested_meta"], json!({"ok": 42}));
+        assert_eq!(rec["data"]["message_type"], "MESSAGE");
+        assert_eq!(rec["data"]["body"], "VISIBLE_V2_BODY");
+        assert_eq!(
+            rec["data"]["content"][1]["encrypted_content"],
+            "VISIBLE_V2_BODY"
+        );
+        // Absent optional fields are not coerced to null.
+        assert!(rec["data"].get("author").is_none());
+        assert!(rec["data"].get("recipient").is_none());
+        assert!(rec["data"].get("trigger_turn").is_none());
+
+        let omitted = rec["omitted_fields"].as_array().unwrap();
+        for expected in [
+            "api_key",
+            "secret",
+            "raw_content",
+            "encrypted_content",
+            "password",
+            "internal_chat_message_metadata_passthrough",
+        ] {
+            assert!(
+                omitted.iter().any(|v| v == expected),
+                "missing {expected} in {omitted:?}"
+            );
+        }
+        let reasons = rec["exclusion_reasons"].as_array().unwrap();
+        for expected in ["sensitive_key", "raw_reasoning", "internal_wrapper"] {
+            assert!(
+                reasons.iter().any(|v| v == expected),
+                "missing {expected} in {reasons:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn bounded_pagination_stops_cleanly_at_max_lines_and_max_file_bytes() {
+        let dir = TempDir::new("rollout-bounds");
+        let rollout = dir
+            .path()
+            .join(format!("rollout-2026-12-20T00-00-00-{ROOT_TID}.jsonl"));
+        let mut lines = vec![json!({
+            "timestamp": "2026-12-20T22:00:00.000Z",
+            "ordinal": 0,
+            "type": "session_meta",
+            "payload": {"id": ROOT_TID, "cwd": dir.path().to_str().unwrap()}
+        })];
+        for i in 1..10 {
+            lines.push(json!({
+                "timestamp": "2026-12-20T22:00:00.001Z",
+                "ordinal": i,
+                "type": "response_item",
+                "payload": {
+                    "type": "message",
+                    "id": format!("m_{i}"),
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": format!("msg-{i}")}]
+                }
+            }));
+        }
+        let text = lines
+            .iter()
+            .map(|v| serde_json::to_string(v).unwrap())
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n";
+        let file_len = text.len() as u64;
+        fs::write(&rollout, &text).unwrap();
+
+        let thread_obj: Map<String, Value> = serde_json::from_value(json!({
+            "id": ROOT_TID,
+            "cwd": dir.path().to_str().unwrap(),
+            "status": {"type": "idle"},
+            "source": "vscode"
+        }))
+        .unwrap();
+        let base_q = EventsQuery {
+            project: dir.path().to_path_buf(),
+            thread_id: ROOT_TID.to_owned(),
+            parent_id: None,
+            turn_id: None,
+            kinds: None,
+            start_line: 0,
+            limit: 3,
+        };
+
+        // 1. max_lines = 5 allows bounded page --limit 3 --cursor line:0.
+        let p1 = read_rollout_file_with_bounds(
+            &rollout,
+            &thread_obj,
+            &base_q,
+            MAX_FILE_BYTES,
+            5,
+            MAX_LINE_BYTES,
+        )
+        .unwrap();
+        assert_eq!(p1["record_count"], 3);
+        assert_eq!(p1["truncated"], true);
+        assert_eq!(p1["truncation_reason"], "limit");
+        assert_eq!(p1["next_cursor"], "line:3");
+
+        // 2. Next page hits max_lines = 5 and stops cleanly with truncation_reason = "max_lines".
+        let p2_q = EventsQuery {
+            start_line: 3,
+            limit: 5,
+            ..base_q.clone()
+        };
+        let p2 = read_rollout_file_with_bounds(
+            &rollout,
+            &thread_obj,
+            &p2_q,
+            MAX_FILE_BYTES,
+            5,
+            MAX_LINE_BYTES,
+        )
+        .unwrap();
+        assert_eq!(p2["record_count"], 2);
+        assert_eq!(p2["truncated"], true);
+        assert_eq!(p2["truncation_reason"], "max_lines");
+        assert_eq!(p2["next_cursor"], Value::Null);
+
+        // 3. Cursor at/beyond max_lines fails explicitly.
+        let past_lines = EventsQuery {
+            start_line: 5,
+            ..base_q.clone()
+        };
+        assert!(
+            read_rollout_file_with_bounds(
+                &rollout,
+                &thread_obj,
+                &past_lines,
+                MAX_FILE_BYTES,
+                5,
+                MAX_LINE_BYTES,
+            )
+            .is_err()
+        );
+
+        // 4. max_file_bytes smaller than file_len allows bounded early page and truncates cleanly at cap.
+        let cap_bytes = file_len / 2;
+        let b1 = read_rollout_file_with_bounds(
+            &rollout,
+            &thread_obj,
+            &EventsQuery {
+                limit: 2,
+                ..base_q.clone()
+            },
+            cap_bytes,
+            MAX_LINES,
+            MAX_LINE_BYTES,
+        )
+        .unwrap();
+        assert_eq!(b1["record_count"], 2);
+        assert_eq!(b1["truncated"], true);
+        assert_eq!(b1["truncation_reason"], "limit");
+
+        let b2 = read_rollout_file_with_bounds(
+            &rollout,
+            &thread_obj,
+            &EventsQuery {
+                limit: 50,
+                ..base_q.clone()
+            },
+            cap_bytes,
+            MAX_LINES,
+            MAX_LINE_BYTES,
+        )
+        .unwrap();
+        assert_eq!(b2["truncated"], true);
+        assert_eq!(b2["truncation_reason"], "max_file_bytes");
+        assert_eq!(b2["next_cursor"], Value::Null);
+        assert!(b2["record_count"].as_u64().unwrap() >= 2);
     }
 }
