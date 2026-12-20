@@ -1,7 +1,7 @@
 //! Dedicated fake-binary tests for Antigravity launch controls in
 //! `src/harnesses/antigravity/bindings/launch.rs`:
 //! - Typed `--effort none|low|medium|high|xhigh|max` and `--sandbox` launch controls
-//! - Parameter-level coverage registration for `launch.model`, `launch.effort`, `launch.resume`,
+//! - Parameter-level coverage registration for `launch.model`, `launch.effort`, `session.resume`,
 //!   and `launch.sandbox`
 //! - Trace receipt `controls` annotation for exercised launch parameters
 //! - Validation and duplicate/conflicting native passthrough rejection
@@ -155,6 +155,19 @@ fn bindings_report_registers_launch_parameter_controls() {
     let payload: Value = serde_json::from_slice(&out.stdout).expect("parse bindings JSON");
     let caps = &payload["result"];
     assert_eq!(caps["version_match"], true);
+    assert_eq!(caps["installed_version"], "1.5.31");
+    assert_eq!(caps["commands"]["acp session list"], "acp.session.list");
+    assert_eq!(caps["commands"]["cli acp"], "launch.acp");
+    assert_eq!(
+        caps["commands"]["process instance list"],
+        "instance.terminal.list"
+    );
+    assert_eq!(caps["counts"].as_object().unwrap().len(), 2);
+    for members in caps["interfaces"].as_object().unwrap().values() {
+        for entry in members.as_object().unwrap().values() {
+            assert_eq!(entry["implemented"], true);
+        }
+    }
     assert_eq!(caps["commands"]["cli launch"], "launch.interactive");
 
     assert!(
@@ -244,6 +257,27 @@ fn bindings_marks_parameter_controls_unavailable_on_version_mismatch() {
     let payload: Value = serde_json::from_slice(&out.stdout).expect("parse bindings JSON");
     let caps = &payload["result"];
     assert_eq!(caps["version_match"], false);
+    let matching = Fixture::new("1.5.31").run(&["antigravity", "bindings"]);
+    let expected: Value = serde_json::from_slice(&matching.stdout).unwrap();
+    assert_eq!(caps["counts"], expected["result"]["counts"]);
+    assert_eq!(caps["interfaces"]["adapter"]["bindings"]["available"], true);
+    assert_eq!(
+        caps["interfaces"]["process"]["instance.terminal.list"]["available"],
+        false
+    );
+    for op in ["launch.acp", "launch.interactive"] {
+        assert_eq!(caps["interfaces"]["cli"][op]["available"], false);
+    }
+    let project = fx.dir.to_str().unwrap();
+    let acp = fx.run(&[
+        "antigravity",
+        "acp",
+        "session",
+        "list",
+        "--project",
+        project,
+    ]);
+    assert!(!acp.status.success());
     assert_eq!(
         caps["counts"]["commands"],
         caps["commands"].as_object().unwrap().len()
@@ -383,6 +417,9 @@ fn launch_rejects_invalid_duplicate_and_conflicting_controls_without_invoking_ag
     let cases: &[&[&str]] = &[
         // Legacy unprefixed path
         &["launch"],
+        &["session", "list", "--project", "."],
+        &["instance", "list", "--project", "."],
+        &["acp", "session", "list", "--project", "absent"],
         // Invalid --effort values
         &["cli", "launch", "--effort", "ultra"],
         &["cli", "launch", "--effort", "HIGH"],
@@ -415,6 +452,7 @@ fn launch_rejects_invalid_duplicate_and_conflicting_controls_without_invoking_ag
         &["cli", "launch", "--", "--sandbox=true"],
         &["cli", "launch", "--sandbox", "--", "--no-sandbox"],
         &["cli", "launch", "--", "--no-sandbox"],
+        &["cli", "launch", "--", "--mode=auto"],
         &["cli", "launch", "--", "--model=foo"],
         &["cli", "launch", "--", "--resume=abc"],
         &["cli", "launch", "--", "--conversation=abc"],
@@ -451,6 +489,13 @@ fn launch_rejects_invalid_duplicate_and_conflicting_controls_without_invoking_ag
             "fake agy must not be invoked on rejected args {:?}",
             case
         );
+        if case.contains(&"--") && case.last() != Some(&"positional") {
+            assert!(
+                stderr_str(&out).contains("typed launch controls"),
+                "{case:?} {}",
+                stderr_str(&out)
+            );
+        }
         assert!(Path::new(&fx.dir).exists());
     }
 }

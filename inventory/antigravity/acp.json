@@ -9,11 +9,11 @@
   },
   "acp.elicitation.question": {
     "source": "agy acp · elicitation/create · cli/acp/server/elicitation.go",
-    "description": "Submit a prompt and answer one ACP string-valued form via a request-bound stdin reply"
+    "description": "Request a form response during a prompt via elicitation/create"
   },
   "acp.permission.prompt": {
     "source": "agy acp · session/prompt · session/request_permission",
-    "description": "Submit a caller-owned ACP prompt with one-time explicit stdin permission interaction"
+    "description": "Request a permission decision during a prompt via session/request_permission"
   },
   "acp.session.additional-directories": {
     "source": "agy acp · initialize.agentCapabilities.sessionCapabilities.additionalDirectories · agy help acp · --add-dir",
@@ -65,11 +65,11 @@
   },
   "acp.session.model": {
     "source": "agy acp · session/set_config_option (configId=model)",
-    "description": "Set the ACP model configuration option with same-connection readback"
+    "description": "Set the model family through the model configuration option"
   },
   "acp.session.new": {
     "source": "agy acp · session/new",
-    "description": "Create an ACP session in a disposable connection. Empty sessions may not persist"
+    "description": "Create an ACP session for the supplied workspace"
   },
   "acp.session.resume": {
     "source": "agy acp · session/resume · configOptions[].currentValue, models.currentModelId",
@@ -77,7 +77,7 @@
   },
   "acp.session.set-model": {
     "source": "agy acp · session/set_model",
-    "description": "Select an advertised models entry with same-connection readback"
+    "description": "Select an advertised model ID through session/set_model"
   },
   "acp.session.thought-level": {
     "source": "agy acp · session/set_config_option · thought_level",
@@ -93,19 +93,19 @@
   },
   "acp.turn.cancel": {
     "source": "agy acp · session/cancel",
-    "description": "Cancel an in-flight prompt on our own ACP connection via local SIGINT (session/cancel)"
+    "description": "Cancel an in-flight prompt on the owning connection"
   },
   "acp.turn.events": {
     "source": "agy acp · session/new · session/resume · session/prompt · session/update",
-    "description": "Submit a prompt and emit session, turn and usage events without message content"
+    "description": "Receive session updates during a prompt on a new or resumed session"
   },
   "acp.turn.model": {
     "source": "agy acp · session/set_config_option (configId=model) before session/prompt",
     "description": "Select the model family before submitting the prompt"
   },
   "acp.turn.prompt": {
-    "source": "agy acp · session/prompt · session/cancel",
-    "description": "Submit a prompt and receive the turn stop reason (cancels own in-flight prompt via session/cancel on local SIGINT)"
+    "source": "agy acp · session/prompt",
+    "description": "Submit a prompt and receive the turn stop reason"
   },
   "acp.turn.prompt.audio": {
     "source": "agy acp · initialize.agentCapabilities.promptCapabilities.audio · session/prompt",
@@ -125,7 +125,7 @@
   },
   "acp.turn.text": {
     "source": "agy acp · session/prompt · session/update.agent_message_chunk",
-    "description": "Submit a prompt and stream assistant text chunks as NDJSON before completion"
+    "description": "Receive assistant text chunks via session/update during a prompt"
   },
   "acp.turn.thought": {
     "source": "agy acp · session/update.agent_thought_chunk",

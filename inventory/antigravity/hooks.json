@@ -1,6 +1,6 @@
 {
   "subagents.events": {
     "source": "AGY 1.5.31 · hooks.json · conversationId, rootConversationId, hookEventName, fullyIdle",
-    "description": "Filter AGY hook payloads on stdin by root and emit descendant lifecycle events as NDJSON"
+    "description": "Identify descendant lifecycle events by rootConversationId and conversationId in AGY hook payloads"
   }
 }

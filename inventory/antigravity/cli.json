@@ -133,7 +133,7 @@
   },
   "launch.acp": {
     "source": "agy --help · acp",
-    "description": "Hand off stdin and stdout to the native ACP server"
+    "description": "Run the ACP server over standard input and output"
   },
   "launch.add-dir": {
     "source": "agy --help · --add-dir",
