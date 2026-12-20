@@ -1,5 +1,5 @@
 """An idle Query loses its CLI child when the controller exits, including abnormal exit."""
-MEMBERS = ["session.query", "skills.reload"]
+MEMBERS = ["session.query"]
 REQUIRES = ["sdk"]
 
 from contextlib import contextmanager

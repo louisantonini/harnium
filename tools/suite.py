@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1] / "conformance"
 OUTCOMES = {"observed", "handoff_requested", "confirmed", "dispatched", "queued", "streamed"}
 
 
@@ -104,7 +104,8 @@ def execute(case, harness, revision, binary, reference, sdk, child):
             cmd.append(sdk)
         if "child" in case.requires:
             cmd.extend(child)
-        env = dict(os.environ, PYTHONPATH=os.pathsep.join((str(case.path.parent.parent), str(ROOT))))
+        paths = (case.path.parent.parent, ROOT / harness, ROOT)
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, paths)))
         env["HARNCTL_TARGET_REVISION"] = revision
         env.pop("PYTHONOPTIMIZE", None)
         subprocess.run(cmd, check=True, env=env, cwd=ROOT.parent, timeout=180, stdout=sys.stderr)

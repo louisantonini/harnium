@@ -20,9 +20,8 @@ Expose each harness’s native interfaces as completely and faithfully as possib
 - Expose overlapping interfaces separately. Callers choose the interface.
 - Identify the harness, interface and binding in execution receipts.
 - Use custom instrumentation only where provider interfaces leave gaps.
-- Scope instrumentation to its explicit target and lifetime. It must cease when that scope ends or the controlling harnctl process disconnects or exits, even abnormally.
+- Scope instrumentation to its explicit target and lifetime.
 - Preserve native behavior for independent launches and concurrent sessions in the same project. Instrumentation must require no permanent setup.
-- Only the intended effects of explicitly requested operations may persist.
 - Keep invocations stateless. Identify inputs, targets and persistent state explicitly.
 - Leave coordination, policy and persistence to callers.
 - Run persistent processes only when the interface requires them.
@@ -63,12 +62,18 @@ Report inventory size, implemented bindings, members with checks and passing mem
 A member passes when every selected check for it passes against the target revision in the current run.
 Conformance exercises the real interface under test. Dependencies behind that interface may use controlled fixtures.
 For context inputs, distinguish what the caller offered, what reached the model request and what the response explicitly used. Marker recovery provides indirect evidence of delivery.
+
+## Cleanup
+
+Every binding must leave no residue beyond the intended effects of the requested operation, including after disconnection or abnormal termination.
+[Cleanup checks](cleanup) verify this invariant independently of native conformance. Each check declares the bindings it exercises in `MEMBERS`.
 For instrumented bindings, verify isolation against a concurrent session in the same project. Check for residual instrumentation after normal exit, disconnection and forced termination.
 Verify native behavior on the surviving target and on a fresh independent launch.
+Report each implemented binding as verified when all its cleanup checks pass in the current run, failing when any fail, and unverified otherwise.
 
 ## Software tests
 
-[Software tests](tests) group integration tests by harness. Shared inventory and conformance runner tests live at the root of the test directory.
+[Software tests](tests) group integration tests by harness. Shared inventory, conformance and cleanup runner tests live at the root of the test directory.
 Cargo discovers one integration target per harness. Python unittest discovery includes the CLI fixtures and JavaScript observer tests.
 Software tests check harnctl behavior independently of conformance reporting.
 
