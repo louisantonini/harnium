@@ -16,4 +16,5 @@ mod turn_daemon;
 mod turn_start;
 mod user_input;
 mod user_input_daemon;
+mod version_probe;
 mod support;

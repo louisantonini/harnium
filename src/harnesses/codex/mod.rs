@@ -3,7 +3,7 @@ mod discovery;
 mod interfaces;
 
 use crate::core::{Binding, Output, Result, Target};
-use interfaces::native::capture as native;
+use interfaces::native::capture_version;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = env!("CODEX_REVISION");
@@ -83,7 +83,7 @@ pub fn parse_version(raw: &str) -> Result<String> {
 }
 
 pub fn installed() -> Result<String> {
-    parse_version(&native(&["--version"])?)
+    parse_version(&capture_version()?)
 }
 
 pub fn execute(
