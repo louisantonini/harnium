@@ -39,7 +39,7 @@ use super::super::interfaces::acp::{
 pub const ACP_PROTOCOL_VERSION: u64 = 1;
 
 /// Target Antigravity CLI revision observed in the ACP probe.
-pub const TARGET_ANTIGRAVITY_REVISION: &str = "1.5.31";
+pub const TARGET_ANTIGRAVITY_REVISION: &str = env!("ANTIGRAVITY_REVISION");
 
 /// Expected `agentInfo.name` reported by `agy acp` during `initialize`.
 pub const TARGET_ANTIGRAVITY_AGENT_NAME: &str = "Antigravity ACP Server";

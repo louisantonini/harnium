@@ -11,6 +11,15 @@ from suite import check_trace, discover, exit_status
 
 
 class Correspondence(unittest.TestCase):
+    def test_package_revision_is_independent_of_cli(self):
+        target = dict(revision="1", sdk={"revision": "2"})
+        caps = dict(reference_version="1", interfaces={"sdk": {}}, commands={},
+                    compatibility={"sdk": {"check": "package", "revision": "2"}})
+        validate(target, {"sdk": {}}, caps)
+        caps["compatibility"]["sdk"]["revision"] = "1"
+        with self.assertRaisesRegex(ValueError, "revision requirement"):
+            validate(target, {"sdk": {}}, caps)
+
     def test_all_declarations_are_addressable(self):
         for folder in INVENTORY.iterdir():
             if folder.is_dir():
@@ -37,7 +46,8 @@ class Correspondence(unittest.TestCase):
                 load(".", root)
 
     def test_missing_bindings_are_allowed_but_unknown_bindings_are_not(self):
-        caps = dict(reference_version="1", interfaces={"cli": {}}, commands={})
+        caps = dict(reference_version="1", compatibility={"cli": {"check": "none"}},
+                    interfaces={"cli": {}}, commands={})
         target = dict(revision="1")
         validate(target, {"new": {}}, caps)
         with self.assertRaises(ValueError):
@@ -73,7 +83,8 @@ class Correspondence(unittest.TestCase):
             self.assertEqual(set(interfaces), {"sdk", "cli"})
             entry = dict(namespace="cli", command="cli list", contract={"command": "cli list"},
                          parameter=None, implementation={"id": "shared"})
-            caps = dict(reference_version="1", interfaces={"cli": {"list": entry}}, commands={"cli list": "list"})
+            caps = dict(reference_version="1", compatibility={"cli": {"check": "none"}},
+                        interfaces={"cli": {"list": entry}}, commands={"cli list": "list"})
             validate(target, interfaces, caps)
             with self.assertRaises(ValueError):
                 validate(target, {"sdk": interfaces["sdk"]}, caps)

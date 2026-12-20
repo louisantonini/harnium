@@ -1,4 +1,5 @@
 """Check Claude Code inventory against a local @anthropic-ai/claude-agent-sdk .tgz."""
+import hashlib
 import json
 import re
 import sys
@@ -31,7 +32,7 @@ def read_member(tar, name):
         member = None
     if member is None:
         raise SystemExit(f"error: missing archive member {name}")
-    return member.read().decode("utf-8")
+    return member.read()
 
 
 def parse_hook_events(dts):
@@ -140,16 +141,21 @@ def main():
 
     target, interfaces = load("claude")
     with tarfile.open(sys.argv[1], "r:*") as tar:
+        package = json.loads(read_member(tar, "package/package.json"))
+        digest = hashlib.sha256(read_member(tar, "package/sdk.mjs")).hexdigest()
+        if (package["name"] != "@anthropic-ai/claude-agent-sdk"
+                or package["version"] != target["sdk"]["revision"] or digest != target["sdk"]["sha256"]):
+            raise SystemExit("SDK package does not match the pinned version and digest")
         manifest = json.loads(read_member(tar, "package/manifest.json"))
-        dts = strip_comments(read_member(tar, "package/sdk.d.ts"))
+        dts = strip_comments(read_member(tar, "package/sdk.d.ts").decode("utf-8"))
 
     ok = True
-    sdk_version = manifest.get("version")
+    cli_version = manifest.get("version")
     ref_version = target["revision"]
-    if sdk_version == ref_version:
-        print(f"ok: version ({sdk_version})")
+    if cli_version == ref_version:
+        print(f"ok: Claude CLI {cli_version}, SDK {package['version']} and sdk.mjs digest")
     else:
-        print(f"mismatch: version (manifest={sdk_version!r}, reference_version={ref_version!r})")
+        print(f"mismatch: version (manifest={cli_version!r}, reference_version={ref_version!r})")
         ok = False
 
     ref_hooks = {k.removeprefix("hook.") for k in interfaces["hooks"] if k.startswith("hook.")}

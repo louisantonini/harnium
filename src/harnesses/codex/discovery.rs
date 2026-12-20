@@ -1,4 +1,4 @@
-use super::{Access, NAME, TARGET};
+use super::{NAME, TARGET};
 use crate::core::contract::*;
 use crate::core::discovery;
 use crate::core::{Binding, Implementation, Output, Target};
@@ -17,11 +17,14 @@ pub const DISCOVERY: Binding = Binding::new(
 
 pub(crate) fn report(installed: &str) -> Value {
     let mut result = discovery::report(NAME, installed, TARGET, super::INTERFACES, |_, route| {
-        let (eligible, reason) = Access {
-            installed: Some(installed),
-            socket: None,
-        }
-        .eligible(route);
+        let (eligible, reason) = match route.target {
+            Target::Global(_) | Target::Library(_) => (Some(true), None),
+            Target::Socket(_) => (
+                None,
+                Some("requires an explicit local daemon --socket PATH"),
+            ),
+            Target::Session { .. } => (None, Some("requires an implemented Codex runtime target")),
+        };
         let target = match route.target {
             Target::Global(_) => "global",
             Target::Library(_) if route.id == "local-process" => "process",
@@ -39,7 +42,7 @@ pub(crate) fn report(installed: &str) -> Value {
         "limits": [
             "Discovery can list same-user processes. Live thread control requires a compatible App Server socket and a loaded thread.",
             "Launch hooks apply to the child process.",
-            "Sources describe the reference revision (rust-v0.179.0)."
+            format!("Sources describe the reference revision (rust-v{TARGET}).")
         ]
     }) else {
         unreachable!()
@@ -50,7 +53,7 @@ pub(crate) fn report(installed: &str) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{parse_version, require_target_version};
+    use super::super::parse_version;
     use super::*;
 
     fn assert_no_evidence_fields(r: &Value) {
@@ -118,7 +121,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_version_and_gating() {
+    fn parses_cli_version() {
         assert_eq!(parse_version("codex-cli 0.179.0\n").unwrap(), "0.179.0");
         assert_eq!(parse_version("codex 0.179.0").unwrap(), "0.179.0");
         assert_eq!(parse_version("0.179.0\n").unwrap(), "0.179.0");
@@ -126,24 +129,5 @@ mod tests {
         assert!(parse_version("garbage").is_err());
         assert!(parse_version("codex-cli 0.179.0 extra").is_err());
         assert!(parse_version("unexpected output string").is_err());
-        assert!(require_target_version(TARGET).is_ok());
-        assert!(require_target_version("0.178.0").is_err());
-    }
-
-    #[test]
-    fn version_gated_route_rejects_mismatched_revision() {
-        let route = Implementation {
-            id: "rpc",
-            interface: "App Server",
-            custom: false,
-            target: Target::Socket("thread/list"),
-        };
-        let (ok, reason) = Access {
-            installed: Some("0.178.0"),
-            socket: None,
-        }
-        .eligible(&route);
-        assert_eq!(ok, Some(false));
-        assert_eq!(reason, Some("unsupported Codex revision"));
     }
 }

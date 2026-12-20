@@ -18,7 +18,7 @@ pub const DISCOVERY: Binding = Binding::new(
         };
         let (row, path) = super::resolve(args)?;
         let socket = path.map(|path| {
-            installed == TARGET
+            super::RUNTIME_REVISION.allows_cli(&installed)
                 && super::inspector::probe(path, row.as_ref().and_then(|r| r["pid"].as_u64()))
                     .is_ok()
         });
@@ -46,7 +46,6 @@ fn report(
     let mut result = discovery::report(NAME, installed, TARGET, super::INTERFACES, |_, route| {
         let (eligible, reason) = Access {
             row: instance,
-            installed: Some(installed),
             socket,
             sdk,
         }

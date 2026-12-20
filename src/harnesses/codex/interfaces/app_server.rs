@@ -16,7 +16,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 /// Target Codex CLI / App Server revision verified with this client.
-pub const TARGET_CODEX_REVISION: &str = "0.179.0";
+pub const TARGET_CODEX_REVISION: &str = env!("CODEX_REVISION");
 
 /// Default per-request read deadline.
 pub const DEFAULT_IO_TIMEOUT: Duration = Duration::from_secs(10);

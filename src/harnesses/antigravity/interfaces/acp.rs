@@ -17,7 +17,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 /// Target Antigravity CLI revision verified with this client.
-pub const TARGET_ANTIGRAVITY_REVISION: &str = "1.5.31";
+pub const TARGET_ANTIGRAVITY_REVISION: &str = env!("ANTIGRAVITY_REVISION");
 
 /// Expected ACP protocol version negotiated during `initialize`.
 pub const ACP_PROTOCOL_VERSION: u64 = 1;

@@ -6,14 +6,16 @@ use bindings::{launch, session};
 use interfaces::{inspector, native::capture as native};
 
 pub const NAME: &str = "claude";
-const TARGET: &str = "2.1.332";
+const TARGET: &str = env!("CLAUDE_REVISION");
 pub const HELP: &str = launch::HELP;
 
-use crate::core::Interface;
+use crate::core::{Interface, Revision};
+const RUNTIME_REVISION: Revision = Revision::ExactCli(TARGET);
 pub const INTERFACES: &[Interface] = &[
-    Interface::new("adapter", &[&[discovery::DISCOVERY]]),
+    Interface::new("adapter", Revision::Unchecked, &[&[discovery::DISCOVERY]]),
     Interface::new(
         "cli",
+        Revision::Unchecked,
         &[
             &[
                 session::LIST,
@@ -34,15 +36,24 @@ pub const INTERFACES: &[Interface] = &[
     ),
     Interface::new(
         "runtime",
+        RUNTIME_REVISION,
         &[
             bindings::conversation::BINDINGS,
             bindings::approval::BINDINGS,
             bindings::steer::BINDINGS,
         ],
     ),
-    Interface::new("registry", &[&[bindings::discover::DISCOVER]]),
-    Interface::new("config", &[bindings::mcp::BINDINGS]),
-    Interface::new("sdk", &[session::BINDINGS]),
+    Interface::new(
+        "registry",
+        Revision::Unchecked,
+        &[&[bindings::discover::DISCOVER]],
+    ),
+    Interface::new("config", Revision::Unchecked, &[bindings::mcp::BINDINGS]),
+    Interface::new(
+        "sdk",
+        Revision::Package(interfaces::sdk::REVISION),
+        &[session::BINDINGS],
+    ),
 ];
 
 pub fn installed() -> Result<String> {
@@ -78,7 +89,6 @@ fn resolve(args: &[String]) -> Result<(Option<serde_json::Value>, Option<&str>)>
 #[derive(Default)]
 struct Access<'a> {
     row: Option<&'a serde_json::Value>,
-    installed: Option<&'a str>,
     socket: Option<bool>,
     sdk: Option<bool>,
 }
@@ -99,10 +109,9 @@ impl Access<'_> {
                 Some(row) if accepts(row) => (Some(true), None),
                 _ => (Some(false), Some("unsupported instance state")),
             },
-            Target::Socket(_) => match (self.installed, self.socket) {
-                (Some(v), _) if v != TARGET => (Some(false), Some("unsupported Claude revision")),
-                (_, Some(true)) => (Some(true), None),
-                (_, Some(false)) => (Some(false), Some("unavailable inspector")),
+            Target::Socket(_) => match self.socket {
+                Some(true) => (Some(true), None),
+                Some(false) => (Some(false), Some("unavailable inspector")),
                 _ => (None, Some("requires a compatible private socket")),
             },
         }
@@ -130,6 +139,9 @@ pub fn execute(
     trace: Option<Box<dyn std::io::Write>>,
     matches: Option<&clap::ArgMatches>,
 ) -> Result<Output> {
+    interface
+        .revision
+        .check_cli(installed, "unsupported Claude revision")?;
     let mut selectors = Vec::new();
     if let Some(parsed) = matches {
         for key in ["instance", "socket", "sdk"] {
@@ -171,9 +183,6 @@ pub fn execute(
             let (target, path) = resolve(target_args)?;
             let path = path.ok_or("expected --socket PATH")?;
             let pid = target.as_ref().and_then(|r| r["pid"].as_u64());
-            if installed()? != TARGET {
-                return Err("unsupported Claude revision".into());
-            }
             let mut connection = inspector::connect(path, pid)?;
             if op.name == bindings::conversation::interrupt::CANCEL.name {
                 bindings::conversation::interrupt::execute(

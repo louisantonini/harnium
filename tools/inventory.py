@@ -81,8 +81,21 @@ def validate_interface(namespace, members, bindings):
 def validate(target, interfaces, caps):
     if target["revision"] != caps["reference_version"]:
         raise ValueError("binary and inventory target different revisions")
+    requirements = caps["compatibility"]
+    if requirements.keys() != caps["interfaces"].keys():
+        raise ValueError("revision requirements differ from registered interfaces")
     commands = {}
     for namespace, bindings in caps["interfaces"].items():
+        gate = requirements[namespace]
+        package = target.get(namespace)
+        if isinstance(package, dict):
+            expected = {"check": "package", "revision": package["revision"]}
+        elif gate["check"] == "cli":
+            expected = {"check": "cli", "revision": target["revision"]}
+        else:
+            expected = {"check": "none"}
+        if gate != expected:
+            raise ValueError(f"invalid revision requirement for {namespace}")
         commands.update(validate_interface(namespace, interfaces.get(namespace, {}), bindings))
     if commands != caps["commands"]:
         raise ValueError("command index differs from interface declarations")

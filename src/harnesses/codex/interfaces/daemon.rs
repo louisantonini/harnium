@@ -19,7 +19,7 @@ use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Message, WebSocket};
 
 /// Target Codex App Server daemon revision verified with this client.
-pub const TARGET_CODEX_REVISION: &str = "0.179.0";
+pub const TARGET_CODEX_REVISION: &str = env!("CODEX_REVISION");
 
 /// Default per-request wall-clock I/O deadline.
 pub const DEFAULT_IO_TIMEOUT: Duration = Duration::from_secs(5);

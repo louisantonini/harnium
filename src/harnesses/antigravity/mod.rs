@@ -42,12 +42,13 @@ use serde_json::json;
 
 pub const NAME: &str = "antigravity";
 pub const TARGET: &str = interfaces::acp::TARGET_ANTIGRAVITY_REVISION;
-pub const HELP: &str = "Antigravity CLI 1.5.31 (agy). ACP commands start a disposable stdio server. Session targets are scoped to a canonical project directory. A saved session ID does not identify a running TUI.";
-use crate::core::Interface;
+pub const HELP: &str = "Antigravity CLI (agy). ACP commands start a disposable stdio server. Session targets are scoped to a canonical project directory. A saved session ID does not identify a running TUI.";
+use crate::core::{Interface, Revision};
 pub const INTERFACES: &[Interface] = &[
-    Interface::new("adapter", &[&[discovery::DISCOVERY]]),
+    Interface::new("adapter", Revision::Unchecked, &[&[discovery::DISCOVERY]]),
     Interface::new(
         "cli",
+        Revision::ExactCli(TARGET),
         &[
             launch::BINDINGS,
             print::BINDINGS,
@@ -58,12 +59,22 @@ pub const INTERFACES: &[Interface] = &[
     ),
     Interface::new(
         "hooks",
+        Revision::ExactCli(TARGET),
         &[bindings::hooks::BINDINGS, bindings::subagents::HOOKS],
     ),
-    Interface::new("files", &[bindings::subagents::BINDINGS]),
-    Interface::new("process", &[&[bindings::instances::DISCOVER]]),
+    Interface::new(
+        "files",
+        Revision::ExactCli(TARGET),
+        &[bindings::subagents::BINDINGS],
+    ),
+    Interface::new(
+        "process",
+        Revision::ExactCli(TARGET),
+        &[&[bindings::instances::DISCOVER]],
+    ),
     Interface::new(
         "acp",
+        Revision::ExactCli(TARGET),
         &[acp::BINDINGS, bindings::acp_permission_prompt::BINDINGS],
     ),
 ];
@@ -81,9 +92,9 @@ pub fn execute(
     let route = op.implementation;
     let spec = op.contract.ok_or("missing contract")?;
     let result: Result<Output> = (|| {
-        if interface.name != "adapter" && installed()? != TARGET {
-            return Err(format!("expected Antigravity CLI {TARGET}").into());
-        }
+        interface
+            .revision
+            .check_cli(installed, "unsupported Antigravity revision")?;
         let output = match route.target {
             Target::Global(f) => f(args)?,
             Target::Library(f) => f(matches.ok_or("missing arguments")?)?,

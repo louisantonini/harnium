@@ -3,6 +3,8 @@ use serde_json::{Map, Value, json};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+pub const REVISION: &str = env!("CLAUDE_SDK_REVISION");
+
 fn invoke(root: &str, action: &str, request: &Value) -> Result<Value> {
     let root = Path::new(root).canonicalize()?;
     let result = Command::new("node")
@@ -17,6 +19,8 @@ fn invoke(root: &str, action: &str, request: &Value) -> Result<Value> {
         .arg(root)
         .arg(action)
         .arg(request.to_string())
+        .arg(REVISION)
+        .arg(env!("CLAUDE_SDK_SHA256"))
         .stdin(Stdio::null())
         .output()?;
     if !result.status.success() {

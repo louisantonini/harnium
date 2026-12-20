@@ -24,17 +24,15 @@ fn report(version: &str) -> Value {
             "agy-hook-input" => "hook_input",
             _ => "global",
         };
-        let available = match (op.command(), version, route.id) {
-            (Some("bindings"), _, _) => Some(true),
-            (_, v, _) if v != TARGET => Some(false),
-            (_, _, "hooks-json" | "agy-files" | "agy-hook-input") => None,
-            (_, _, "terminal-process") => Some(cfg!(target_os = "macos")),
-            (Some("cli usage" | "cli conversations list"), _, _) | (_, _, "acp") => None,
+        let available = match (op.command(), route.id) {
+            (_, "hooks-json" | "agy-files" | "agy-hook-input") => None,
+            (_, "terminal-process") => Some(cfg!(target_os = "macos")),
+            (Some("cli usage" | "cli conversations list"), _) | (_, "acp") => None,
             _ => Some(true),
         };
         let reason = match available {
             None => Some("requires runtime access"),
-            Some(false) => Some("unsupported revision"),
+            Some(false) => Some("unsupported platform"),
             _ => None,
         };
         discovery::Access {

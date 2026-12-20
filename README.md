@@ -40,6 +40,10 @@ Keep [software tests](tests) separate from harness conformance.
 
 ## Compatibility
 
-Maintain one rolling target revision per harness.
-`harnctl <HARNESS> bindings` reports implemented bindings, compatibility and availability. Report unknown availability when prerequisites cannot be established.
-Keep inventory and conformance independent of the runtime executable.
+Maintain one rolling CLI target per harness in its inventory `target.json`. Pin independent packages there too. Build the executable and run conformance against the same pins.
+
+Each interface declares one revision check for all its commands and parameters.
+`harnctl <HARNESS> bindings` reports the check under `compatibility`. Both `cli` and `package` require the specified revision. With `none`, the interface skips the revision check.
+`version_match` compares the installed CLI with its target. An unchecked interface can remain available on an untested revision.
+Report unknown availability when runtime prerequisites cannot be established.
+Keep inventory and conformance tools out of the runtime executable.

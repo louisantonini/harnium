@@ -2,18 +2,19 @@ mod bindings;
 mod discovery;
 mod interfaces;
 
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use interfaces::native::capture as native;
 
 pub const NAME: &str = "codex";
-pub const TARGET: &str = "0.179.0";
-pub const HELP: &str = "Target revision: Codex CLI 0.179.0.\nUse cli launch for an interactive session or cli exec for a non-interactive request. Use process instance list to find local processes. Live control requires an explicit App Server socket. See bindings for interface requirements and availability.";
+pub const TARGET: &str = env!("CODEX_REVISION");
+pub const HELP: &str = "Use cli launch for an interactive session or cli exec for a non-interactive request. Use process instance list to find local processes. Live control requires an explicit App Server socket. See bindings for interface requirements and availability.";
 
-use crate::core::Interface;
+use crate::core::{Interface, Revision};
 pub const INTERFACES: &[Interface] = &[
-    Interface::new("adapter", &[&[discovery::DISCOVERY]]),
+    Interface::new("adapter", Revision::Unchecked, &[&[discovery::DISCOVERY]]),
     Interface::new(
         "cli",
+        Revision::Unchecked,
         &[
             &[bindings::launch::LAUNCH],
             bindings::launch::CONTROLS,
@@ -23,6 +24,7 @@ pub const INTERFACES: &[Interface] = &[
     ),
     Interface::new(
         "app-server",
+        Revision::ExactCli(TARGET),
         &[
             bindings::account::BINDINGS,
             bindings::models::BINDINGS,
@@ -48,7 +50,11 @@ pub const INTERFACES: &[Interface] = &[
             bindings::subagents::BINDINGS,
         ],
     ),
-    Interface::new("process", &[bindings::instances::BINDINGS]),
+    Interface::new(
+        "process",
+        Revision::ExactCli(TARGET),
+        &[bindings::instances::BINDINGS],
+    ),
 ];
 
 pub fn parse_version(raw: &str) -> Result<String> {
@@ -68,49 +74,6 @@ pub fn installed() -> Result<String> {
     parse_version(&native(&["--version"])?)
 }
 
-pub fn require_target_version(installed: &str) -> Result<()> {
-    if installed == TARGET {
-        Ok(())
-    } else {
-        Err(format!("unsupported Codex revision {installed} (expected {TARGET})").into())
-    }
-}
-
-#[derive(Default)]
-struct Access<'a> {
-    installed: Option<&'a str>,
-    socket: Option<bool>,
-}
-
-impl Access<'_> {
-    fn eligible(&self, route: &Implementation) -> (Option<bool>, Option<&'static str>) {
-        match route.target {
-            Target::Global(_) => (Some(true), None),
-            Target::Library(_) => match self.installed {
-                Some(v) if v == TARGET => (Some(true), None),
-                Some(_) => (Some(false), Some("unsupported Codex revision")),
-                None => (None, Some("installed Codex revision unknown")),
-            },
-            Target::Socket(_) => match (self.installed, self.socket) {
-                (Some(v), _) if v != TARGET => (Some(false), Some("unsupported Codex revision")),
-                (_, Some(true)) => (Some(true), None),
-                (_, Some(false)) => (Some(false), Some("unavailable daemon socket")),
-                _ => (
-                    None,
-                    Some("requires an explicit local daemon --socket PATH"),
-                ),
-            },
-            Target::Session { .. } => {
-                if self.installed.is_some_and(|v| v != TARGET) {
-                    (Some(false), Some("unsupported Codex revision"))
-                } else {
-                    (None, Some("requires an implemented Codex runtime target"))
-                }
-            }
-        }
-    }
-}
-
 pub fn execute(
     interface: &Interface,
     op: &Binding,
@@ -118,12 +81,14 @@ pub fn execute(
     trace: Option<Box<dyn std::io::Write>>,
     matches: Option<&clap::ArgMatches>,
 ) -> Result<Output> {
+    if !matches!(op.implementation.target, Target::Socket(_)) {
+        interface
+            .revision
+            .check_cli(installed, "unsupported Codex revision")?;
+    }
     let outcome = match op.implementation.target {
         Target::Global(handle) => handle(args),
-        Target::Library(handle) => {
-            require_target_version(&installed()?)?;
-            handle(matches.ok_or("missing library options")?)
-        }
+        Target::Library(handle) => handle(matches.ok_or("missing library options")?),
         Target::Socket(selector) => {
             let parsed = matches.ok_or("missing daemon options")?;
             if bindings::turn::handles(selector) {
@@ -163,7 +128,9 @@ pub fn execute(
                     .get_one::<String>("socket")
                     .ok_or("expected --socket PATH")?,
             };
-            require_target_version(&installed()?)?;
+            interface
+                .revision
+                .check_cli(installed, "unsupported Codex revision")?;
             let mut config = interfaces::daemon::Config::default();
             if bindings::events::handles(selector)
                 || bindings::token_usage::handles(selector)

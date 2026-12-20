@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use std::fmt;
 
 /// Target Antigravity CLI revision observed in the ACP probe.
-pub const TARGET_ANTIGRAVITY_REVISION: &str = "1.5.31";
+pub const TARGET_ANTIGRAVITY_REVISION: &str = env!("ANTIGRAVITY_REVISION");
 
 /// ACP protocol version observed during `initialize`.
 pub const ACP_PROTOCOL_VERSION: u64 = 1;
