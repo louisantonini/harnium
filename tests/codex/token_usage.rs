@@ -401,7 +401,12 @@ fn codex_session_token_usage_distinguishes_absent_zero_null_and_preserves_extra_
         handle_loaded_read_and_resume(&mut ws, "thr-fid");
         write_json(
             &mut ws,
-            &json!({ "method": "thread/tokenUsage/updated", "params": p1 }),
+            &json!({
+                "method": "thread/tokenUsage/updated",
+                "params": p1,
+                "emittedAtMs": 1797805843406i64,
+                "extraEnvelopeField": "envelope-kept"
+            }),
         );
         write_json(
             &mut ws,
@@ -454,6 +459,12 @@ fn codex_session_token_usage_distinguishes_absent_zero_null_and_preserves_extra_
     assert!(updates[0]["params"]["tokenUsage"].get("modelContextWindow").is_none());
     assert!(updates[0]["params"]["tokenUsage"]["last"].get("cacheWriteInputTokens").is_none());
     assert_eq!(updates[0]["params"]["extraNotificationField"], "kept");
+    assert_eq!(updates[0]["emitted_at_ms"], 1_797_805_843_406i64);
+    assert_eq!(updates[0]["notification"]["emittedAtMs"], 1_797_805_843_406i64);
+    assert_eq!(updates[0]["notification"]["extraEnvelopeField"], "envelope-kept");
+    assert_eq!(updates[0]["notification"]["params"], params_absent_ctx);
+    assert!(updates[1]["emitted_at_ms"].is_null());
+    assert!(updates[1]["notification"].get("emittedAtMs").is_none());
     assert_eq!(updates[0]["params"]["tokenUsage"]["extraUsageField"], true);
     assert_eq!(updates[0]["params"]["tokenUsage"]["total"]["extraTotal"], 1);
 

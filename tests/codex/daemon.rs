@@ -110,7 +110,9 @@ fn connect_handshake_notifications_and_loaded_list() {
             &mut ws,
             &json!({
                 "method": "remoteControl/status/changed",
-                "params": { "status": "disabled" }
+                "params": { "status": "disabled" },
+                "emittedAtMs": 1797805843400i64,
+                "extraEnvelopeKey": "kept"
             }),
         );
         write_json(
@@ -151,6 +153,8 @@ fn connect_handshake_notifications_and_loaded_list() {
     let notifications = client.drain_notifications();
     assert_eq!(notifications.len(), 1);
     assert_eq!(notifications[0].method, "remoteControl/status/changed");
+    assert_eq!(notifications[0].emitted_at_ms(), Some(1_797_805_843_400));
+    assert_eq!(notifications[0].extra.get("extraEnvelopeKey"), Some(&json!("kept")));
 
     let second = client.thread_loaded_list(Some("thr-a"), Some(1)).unwrap();
     assert_eq!(second.data, vec!["thr-b"]);

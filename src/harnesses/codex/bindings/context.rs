@@ -123,7 +123,9 @@ pub const BINDINGS: &[Binding] = &[
         response: Response::Json(Shape::Object(&[
             ("daemon", DAEMON_SHAPE),
             ("event", Shape::String),
+            ("emitted_at_ms", Shape::Nullable(&Shape::Integer)),
             ("params", Shape::Any),
+            ("notification", Shape::Any),
         ])),
     }),
 ];
@@ -217,6 +219,8 @@ pub fn execute(client: &mut DaemonClient, selector: &str, request: Request) -> R
                     .ok_or("timed out waiting for skills/changed")?;
                 if event.method == CHANGED {
                     result["event"] = json!(CHANGED);
+                    result["emitted_at_ms"] = json!(event.emitted_at_ms());
+                    result["notification"] = event.to_json();
                     result["params"] = event.params.unwrap_or(Value::Null);
                     break;
                 }
@@ -333,6 +337,15 @@ mod tests {
         });
         let read_binding = BINDINGS.iter().find(|b| b.name == "protocol.plugin.skill.read").unwrap();
         assert!(matches!(read_binding.contract.unwrap().response, Response::Json(s) if s.accepts(&client_shape)));
+        let skills_changed = BINDINGS.iter().find(|b| b.name == "protocol.skills.changed").unwrap();
+        let changed_shape = json!({
+            "daemon": client_shape["daemon"],
+            "event": "skills/changed",
+            "emitted_at_ms": 1_797_805_843_406i64,
+            "params": {},
+            "notification": { "method": "skills/changed", "params": {}, "emittedAtMs": 1_797_805_843_406i64 }
+        });
+        assert!(matches!(skills_changed.contract.unwrap().response, Response::Json(s) if s.accepts(&changed_shape)));
         client_shape["contents"] = json!("skill body");
         assert!(matches!(read_binding.contract.unwrap().response, Response::Json(s) if s.accepts(&client_shape)));
     }

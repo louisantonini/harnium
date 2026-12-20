@@ -244,6 +244,8 @@ fn subagents_activity_observes_lifecycle_and_drops_non_activity_items() {
             &mut ws,
             &json!({
                 "method": "item/started",
+                "emittedAtMs": 1797805843500i64,
+                "extraActivityEnvelope": "kept",
                 "params": {
                     "threadId": "thr-parent",
                     "turnId": "turn-1",
@@ -405,6 +407,9 @@ fn subagents_activity_observes_lifecycle_and_drops_non_activity_items() {
     assert_eq!(activities[0]["model"], "gpt-5.4");
     assert_eq!(activities[0]["reasoning_effort"], "medium");
     assert_eq!(activities[0]["started_at_ms"], 1001);
+    assert_eq!(activities[0]["emitted_at_ms"], 1_797_805_843_500i64);
+    assert_eq!(activities[0]["notification"]["emittedAtMs"], 1_797_805_843_500i64);
+    assert_eq!(activities[0]["notification"]["extraActivityEnvelope"], "kept");
     assert_eq!(activities[1]["phase"], "completed");
     assert_eq!(activities[1]["completed_at_ms"], 1005);
     assert_eq!(activities[2]["kind"], "interacted");

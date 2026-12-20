@@ -515,6 +515,12 @@ trust_level = "trusted"
                 assert u["last"]["total_tokens"] == p_tu["last"]["totalTokens"], u
                 assert u["last"]["cache_write_input_tokens"] == p_tu["last"].get("cacheWriteInputTokens"), u
                 assert u["model_context_window"] == p_tu.get("modelContextWindow"), u
+                assert isinstance(u["emitted_at_ms"], int) and u["emitted_at_ms"] > 0, u
+                assert u["notification"] == {
+                    "method": "thread/tokenUsage/updated",
+                    "params": u["params"],
+                    "emittedAtMs": u["emitted_at_ms"],
+                }, u
             idle_res = run_cli(
                 [
                     "codex",

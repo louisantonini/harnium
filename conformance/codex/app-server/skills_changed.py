@@ -21,7 +21,12 @@ with isolated_daemon() as daemon:
     writer = threading.Thread(target=edit)
     writer.start()
     try:
-        assert daemon.cli("skills changed", "--timeout", "8")["event"] == "skills/changed"
+        res = daemon.cli("skills changed", "--timeout", "8")
+        assert res["event"] == "skills/changed", res
+        assert isinstance(res["emitted_at_ms"], int) and res["emitted_at_ms"] > 0, res
+        assert res["notification"]["method"] == "skills/changed", res
+        assert res["notification"]["emittedAtMs"] == res["emitted_at_ms"], res
+        assert res["notification"].get("params") == res["params"], res
     finally:
         stop.set()
         writer.join()

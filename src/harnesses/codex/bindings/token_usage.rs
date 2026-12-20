@@ -40,7 +40,9 @@ const UPDATE_SHAPE: Shape = Shape::Object(&[
     ("total", BREAKDOWN_SHAPE),
     ("last", BREAKDOWN_SHAPE),
     ("model_context_window", NULLABLE_INTEGER),
+    ("emitted_at_ms", NULLABLE_INTEGER),
     ("params", Shape::Any),
+    ("notification", Shape::Any),
 ]);
 
 const NULLABLE_UPDATE_SHAPE: Shape = Shape::Nullable(&UPDATE_SHAPE);
@@ -127,7 +129,9 @@ pub struct TokenUsageUpdate {
     pub total: TokenUsageBreakdown,
     pub last: TokenUsageBreakdown,
     pub model_context_window: Option<i64>,
+    pub emitted_at_ms: Option<i64>,
     pub params: Value,
+    pub notification: Value,
 }
 
 impl TokenUsageUpdate {
@@ -140,7 +144,9 @@ impl TokenUsageUpdate {
             "total": self.total.to_json(),
             "last": self.last.to_json(),
             "model_context_window": self.model_context_window,
+            "emitted_at_ms": self.emitted_at_ms,
             "params": self.params,
+            "notification": self.notification,
         })
     }
 }
@@ -330,7 +336,9 @@ fn parse_token_usage_event(
         total,
         last,
         model_context_window,
+        emitted_at_ms: event.emitted_at_ms,
         params: event.params.clone(),
+        notification: event.notification.clone(),
     })
 }
 
@@ -363,6 +371,7 @@ mod tests {
             item_type: None,
             status: None,
             delta: None,
+            emitted_at_ms: Some(1_797_805_843_406),
             params: json!({
                 "threadId": "thr-1",
                 "turnId": "turn-7",
@@ -383,6 +392,14 @@ mod tests {
                         "reasoningOutputTokens": 4
                     },
                     "modelContextWindow": 200000
+                }
+            }),
+            notification: json!({
+                "method": "thread/tokenUsage/updated",
+                "emittedAtMs": 1_797_805_843_406i64,
+                "params": {
+                    "threadId": "thr-1",
+                    "turnId": "turn-7"
                 }
             }),
         };

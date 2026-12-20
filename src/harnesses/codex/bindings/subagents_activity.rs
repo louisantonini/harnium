@@ -36,7 +36,9 @@ const ACTIVITY_SHAPE: Shape = Shape::Object(&[
     ("reasoning_effort", NULLABLE_STRING),
     ("started_at_ms", NULLABLE_INTEGER),
     ("completed_at_ms", NULLABLE_INTEGER),
+    ("emitted_at_ms", NULLABLE_INTEGER),
     ("params", Shape::Any),
+    ("notification", Shape::Any),
 ]);
 
 const ACTIVITIES_ARRAY_SHAPE: Shape = Shape::Array(&ACTIVITY_SHAPE);
@@ -135,7 +137,9 @@ pub struct ObservedSubAgentActivity {
     pub reasoning_effort: Option<String>,
     pub started_at_ms: Option<i64>,
     pub completed_at_ms: Option<i64>,
+    pub emitted_at_ms: Option<i64>,
     pub params: Value,
+    pub notification: Value,
 }
 
 impl ObservedSubAgentActivity {
@@ -154,7 +158,9 @@ impl ObservedSubAgentActivity {
             "reasoning_effort": self.reasoning_effort,
             "started_at_ms": self.started_at_ms,
             "completed_at_ms": self.completed_at_ms,
+            "emitted_at_ms": self.emitted_at_ms,
             "params": self.params,
+            "notification": self.notification,
         })
     }
 }
@@ -355,7 +361,9 @@ fn extract_subagent_activity(
         reasoning_effort,
         started_at_ms,
         completed_at_ms,
+        emitted_at_ms: event.emitted_at_ms,
         params: event.params.clone(),
+        notification: event.notification.clone(),
     })
 }
 
@@ -470,6 +478,7 @@ mod tests {
             item_type: Some("subAgentActivity".into()),
             status: None,
             delta: None,
+            emitted_at_ms: Some(1_700_000_000_125),
             params: json!({
                 "threadId": "thr-parent",
                 "turnId": "turn-1",
@@ -485,6 +494,10 @@ mod tests {
                     "startedAtMs": 1700000000100i64,
                     "completedAtMs": 1700000000123i64
                 }
+            }),
+            notification: json!({
+                "method": "item/completed",
+                "emittedAtMs": 1_700_000_000_125i64
             }),
         };
         let extracted = extract_subagent_activity(1, &activity_event).expect("activity extracted");
@@ -508,6 +521,7 @@ mod tests {
             item_type: Some("collabAgentToolCall".into()),
             status: None,
             delta: None,
+            emitted_at_ms: None,
             params: json!({
                 "threadId": "thr-parent",
                 "turnId": "turn-1",
@@ -522,6 +536,7 @@ mod tests {
                     "agentsStates": {}
                 }
             }),
+            notification: json!({ "method": "item/completed" }),
         };
         assert!(extract_subagent_activity(2, &collab_event).is_none());
 
@@ -535,10 +550,12 @@ mod tests {
             item_type: None,
             status: Some("completed".into()),
             delta: None,
+            emitted_at_ms: None,
             params: json!({
                 "threadId": "thr-parent",
                 "turn": { "id": "turn-1", "status": "completed", "items": [], "error": null }
             }),
+            notification: json!({ "method": "turn/completed" }),
         };
         assert!(extract_subagent_activity(3, &turn_done).is_none());
     }

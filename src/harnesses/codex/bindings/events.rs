@@ -45,7 +45,9 @@ pub const MAX_STREAM_TIMEOUT_MS: u64 = 86_400_000;
 const STREAM_POLL_SLICE: Duration = Duration::from_millis(250);
 
 const STRING_SHAPE: Shape = Shape::String;
+const INTEGER_SHAPE: Shape = Shape::Integer;
 const NULLABLE_STRING: Shape = Shape::Nullable(&STRING_SHAPE);
+const NULLABLE_INTEGER: Shape = Shape::Nullable(&INTEGER_SHAPE);
 const ACTIVE_FLAGS_SHAPE: Shape = Shape::Array(&STRING_SHAPE);
 
 pub(crate) const INITIAL_STATUS_SHAPE: Shape = Shape::Object(&[
@@ -71,7 +73,9 @@ const EVENT_SHAPE: Shape = Shape::Object(&[
     ("item_type", NULLABLE_STRING),
     ("status", NULLABLE_STRING),
     ("delta", NULLABLE_STRING),
+    ("emitted_at_ms", NULLABLE_INTEGER),
     ("params", Shape::Any),
+    ("notification", Shape::Any),
 ]);
 
 const EVENTS_ARRAY_SHAPE: Shape = Shape::Array(&EVENT_SHAPE);
@@ -342,7 +346,9 @@ pub struct ObservedEvent {
     pub item_type: Option<String>,
     pub status: Option<String>,
     pub delta: Option<String>,
+    pub emitted_at_ms: Option<i64>,
     pub params: Value,
+    pub notification: Value,
 }
 
 impl ObservedEvent {
@@ -357,7 +363,9 @@ impl ObservedEvent {
             "item_type": self.item_type,
             "status": self.status,
             "delta": self.delta,
+            "emitted_at_ms": self.emitted_at_ms,
             "params": self.params,
+            "notification": self.notification,
         })
     }
 }
@@ -1527,7 +1535,9 @@ fn normalize_notification(
         item_type,
         status,
         delta,
+        emitted_at_ms: notification.emitted_at_ms(),
         params,
+        notification: notification.to_json(),
     }
 }
 
@@ -1647,6 +1657,7 @@ mod tests {
                 "threadId": "thr-1",
                 "turn": { "id": "turn-1", "status": "inProgress", "items": [], "error": null }
             })),
+            extra: Default::default(),
         };
         let ev1 = normalize_notification(1, &started, "thr-1");
         assert_eq!(ev1.kind, "turn_started");
@@ -1661,6 +1672,7 @@ mod tests {
                 "itemId": "item-1",
                 "delta": "hello"
             })),
+            extra: Default::default(),
         };
         let ev2 = normalize_notification(2, &delta, "thr-1");
         assert_eq!(ev2.kind, "agent_message_delta");
@@ -1676,6 +1688,7 @@ mod tests {
                 "startedAtMs": 123,
                 "item": { "id": "item-1", "type": "agentMessage", "text": "" }
             })),
+            extra: Default::default(),
         };
         let ev3 = normalize_notification(3, &item, "thr-1");
         assert_eq!(ev3.kind, "item_started");
@@ -1688,6 +1701,7 @@ mod tests {
                 "threadId": "thr-1",
                 "status": { "type": "active", "activeFlags": [] }
             })),
+            extra: Default::default(),
         };
         let ev4 = normalize_notification(4, &status, "thr-1");
         assert_eq!(ev4.kind, "thread_status_changed");
@@ -1702,6 +1716,7 @@ mod tests {
                 "willRetry": false,
                 "error": { "message": "upstream failure" }
             })),
+            extra: Default::default(),
         };
         let ev5 = normalize_notification(5, &err_notif, "thr-1");
         assert_eq!(ev5.kind, "error");
@@ -1822,6 +1837,7 @@ mod tests {
                     "threadId": "thr-1",
                     "turn": { "id": "turn-1", "status": status }
                 })),
+                extra: Default::default(),
             };
             assert_eq!(
                 validate_turn_completed_event(&notif, "thr-1", "turn-1").unwrap(),
@@ -1840,6 +1856,7 @@ mod tests {
             let notif = Notification {
                 method: "turn/completed".into(),
                 params: Some(bad_params),
+                extra: Default::default(),
             };
             assert!(validate_turn_completed_event(&notif, "thr-1", "turn-1").is_err());
         }

@@ -227,6 +227,24 @@ impl fmt::Display for RpcError {
 pub struct Notification {
     pub method: String,
     pub params: Option<Value>,
+    pub extra: Map<String, Value>,
+}
+
+impl Notification {
+    /// Return the server-emitted timestamp (`emittedAtMs`) when present on the notification envelope.
+    pub fn emitted_at_ms(&self) -> Option<i64> {
+        self.extra.get("emittedAtMs").and_then(Value::as_i64)
+    }
+
+    /// Reconstruct the JSON-RPC notification object preserving `method`, `params`, and extra fields.
+    pub fn to_json(&self) -> Value {
+        let mut obj = self.extra.clone();
+        obj.insert("method".to_string(), Value::String(self.method.clone()));
+        if let Some(params) = &self.params {
+            obj.insert("params".to_string(), params.clone());
+        }
+        Value::Object(obj)
+    }
 }
 
 /// Server-initiated JSON-RPC request observed when opt-in buffering is enabled.
@@ -1133,9 +1151,8 @@ fn parse_incoming(line: &str) -> Result<IncomingMessage, Error> {
             ));
         };
         let params = map.remove("params");
-        if let Some(id_val) = map.remove("id")
-            && !id_val.is_null()
-        {
+        if map.get("id").is_some_and(|v| !v.is_null()) {
+            let id_val = map.remove("id").expect("checked id exists");
             let id = RequestId::from_json(&id_val).ok_or_else(|| {
                 Error::InvalidMessage("server request `id` must be an integer or string".into())
             })?;
@@ -1144,6 +1161,7 @@ fn parse_incoming(line: &str) -> Result<IncomingMessage, Error> {
         return Ok(IncomingMessage::Notification(Notification {
             method,
             params,
+            extra: map,
         }));
     }
 
@@ -1219,5 +1237,28 @@ mod tests {
         assert!(validate_socket_path("unix:///tmp/daemon.sock").is_err());
         assert!(validate_socket_path("ws://127.0.0.1:8080").is_err());
         assert!(validate_socket_path("bad\0path").is_err());
+    }
+
+    #[test]
+    fn parse_incoming_preserves_notification_envelope_fields() {
+        let msg = parse_incoming(
+            r#"{"method":"thread/tokenUsage/updated","params":{"threadId":"t1"},"emittedAtMs":1797805843406,"customField":"kept"}"#,
+        )
+        .unwrap();
+        let IncomingMessage::Notification(notif) = msg else {
+            panic!("expected notification");
+        };
+        assert_eq!(notif.method, "thread/tokenUsage/updated");
+        assert_eq!(notif.emitted_at_ms(), Some(1_797_805_843_406));
+        assert_eq!(notif.extra.get("customField"), Some(&json!("kept")));
+        assert_eq!(
+            notif.to_json(),
+            json!({
+                "method": "thread/tokenUsage/updated",
+                "params": { "threadId": "t1" },
+                "emittedAtMs": 1_797_805_843_406i64,
+                "customField": "kept",
+            })
+        );
     }
 }

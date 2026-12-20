@@ -600,9 +600,15 @@ trust_level = "trusted"
                 assert act["turn_id"] == turn_id, act
                 assert act["method"] in ("item/started", "item/completed"), act
                 assert act["phase"] in ("started", "completed"), act
-                assert isinstance(act["agent_thread_id"], str) and len(act["agent_thread_id"]) > 0, act
+                assert act["agent_thread_id"] and isinstance(act["agent_thread_id"], str), act
                 assert "worker_a" in act["agent_path"], act
                 assert act["params"]["item"]["type"] == "subAgentActivity", act
+                assert isinstance(act["emitted_at_ms"], int) and act["emitted_at_ms"] > 0, act
+                assert act["notification"] == {
+                    "method": act["method"],
+                    "params": act["params"],
+                    "emittedAtMs": act["emitted_at_ms"],
+                }, act
 
             # 5. Bounded timeout on idle loaded thread returns cleanly with unsubscribed=True.
             driver.wait_for_turn_event("turn/completed", thread_id, turn_id, timeout=10.0)
