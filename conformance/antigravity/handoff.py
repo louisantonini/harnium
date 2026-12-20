@@ -29,9 +29,9 @@ def acp(cli, env, home):
 
 
 @contextmanager
-def terminal(cli, env, home):
+def terminal(cli, env, home, *args):
     master, slave = pty.openpty()
-    proc = subprocess.Popen([*cli, "cli", "launch"], env=env, cwd=home, stdin=slave, stdout=slave,
+    proc = subprocess.Popen([*cli, "cli", "launch", *args], env=env, cwd=home, stdin=slave, stdout=slave,
                             stderr=slave, start_new_session=True)
     os.close(slave)
     try:

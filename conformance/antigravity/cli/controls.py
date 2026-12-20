@@ -1,0 +1,29 @@
+"""Verify the arguments received by the native interactive process at handoff."""
+
+MEMBERS = ["launch.model", "launch.mode", "launch.effort", "launch.sandbox", "session.resume"]
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import uuid
+
+from handoff import terminal
+
+cli = [sys.argv[1], "antigravity", f"--trace={sys.argv[2]}"]
+with tempfile.TemporaryDirectory() as work:
+    home = Path(work).resolve()
+    env = dict(PATH=os.environ["PATH"], HOME=str(home), XDG_CONFIG_HOME=str(home),
+               XDG_CACHE_HOME=str(home), BROWSER="/usr/bin/false", TERM="xterm-256color")
+    session = str(uuid.uuid4())
+    args = ["--model", "gemini-4-hydrogen", "--resume", session, "--mode", "plan", "--effort", "low", "--sandbox"]
+    with terminal(cli, env, home, *args) as proc:
+        command = subprocess.check_output(["ps", "-ww", "-p", str(proc.pid), "-o", "command="],
+                                          text=True, timeout=5).strip()
+        assert command.split()[1:] == ["--model=gemini-4-hydrogen", f"--resume={session}",
+                                       "--mode=plan", "--effort=low", "--sandbox"], command
+    for conflict in ["--model=other", "--conversation=other", "--mode=auto", "--effort=high", "--no-sandbox"]:
+        result = subprocess.run([*cli, "cli", "launch", *args, "--", conflict],
+                                env=env, cwd=home, stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+        assert result.returncode and not result.stdout and b"typed launch controls" in result.stderr, result.stderr

@@ -1,6 +1,6 @@
 """Opt-in authenticated AGY checks. Creates conversations and uses model quota."""
 
-MEMBERS = ['acp.session.fork', 'acp.session.list', 'acp.session.load', 'acp.session.mode', 'acp.session.model', 'acp.session.new', 'acp.session.resume', 'acp.session.thought-level', 'acp.system-prompt.append', 'acp.turn.prompt', 'acp.turn.model', 'acp.session.mode.config-option', 'acp.turn.text', 'acp.usage']
+MEMBERS = ['acp.session.fork', 'acp.session.list', 'acp.session.load', 'acp.session.mode', 'acp.session.model', 'acp.session.set-model', 'acp.session.new', 'acp.session.resume', 'acp.session.thought-level', 'acp.system-prompt.append', 'acp.turn.prompt', 'acp.turn.model', 'acp.session.mode.config-option', 'acp.turn.text', 'acp.usage']
 REQUIRES = ["account"]
 
 import json
@@ -62,6 +62,12 @@ with tempfile.TemporaryDirectory() as work:
     selected = run("acp", "session", "model", *target, "--model", family)
     assert selected["method"] == "session/set_config_option"
     assert selected["verified"] and selected["model"] == family and selected["session_id"] == sid
+    model_id = "gemini-4-hydrogen-low"
+    run("acp", "session", "set-model", *target, "--expect", "wrong", "--model", model_id, expected=False)
+    direct = run("acp", "session", "set-model", *target, "--model", model_id)
+    assert direct["method"] == "session/set_model"
+    assert direct["verified"] and direct["model"] == model_id and direct["session_id"] == sid
+    assert direct["readback"] in ("session/resume", "session/load")
     for option in ("--model", "--mode", "--effort"):
         run("acp", "turn", "start", *target, "--text", "never submit", option, "unavailable", expected=False)
     continued = run("acp", "turn", "start", *target, "--model", family, "--effort", "low", "--mode", "plan", "--text", "Reply exactly HARNCTL_RESUMED. No tools.")
