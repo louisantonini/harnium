@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import secrets
 import select
 import struct
 import subprocess
@@ -30,7 +31,7 @@ class CompactMessages(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         requests.append(body)
-        reply = f"local-compact-reply-{len(requests)}"
+        reply = f"local-compact-reply-{secrets.token_hex(8)}"
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -233,6 +234,16 @@ if event["hook_event_name"] == "PreCompact":
     assert start_compact["session_id"] == sid and start_compact["source"] == "compact", start_compact
     assert post_compact["session_id"] == sid and post_compact["trigger"] == "manual", post_compact
     assert isinstance(post_compact.get("compact_summary"), str) and post_compact["compact_summary"], post_compact
+
+    requests.clear()
+    resumed = subprocess.run(
+        ["claude", "--resume", sid, "-p", "--output-format", "json", "after-compact-cedar"],
+        env=env, cwd=home, timeout=30, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    assert resumed.returncode == 0, resumed.stderr
+    assert json.loads(resumed.stdout)["session_id"] == sid
+    inputs = [json.dumps(r["messages"]) for r in requests]
+    continuation, = [text for text in inputs if "after-compact-cedar" in text]
+    assert post_compact["compact_summary"] in continuation, (post_compact["compact_summary"], continuation[-500:])
 
     print("PreCompact verified: manual /compact veto blocked compaction and allow completed with SessionStart(compact) and PostCompact.")
 

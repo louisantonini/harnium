@@ -1,6 +1,6 @@
 """Disposable Claude macOS PTY integration test for subagents.details inspection."""
 
-MEMBERS = ['subagents.details']
+MEMBERS = ['subagents.details', 'turn.active']
 
 import errno
 import fcntl
@@ -52,11 +52,22 @@ class AgentDetailsMessages(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
 
-        if is_trigger:
+        resume = "continuation-probe" in messages_json and "toolu_send" not in messages_json
+        if resume:
+            self.server.resume_context = messages_json
+        if "resumedAgentId" in messages_json:
+            for message in body["messages"]:
+                for part in message.get("content", []):
+                    if isinstance(part, dict) and part.get("tool_use_id") == "toolu_send":
+                        self.server.resume_receipt = json.loads(part["content"][0]["text"])
+        if SECRET_TRANSCRIPT in messages_json and "toolu_send" in messages_json:
+            self.server.completed_context = messages_json
+
+        if is_trigger or resume:
             self._event(
                 "message_start",
                 message=dict(
-                    id="msg_details_trigger",
+                    id="msg_details_resume" if resume else "msg_details_trigger",
                     type="message",
                     role="assistant",
                     model=body["model"],
@@ -67,7 +78,8 @@ class AgentDetailsMessages(BaseHTTPRequestHandler):
             self._event(
                 "content_block_start",
                 index=0,
-                content_block=dict(type="tool_use", id="toolu_details_1", name="Agent", input={}),
+                content_block=dict(type="tool_use", id="toolu_send" if resume else "toolu_details_1",
+                                   name="SendMessage" if resume else "Agent", input={}),
             )
             payload = json.dumps(
                 dict(
@@ -77,6 +89,8 @@ class AgentDetailsMessages(BaseHTTPRequestHandler):
                     run_in_background=True,
                 )
             )
+            if resume:
+                payload = json.dumps(dict(to=self.server.child_id, message="finish-probe", summary="finish"))
             self._event(
                 "content_block_delta",
                 index=0,
@@ -92,8 +106,10 @@ class AgentDetailsMessages(BaseHTTPRequestHandler):
             return
 
         if is_subagent_call:
-            subagent_entered.set()
-            subagent_release.wait(timeout=15)
+            if not subagent_entered.is_set():
+                subagent_entered.set()
+                if not subagent_release.wait(timeout=45) or self.server.child_id:
+                    return
             self._event(
                 "message_start",
                 message=dict(
@@ -144,7 +160,9 @@ class AgentDetailsMessages(BaseHTTPRequestHandler):
             turn_done.set()
 
 
-def run_test(home: Path, port: int) -> None:
+def run_test(home: Path, server, interrupt_child: bool) -> None:
+    port = server.server_port
+    server.child_id = None
     os.chmod(home, 0o700)
     config = home / ".claude"
     config.mkdir()
@@ -341,6 +359,44 @@ def run_test(home: Path, port: int) -> None:
         by_completed = read_details("--status", "completed")
         assert by_completed["total"] == 1 and by_completed["matched"] == 0 and by_completed["agents"] == []
 
+        # Parent turn completion and session idleness differ while a background child runs.
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            drain()
+            if turn_done.is_set():
+                turn = invoke("runtime", "inspect", "turn.active", "--socket", str(sock))
+                assert turn.returncode == 0, turn.stderr
+                result = json.loads(turn.stdout)["result"]
+                if not result["active"] and result["last_turn_end"] == "completed":
+                    break
+        else:
+            raise AssertionError("parent turn did not finish")
+        registry = invoke("registry", "session", "discover", "--project", str(home))
+        assert registry.returncode == 0, registry.stderr
+        row, = json.loads(registry.stdout)["result"]["sessions"]
+        assert row["pid"] == proc.pid and row["status"] == "busy", row
+        assert read_details("--id", stable_id)["running"] == 1
+
+        if interrupt_child:
+            server.child_id = stable_id
+            proc.terminate()
+            deadline = time.monotonic() + 8
+            while proc.poll() is None and time.monotonic() < deadline:
+                drain()
+            assert proc.returncode == 143
+            subagent_release.set()
+            sid = row["session_id"]
+            resumed = invoke("cli", "launch", "--resume", sid, "--", "-p", "--output-format", "json",
+                             "--allowedTools", "SendMessage", "Agent", "--", "continuation-probe", timeout=20)
+            assert resumed.returncode == 0, resumed.stderr
+            assert json.loads(resumed.stdout)["session_id"] == sid
+            assert stable_id in server.resume_context and "process exited" in server.resume_context
+            assert server.resume_receipt["resumedAgentId"] == stable_id
+            assert f"<task-id>{stable_id}</task-id>" in server.completed_context
+            assert "<status>completed</status>" in server.completed_context
+            print("Interrupted Claude child resumed under the same ID through parent SendMessage.")
+            return
+
         # 3. Release subagent and inspect completed lifecycle state (beyond counts!)
         subagent_release.set()
         completed_state = None
@@ -398,12 +454,16 @@ def run_test(home: Path, port: int) -> None:
     assert invoke("runtime", "inspect", "subagents.details", "--socket", str(sock)).returncode != 0
 
 
-with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-agents-") as tmp, ThreadingHTTPServer(
-    ("127.0.0.1", 0), AgentDetailsMessages
-) as server:
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        run_test(Path(tmp).resolve(), server.server_port)
-    finally:
-        subagent_release.set()
-        server.shutdown()
+for interrupt_child in (False, True):
+    subagent_entered.clear()
+    subagent_release.clear()
+    turn_done.clear()
+    with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-agents-") as tmp, ThreadingHTTPServer(
+        ("127.0.0.1", 0), AgentDetailsMessages
+    ) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            run_test(Path(tmp).resolve(), server, interrupt_child)
+        finally:
+            subagent_release.set()
+            server.shutdown()
