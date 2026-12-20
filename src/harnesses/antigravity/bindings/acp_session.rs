@@ -658,12 +658,17 @@ impl AcpResponse for SessionNewResponse {
         let obj = value.as_object().ok_or_else(|| {
             AcpSessionError::InvalidMessage("session/new result must be an object".into())
         })?;
+        let session_id = required_non_empty_string(obj, "sessionId", METHOD_SESSION_NEW)?;
+        let models = optional_models(obj)?;
+        let modes = optional_modes(obj)?;
+        let config_options = optional_config_options(obj)?;
+        let meta = optional_meta(obj, METHOD_SESSION_NEW)?;
         Ok(Self {
-            session_id: required_non_empty_string(obj, "sessionId", METHOD_SESSION_NEW)?,
-            models: optional_models(obj)?,
-            modes: optional_modes(obj)?,
-            config_options: optional_config_options(obj)?,
-            meta: optional_meta(obj, METHOD_SESSION_NEW)?,
+            session_id,
+            models,
+            modes,
+            config_options,
+            meta,
             raw: value,
         })
     }
@@ -1036,12 +1041,17 @@ impl AcpResponse for SessionResumeResponse {
         let obj = value.as_object().ok_or_else(|| {
             AcpSessionError::InvalidMessage("session/resume result must be an object".into())
         })?;
+        let session_id = optional_non_empty_string(obj, "sessionId", METHOD_SESSION_RESUME)?;
+        let models = optional_models(obj)?;
+        let modes = optional_modes(obj)?;
+        let config_options = optional_config_options(obj)?;
+        let meta = optional_meta(obj, METHOD_SESSION_RESUME)?;
         Ok(Self {
-            session_id: optional_non_empty_string(obj, "sessionId", METHOD_SESSION_RESUME)?,
-            models: optional_models(obj)?,
-            modes: optional_modes(obj)?,
-            config_options: optional_config_options(obj)?,
-            meta: optional_meta(obj, METHOD_SESSION_RESUME)?,
+            session_id,
+            models,
+            modes,
+            config_options,
+            meta,
             raw: value,
         })
     }
@@ -1691,4 +1701,64 @@ fn optional_config_options(
             "`configOptions` must be an array or null".into(),
         )),
     }
+}
+
+/// Insert lossless native session response fields (`model`, `mode`, `models`, `modes`,
+/// `config_options`, `meta`, and any additional top-level keys in `extra`) into `out`.
+pub(crate) fn insert_session_response_fields(
+    out: &mut Map<String, Value>,
+    raw: &Value,
+    models: Option<&SessionModelState>,
+    modes: Option<&SessionModeState>,
+) {
+    out.insert(
+        "model".into(),
+        models
+            .map(|v| Value::String(v.current_model_id.clone()))
+            .unwrap_or(Value::Null),
+    );
+    out.insert(
+        "mode".into(),
+        modes
+            .map(|v| Value::String(v.current_mode_id.clone()))
+            .unwrap_or(Value::Null),
+    );
+    out.insert(
+        "models".into(),
+        raw.get("models").cloned().unwrap_or(Value::Null),
+    );
+    out.insert(
+        "modes".into(),
+        raw.get("modes").cloned().unwrap_or(Value::Null),
+    );
+    out.insert(
+        "config_options".into(),
+        raw.get("configOptions").cloned().unwrap_or(Value::Null),
+    );
+    out.insert(
+        "meta".into(),
+        raw.get("_meta").cloned().unwrap_or(Value::Null),
+    );
+    let extra = raw
+        .as_object()
+        .map(|obj| {
+            obj.iter()
+                .filter(|(k, _)| {
+                    !matches!(
+                        k.as_str(),
+                        "sessionId" | "models" | "modes" | "configOptions" | "_meta"
+                    )
+                })
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect::<Map<String, Value>>()
+        })
+        .unwrap_or_default();
+    out.insert(
+        "extra".into(),
+        if extra.is_empty() {
+            Value::Null
+        } else {
+            Value::Object(extra)
+        },
+    );
 }

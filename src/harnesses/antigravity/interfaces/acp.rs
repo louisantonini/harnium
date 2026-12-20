@@ -1213,11 +1213,23 @@ impl AcpClient {
         kind: &str,
         timeout: Duration,
     ) -> Result<Value, Error> {
+        self.session_snapshot_update(id, kind, timeout)
+            .map(|update| update.update)
+    }
+
+    /// Return the latest buffered `session/update` envelope or wait for the first matching
+    /// notification. Used on a dedicated connection with no outstanding requests.
+    pub fn session_snapshot_update(
+        &mut self,
+        id: &str,
+        kind: &str,
+        timeout: Duration,
+    ) -> Result<SessionUpdate, Error> {
         let matches = |u: &SessionUpdate| {
             u.session_id.as_deref() == Some(id) && u.kind.as_deref() == Some(kind)
         };
         if let Some(update) = self.drain_session_updates().into_iter().rev().find(matches) {
-            return Ok(update.update);
+            return Ok(update);
         }
         let deadline = Instant::now() + timeout;
         for _ in 0..self.config.max_interleaved_messages {
@@ -1231,7 +1243,7 @@ impl AcpClient {
                 )));
             };
             if let Some(update) = note.as_session_update().filter(matches) {
-                return Ok(update.update);
+                return Ok(update);
             }
         }
         Err(Error::InterleavedMessageLimit {

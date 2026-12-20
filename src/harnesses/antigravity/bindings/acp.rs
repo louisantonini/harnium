@@ -20,6 +20,46 @@ const fn stdio(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
 const STREAM_SHAPE: Shape =
     Shape::Object(&[("event", Shape::String), ("session_id", Shape::String)]);
 
+pub(super) const SESSION_MODELS_SHAPE: Shape = Shape::Object(&[
+    ("currentModelId", Shape::String),
+    (
+        "availableModels",
+        Shape::Array(&Shape::Object(&[
+            ("modelId", Shape::String),
+            ("name", Shape::String),
+        ])),
+    ),
+]);
+pub(super) const SESSION_MODES_SHAPE: Shape = Shape::Object(&[
+    ("currentModeId", Shape::String),
+    (
+        "availableModes",
+        Shape::Array(&Shape::Object(&[
+            ("id", Shape::String),
+            ("name", Shape::String),
+        ])),
+    ),
+]);
+pub(super) const SESSION_CONFIG_OPTIONS_SHAPE: Shape = Shape::Array(&Shape::Object(&[
+    ("id", Shape::String),
+    ("name", Shape::String),
+]));
+const RESUME_STATE_SHAPE: Shape = Shape::Object(&[
+    ("session_id", Shape::String),
+    ("echoed_session_id", Shape::Nullable(&Shape::String)),
+    ("project", Shape::String),
+    ("model", Shape::Nullable(&Shape::String)),
+    ("mode", Shape::Nullable(&Shape::String)),
+    ("models", Shape::Nullable(&SESSION_MODELS_SHAPE)),
+    ("modes", Shape::Nullable(&SESSION_MODES_SHAPE)),
+    (
+        "config_options",
+        Shape::Nullable(&SESSION_CONFIG_OPTIONS_SHAPE),
+    ),
+    ("meta", Shape::Nullable(&Shape::Object(&[]))),
+    ("extra", Shape::Nullable(&Shape::Object(&[]))),
+]);
+
 const TURN_START: Binding = Binding::new(
         "acp.turn.prompt",
         "Submit a prompt and receive the turn stop reason (cancels own in-flight prompt via session/cancel on local SIGINT)",
@@ -75,6 +115,7 @@ const TURN_START: Binding = Binding::new(
                 ]),
             ),
             ("updates", Shape::Integer),
+            ("resume", Shape::Nullable(&RESUME_STATE_SHAPE)),
         ])),
     });
 
@@ -118,10 +159,14 @@ pub const BINDINGS: &[Binding] = &[
             ("project", Shape::String),
             ("model", Shape::Nullable(&Shape::String)),
             ("mode", Shape::Nullable(&Shape::String)),
-            ("models", Shape::Nullable(&Shape::Any)),
-            ("modes", Shape::Nullable(&Shape::Any)),
-            ("config_options", Shape::Nullable(&Shape::Any)),
-            ("meta", Shape::Nullable(&Shape::Any)),
+            ("models", Shape::Nullable(&SESSION_MODELS_SHAPE)),
+            ("modes", Shape::Nullable(&SESSION_MODES_SHAPE)),
+            (
+                "config_options",
+                Shape::Nullable(&SESSION_CONFIG_OPTIONS_SHAPE),
+            ),
+            ("meta", Shape::Nullable(&Shape::Object(&[]))),
+            ("extra", Shape::Nullable(&Shape::Object(&[]))),
         ])),
     }),
     Binding::new(
@@ -242,10 +287,16 @@ pub const BINDINGS: &[Binding] = &[
             ("session_id", Shape::String),
             ("parent_id", Shape::String),
             ("project", Shape::String),
-            ("models", Shape::Nullable(&Shape::Any)),
-            ("modes", Shape::Nullable(&Shape::Any)),
-            ("config_options", Shape::Nullable(&Shape::Any)),
-            ("meta", Shape::Nullable(&Shape::Any)),
+            ("model", Shape::Nullable(&Shape::String)),
+            ("mode", Shape::Nullable(&Shape::String)),
+            ("models", Shape::Nullable(&SESSION_MODELS_SHAPE)),
+            ("modes", Shape::Nullable(&SESSION_MODES_SHAPE)),
+            (
+                "config_options",
+                Shape::Nullable(&SESSION_CONFIG_OPTIONS_SHAPE),
+            ),
+            ("meta", Shape::Nullable(&Shape::Object(&[]))),
+            ("extra", Shape::Nullable(&Shape::Object(&[]))),
         ])),
     }),
     TURN_EVENTS,
@@ -583,16 +634,16 @@ fn create(m: &ArgMatches) -> Result<Output> {
     let created = c
         .runtime
         .session_new(&SessionNewRequest::new(c.ws.path()))?;
-    Ok(Output::Json(json!({
-        "session_id": created.session_id,
-        "project": c.ws.path(),
-        "model": created.models.as_ref().map(|v| v.current_model_id.as_str()),
-        "mode": created.modes.as_ref().map(|v| v.current_mode_id.as_str()),
-        "models": created.raw.get("models"),
-        "modes": created.raw.get("modes"),
-        "config_options": created.raw.get("configOptions"),
-        "meta": created.meta,
-    })))
+    let mut out = serde_json::Map::new();
+    out.insert("session_id".into(), json!(created.session_id));
+    out.insert("project".into(), json!(c.ws.path()));
+    super::acp_session::insert_session_response_fields(
+        &mut out,
+        &created.raw,
+        created.models.as_ref(),
+        created.modes.as_ref(),
+    );
+    Ok(Output::Json(redact::sanitize_json(&serde_json::Value::Object(out)).0))
 }
 fn tool_event(raw: &serde_json::Value, id: &str, seq: Option<usize>) -> serde_json::Value {
     // Keep tool identity and state. Arguments, titles, output and file locations can contain private text.
@@ -811,15 +862,17 @@ fn fork(m: &ArgMatches) -> Result<Output> {
         )?,
         None => server.fork_verified_in_workspace(&SessionForkRequest::new(id, ws.path()), &ws)?,
     };
-    Ok(Output::Json(json!({
-        "session_id": child.child_session_id(),
-        "parent_id": child.parent_session_id(),
-        "project": ws.path(),
-        "models": child.response.raw.get("models"),
-        "modes": child.response.raw.get("modes"),
-        "config_options": child.response.raw.get("configOptions"),
-        "meta": child.response.meta,
-    })))
+    let mut out = serde_json::Map::new();
+    out.insert("session_id".into(), json!(child.child_session_id()));
+    out.insert("parent_id".into(), json!(child.parent_session_id()));
+    out.insert("project".into(), json!(ws.path()));
+    super::acp_session::insert_session_response_fields(
+        &mut out,
+        &child.response.raw,
+        child.response.models.as_ref(),
+        child.response.modes.as_ref(),
+    );
+    Ok(Output::Json(redact::sanitize_json(&serde_json::Value::Object(out)).0))
 }
 fn configure(
     c: &mut Connection,
@@ -919,7 +972,7 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
         return Err("server does not support embedded context in prompts".into());
     }
     blocks.push(ContentBlock::text(text));
-    let (id, options, session_state) = if let Some(id) = session_id {
+    let (id, options, session_state, resume_state) = if let Some(id) = session_id {
         c.require_session(verified_root.as_deref().unwrap_or(id))?;
         let resumed = c
             .runtime
@@ -930,7 +983,22 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
             "config_options": resumed.raw.get("configOptions"),
             "meta": resumed.meta,
         });
-        (id.to_owned(), resumed.config_options, state)
+        let mut resume = serde_json::Map::new();
+        resume.insert("session_id".into(), json!(id));
+        resume.insert("echoed_session_id".into(), json!(resumed.session_id));
+        resume.insert("project".into(), json!(c.ws.path()));
+        super::acp_session::insert_session_response_fields(
+            &mut resume,
+            &resumed.raw,
+            resumed.models.as_ref(),
+            resumed.modes.as_ref(),
+        );
+        (
+            id.to_owned(),
+            resumed.config_options,
+            state,
+            Some(redact::sanitize_json(&serde_json::Value::Object(resume)).0),
+        )
     } else {
         let mut request = SessionNewRequest::new(c.ws.path());
         if m.contains_id("append-system-prompt") {
@@ -956,7 +1024,7 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
             "config_options": created.raw.get("configOptions"),
             "meta": created.meta,
         });
-        (created.session_id, created.config_options, state)
+        (created.session_id, created.config_options, state, None)
     };
     let settings = configure(&mut c, &id, options.unwrap_or_default(), m)?;
     let request = PromptRequest::new(&id, blocks)?;
@@ -1043,6 +1111,7 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
         "cancel_sent": report.cancel_sent,
         "cancel_confirmed": report.cancel_confirmed,
         "client_cancel_requested": report.turn.cancel_requested,
+        "resume": resume_state,
     })))
 }
 fn parse_optional_usize(m: &ArgMatches, k: &str) -> Result<Option<usize>> {
@@ -1571,11 +1640,11 @@ mod tests {
         };
 
         let prompt_keys = shape_keys("acp.turn.prompt");
-        for k in ["usage_updates", "settings", "session_state", "usage", "response_meta", "rpc_error", "updates"] {
+        for k in ["usage_updates", "settings", "session_state", "usage", "response_meta", "rpc_error", "updates", "resume"] {
             assert!(prompt_keys.contains(&k), "acp.turn.prompt missing {k}");
         }
         let new_keys = shape_keys("acp.session.new");
-        for k in ["session_id", "project", "model", "mode", "models", "modes", "config_options", "meta"] {
+        for k in ["session_id", "project", "model", "mode", "models", "modes", "config_options", "meta", "extra"] {
             assert!(new_keys.contains(&k), "acp.session.new missing {k}");
         }
         let list_keys = shape_keys("acp.session.list");
@@ -1583,7 +1652,7 @@ mod tests {
             assert!(list_keys.contains(&k), "acp.session.list missing {k}");
         }
         let fork_keys = shape_keys("acp.session.fork");
-        for k in ["session_id", "parent_id", "project", "models", "modes", "config_options", "meta"] {
+        for k in ["session_id", "parent_id", "project", "model", "mode", "models", "modes", "config_options", "meta", "extra"] {
             assert!(fork_keys.contains(&k), "acp.session.fork missing {k}");
         }
         let steer_keys = shape_keys("acp.turn.steer");

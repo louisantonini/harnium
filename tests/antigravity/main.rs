@@ -10,6 +10,7 @@ mod acp_permission;
 mod acp_permission_integration;
 mod acp_roundtrip;
 mod acp_session;
+mod acp_session_fidelity;
 mod acp_stream;
 mod acp_transport;
 mod acp_turn;
