@@ -62,18 +62,7 @@ const TRANSCRIPT_EXCLUDED_SHAPE: Shape = Shape::Object(&[
 
 const TRANSCRIPT_RECORD_SHAPE: Shape = Shape::Object(&[
     ("line", Shape::Integer),
-    ("type", Shape::String),
-    ("subtype", Shape::Nullable(&Shape::String)),
-    ("uuid", Shape::Nullable(&Shape::String)),
-    ("parent_uuid", Shape::Nullable(&Shape::String)),
-    ("session_id", Shape::Nullable(&Shape::String)),
-    ("timestamp", Shape::Nullable(&Shape::String)),
-    ("agent_id", Shape::Nullable(&Shape::String)),
-    ("is_sidechain", Shape::Nullable(&Shape::Boolean)),
-    ("is_meta", Shape::Nullable(&Shape::Boolean)),
-    ("origin", Shape::Any),
-    ("message", Shape::Any),
-    ("extra", Shape::Any),
+    ("record", Shape::Object(&[])),
     ("redacted", Shape::Boolean),
     ("omitted_fields", Shape::Array(&Shape::String)),
 ]);
@@ -488,18 +477,24 @@ fn sanitize_origin(
     };
     let mut out = serde_json::Map::new();
     let mut body_omitted = false;
+    let mut had_redaction = false;
     for (k, v) in obj {
         let child_path = format!("{prefix}.{k}");
         if k == "body" {
             body_omitted = true;
+            had_redaction = true;
             omitted.push(child_path);
             continue;
         }
         if is_sensitive_key(k) {
+            had_redaction = true;
             omitted.push(child_path);
             continue;
         }
         out.insert(k.clone(), sanitize_value(v, &child_path, omitted));
+    }
+    if had_redaction && obj.contains_key("type") && !out.contains_key("redacted") {
+        out.insert("redacted".into(), Value::Bool(true));
     }
     (Value::Object(out), body_omitted)
 }
@@ -976,27 +971,17 @@ fn is_sensitive_key(name: &str) -> bool {
 fn sanitize_value(val: &Value, path: &str, omitted: &mut Vec<String>) -> Value {
     match val {
         Value::Object(obj) => {
-            if let Some(block_type) = obj.get("type").and_then(Value::as_str) {
-                if block_type == "thinking" {
-                    omitted.push(format!("{path}.thinking"));
-                    if obj.contains_key("signature") {
-                        omitted.push(format!("{path}.signature"));
-                    }
-                    return json!({ "type": "thinking", "redacted": true });
-                }
-                if block_type == "redacted_thinking" {
-                    omitted.push(format!("{path}.data"));
-                    if obj.contains_key("signature") {
-                        omitted.push(format!("{path}.signature"));
-                    }
-                    return json!({ "type": "redacted_thinking", "redacted": true });
-                }
-            }
+            let block_type = obj.get("type").and_then(Value::as_str);
             let mut out = serde_json::Map::new();
             let mut had_redaction = false;
             for (k, v) in obj {
                 let child_path = format!("{path}.{k}");
-                if is_sensitive_key(k) {
+                let is_hidden_block_field = matches!(
+                    (block_type, k.as_str()),
+                    (Some("thinking"), "thinking" | "signature")
+                        | (Some("redacted_thinking"), "data" | "signature")
+                );
+                if is_hidden_block_field || is_sensitive_key(k) {
                     omitted.push(child_path);
                     had_redaction = true;
                     continue;
@@ -1019,323 +1004,96 @@ fn sanitize_value(val: &Value, path: &str, omitted: &mut Vec<String>) -> Value {
     }
 }
 
-fn sanitize_message_value(msg: Option<&Value>, omitted: &mut Vec<String>) -> Value {
-    match msg {
-        None => Value::Null,
-        Some(val) => sanitize_value(val, "message", omitted),
-    }
-}
-
-fn copy_sanitized_aliased_fields(
-    src: &serde_json::Map<String, Value>,
-    dst: &mut serde_json::Map<String, Value>,
+fn sanitize_redacted_subobject(
+    val: &Value,
+    path: &str,
+    allow_origin: bool,
     omitted: &mut Vec<String>,
-    handled: &mut std::collections::BTreeSet<String>,
-    fields: &[(&str, &str)],
-) {
-    for &(src_key, dst_key) in fields {
-        if let Some(val) = src.get(src_key) {
-            handled.insert(src_key.to_owned());
-            if is_sensitive_key(src_key) {
-                omitted.push(src_key.to_owned());
-            } else {
-                dst.insert(dst_key.to_owned(), sanitize_value(val, src_key, omitted));
-            }
+) -> Option<Value> {
+    let Some(obj) = val.as_object() else {
+        omitted.push(path.to_owned());
+        return None;
+    };
+    let mut out = serde_json::Map::new();
+    let mut had_redaction = false;
+    for (k, v) in obj {
+        let child_path = format!("{path}.{k}");
+        if k == "type" && !is_sensitive_key(k) {
+            out.insert(k.clone(), sanitize_value(v, &child_path, omitted));
+        } else if allow_origin && k == "origin" {
+            let sanitized = match v {
+                Value::Object(_) => sanitize_origin(Some(v), omitted, &child_path).0,
+                _ => sanitize_value(v, &child_path, omitted),
+            };
+            out.insert(k.clone(), sanitized);
+        } else {
+            omitted.push(child_path);
+            had_redaction = true;
         }
     }
+    if had_redaction && obj.contains_key("type") && !out.contains_key("redacted") {
+        out.insert("redacted".into(), Value::Bool(true));
+    }
+    Some(Value::Object(out))
 }
 
-fn is_included_record_type(record_type: &str) -> bool {
-    matches!(
-        record_type,
-        "user"
-            | "assistant"
-            | "system"
-            | "attachment"
-            | "permission-mode"
-            | "queue-operation"
-            | "progress"
-            | "custom-title"
-            | "agent-name"
-            | "tag"
-            | "mode"
-    )
-}
-
-fn exclusion_reason(record_type: &str) -> &'static str {
+fn excluded_record_reason(record_type: &str) -> Option<&'static str> {
     match record_type {
-        "api-request-blob" => "privileged_request_blob",
-        "api-request-shape" | "api-request" => "privileged_request_metadata",
-        "last-prompt" => "duplicate_prompt_snapshot",
-        "file-history-snapshot" => "internal_file_snapshot",
-        "atis-latch" | "tools-used" | "cost-state" | "host-row" => "internal_runtime_record",
-        _ => "unrecognized_internal_record",
+        "api-request-blob" => Some("privileged_request_blob"),
+        "api-request-shape" | "api-request" => Some("privileged_request_metadata"),
+        "last-prompt" => Some("duplicate_prompt_snapshot"),
+        "file-history-snapshot" => Some("internal_file_snapshot"),
+        "atis-latch" | "tools-used" | "cost-state" | "host-row" => Some("internal_runtime_record"),
+        _ if record_type.starts_with("api-request") => Some("privileged_request_metadata"),
+        _ => None,
     }
 }
 
-fn project_included_record(
+fn sanitize_record(
     line_num: usize,
     record_type: &str,
     obj: &serde_json::Map<String, Value>,
 ) -> Value {
     let mut omitted = Vec::new();
-    let mut handled = std::collections::BTreeSet::new();
-    handled.insert("type".to_owned());
+    let mut record = serde_json::Map::new();
 
-    let mut rec = serde_json::Map::new();
-    rec.insert("line".into(), json!(line_num));
-    rec.insert("type".into(), json!(record_type));
-
-    let mut subtype = obj.get("subtype").and_then(Value::as_str);
-    if matches!(obj.get("subtype"), None | Some(Value::Null) | Some(Value::String(_))) {
-        if obj.contains_key("subtype") {
-            handled.insert("subtype".to_owned());
-        }
-    }
-
-    let uuid = obj.get("uuid").and_then(Value::as_str);
-    if matches!(obj.get("uuid"), None | Some(Value::Null) | Some(Value::String(_))) && obj.contains_key("uuid") {
-        handled.insert("uuid".to_owned());
-    }
-    let parent_uuid = obj.get("parentUuid").and_then(Value::as_str);
-    if matches!(obj.get("parentUuid"), None | Some(Value::Null) | Some(Value::String(_))) && obj.contains_key("parentUuid") {
-        handled.insert("parentUuid".to_owned());
-    }
-    let session_id = obj.get("sessionId").and_then(Value::as_str);
-    if matches!(obj.get("sessionId"), None | Some(Value::Null) | Some(Value::String(_))) && obj.contains_key("sessionId") {
-        handled.insert("sessionId".to_owned());
-    }
-    let timestamp = obj.get("timestamp").and_then(Value::as_str);
-    if matches!(obj.get("timestamp"), None | Some(Value::Null) | Some(Value::String(_))) && obj.contains_key("timestamp") {
-        handled.insert("timestamp".to_owned());
-    }
-    let agent_id = obj.get("agentId").and_then(Value::as_str);
-    if matches!(obj.get("agentId"), None | Some(Value::Null) | Some(Value::String(_))) && obj.contains_key("agentId") {
-        handled.insert("agentId".to_owned());
-    }
-    let is_sidechain = obj.get("isSidechain").and_then(Value::as_bool);
-    if matches!(obj.get("isSidechain"), None | Some(Value::Null) | Some(Value::Bool(_))) && obj.contains_key("isSidechain") {
-        handled.insert("isSidechain".to_owned());
-    }
-    let mut is_meta = obj.get("isMeta").and_then(Value::as_bool);
-    if matches!(obj.get("isMeta"), None | Some(Value::Null) | Some(Value::Bool(_))) && obj.contains_key("isMeta") {
-        handled.insert("isMeta".to_owned());
-    }
-
-    let origin_val = match record_type {
-        "attachment" => {
-            let att = obj.get("attachment").and_then(Value::as_object);
-            if subtype.is_none() {
-                subtype = att.and_then(|a| a.get("type")).and_then(Value::as_str);
-            }
-            sanitize_origin(
-                att.and_then(|a| a.get("origin")),
-                &mut omitted,
-                "attachment.origin",
-            )
-            .0
-        }
-        _ => match obj.get("origin") {
-            Some(Value::Object(_)) => {
-                handled.insert("origin".to_owned());
-                sanitize_origin(obj.get("origin"), &mut omitted, "origin").0
-            }
-            Some(Value::Null) => {
-                handled.insert("origin".to_owned());
-                Value::Null
-            }
-            _ => Value::Null,
-        },
-    };
-
-    if record_type == "progress" && subtype.is_none() {
-        subtype = obj
-            .get("data")
-            .and_then(Value::as_object)
-            .and_then(|d| d.get("type"))
-            .and_then(Value::as_str);
-    }
-
-    let message_val = match record_type {
-        "user" | "assistant" => {
-            if obj.contains_key("message") {
-                handled.insert("message".to_owned());
-            }
-            sanitize_message_value(obj.get("message"), &mut omitted)
-        }
-        _ => Value::Null,
-    };
-
-    rec.insert("subtype".into(), json!(subtype));
-    rec.insert("uuid".into(), json!(uuid));
-    rec.insert("parent_uuid".into(), json!(parent_uuid));
-    rec.insert("session_id".into(), json!(session_id));
-    rec.insert("timestamp".into(), json!(timestamp));
-    rec.insert("agent_id".into(), json!(agent_id));
-    rec.insert("is_sidechain".into(), json!(is_sidechain));
-    rec.insert("origin".into(), origin_val);
-    rec.insert("message".into(), message_val);
-
-    match record_type {
-        "user" => copy_sanitized_aliased_fields(
-            obj,
-            &mut rec,
-            &mut omitted,
-            &mut handled,
-            &[
-                ("isCompactSummary", "is_compact_summary"),
-                ("isVisibleInTranscriptOnly", "is_visible_in_transcript_only"),
-                ("isQueuedCommand", "is_queued_command"),
-                ("isCompletedLocalCommand", "is_completed_local_command"),
-                ("interruptedByShutdown", "interrupted_by_shutdown"),
-                ("teamName", "team_name"),
-                ("permissionMode", "permission_mode"),
-                ("permissionDecision", "permission_decision"),
-                ("sourceToolAssistantUUID", "source_tool_assistant_uuid"),
-                ("toolUseResult", "tool_use_result"),
-                ("toolResultRewritten", "tool_result_rewritten"),
-                ("toolDenialUnanswered", "tool_denial_unanswered"),
-                ("toolDenialKind", "tool_denial_kind"),
-                ("toolCallEnded", "tool_call_ended"),
-            ],
-        ),
-        "assistant" => copy_sanitized_aliased_fields(
-            obj,
-            &mut rec,
-            &mut omitted,
-            &mut handled,
-            &[
-                ("effort", "effort"),
-                ("perTurnEffort", "per_turn_effort"),
-                ("requestedModel", "requested_model"),
-                ("requestId", "request_id"),
-                ("apiBlockIndex", "api_block_index"),
-                ("attributionAgent", "attribution_agent"),
-                ("thinkingDisplay", "thinking_display"),
-                ("thinkingDurationMs", "thinking_duration_ms"),
-                ("toolInputStreamMs", "tool_input_stream_ms"),
-            ],
-        ),
-        "system" => {
-            if obj.contains_key("systemPrompt") {
-                handled.insert("systemPrompt".to_owned());
-                omitted.push("systemPrompt".into());
-            }
-            copy_sanitized_aliased_fields(
-                obj,
-                &mut rec,
-                &mut omitted,
-                &mut handled,
-                &[
-                    ("level", "level"),
-                    ("compactMetadata", "compact_metadata"),
-                    ("logicalParentUuid", "logical_parent_uuid"),
-                    ("durationMs", "duration_ms"),
-                    ("hookCount", "hook_count"),
-                    ("hookInfos", "hook_infos"),
-                    ("preventedContinuation", "prevented_continuation"),
-                    ("stopReason", "stop_reason"),
-                    ("hasOutput", "has_output"),
-                    ("error", "error"),
-                    ("retryInMs", "retry_in_ms"),
-                    ("retryAttempt", "retry_attempt"),
-                    ("maxRetries", "max_retries"),
-                ],
-            );
-            if let Some(content) = obj.get("content") {
-                handled.insert("content".to_owned());
-                rec.insert(
-                    "content".into(),
-                    sanitize_value(content, "content", &mut omitted),
-                );
-            }
-        }
-        "attachment" => {
-            for key in ["attachment", "rendered", "systemPrompt"] {
-                if obj.contains_key(key) {
-                    handled.insert(key.to_owned());
-                    omitted.push(key.into());
-                }
-            }
-            if let Some(att) = obj.get("attachment").and_then(Value::as_object)
-                && let Some(att_meta) = att.get("isMeta").and_then(Value::as_bool)
-                && is_meta.is_none()
-            {
-                is_meta = Some(att_meta);
-            }
-        }
-        "permission-mode" => copy_sanitized_aliased_fields(
-            obj,
-            &mut rec,
-            &mut omitted,
-            &mut handled,
-            &[("permissionMode", "permission_mode")],
-        ),
-        "queue-operation" => {
-            copy_sanitized_aliased_fields(
-                obj,
-                &mut rec,
-                &mut omitted,
-                &mut handled,
-                &[("operation", "operation")],
-            );
-            let has_content = obj.contains_key("content");
-            rec.insert("has_content".into(), Value::Bool(has_content));
-            if has_content {
-                handled.insert("content".to_owned());
-                omitted.push("content".into());
-            }
-        }
-        "progress" => {
-            copy_sanitized_aliased_fields(
-                obj,
-                &mut rec,
-                &mut omitted,
-                &mut handled,
-                &[
-                    ("toolUseID", "tool_use_id"),
-                    ("parentToolUseID", "parent_tool_use_id"),
-                ],
-            );
-            if obj.contains_key("data") {
-                handled.insert("data".to_owned());
-                omitted.push("data".into());
-            }
-        }
-        "custom-title" | "agent-name" | "tag" | "mode" => copy_sanitized_aliased_fields(
-            obj,
-            &mut rec,
-            &mut omitted,
-            &mut handled,
-            &[
-                ("customTitle", "custom_title"),
-                ("agentName", "agent_name"),
-                ("tag", "tag"),
-                ("mode", "mode"),
-            ],
-        ),
-        _ => {}
-    }
-
-    rec.insert("is_meta".into(), json!(is_meta));
-
-    let mut extra = serde_json::Map::new();
     for (k, v) in obj {
-        if handled.contains(k) {
-            continue;
-        }
         if is_sensitive_key(k) {
             omitted.push(k.clone());
             continue;
         }
-        extra.insert(k.clone(), sanitize_value(v, k, &mut omitted));
+        if (record_type == "attachment" && k == "rendered")
+            || (record_type == "queue-operation" && k == "content")
+        {
+            omitted.push(k.clone());
+            continue;
+        }
+        if record_type == "attachment" && k == "attachment" {
+            if let Some(sanitized) = sanitize_redacted_subobject(v, k, true, &mut omitted) {
+                record.insert(k.clone(), sanitized);
+            }
+            continue;
+        }
+        if record_type == "progress" && k == "data" {
+            if let Some(sanitized) = sanitize_redacted_subobject(v, k, false, &mut omitted) {
+                record.insert(k.clone(), sanitized);
+            }
+            continue;
+        }
+        if k == "origin" && v.is_object() {
+            record.insert(k.clone(), sanitize_origin(Some(v), &mut omitted, "origin").0);
+            continue;
+        }
+        record.insert(k.clone(), sanitize_value(v, k, &mut omitted));
     }
-    rec.insert("extra".into(), Value::Object(extra));
 
     let is_redacted = !omitted.is_empty();
-    rec.insert("redacted".into(), Value::Bool(is_redacted));
-    rec.insert("omitted_fields".into(), json!(omitted));
-    Value::Object(rec)
+    json!({
+        "line": line_num,
+        "record": Value::Object(record),
+        "redacted": is_redacted,
+        "omitted_fields": omitted,
+    })
 }
 
 struct SessionScanResult {
@@ -1448,7 +1206,7 @@ fn scan_session_jsonl(
                 .push(u.to_owned());
         }
 
-        if !is_included_record_type(record_type) {
+        if let Some(reason) = excluded_record_reason(record_type) {
             total_excluded += 1;
             if excluded.len() < MAX_EXCLUDED_ITEMS {
                 excluded.push(json!({
@@ -1456,7 +1214,7 @@ fn scan_session_jsonl(
                     "type": record_type,
                     "uuid": uuid,
                     "parent_uuid": parent_uuid,
-                    "reason": exclusion_reason(record_type),
+                    "reason": reason,
                 }));
             } else {
                 excluded_truncated = true;
@@ -1472,7 +1230,7 @@ fn scan_session_jsonl(
             let idx = matched_count;
             matched_count += 1;
             if idx >= offset && records.len() < limit {
-                records.push(project_included_record(physical_line, record_type, obj));
+                records.push(sanitize_record(physical_line, record_type, obj));
             }
         }
     }

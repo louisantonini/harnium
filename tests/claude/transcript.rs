@@ -364,13 +364,19 @@ fn session_messages_preserves_branches_tools_origin_redacts_secrets_and_enforces
     let root_lines = [
         format!(r#"{{"type":"queue-operation","operation":"enqueue","sessionId":"{sid}","timestamp":"2026-12-20T00:00:00Z","content":"{secret_q}"}}"#),
         format!(r#"{{"type":"user","uuid":"ru1","parentUuid":null,"sessionId":"{sid}","timestamp":"2026-12-20T00:00:01Z","isSidechain":false,"version":"2.1.332","gitBranch":"main","cwd":"/tmp/proj","slug":"s-1","todos":["t1"],"extraObj":{{"authToken":"{secret_extra_cred}","safe":1}},"message":{{"role":"user","content":"root-prompt"}}}}"#),
-        format!(r#"{{"type":"attachment","uuid":"ratt1","parentUuid":"ru1","sessionId":"{sid}","attachment":{{"type":"environment","secret":"{secret_att}"}},"rendered":"{secret_att}"}}"#),
+        format!(r#"{{"type":"attachment","uuid":"ratt1","parentUuid":"ru1","sessionId":"{sid}","attachment":{{"type":"environment","secret":"{secret_att}","origin":{{"kind":"peer","from":"p1","body":"{secret_extra_cred}"}}}},"rendered":"{secret_att}"}}"#),
         format!(r#"{{"type":"attachment","uuid":"ratt_clean","parentUuid":"ratt1","sessionId":"{sid}","subtype":"notice","renderedRole":"system"}}"#),
         format!(r#"{{"type":"api-request-blob","sessionId":"{sid}","message":{{"content":"{secret_blob}"}}}}"#),
-        format!(r#"{{"type":"assistant","uuid":"ra1","parentUuid":"ratt_clean","sessionId":"{sid}","effort":"medium","thinkingDisplay":"summarized","thinkingDurationMs":42,"isApiErrorMessage":false,"agentColor":"blue","message":{{"id":"m1","role":"assistant","model":"claude-opus-5-5","usage":{{"input_tokens":10,"output_tokens":5}},"content":[{{"type":"thinking","thinking":"{secret_thinking}","signature":"sig1"}},{{"type":"redacted_thinking","data":"{secret_redacted}"}},{{"type":"tool_use","id":"toolu_p1","name":"Agent","input":{{"prompt":"child-go"}}}}]}}}}"#),
+        format!(r#"{{"type":"api-request-shape","sessionId":"{sid}","shapeHash":"h1"}}"#),
+        format!(r#"{{"type":"last-prompt","sessionId":"{sid}","lastPrompt":"{secret_blob}"}}"#),
+        format!(r#"{{"type":"cost-state","sessionId":"{sid}","totalCostUSD":0.01}}"#),
+        format!(r#"{{"type":"assistant","uuid":"ra1","parentUuid":"ratt_clean","sessionId":"{sid}","effort":"medium","thinkingDisplay":"summarized","thinkingDurationMs":42,"isApiErrorMessage":false,"agentColor":"blue","message":{{"id":"m1","role":"assistant","model":"claude-opus-5-5","usage":{{"input_tokens":10,"output_tokens":5}},"content":[{{"type":"thinking","thinking":"{secret_thinking}","signature":"sig1"}},{{"type":"redacted_thinking","data":"{secret_redacted}"}},{{"type":"thinking","signature":"sig_only"}},{{"type":"tool_use","id":"toolu_p1","name":"Agent","input":{{"prompt":"child-go"}}}}]}}}}"#),
+        format!(r#"{{"type":"progress","uuid":"rprog1","parentUuid":"ra1","sessionId":"{sid}","toolUseID":"toolu_p1","parentToolUseID":"toolu_root","data":{{"type":"hook_progress","output":"{secret_att}"}}}}"#),
         format!(r#"{{"type":"user","uuid":"ru2","parentUuid":"ra1","sessionId":"{sid}","sourceToolAssistantUUID":"ra1","toolUseResult":{{"agentId":"{agent_id}","status":"completed","nested":{{"apiKey":"{secret_tool_key}","systemPrompt":"{secret_nested_sys}"}}}},"message":{{"role":"user","content":[{{"type":"tool_result","tool_use_id":"toolu_p1","content":[{{"type":"text","text":"child-finished"}},{{"type":"thinking","thinking":"{secret_thinking}"}}],"is_error":false}}]}}}}"#),
         format!(r#"{{"type":"system","uuid":"rsys1","parentUuid":"ru2","sessionId":"{sid}","subtype":"compact_boundary","content":[{{"type":"text","text":"compacted"}},{{"secret":"{secret_extra_cred}"}}]}}"#),
+        format!(r#"{{"type":"summary","uuid":"rsum1","parentUuid":"rsys1","sessionId":"{sid}","summary":"phase-1","nested":{{"token":"{secret_extra_cred}","keep":true}}}}"#),
         format!(r#"{{"type":"assistant","uuid":"ra2","parentUuid":"rsys1","sessionId":"{sid}","message":{{"id":"m2","role":"assistant","model":"claude-opus-5-5","content":[{{"type":"text","text":"root-done"}}]}}}}"#),
+        format!(r#"{{"type":"assistant","uuid":"ra2","parentUuid":"rsys1","sessionId":"{sid}","message":{{"id":"m2_dup","role":"assistant","model":"claude-opus-5-5","content":[{{"type":"text","text":"root-done-dup"}}]}}}}"#),
     ];
     fs::write(proj_store.join(format!("{sid}.jsonl")), root_lines.join("\n") + "\n").unwrap();
 
@@ -415,53 +421,100 @@ fn session_messages_preserves_branches_tools_origin_redacts_secrets_and_enforces
     let res = &root_val["result"];
     assert_eq!(res["scope"], "root");
     assert_eq!(res["agent_id"], Value::Null);
-    assert_eq!(res["total_lines"], 9);
-    assert_eq!(res["total_records"], 8);
+    assert_eq!(res["total_lines"], 15);
+    assert_eq!(res["total_records"], 11);
     assert_eq!(res["limit"], 500);
     assert_eq!(res["max_limit"], 2000);
     assert_eq!(res["next_offset"], Value::Null);
     assert_eq!(res["truncated"], false);
     assert_eq!(res["truncation_reason"], Value::Null);
-    assert_eq!(res["total_excluded"], 1);
+    assert_eq!(res["total_excluded"], 4);
     assert_eq!(res["excluded_truncated"], false);
-    assert_eq!(res["excluded"].as_array().unwrap().len(), 1);
+    assert_eq!(res["excluded"].as_array().unwrap().len(), 4);
     assert_eq!(res["excluded"][0]["type"], "api-request-blob");
+    assert_eq!(res["excluded"][0]["reason"], "privileged_request_blob");
     assert_eq!(res["excluded"][0]["line"], 5);
+    assert_eq!(res["excluded"][1]["type"], "api-request-shape");
+    assert_eq!(res["excluded"][2]["type"], "last-prompt");
+    assert_eq!(res["excluded"][3]["type"], "cost-state");
     let recs = res["records"].as_array().unwrap();
-    assert_eq!(recs[0]["type"], "queue-operation");
+    assert_eq!(recs[0]["record"]["type"], "queue-operation");
+    assert_eq!(recs[0]["record"]["operation"], "enqueue");
+    assert!(recs[0]["record"].get("content").is_none());
     assert_eq!(recs[0]["redacted"], true);
-    assert_eq!(recs[1]["extra"]["version"], "2.1.332");
-    assert_eq!(recs[1]["extra"]["gitBranch"], "main");
-    assert_eq!(recs[1]["extra"]["cwd"], "/tmp/proj");
-    assert_eq!(recs[1]["extra"]["slug"], "s-1");
-    assert_eq!(recs[1]["extra"]["todos"], serde_json::json!(["t1"]));
-    assert_eq!(recs[1]["extra"]["extraObj"], serde_json::json!({"safe": 1}));
+    assert_eq!(recs[0]["omitted_fields"], serde_json::json!(["content"]));
+    assert_eq!(recs[1]["record"]["version"], "2.1.332");
+    assert_eq!(recs[1]["record"]["gitBranch"], "main");
+    assert_eq!(recs[1]["record"]["cwd"], "/tmp/proj");
+    assert_eq!(recs[1]["record"]["slug"], "s-1");
+    assert_eq!(recs[1]["record"]["todos"], serde_json::json!(["t1"]));
+    assert_eq!(recs[1]["record"]["extraObj"], serde_json::json!({"safe": 1}));
     assert!(recs[1]["omitted_fields"].as_array().unwrap().contains(&serde_json::json!("extraObj.authToken")));
-    assert_eq!(recs[2]["type"], "attachment");
-    assert_eq!(recs[2]["subtype"], "environment");
-    assert_eq!(recs[2]["uuid"], "ratt1");
+    assert_eq!(recs[2]["record"]["type"], "attachment");
+    assert_eq!(recs[2]["record"]["uuid"], "ratt1");
+    assert_eq!(
+        recs[2]["record"]["attachment"],
+        serde_json::json!({"type": "environment", "origin": {"kind": "peer", "from": "p1"}, "redacted": true})
+    );
+    assert!(recs[2]["record"].get("rendered").is_none());
     assert_eq!(recs[2]["redacted"], true);
-    assert_eq!(recs[3]["type"], "attachment");
-    assert_eq!(recs[3]["uuid"], "ratt_clean");
+    assert_eq!(recs[3]["record"]["type"], "attachment");
+    assert_eq!(recs[3]["record"]["uuid"], "ratt_clean");
     assert_eq!(recs[3]["redacted"], false);
     assert_eq!(recs[3]["omitted_fields"], serde_json::json!([]));
-    assert_eq!(recs[3]["extra"]["renderedRole"], "system");
-    assert_eq!(recs[4]["extra"]["isApiErrorMessage"], false);
-    assert_eq!(recs[4]["extra"]["agentColor"], "blue");
-    assert_eq!(recs[4]["thinking_display"], "summarized");
-    assert_eq!(recs[4]["thinking_duration_ms"], 42);
-    assert_eq!(recs[4]["message"]["usage"]["input_tokens"], 10);
-    assert_eq!(recs[4]["message"]["content"][0], serde_json::json!({"type": "thinking", "redacted": true}));
-    assert_eq!(recs[4]["message"]["content"][1], serde_json::json!({"type": "redacted_thinking", "redacted": true}));
-    assert_eq!(recs[4]["message"]["content"][2]["name"], "Agent");
-    assert_eq!(recs[5]["source_tool_assistant_uuid"], "ra1");
-    assert_eq!(recs[5]["tool_use_result"]["agentId"], agent_id);
-    assert!(recs[5]["tool_use_result"]["nested"].get("apiKey").is_none());
-    assert!(recs[5]["tool_use_result"]["nested"].get("systemPrompt").is_none());
-    assert_eq!(recs[5]["message"]["content"][0]["content"][1], serde_json::json!({"type": "thinking", "redacted": true}));
-    assert_eq!(recs[6]["type"], "system");
-    assert_eq!(recs[6]["content"], serde_json::json!([{"type": "text", "text": "compacted"}, {}]));
-    assert!(recs[6]["omitted_fields"].as_array().unwrap().contains(&serde_json::json!("content[1].secret")));
+    assert_eq!(recs[3]["record"]["renderedRole"], "system");
+    assert_eq!(recs[4]["record"]["isApiErrorMessage"], false);
+    assert_eq!(recs[4]["record"]["agentColor"], "blue");
+    assert_eq!(recs[4]["record"]["thinkingDisplay"], "summarized");
+    assert_eq!(recs[4]["record"]["thinkingDurationMs"], 42);
+    assert_eq!(recs[4]["record"]["message"]["usage"]["input_tokens"], 10);
+    assert_eq!(recs[4]["record"]["message"]["content"][0], serde_json::json!({"type": "thinking", "redacted": true}));
+    assert_eq!(recs[4]["record"]["message"]["content"][1], serde_json::json!({"type": "redacted_thinking", "redacted": true}));
+    assert_eq!(recs[4]["record"]["message"]["content"][2], serde_json::json!({"type": "thinking", "redacted": true}));
+    assert!(!recs[4]["omitted_fields"].as_array().unwrap().contains(&serde_json::json!("message.content[2].thinking")));
+    assert!(recs[4]["omitted_fields"].as_array().unwrap().contains(&serde_json::json!("message.content[2].signature")));
+    assert_eq!(recs[4]["record"]["message"]["content"][3]["name"], "Agent");
+    assert_eq!(recs[5]["record"]["type"], "progress");
+    assert_eq!(recs[5]["record"]["toolUseID"], "toolu_p1");
+    assert_eq!(recs[5]["record"]["parentToolUseID"], "toolu_root");
+    assert_eq!(recs[5]["record"]["data"], serde_json::json!({"type": "hook_progress", "redacted": true}));
+    assert_eq!(recs[5]["omitted_fields"], serde_json::json!(["data.output"]));
+    assert_eq!(recs[6]["record"]["sourceToolAssistantUUID"], "ra1");
+    assert_eq!(recs[6]["record"]["toolUseResult"]["agentId"], agent_id);
+    assert!(recs[6]["record"]["toolUseResult"]["nested"].get("apiKey").is_none());
+    assert!(recs[6]["record"]["toolUseResult"]["nested"].get("systemPrompt").is_none());
+    assert_eq!(recs[6]["record"]["message"]["content"][0]["content"][1], serde_json::json!({"type": "thinking", "redacted": true}));
+    assert_eq!(recs[7]["record"]["type"], "system");
+    assert_eq!(recs[7]["record"]["content"], serde_json::json!([{"type": "text", "text": "compacted"}, {}]));
+    assert!(recs[7]["omitted_fields"].as_array().unwrap().contains(&serde_json::json!("content[1].secret")));
+    // Unrecognized safe record types pass through with recursive redaction
+    assert_eq!(recs[8]["record"]["type"], "summary");
+    assert_eq!(recs[8]["record"]["summary"], "phase-1");
+    assert_eq!(recs[8]["record"]["nested"], serde_json::json!({"keep": true}));
+    assert_eq!(recs[8]["redacted"], true);
+    assert_eq!(recs[8]["omitted_fields"], serde_json::json!(["nested.token"]));
+    // Record multiplicity (duplicate uuid / multiple records under same parentUuid) is preserved
+    assert_eq!(recs[9]["record"]["uuid"], "ra2");
+    assert_eq!(recs[9]["record"]["message"]["id"], "m2");
+    assert_eq!(recs[10]["record"]["uuid"], "ra2");
+    assert_eq!(recs[10]["record"]["message"]["id"], "m2_dup");
+    assert_eq!(
+        res["branches"],
+        serde_json::json!([
+            {"parent_uuid": "ra1", "children": ["rprog1", "ru2"]},
+            {"parent_uuid": "rsys1", "children": ["rsum1", "ra2", "ra2"]}
+        ])
+    );
+
+    // --type filter cannot bypass excluded record types
+    let bypass_attempt = run_transcript_with_config(
+        &config,
+        &["session", "messages", "--project", proj_str, "--type", "api-request-blob", sid],
+    );
+    assert!(bypass_attempt.status.success());
+    let bypass_res = &serde_json::from_slice::<Value>(&bypass_attempt.stdout).unwrap()["result"];
+    assert_eq!(bypass_res["records"], serde_json::json!([]));
+    assert_eq!(bypass_res["total_excluded"], 4);
 
     // 2. Child transcript with branch & orphaned earlier reply
     let child_out = run_transcript_with_config(
@@ -484,14 +537,14 @@ fn session_messages_preserves_branches_tools_origin_redacts_secrets_and_enforces
     );
     let crecs = child_res["records"].as_array().unwrap();
     assert_eq!(crecs.len(), 7);
-    assert_eq!(crecs[4]["uuid"], "ca_orphan");
-    assert_eq!(crecs[4]["message"]["content"][0]["text"], "ORPHAN_EARLIER_REPLY");
-    assert_eq!(crecs[5]["uuid"], "cu_coord");
-    assert_eq!(crecs[5]["is_meta"], true);
-    assert_eq!(crecs[5]["origin"]["kind"], "coordinator");
-    assert!(crecs[5]["origin"].get("body").is_none());
+    assert_eq!(crecs[4]["record"]["uuid"], "ca_orphan");
+    assert_eq!(crecs[4]["record"]["message"]["content"][0]["text"], "ORPHAN_EARLIER_REPLY");
+    assert_eq!(crecs[5]["record"]["uuid"], "cu_coord");
+    assert_eq!(crecs[5]["record"]["isMeta"], true);
+    assert_eq!(crecs[5]["record"]["origin"]["kind"], "coordinator");
+    assert!(crecs[5]["record"]["origin"].get("body").is_none());
     assert_eq!(crecs[5]["redacted"], true);
-    assert_eq!(crecs[6]["uuid"], "ca_final");
+    assert_eq!(crecs[6]["record"]["uuid"], "ca_final");
 
     // 3. Pagination & type filter
     let paged = run_transcript_with_config(
@@ -512,8 +565,8 @@ fn session_messages_preserves_branches_tools_origin_redacts_secrets_and_enforces
     assert_eq!(paged_res["type_filter"], serde_json::json!(["assistant"]));
     let precs = paged_res["records"].as_array().unwrap();
     assert_eq!(precs.len(), 2);
-    assert_eq!(precs[0]["uuid"], "ca_orphan");
-    assert_eq!(precs[1]["uuid"], "ca_final");
+    assert_eq!(precs[0]["record"]["uuid"], "ca_orphan");
+    assert_eq!(precs[1]["record"]["uuid"], "ca_final");
 
     let trunc = run_transcript_with_config(
         &config,

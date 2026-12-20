@@ -19,10 +19,21 @@ SECRET_THINK_1 = "SECRET_THINKING_C1_NEVER_LEAK"
 SECRET_THINK_2 = "SECRET_THINKING_C2_ONLY_NEVER_LEAK"
 SECRET_SYS_PROMPT = "SECRET_SYSTEM_PROMPT_NEVER_LEAK"
 
-INCLUDED_TYPES = {
-    "user", "assistant", "system", "attachment", "permission-mode",
-    "queue-operation", "progress", "custom-title", "agent-name", "tag", "mode",
+EXCLUDED_TYPES = {
+    "api-request-blob",
+    "api-request-shape",
+    "api-request",
+    "last-prompt",
+    "file-history-snapshot",
+    "atis-latch",
+    "tools-used",
+    "cost-state",
+    "host-row",
 }
+
+
+def is_excluded_type(record_type: str) -> bool:
+    return record_type in EXCLUDED_TYPES or record_type.startswith("api-request")
 
 
 def _user_info(body: dict) -> tuple[str, bool, str]:
@@ -136,81 +147,17 @@ class TranscriptServer(BaseHTTPRequestHandler):
             self._emit_blocks(model, [dict(type="text", text="PARENT_OK")], "end_turn")
 
 
-CAMEL_TO_SNAKE_ALIASES = {
-    "subtype": "subtype",
-    "uuid": "uuid",
-    "parentUuid": "parent_uuid",
-    "sessionId": "session_id",
-    "timestamp": "timestamp",
-    "agentId": "agent_id",
-    "isSidechain": "is_sidechain",
-    "isMeta": "is_meta",
-    "origin": "origin",
-    "message": "message",
-    "isCompactSummary": "is_compact_summary",
-    "isVisibleInTranscriptOnly": "is_visible_in_transcript_only",
-    "isQueuedCommand": "is_queued_command",
-    "isCompletedLocalCommand": "is_completed_local_command",
-    "interruptedByShutdown": "interrupted_by_shutdown",
-    "teamName": "team_name",
-    "permissionMode": "permission_mode",
-    "permissionDecision": "permission_decision",
-    "sourceToolAssistantUUID": "source_tool_assistant_uuid",
-    "toolUseResult": "tool_use_result",
-    "toolResultRewritten": "tool_result_rewritten",
-    "toolDenialUnanswered": "tool_denial_unanswered",
-    "toolDenialKind": "tool_denial_kind",
-    "toolCallEnded": "tool_call_ended",
-    "effort": "effort",
-    "perTurnEffort": "per_turn_effort",
-    "requestedModel": "requested_model",
-    "requestId": "request_id",
-    "apiBlockIndex": "api_block_index",
-    "attributionAgent": "attribution_agent",
-    "thinkingDisplay": "thinking_display",
-    "thinkingDurationMs": "thinking_duration_ms",
-    "toolInputStreamMs": "tool_input_stream_ms",
-    "level": "level",
-    "compactMetadata": "compact_metadata",
-    "logicalParentUuid": "logical_parent_uuid",
-    "durationMs": "duration_ms",
-    "hookCount": "hook_count",
-    "hookInfos": "hook_infos",
-    "preventedContinuation": "prevented_continuation",
-    "stopReason": "stop_reason",
-    "hasOutput": "has_output",
-    "error": "error",
-    "retryInMs": "retry_in_ms",
-    "retryAttempt": "retry_attempt",
-    "maxRetries": "max_retries",
-    "content": "content",
-    "operation": "operation",
-    "toolUseID": "tool_use_id",
-    "parentToolUseID": "parent_tool_use_id",
-    "customTitle": "custom_title",
-    "agentName": "agent_name",
-    "tag": "tag",
-    "mode": "mode",
-}
-
-
 def _strip_omitted_at(val, path: str, omitted_set: set[str]):
     if isinstance(val, dict):
-        if val.get("type") == "thinking":
-            assert f"{path}.thinking" in omitted_set, f"missing omission for {path}.thinking"
-            return {"type": "thinking", "redacted": True}
-        if val.get("type") == "redacted_thinking":
-            assert f"{path}.data" in omitted_set, f"missing omission for {path}.data"
-            return {"type": "redacted_thinking", "redacted": True}
         out = {}
         had_redaction = False
         for k, v in val.items():
-            cp = f"{path}.{k}"
+            cp = f"{path}.{k}" if path else k
             if cp in omitted_set:
                 had_redaction = True
                 continue
             out[k] = _strip_omitted_at(v, cp, omitted_set)
-        if had_redaction and "type" in val and "redacted" not in out:
+        if had_redaction and path and "type" in val and "redacted" not in out:
             out["redacted"] = True
         return out
     if isinstance(val, list):
@@ -263,7 +210,7 @@ def verify_against_raw_jsonl(
         parent_uuid = raw_obj.get("parentUuid")
         if isinstance(uuid, str):
             children_by_parent.setdefault(parent_uuid if isinstance(parent_uuid, str) else None, []).append(uuid)
-        if raw_obj["type"] not in INCLUDED_TYPES:
+        if is_excluded_type(raw_obj["type"]):
             excluded_raw.append((line_num, raw_obj))
         elif type_filter is None or raw_obj["type"] in type_filter:
             matched_raw.append((line_num, raw_obj))
@@ -294,29 +241,19 @@ def verify_against_raw_jsonl(
     assert len(actual["records"]) == len(expected_page)
 
     for rec, (ln, raw_obj) in zip(actual["records"], expected_page):
+        assert set(rec.keys()) == {"line", "record", "redacted", "omitted_fields"}, rec.keys()
         assert rec["line"] == ln
-        assert rec["type"] == raw_obj["type"]
         omitted = rec["omitted_fields"]
         omitted_set = set(omitted)
         assert rec["redacted"] == bool(omitted)
         for o_path in omitted:
             _assert_path_exists(raw_obj, o_path)
-
-        extra = rec["extra"]
-        assert isinstance(extra, dict)
-        for k, raw_v in raw_obj.items():
-            if k == "type":
-                continue
-            if k in omitted_set:
-                assert k not in extra
-                continue
-            if k in extra:
-                actual_v = extra[k]
-            else:
-                snake = CAMEL_TO_SNAKE_ALIASES.get(k)
-                assert snake and snake in rec, f"silently dropped key {k!r} on line {ln} ({raw_obj['type']})"
-                actual_v = rec[snake]
-            assert actual_v == _strip_omitted_at(raw_v, k, omitted_set), (ln, k, actual_v, raw_v)
+        assert rec["record"] == _strip_omitted_at(raw_obj, "", omitted_set), (
+            ln,
+            rec["record"],
+            raw_obj,
+            omitted,
+        )
 
 
 def main() -> None:
@@ -380,42 +317,54 @@ def main() -> None:
         c1_jsonl, = (config / "projects").glob(f"*/{sid1}/subagents/agent-{c1_id}.jsonl")
         c2_jsonl, = (config / "projects").glob(f"*/{sid2}/subagents/agent-{c2_id}.jsonl")
 
-        # 1. Root transcript matches raw JSONL independently (including all extra native keys)
+        # 1. Root transcript matches raw JSONL independently (preserving native keys)
         root1 = read_cli("--project", str(project), sid1)
         verify_against_raw_jsonl(root1, root1_jsonl, session_id=sid1, agent_id=None)
         assert any(ex["type"] == "api-request-blob" for ex in root1["excluded"])
-        assert any("version" in r["extra"] and "cwd" in r["extra"] for r in root1["records"])
+        assert any("version" in r["record"] and "cwd" in r["record"] for r in root1["records"])
+        assert any(
+            r["record"]["type"] == "attachment"
+            and isinstance(r["record"].get("attachment"), dict)
+            and "type" in r["record"]["attachment"]
+            for r in root1["records"]
+        )
 
         # 2. Child 1 transcript matches raw JSONL, preserves branch, orphaned reply, tool_use/tool_result, coordinator origin
         c1 = read_cli("--project", str(project), "--agent", c1_id, sid1)
         verify_against_raw_jsonl(c1, c1_jsonl, session_id=sid1, agent_id=c1_id)
-        texts = [blk.get("text") for r in c1["records"] if r["type"] == "assistant"
-                 for blk in (r["message"].get("content") if isinstance(r["message"], dict) else [])
+        texts = [blk.get("text") for r in c1["records"] if r["record"]["type"] == "assistant"
+                 for blk in (r["record"]["message"].get("content") if isinstance(r["record"]["message"], dict) else [])
                  if isinstance(blk, dict) and blk.get("type") == "text"]
         assert texts == ["CHILD_PROGRESS_TEXT", "CHILD_ORPHAN_REPLY", "CHILD_FOLLOWUP_FINAL"], texts
         assert len(c1["branches"]) == 1 and len(c1["branches"][0]["children"]) == 2
-        coord_rows = [r for r in c1["records"] if isinstance(r.get("origin"), dict) and r["origin"].get("kind") == "coordinator"]
-        assert len(coord_rows) == 1 and coord_rows[0]["is_meta"] is True
-        tool_uses = [blk for r in c1["records"] if r["type"] == "assistant"
-                     for blk in r["message"]["content"] if blk.get("type") == "tool_use"]
-        tool_results = [blk for r in c1["records"] if r["type"] == "user" and isinstance(r["message"].get("content"), list)
-                        for blk in r["message"]["content"] if blk.get("type") == "tool_result"]
+        coord_rows = [
+            r for r in c1["records"]
+            if isinstance(r["record"].get("origin"), dict) and r["record"]["origin"].get("kind") == "coordinator"
+        ]
+        assert len(coord_rows) == 1 and coord_rows[0]["record"].get("isMeta") is True
+        tool_uses = [blk for r in c1["records"] if r["record"]["type"] == "assistant"
+                     for blk in r["record"]["message"]["content"] if blk.get("type") == "tool_use"]
+        tool_results = [blk for r in c1["records"] if r["record"]["type"] == "user" and isinstance(r["record"]["message"].get("content"), list)
+                        for blk in r["record"]["message"]["content"] if blk.get("type") == "tool_result"]
         assert len(tool_uses) == 3 and len(tool_results) == 3
 
         # 3. Child 2 preserves thinking-only assistant end_turn without leaking thinking text
         c2 = read_cli("--project", str(project), "--agent", c2_id, sid2)
         verify_against_raw_jsonl(c2, c2_jsonl, session_id=sid2, agent_id=c2_id)
-        think_recs = [r for r in c2["records"] if r["type"] == "assistant"
-                      and any(b.get("type") == "thinking" for b in r["message"]["content"])]
+        think_recs = [r for r in c2["records"] if r["record"]["type"] == "assistant"
+                      and any(b.get("type") == "thinking" for b in r["record"]["message"]["content"])]
         assert len(think_recs) >= 1 and all(
-            r["redacted"] is True and r["message"]["content"] == [{"type": "thinking", "redacted": True}]
+            r["redacted"] is True and r["record"]["message"]["content"] == [{"type": "thinking", "redacted": True}]
             for r in think_recs
         )
 
-        # 4. Caller-selected --type filter and --limit/--offset pagination
+        # 4. Caller-selected --type filter and --limit/--offset pagination (exclusions cannot be bypassed)
         paged = read_cli("--project", str(project), "--agent", c1_id, "--type", "assistant", "--limit", "2", "--offset", "1", sid1)
         verify_against_raw_jsonl(paged, c1_jsonl, session_id=sid1, agent_id=c1_id, type_filter=["assistant"], offset=1, limit=2)
         assert paged["truncated"] is True and paged["truncation_reason"] == "limit" and len(paged["records"]) == 2
+        excluded_only = read_cli("--project", str(project), "--type", "api-request-blob", sid1)
+        verify_against_raw_jsonl(excluded_only, root1_jsonl, session_id=sid1, agent_id=None, type_filter=["api-request-blob"])
+        assert excluded_only["records"] == [] and any(ex["type"] == "api-request-blob" for ex in excluded_only["excluded"])
 
         # 5. Negative cases: wrong project, invalid IDs, out-of-bounds limit, symlink, sessionId/agentId mismatch, malformed JSONL
         for bad in (
