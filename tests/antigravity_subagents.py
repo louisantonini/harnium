@@ -9,7 +9,8 @@ import uuid
 
 
 def check(cli, events, parent, token):
-    records = [json.loads(line) for line in events.read_text().splitlines()]
+    payload = events.read_text()
+    records = [json.loads(line) for line in payload.splitlines()]
     child_starts = [r for r in records if r["rootConversationId"] == parent and r["conversationId"] != parent
                     and r["hookEventName"] == "SessionStart"]
     assert len(child_starts) == 1
@@ -44,10 +45,18 @@ def check(cli, events, parent, token):
     invoke("files", "subagent", "activity", *target, "--child", "../" + child, fail=True)
     invoke("files", "subagent", "activity", *target, "--child", child, "--limit", "0", fail=True)
     foreign = dict(child_starts[0], rootConversationId=str(uuid.uuid4()), conversationId=str(uuid.uuid4()))
-    lines = invoke("hooks", "subagent", "events", "--root", parent, data=json.dumps(foreign)+"\n"+events.read_text()).splitlines()
+    lines = invoke("hooks", "subagent", "events", "--root", parent, data=json.dumps(foreign)+"\n"+payload).splitlines()
     rows = [json.loads(line)["result"] for line in lines]
-    assert all(r["root"] == parent and r["child"] == child for r in rows)
-    assert [r["event"] for r in rows] == ["SessionStart", "PreInvocation", "PostInvocation", "Stop"]
+    lifecycle = {"SessionStart", "PreInvocation", "PostInvocation", "Stop"}
+    expected = [
+        dict(root=parent, child=child, event=r["hookEventName"], model=r["modelName"],
+             invocation=r["invocationNum"], fully_idle=r["fullyIdle"])
+        for r in records if r["rootConversationId"] == parent and r["conversationId"] == child
+        and r["hookEventName"] in lifecycle
+    ]
+    assert rows == expected, (rows, expected)
+    names = [r["event"] for r in rows]
+    assert set(names) == lifecycle and names[0] == "SessionStart" and names[-1] == "Stop", names
     assert rows[-1]["fully_idle"] is True
     invoke("hooks", "subagent", "events", "--root", parent, data="invalid\n", fail=True)
     print("AGY direct child discovery, scoped transcript metadata and descendant hook lifecycle passed.")
