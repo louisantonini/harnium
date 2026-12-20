@@ -8,10 +8,7 @@
 //! Verification scope: disposable local Python stdio mock processes only with cleared
 //! environments. Never invokes `agy`/`antigravity`, never accesses user data or external networks.
 
-#[allow(dead_code)]
-#[path = "../src/harnesses/antigravity/interfaces/acp.rs"]
-mod acp;
-
+use super::support::interfaces::acp;
 use acp::{AcpClient, Config, Error};
 use serde_json::json;
 use std::process::Command;

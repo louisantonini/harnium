@@ -9,14 +9,7 @@
 //! `Antigravity ACP Server` `1.5.31`). No transport, no live `agy` / `antigravity` subprocess,
 //! no user data or host configuration, and no live TUI synchrony guarantee.
 
-#[path = "../src/harnesses/antigravity/bindings/acp_session.rs"]
-#[allow(dead_code)]
-mod acp_session;
-
-#[path = "../src/harnesses/antigravity/bindings/acp_turn.rs"]
-#[allow(dead_code)]
-mod acp_turn;
-
+use super::support::{bindings::acp_session, bindings::acp_turn};
 use acp_session::{
     AcpResponse, AcpSessionError, JsonRpcId, METHOD_SESSION_LIST, METHOD_SESSION_LOAD,
     METHOD_SESSION_NEW, METHOD_SESSION_UPDATE, ServerSessionCapabilities, SessionCapability,

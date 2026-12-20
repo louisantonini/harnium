@@ -5,22 +5,7 @@
 //! `antigravity`, never accesses host user sessions or external networks, and makes no live TUI
 //! synchrony claim.
 
-#[path = "../src/harnesses/antigravity/interfaces"]
-mod interfaces {
-    #[allow(dead_code)]
-    pub mod acp;
-}
-
-#[path = "../src/harnesses/antigravity/bindings"]
-mod bindings {
-    #[allow(dead_code)]
-    pub mod acp_session;
-    #[allow(dead_code)]
-    pub mod acp_stream;
-    #[allow(dead_code)]
-    pub mod acp_turn;
-}
-
+use super::support::{interfaces, bindings};
 use bindings::acp_stream::{
     StreamError, StreamEvent, StreamLimits, StreamStatus, TruncationReason, VERIFICATION_SCOPE,
     stream_prompt_text,

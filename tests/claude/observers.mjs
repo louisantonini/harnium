@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 
 for (const name of ["queue", "subagents"]) {
-    const path = new URL(`../src/harnesses/claude/bindings/conversation/${name}_observe.js`, import.meta.url);
+    const path = new URL(`../../src/harnesses/claude/bindings/conversation/${name}_observe.js`, import.meta.url);
     const observe = runInNewContext(`(${readFileSync(path, "utf8")})`, {setTimeout, clearTimeout});
     let value, count = 0, fail = false, synchronous = false;
     const source = {

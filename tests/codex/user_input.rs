@@ -1,20 +1,4 @@
-#[path = "."]
-mod interfaces {
-    #[allow(dead_code)]
-    #[path = "../src/harnesses/codex/interfaces/app_server.rs"]
-    pub mod app_server;
-}
-
-#[path = "."]
-mod bindings {
-    #[path = "."]
-    pub mod user_input {
-        #[allow(dead_code)]
-        #[path = "../src/harnesses/codex/bindings/user_input/rpc.rs"]
-        pub mod rpc;
-    }
-}
-
+use super::support::{interfaces, bindings};
 use bindings::user_input::rpc::{
     AnswerKind, PendingUserInputRequests, QuestionAnswer, QuestionInputMode,
     REQUEST_USER_INPUT_METHOD, SERVER_REQUEST_RESOLVED_METHOD, SessionEvent, USER_NOTE_PREFIX,

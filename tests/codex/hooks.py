@@ -11,7 +11,7 @@ import threading
 
 sys.dont_write_bytecode = True
 
-TARGET = Path(__file__).resolve().parents[1] / "inventory/codex/target.json"
+TARGET = Path(__file__).resolve().parents[2] / "inventory/codex/target.json"
 EXPECTED_VERSION = "codex-cli " + json.loads(TARGET.read_text())["revision"]
 TIMEOUT_SEC = 25
 

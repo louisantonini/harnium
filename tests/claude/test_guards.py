@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-root = Path(__file__).resolve().parents[1]
+root = Path(__file__).resolve().parents[2]
 binary = Path(os.environ.get("HARNCTL_BIN", root / "target/debug/harnctl")).resolve()
 revision = json.loads((root / "inventory/claude/target.json").read_text())["revision"]
 

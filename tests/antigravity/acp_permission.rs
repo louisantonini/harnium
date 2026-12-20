@@ -1,6 +1,4 @@
-#[path = "../src/harnesses/antigravity/bindings/acp_permission.rs"]
-mod acp_permission;
-
+use super::support::bindings::acp_permission;
 use acp_permission::{
     ACP_PROTOCOL_VERSION, METHOD_SESSION_REQUEST_PERMISSION, PermissionDecision, PermissionError,
     PermissionOptionKind, PermissionOutcome, PermissionRequest, PermissionTracker,

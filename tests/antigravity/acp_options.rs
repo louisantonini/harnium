@@ -7,10 +7,7 @@
 //! session-scoped state tracking against synthetic fixtures only. No live `agy` / `antigravity`
 //! process, transport, host config, or TUI synchrony is exercised here.
 
-#[allow(dead_code)]
-#[path = "../src/harnesses/antigravity/bindings/acp_options.rs"]
-mod acp_options;
-
+use super::support::bindings::acp_options;
 use acp_options::{
     ACP_PROTOCOL_VERSION, ConfigOptionCategory, ConfigOptionType, ConfigOptionValue,
     METHOD_SESSION_SET_MODE, METHOD_SESSION_UPDATE, ModelSource, OptionsError, RequestId,

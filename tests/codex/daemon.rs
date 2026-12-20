@@ -1,6 +1,4 @@
-#[path = "../src/harnesses/codex/interfaces/daemon.rs"]
-mod daemon;
-
+use super::support::interfaces::daemon;
 use daemon::{Config, DaemonClient, Error, RequestId, TARGET_CODEX_REVISION};
 use serde_json::{Value, json};
 use std::fs;

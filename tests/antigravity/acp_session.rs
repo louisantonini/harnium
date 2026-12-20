@@ -6,9 +6,7 @@
 //! accumulation against synthetic fixtures only. No live `agy` / `antigravity` process,
 //! transport, host config, or TUI synchrony is exercised here.
 
-#[path = "../src/harnesses/antigravity/bindings/acp_session.rs"]
-mod acp_session;
-
+use super::support::bindings::acp_session;
 use acp_session::{
     ACP_PROTOCOL_VERSION, AcpRequest, AcpResponse, AcpSessionError, ContentBlock, JsonRpcError,
     JsonRpcId, METHOD_SESSION_CLOSE, METHOD_SESSION_LIST, METHOD_SESSION_LOAD, METHOD_SESSION_NEW,

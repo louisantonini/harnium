@@ -1,6 +1,4 @@
-#[path = "../src/harnesses/codex/interfaces/app_server.rs"]
-mod app_server;
-
+use super::support::interfaces::app_server;
 use app_server::{
     AppServerClient, ClientInfo, Config, Error, InitializeCapabilities, RequestId, RpcRequest,
     RpcResponse, TARGET_CODEX_REVISION, codex_stdio_command,

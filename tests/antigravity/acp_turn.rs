@@ -1,6 +1,4 @@
-#[path = "../src/harnesses/antigravity/bindings/acp_turn.rs"]
-mod acp_turn;
-
+use super::support::bindings::acp_turn;
 use acp_turn::{
     ACP_PROTOCOL_VERSION, AggregatorLimits, AggregatorState, CancelNotification, ContentBlock,
     IngestDisposition, METHOD_SESSION_CANCEL, METHOD_SESSION_LOAD, METHOD_SESSION_PROMPT,

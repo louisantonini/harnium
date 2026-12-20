@@ -4,9 +4,7 @@
 //! Python mock subprocesses modeled on the observed Antigravity 1.5.31 ACP handshake and message
 //! shapes. Never invokes `agy`/`antigravity`, never accesses user sessions or external networks.
 
-#[path = "../src/harnesses/antigravity/interfaces/acp.rs"]
-mod acp;
-
+use super::support::interfaces::acp;
 use acp::{
     ACP_PROTOCOL_VERSION, AcpClient, ClientInfo, Config, EXPECTED_AGENT_NAME, Error, RequestId,
     TARGET_ANTIGRAVITY_REVISION,

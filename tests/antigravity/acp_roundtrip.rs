@@ -7,24 +7,7 @@
 //! `antigravity`, never accesses host user sessions or external networks, and makes no live TUI
 //! synchrony claim.
 
-#[path = "../src/harnesses/antigravity/interfaces"]
-mod interfaces {
-    #[allow(dead_code)]
-    pub mod acp;
-}
-
-#[path = "../src/harnesses/antigravity/bindings"]
-mod bindings {
-    #[allow(dead_code)]
-    pub mod acp_session;
-    #[allow(dead_code)]
-    pub mod acp_turn;
-}
-
-#[allow(dead_code)]
-#[path = "../src/harnesses/antigravity/acp_runtime.rs"]
-mod acp_runtime;
-
+use super::support::{interfaces, bindings, acp_runtime};
 use acp_runtime::{AcpRuntimeError, AcpSessionRuntime, VERIFICATION_SCOPE};
 use bindings::acp_session::{
     AcpSessionError, SessionCapability, SessionCloseRequest, SessionLoadRequest, SessionNewRequest,

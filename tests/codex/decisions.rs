@@ -1,20 +1,4 @@
-#[path = "."]
-mod interfaces {
-    #[allow(dead_code)]
-    #[path = "../src/harnesses/codex/interfaces/app_server.rs"]
-    pub mod app_server;
-}
-
-#[path = "."]
-mod bindings {
-    #[path = "."]
-    pub mod decisions {
-        #[allow(dead_code)]
-        #[path = "../src/harnesses/codex/bindings/decisions/rpc.rs"]
-        pub mod rpc;
-    }
-}
-
+use super::support::{interfaces, bindings};
 use bindings::decisions::rpc::{
     ApprovalRequest, ApprovalSession, AvailableCommandDecision, COMMAND_EXECUTION_APPROVAL_METHOD,
     CommandExecutionApprovalKind, DecisionError, FILE_CHANGE_APPROVAL_METHOD, OneTimeDecision,

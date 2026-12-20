@@ -6,24 +6,7 @@
 //! `antigravity`, never accesses user sessions or external networks, never performs automatic
 //! permission grants, and makes no live TUI synchrony claim.
 
-#[path = "../src/harnesses/antigravity/interfaces"]
-mod interfaces {
-    #[allow(dead_code)]
-    pub mod acp;
-}
-
-#[path = "../src/harnesses/antigravity/bindings"]
-mod bindings {
-    #[allow(dead_code)]
-    pub mod acp_permission;
-    #[allow(dead_code)]
-    pub mod acp_turn;
-}
-
-#[allow(dead_code)]
-#[path = "../src/harnesses/antigravity/acp_permission_client.rs"]
-mod acp_permission_client;
-
+use super::support::{interfaces, bindings, acp_permission_client};
 use acp_permission_client::{
     ExplicitPermissionDecision, PermissionClientError, PermissionHandlingPolicy,
     VERIFICATION_SCOPE, prompt_with_permission_policy, request_with_permission_policy,

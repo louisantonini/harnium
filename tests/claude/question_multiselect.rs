@@ -460,7 +460,7 @@ fn fails_closed_when_prepare_rejects_or_submit_fails_or_revision_mismatches() {
 #[test]
 fn question_js_stage_two_enforces_exact_identity_and_recorded_answer() {
     let dir = temp_dir("harnctl-qmulti-js");
-    let script = include_str!("../src/harnesses/claude/bindings/conversation/question.js");
+    let script = include_str!("../../src/harnesses/claude/bindings/conversation/question.js");
     let harness = r#"
 const assert = require("assert");
 const fs = require("fs");
