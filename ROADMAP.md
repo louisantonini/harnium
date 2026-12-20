@@ -2,6 +2,14 @@
 
 Aim for complete coverage of every independently accessible native harness interface at its pinned revision. Priority determines the order of work.
 
+## Pinned versions
+
+| Harness | CLI | Agent SDK | Platform |
+|---|---|---|---|
+| [Antigravity](inventory/antigravity/target.json) | 1.5.31 | — | darwin-arm64 |
+| [Claude Code](inventory/claude/target.json) | 2.1.332 | 0.3.332 | darwin-arm64 |
+| [Codex](inventory/codex/target.json) | 0.179.0 | — | darwin-arm64 |
+
 ## Priorities
 
 | Priority | Scope |
