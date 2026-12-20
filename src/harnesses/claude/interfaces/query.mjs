@@ -2,7 +2,7 @@ import {createInterface} from "node:readline";
 import {PassThrough} from "node:stream";
 import {once} from "node:events";
 
-async function runQuery(query, {dir, projectSettings, settings, reload}) {
+async function runQuery(query, {dir, projectSettings, settings, reload, listSkills}) {
     const input = new PassThrough({objectMode: true});
     const client = query({prompt: input, options: {
         cwd: dir, pathToClaudeCodeExecutable: "claude", settingSources: projectSettings ? ["project"] : [],
@@ -16,6 +16,8 @@ async function runQuery(query, {dir, projectSettings, settings, reload}) {
         let response;
         if (request?.subtype === "reload_skills") {
             response = await client.reloadSkills();
+        } else if (request?.subtype === "supported_commands") {
+            response = await client.supportedCommands();
         } else if (request?.subtype === "apply_flag_settings" && request.settings &&
                    typeof request.settings === "object" && !Array.isArray(request.settings)) {
             await client.applyFlagSettings(request.settings);
@@ -27,6 +29,7 @@ async function runQuery(query, {dir, projectSettings, settings, reload}) {
         const incoming = lines[Symbol.asyncIterator]();
         if (settings) await control("initial-settings", {subtype: "apply_flag_settings", settings});
         if (reload) await control("initial-skills", {subtype: "reload_skills"});
+        if (listSkills) await control("initial-commands", {subtype: "supported_commands"});
         for await (const line of incoming) {
             let record;
             try {

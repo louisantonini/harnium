@@ -35,6 +35,7 @@ pub fn query(args: &clap::ArgMatches) -> Result<Output> {
         "projectSettings":args.get_flag("project-settings"),
         "settings":settings,
         "reload":args.get_flag("reload-skills"),
+        "listSkills":args.get_flag("list-skills"),
     });
     Ok(Output::Exec(command(root, "query", &request)?))
 }

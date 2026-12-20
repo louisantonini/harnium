@@ -8,8 +8,8 @@ const QUERY: Binding = Binding::new(
     "session.query",
     concat!(
         "Run one SDK Query using Claude from PATH. EOF finishes input. ",
-        "Send NDJSON user messages or control requests from stream-json reload-skills and apply-flag-settings. ",
-        "Wait for control_response before sending the next prompt. Startup controls use IDs initial-settings and initial-skills."
+        "Send NDJSON user messages or control requests with subtype reload_skills, apply_flag_settings or supported_commands. ",
+        "Wait for control_response before sending the next prompt. Startup controls use IDs initial-settings, initial-skills, and initial-commands."
     ),
     "@anthropic-ai/claude-agent-sdk · query",
     &sdk_impl(super::super::interfaces::sdk::query),
@@ -21,6 +21,7 @@ const QUERY: Binding = Binding::new(
             flag("project-settings").help("Load project settings and skills for this Query"),
             option("apply-flag-settings", "JSON").help("Apply a settings object before consuming stdin"),
             flag("reload-skills").help("Reload skills after initial settings and before consuming stdin"),
+            flag("list-skills").help("List supported commands before consuming stdin"),
         ]);
         args
     },
@@ -41,6 +42,12 @@ pub const SDK: &[Binding] = &[
         "apply-flag-settings",
         "Merge settings on this Query only. Repeat via apply_flag_settings on stdin.",
         "@anthropic-ai/claude-agent-sdk · Query.applyFlagSettings",
+    ),
+    QUERY.input(
+        "skills.list",
+        "list-skills",
+        "List supported commands on this Query only. Repeat via supported_commands on stdin.",
+        "@anthropic-ai/claude-agent-sdk · Query.supportedCommands",
     ),
 ];
 
