@@ -6,6 +6,7 @@ REQUIRES = ["sdk"]
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -18,13 +19,41 @@ from fixture import Messages, harnctl
 
 class SubagentMessages(Messages):
     def tool_request(self, body):
-        conversation = json.dumps(body.get("messages", []))
-        if "sdk-subagent-probe" in conversation and "tool_result" not in conversation:
+        last_user = ""
+        for msg in reversed(body.get("messages", [])):
+            if msg.get("role") == "user":
+                last_user = json.dumps(msg.get("content", ""))
+                break
+        if "tool_result" in last_user:
+            return None
+        if "sdk-subagent-probe" in last_user:
             return "Agent", dict(
                 description="probe worker",
                 prompt="subagent-turn-jasmine",
                 subagent_type="general-purpose",
             )
+        if "sdk-nested-probe" in last_user:
+            return "Agent", dict(
+                description="nested child",
+                prompt="sdk-child-spawn-gc",
+                subagent_type="general-purpose",
+                run_in_background=False,
+            )
+        if "sdk-child-spawn-gc" in last_user:
+            return "Agent", dict(
+                description="nested grandchild",
+                prompt="sdk-grandchild-turn",
+                subagent_type="general-purpose",
+                run_in_background=False,
+            )
+        if "sdk-send-to:" in last_user:
+            match = re.search(r"sdk-send-to:([A-Za-z0-9_-]+)", last_user)
+            if match:
+                return "SendMessage", dict(
+                    to=match.group(1),
+                    message="sdk-followup-message",
+                    summary="followup",
+                )
         return None
 
 
@@ -144,6 +173,49 @@ def check(home, port, package):
     wt_page2 = cli("sdk", "listSessions", "--include-worktrees", "--offset", "1", "--limit", "1", *repo_args)
     assert wt_page1 + wt_page2 == with_wt
     assert cli("sdk", "listSessions", "--include-worktrees", "--exclude-programmatic", *repo_args) == []
+    nested_run = run("claude", "-p", "--tools", "Agent,SendMessage", "--allowedTools", "Agent,SendMessage",
+                     "--output-format", "json", "sdk-nested-probe")
+    assert nested_run.returncode == 0, nested_run.stderr
+    nested_sid = json.loads(nested_run.stdout)["session_id"]
+    nested_ids = cli("sdk", "listSubagents", nested_sid, *args)
+    assert len(nested_ids) == 2 and len(set(nested_ids)) == 2, nested_ids
+    by_id = {aid: cli("sdk", "getSubagentMessages", nested_sid, aid, *args) for aid in nested_ids}
+    child_id = next(aid for aid, msgs in by_id.items() if all(m["parent_agent_id"] is None for m in msgs))
+    grandchild_id = next(aid for aid, msgs in by_id.items() if aid != child_id)
+    child_msgs = by_id[child_id]
+    grandchild_msgs = by_id[grandchild_id]
+    assert [m["type"] for m in child_msgs] == ["user", "assistant", "user", "assistant"], child_msgs
+    assert "sdk-child-spawn-gc" in json.dumps(child_msgs[0]["message"])
+    assert all(m["session_id"] == nested_sid and m["parent_tool_use_id"] == "toolu_probe" and m["parent_agent_id"] is None for m in child_msgs)
+    assert cli("sdk", "getSubagentMessages", nested_sid, child_id, "--limit", "2", *args) + cli(
+        "sdk", "getSubagentMessages", nested_sid, child_id, "--offset", "2", "--limit", "2", *args
+    ) == child_msgs
+    assert [m["type"] for m in grandchild_msgs] == ["user", "assistant"], grandchild_msgs
+    assert "sdk-grandchild-turn" in json.dumps(grandchild_msgs[0]["message"])
+    assert all(
+        m["session_id"] == nested_sid and m["parent_tool_use_id"] == "toolu_probe" and m["parent_agent_id"] == child_id
+        for m in grandchild_msgs
+    )
+    assert cli("sdk", "getSubagentMessages", nested_sid, grandchild_id, "--limit", "1", *args) + cli(
+        "sdk", "getSubagentMessages", nested_sid, grandchild_id, "--offset", "1", "--limit", "1", *args
+    ) == grandchild_msgs
+    parent_msgs = cli("sdk", "getSessionMessages", nested_sid, *args)
+    assert [m["type"] for m in parent_msgs] == ["user", "assistant", "user", "assistant"], parent_msgs
+    assert all(m["parent_tool_use_id"] is None and m["parent_agent_id"] is None for m in parent_msgs)
+    assert "sdk-grandchild-turn" not in json.dumps(parent_msgs)
+    followup_run = run("claude", "-p", "--resume", nested_sid, "--tools", "Agent,SendMessage",
+                       "--allowedTools", "Agent,SendMessage", "--output-format", "json", "--", f"sdk-send-to:{child_id}")
+    assert followup_run.returncode == 0, followup_run.stderr
+    assert json.loads(followup_run.stdout)["session_id"] == nested_sid
+    child_after = cli("sdk", "getSubagentMessages", nested_sid, child_id, *args)
+    assert len(child_after) >= 5 and child_after[:3] == child_msgs[:3], child_after
+    assert "sdk-followup-message" in json.dumps(child_after[-2]["message"])
+    assert child_after[-2]["parent_agent_id"] is None and child_after[-1]["parent_agent_id"] is None
+    assert child_after[-1]["type"] == "assistant"
+    half = len(child_after) // 2
+    assert cli("sdk", "getSubagentMessages", nested_sid, child_id, "--limit", str(half), *args) + cli(
+        "sdk", "getSubagentMessages", nested_sid, child_id, "--offset", str(half), "--limit", str(len(child_after) - half), *args
+    ) == child_after
     other = home / "other"
     for command in [
         ("git", "init", "-q"),
@@ -165,6 +237,13 @@ def check(home, port, package):
     assert run(*harnctl, "sdk", "getSubagentMessages", sub_sid, agent_id, "--sdk", package, "--project", other).returncode
     assert run(*harnctl, "sdk", "getSubagentMessages", sub_sid, agent_id, "--sdk", package).returncode
     assert run(*harnctl, "sdk", "getSubagentMessages", sid, agent_id, *args).returncode
+    assert run(*harnctl, "sdk", "getSubagentMessages", sid, child_id, *args).returncode
+    assert run(*harnctl, "sdk", "getSubagentMessages", sid, grandchild_id, *args).returncode
+    assert run(*harnctl, "sdk", "getSubagentMessages", sub_sid, grandchild_id, *args).returncode
+    assert run(*harnctl, "sdk", "listSubagents", child_id, *args).returncode
+    assert run(*harnctl, "sdk", "getSubagentMessages", child_id, grandchild_id, *args).returncode
+    assert run(*harnctl, "sdk", "listSubagents", nested_sid, "--sdk", package, "--project", other).returncode
+    assert run(*harnctl, "sdk", "getSubagentMessages", nested_sid, grandchild_id, "--sdk", package, "--project", other).returncode
     for bad in ("../not-an-id", "99999999-1111-4333-8444-555555555555"):
         assert run(*harnctl, "sdk", "getSessionInfo", bad, *args).returncode
         assert run(*harnctl, "sdk", "getSessionMessages", bad, *args).returncode
