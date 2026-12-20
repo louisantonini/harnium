@@ -568,10 +568,14 @@ fn parse_print_output(format: &str, raw: String) -> Result<Value> {
 fn run_print(args: &[String]) -> Result<Output> {
     let (format, native_args) = build_print_args(args)?;
     let mut stdout_buf = Vec::new();
-    let (status, stderr) = super::print_supervisor::drive_supervised(&native_args, |chunk| {
-        stdout_buf.extend_from_slice(chunk);
-        Ok(())
-    })?;
+    let (status, stderr) = crate::core::supervisor::drive_supervised(
+        &super::super::PRINT_SUPERVISOR,
+        &native_args,
+        |chunk| {
+            stdout_buf.extend_from_slice(chunk);
+            Ok(())
+        },
+    )?;
     let stdout = String::from_utf8(stdout_buf)?;
     if !status.success() {
         return Err(format_failure(status, &stderr, &stdout).into());
@@ -666,8 +670,10 @@ fn run_stream(args: &[String]) -> Result<Output> {
     let mut line_buf: Vec<u8> = Vec::new();
     let mut out = std::io::stdout().lock();
 
-    let (status, stderr_text) =
-        super::print_supervisor::drive_supervised(&native_args, |chunk| {
+    let (status, stderr_text) = crate::core::supervisor::drive_supervised(
+        &super::super::PRINT_SUPERVISOR,
+        &native_args,
+        |chunk| {
             line_buf.extend_from_slice(chunk);
             while let Some(pos) = line_buf.iter().position(|&b| b == b'\n') {
                 let line_bytes: Vec<u8> = line_buf.drain(..=pos).collect();

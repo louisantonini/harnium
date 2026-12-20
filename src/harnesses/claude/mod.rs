@@ -8,10 +8,11 @@ use interfaces::{inspector, native::capture as native};
 pub const NAME: &str = "claude";
 const TARGET: &str = env!("CLAUDE_REVISION");
 pub const HELP: &str = launch::HELP;
-
-pub fn maybe_run_print_supervisor() -> Option<std::process::ExitCode> {
-    bindings::print_supervisor::maybe_run_supervisor()
-}
+pub const PRINT_SUPERVISOR: crate::core::supervisor::SupervisorSpec =
+    crate::core::supervisor::SupervisorSpec {
+        internal_arg: "__internal-claude-print-supervisor",
+        program: NAME,
+    };
 
 use crate::core::{Interface, Revision};
 const RUNTIME_REVISION: Revision = Revision::ExactCli(TARGET);

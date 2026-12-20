@@ -8,7 +8,6 @@ pub mod launch;
 pub mod mcp;
 pub mod plugins;
 pub mod print;
-pub mod print_supervisor;
 pub mod query;
 pub mod session;
 pub mod settings;

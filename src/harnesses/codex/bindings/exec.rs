@@ -7,7 +7,7 @@ use crate::core::{Binding, Implementation, Output, Result, Target};
 use clap::Arg;
 use serde_json::{Value, json};
 use std::path::Path;
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::ExitStatus;
 
 const SANDBOX_MODES: [&str; 3] = ["read-only", "workspace-write", "danger-full-access"];
 
@@ -207,7 +207,7 @@ fn validate_instructions_file(raw: &str) -> Result<String> {
     Ok(resolved.to_owned())
 }
 
-fn build_command_with_target(args: &[String]) -> Result<(Command, Option<String>)> {
+fn build_exec_args_with_target(args: &[String]) -> Result<(Vec<String>, Option<String>)> {
     let matches = parse(args)?;
     let prompt = matches
         .get_one::<String>("PROMPT")
@@ -220,54 +220,53 @@ fn build_command_with_target(args: &[String]) -> Result<(Command, Option<String>
     }
     let temp_hooks = parse_temp_hooks(&matches)?;
 
-    let mut cmd = Command::new(super::super::NAME);
-    cmd.args(["exec", "--json"]);
+    let mut native_args = vec!["exec".to_owned(), "--json".to_owned()];
 
     let mut dry_cwd: Option<&str> = None;
     let mut extra_cli_flags: Vec<String> = Vec::new();
 
     if let Some(model) = matches.get_one::<String>("model") {
         validate_model(model)?;
-        cmd.args(["--model", model]);
+        native_args.extend(["--model".to_owned(), model.to_owned()]);
     }
     if let Some(sandbox) = matches.get_one::<String>("sandbox") {
-        cmd.args(["--sandbox", sandbox]);
+        native_args.extend(["--sandbox".to_owned(), sandbox.to_owned()]);
     }
     if let Some(dir) = matches.get_one::<String>("cd") {
         validate_dir(dir)?;
         dry_cwd = Some(dir.as_str());
-        cmd.args(["--cd", dir]);
+        native_args.extend(["--cd".to_owned(), dir.to_owned()]);
     }
     if let Some(schema) = matches.get_one::<String>("output-schema") {
         validate_output_schema(schema)?;
-        cmd.args(["--output-schema", schema]);
+        native_args.extend(["--output-schema".to_owned(), schema.to_owned()]);
     }
     if let Some(instructions) = matches.get_one::<String>("instructions") {
         validate_instructions(instructions)?;
         let val = format!("instructions={}", toml_basic_string(instructions));
-        cmd.args(["-c", &val]);
+        native_args.extend(["-c".to_owned(), val.clone()]);
         extra_cli_flags.extend(["-c".to_owned(), val]);
     }
     if let Some(path) = matches.get_one::<String>("instructions-file") {
         let resolved = validate_instructions_file(path)?;
         let val = format!("model_instructions_file={}", toml_basic_string(&resolved));
-        cmd.args(["-c", &val]);
+        native_args.extend(["-c".to_owned(), val.clone()]);
         extra_cli_flags.extend(["-c".to_owned(), val]);
     }
     if matches.get_flag("ephemeral") {
-        cmd.arg("--ephemeral");
+        native_args.push("--ephemeral".to_owned());
     }
     if matches.get_flag("skip-git-repo-check") {
-        cmd.arg("--skip-git-repo-check");
+        native_args.push("--skip-git-repo-check".to_owned());
     }
     if matches.get_flag("strict-config") {
-        cmd.arg("--strict-config");
+        native_args.push("--strict-config".to_owned());
         extra_cli_flags.push("--strict-config".to_owned());
     }
 
     if !temp_hooks.hooks.is_empty() {
         let hook_flags = build_cli_hook_flags(&temp_hooks.hooks);
-        cmd.args(&hook_flags);
+        native_args.extend(hook_flags.iter().cloned());
         if temp_hooks.trust_hooks {
             let cwd = match dry_cwd {
                 Some(dir) => Path::new(dir).canonicalize()?,
@@ -280,27 +279,35 @@ fn build_command_with_target(args: &[String]) -> Result<(Command, Option<String>
                 &extra_cli_flags,
                 &temp_hooks.hooks,
             )?;
-            cmd.args(build_cli_trust_state_flag(&resolved));
+            native_args.extend(build_cli_trust_state_flag(&resolved));
         }
     }
 
     if let Some(ref session_id) = resume {
-        cmd.args(["resume", session_id]);
+        native_args.extend(["resume".to_owned(), session_id.clone()]);
     }
 
     // Separate native flags from the positional prompt so prompts matching
     // subcommand names (`resume`, `fork`, `review`) or starting with `-` are
     // never parsed as Codex subcommands or options.
-    cmd.arg("--");
-    cmd.arg(prompt);
-    cmd.stdin(Stdio::null());
-    cmd.stdout(Stdio::piped());
-    cmd.stderr(Stdio::piped());
+    native_args.push("--".to_owned());
+    native_args.push(prompt.to_owned());
+    Ok((native_args, resume))
+}
+
+#[cfg(test)]
+fn build_command_with_target(args: &[String]) -> Result<(std::process::Command, Option<String>)> {
+    let (native_args, resume) = build_exec_args_with_target(args)?;
+    let mut cmd = std::process::Command::new(super::super::NAME);
+    cmd.args(&native_args);
+    cmd.stdin(std::process::Stdio::null());
+    cmd.stdout(std::process::Stdio::piped());
+    cmd.stderr(std::process::Stdio::piped());
     Ok((cmd, resume))
 }
 
 #[cfg(test)]
-fn build_command(args: &[String]) -> Result<Command> {
+fn build_command(args: &[String]) -> Result<std::process::Command> {
     Ok(build_command_with_target(args)?.0)
 }
 
@@ -484,11 +491,18 @@ fn validate_resumed_thread_id(result: &Value, expected: &str) -> Result<()> {
 }
 
 fn run(args: &[String]) -> Result<Output> {
-    let (mut cmd, resume_id) = build_command_with_target(args)?;
-    let output = cmd.output()?;
-    let stdout = String::from_utf8(output.stdout)?;
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let result = parse_exec_output(&stdout, &stderr, output.status)?;
+    let (native_args, resume_id) = build_exec_args_with_target(args)?;
+    let mut stdout_buf = Vec::new();
+    let (status, stderr) = crate::core::supervisor::drive_supervised(
+        &super::super::EXEC_SUPERVISOR,
+        &native_args,
+        |chunk| {
+            stdout_buf.extend_from_slice(chunk);
+            Ok(())
+        },
+    )?;
+    let stdout = String::from_utf8(stdout_buf)?;
+    let result = parse_exec_output(&stdout, &stderr, status)?;
     if let Some(expected) = resume_id.as_deref() {
         validate_resumed_thread_id(&result, expected)?;
     }

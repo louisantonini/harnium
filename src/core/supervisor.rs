@@ -6,7 +6,12 @@ use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, Instant};
 
-const INTERNAL_ARG: &str = "__internal-claude-print-supervisor";
+#[derive(Clone, Copy)]
+pub struct SupervisorSpec {
+    pub internal_arg: &'static str,
+    pub program: &'static str,
+}
+
 const TERM_GRACE: Duration = Duration::from_millis(250);
 const SHUTDOWN_WAIT: Duration = Duration::from_millis(1500);
 const SIGNALS: [libc::c_int; 3] = [libc::SIGTERM, libc::SIGINT, libc::SIGHUP];
@@ -211,6 +216,7 @@ impl Drop for SupervisorGuard {
 }
 
 pub fn drive_supervised(
+    spec: &SupervisorSpec,
     native_args: &[String],
     mut on_stdout: impl FnMut(&[u8]) -> crate::core::Result<()>,
 ) -> crate::core::Result<(ExitStatus, String)> {
@@ -224,7 +230,7 @@ pub fn drive_supervised(
     }
     let (life_r, life_w) = cloexec_pipe()?;
     let sup = Command::new(std::env::current_exe()?)
-        .arg(INTERNAL_ARG)
+        .arg(spec.internal_arg)
         .arg(std::process::id().to_string())
         .args(native_args)
         .stdin(Stdio::from(life_r))
@@ -783,16 +789,17 @@ fn monitor_poll(
     }
 }
 
-pub fn maybe_run_supervisor() -> Option<ExitCode> {
+pub fn maybe_run(specs: &[SupervisorSpec]) -> Option<ExitCode> {
     let mut args = std::env::args_os().skip(1);
-    if args.next().as_deref() != Some(OsStr::new(INTERNAL_ARG)) {
-        return None;
-    }
-    Some(run_supervisor(args.collect()))
+    let first = args.next()?;
+    let spec = specs
+        .iter()
+        .find(|spec| first.as_os_str() == OsStr::new(spec.internal_arg))?;
+    Some(run_supervisor(spec.program, args.collect()))
 }
 
-fn run_supervisor(args: Vec<OsString>) -> ExitCode {
-    let Some((ppid_raw, claude_args)) = args.split_first() else {
+fn run_supervisor(program: &str, args: Vec<OsString>) -> ExitCode {
+    let Some((ppid_raw, native_args)) = args.split_first() else {
         return ExitCode::FAILURE;
     };
     let Some(ppid_str) = ppid_raw.to_str() else {
@@ -801,7 +808,7 @@ fn run_supervisor(args: Vec<OsString>) -> ExitCode {
     let Ok(expected_ppid) = ppid_str.parse::<libc::pid_t>() else {
         return ExitCode::FAILURE;
     };
-    if expected_ppid <= 1 || claude_args.is_empty() {
+    if expected_ppid <= 1 || native_args.is_empty() {
         return ExitCode::FAILURE;
     }
     let _ = set_fd_flag(
@@ -835,8 +842,8 @@ fn run_supervisor(args: Vec<OsString>) -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    let mut cmd = Command::new(super::super::NAME);
-    cmd.args(claude_args)
+    let mut cmd = Command::new(program);
+    cmd.args(native_args)
         .stdin(Stdio::null())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
@@ -852,7 +859,10 @@ fn run_supervisor(args: Vec<OsString>) -> ExitCode {
     let child = match cmd.spawn() {
         Ok(child) => child,
         Err(err) => {
-            let _ = writeln!(std::io::stderr(), "harnctl: failed to spawn claude: {err}");
+            let _ = writeln!(
+                std::io::stderr(),
+                "harnctl: failed to spawn {program}: {err}"
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -879,18 +889,23 @@ mod tests {
 
     #[test]
     fn supervisor_fails_closed_before_spawn_on_invalid_or_dead_parent() {
-        assert_eq!(run_supervisor(vec![]), ExitCode::FAILURE);
-        assert_eq!(
-            run_supervisor(os_args(&["1", "--print"])),
-            ExitCode::FAILURE
-        );
-        assert_eq!(run_supervisor(os_args(&["999999"])), ExitCode::FAILURE);
-        // Mismatched expected_ppid simulates parent death before spawn without invoking claude.
-        let wrong_ppid = unsafe { libc::getppid() } + 1;
-        assert_eq!(
-            run_supervisor(os_args(&[&wrong_ppid.to_string(), "--print", "hi"])),
-            ExitCode::FAILURE
-        );
+        for program in ["claude", "codex"] {
+            assert_eq!(run_supervisor(program, vec![]), ExitCode::FAILURE);
+            assert_eq!(
+                run_supervisor(program, os_args(&["1", "arg"])),
+                ExitCode::FAILURE
+            );
+            assert_eq!(
+                run_supervisor(program, os_args(&["999999"])),
+                ExitCode::FAILURE
+            );
+            // Mismatched expected_ppid simulates parent death before spawn without invoking target.
+            let wrong_ppid = unsafe { libc::getppid() } + 1;
+            assert_eq!(
+                run_supervisor(program, os_args(&[&wrong_ppid.to_string(), "arg", "hi"])),
+                ExitCode::FAILURE
+            );
+        }
     }
 
     #[test]

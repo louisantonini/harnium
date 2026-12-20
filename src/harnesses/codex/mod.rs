@@ -8,6 +8,11 @@ use interfaces::native::capture_version;
 pub const NAME: &str = "codex";
 pub const TARGET: &str = env!("CODEX_REVISION");
 pub const HELP: &str = "Use cli launch for an interactive session or cli exec for a non-interactive request. Use process instance list to find local processes. Live control requires an explicit App Server socket. See bindings for interface requirements and availability.";
+pub const EXEC_SUPERVISOR: crate::core::supervisor::SupervisorSpec =
+    crate::core::supervisor::SupervisorSpec {
+        internal_arg: "__internal-codex-exec-supervisor",
+        program: NAME,
+    };
 
 use crate::core::{Interface, Revision};
 pub const INTERFACES: &[Interface] = &[
