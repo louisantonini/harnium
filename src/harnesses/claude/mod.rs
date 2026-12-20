@@ -207,6 +207,12 @@ pub fn execute(
         Target::Socket(selector) => {
             let (target, path) = resolve(target_args)?;
             let path = path.ok_or("expected --socket PATH")?;
+            if bindings::conversation::subagent::handles(op) {
+                bindings::conversation::subagent::validate_request(
+                    matches.ok_or("missing options")?,
+                    target.as_ref(),
+                )?;
+            }
             let pid = target.as_ref().and_then(|r| r["pid"].as_u64());
             let mut connection = inspector::connect(path, pid)?;
             if op.name == bindings::conversation::interrupt::CANCEL.name {
@@ -245,6 +251,14 @@ pub fn execute(
                 )
             } else if bindings::conversation::runtime::handles(op) {
                 bindings::conversation::runtime::execute(&mut connection, op, selector)
+            } else if bindings::conversation::subagent::handles(op) {
+                bindings::conversation::subagent::execute(
+                    &mut connection,
+                    op,
+                    selector,
+                    matches.ok_or("missing options")?,
+                    target.as_ref(),
+                )
             } else if bindings::conversation::agent_details::handles(op) {
                 bindings::conversation::agent_details::execute(
                     &mut connection,

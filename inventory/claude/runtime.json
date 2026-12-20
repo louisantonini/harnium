@@ -99,6 +99,10 @@
     "source": "Claude TUI · store.subscribe",
     "description": "Subscribe to application store changes"
   },
+  "subagent.send-message": {
+    "source": "Claude runtime · SendMessageTool (validateInput, checkPermissions, call) via Bun session binding",
+    "description": "Send a message to an ordinary local child subagent of the active session"
+  },
   "subagents": {
     "source": "Claude TUI · store.getState().runningSubagents",
     "description": "Running subagent count in the application store"

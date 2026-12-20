@@ -8,4 +8,5 @@ mod permission_mode;
 mod question_multiselect;
 mod runtime;
 mod stream_json;
+mod subagent_send_message;
 mod transcript;

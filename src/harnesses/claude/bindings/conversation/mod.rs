@@ -11,6 +11,7 @@ pub mod queue;
 pub mod quota;
 pub mod reply;
 pub mod runtime;
+pub mod subagent;
 use crate::core::contract::*;
 use crate::core::{Binding, Implementation, Target};
 
@@ -68,6 +69,7 @@ pub const BINDINGS: &[Binding] = &[
     model::SET,
     runtime::MODEL_CHOICES,
     runtime::EFFORT,
+    subagent::SEND_MESSAGE,
     agent_details::INSPECT,
     account_usage::INSPECT,
     context::INSPECT,

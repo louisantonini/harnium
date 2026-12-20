@@ -179,6 +179,39 @@ impl Inspector {
         Ok(reply["result"]["value"].clone())
     }
 
+    pub(crate) fn call_global_async(
+        &mut self,
+        function_declaration: &str,
+        input: Value,
+        timeout: Duration,
+    ) -> Result<Value> {
+        let global = self.call(
+            "Runtime.evaluate",
+            json!({"expression":"globalThis","returnByValue":false}),
+        )?;
+        let global_id = global["result"]["objectId"]
+            .as_str()
+            .ok_or("missing inspector global object")?
+            .to_owned();
+        let outcome = (|| -> Result<Value> {
+            let reply = self.call(
+                "Runtime.callFunctionOn",
+                json!({
+                    "objectId": global_id,
+                    "functionDeclaration": function_declaration,
+                    "arguments": [{"value": input}],
+                    "returnByValue": false,
+                }),
+            )?;
+            let promise_id = reply["result"]["objectId"]
+                .as_str()
+                .ok_or("missing inspector async promise")?;
+            self.wait_for_event(json!(promise_id), timeout)
+        })();
+        let _ = self.call("Runtime.releaseObject", json!({"objectId": global_id}));
+        outcome
+    }
+
     pub fn read(&mut self, selector: &str) -> Result<Value> {
         let renderer = self.renderer()?;
         let mut reply=self.call("Runtime.callFunctionOn",json!({
