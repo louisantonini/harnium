@@ -1,0 +1,78 @@
+{
+  "CancelCascadeInvocation": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_CancelCascadeInvocation_Handler",
+    "description": "Cancel a Cascade invocation"
+  },
+  "CancelCascadeSteps": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_CancelCascadeSteps_Handler",
+    "description": "Cancel Cascade steps"
+  },
+  "DeleteQueuedUserInputStep": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_DeleteQueuedUserInputStep_Handler",
+    "description": "Remove a queued user input step"
+  },
+  "ForceStopCascadeTree": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_ForceStopCascadeTree_Handler",
+    "description": "Stop a Cascade tree"
+  },
+  "GetAllCascadeTrajectories": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_GetAllCascadeTrajectories_Handler",
+    "description": "List Cascade trajectories"
+  },
+  "GetCascadeModelConfigData": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_GetCascadeModelConfigData_Handler",
+    "description": "Read Cascade model configuration data"
+  },
+  "GetCascadeTrajectory": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_GetCascadeTrajectory_Handler",
+    "description": "Read a Cascade trajectory"
+  },
+  "GetCascadeTrajectoryExecutorMetadatas": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_GetCascadeTrajectoryExecutorMetadatas_Handler",
+    "description": "Read trajectory executor metadata"
+  },
+  "GetCascadeTrajectoryGeneratorMetadata": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_GetCascadeTrajectoryGeneratorMetadata_Handler",
+    "description": "Read trajectory generator metadata"
+  },
+  "GetCascadeTrajectorySteps": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_GetCascadeTrajectorySteps_Handler",
+    "description": "Read trajectory steps"
+  },
+  "GetConversationMetadata": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_GetConversationMetadata_Handler",
+    "description": "Read conversation metadata"
+  },
+  "GetRemoteControlInfo": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_GetRemoteControlInfo_Handler",
+    "description": "Read remote control information"
+  },
+  "HandleCascadeUserInteraction": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_HandleCascadeUserInteraction_Handler",
+    "description": "Handle a Cascade user interaction"
+  },
+  "ListAgentConversations": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_ListAgentConversations_Handler",
+    "description": "List agent conversations"
+  },
+  "SendUserCascadeMessage": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_SendUserCascadeMessage_Handler",
+    "description": "Submit a user message to a Cascade"
+  },
+  "StartCascade": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_StartCascade_Handler",
+    "description": "Start a Cascade"
+  },
+  "StreamCascadeReactiveUpdates": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_StreamCascadeReactiveUpdates_Handler",
+    "description": "Stream Cascade updates"
+  },
+  "SubscribeToRemoteControlLocations": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_SubscribeToRemoteControlLocations_Handler",
+    "description": "Subscribe to remote control location updates"
+  },
+  "WaitForConversationFullyIdle": {
+    "source": "AGY 1.5.31 darwin-arm64 · language_server_go_proto._LanguageServerService_WaitForConversationFullyIdle_Handler",
+    "description": "Wait for the conversation to become fully idle"
+  }
+}

@@ -241,6 +241,7 @@ def run_test(home: Path, port: int) -> None:
             stop_pty(client, fd)
 
         record = json.loads((config / "sessions" / f"{plain_proc.pid}.json").read_text())
+        assert record["peerProtocol"] == 1 and "notify_idle" in record["peerFeatures"]
         SessionMessages.peer = record["name"]
         assert SessionMessages.peer and record["sessionId"] == sid
         with subprocess.Popen(["claude", "-p", "--allowedTools", "SendMessage", "--", "sender-fixture"],
@@ -260,6 +261,16 @@ def run_test(home: Path, port: int) -> None:
                 assert sender.returncode == 0 and plain_proc.poll() is None
             finally:
                 sender.kill()
+
+        # A sender receipt alone cannot establish delivery. Check the recipient's persisted origin too.
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            drain(plain_master, .1)
+            if any((row.get("origin") or {}).get("kind") == "peer" and "peer-delivery-probe" in str(row)
+                   for row in map(json.loads, transcript.read_text().splitlines())):
+                break
+        else:
+            raise AssertionError("missing peer origin in the receiving transcript")
 
         # 2. Open the same session through another live client with a private inspector.
         inspected_proc, inspected_master = start_pty(

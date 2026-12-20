@@ -202,5 +202,9 @@
   "turn.interrupt": {
     "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.interrupt",
     "description": "Interrupt the current query and return a receipt when supported"
+  },
+  "message.origin": {
+    "source": "@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#SDKUserMessage.origin · SDKMessageOrigin",
+    "description": "Read optional user message provenance including peer sender metadata"
   }
 }
