@@ -133,13 +133,30 @@ trust_level = "trusted"
     assert "claude" in root_help.stdout and "codex" in root_help.stdout
     assert not root_help.stderr
 
-    # Harness help lists capabilities and launch, and emits no trace.
+    # Harness help lists capabilities and interface-prefixed commands, and emits no trace.
     codex_help = run_cli(["codex", "--trace", "--help"], env=env, cwd=proj)
     assert codex_help.returncode == 0, codex_help.stderr
     assert "harnctl codex" in codex_help.stdout
     assert "capabilities" in codex_help.stdout
-    assert "launch" in codex_help.stdout
+    assert "cli launch" in codex_help.stdout
+    assert "cli exec" in codex_help.stdout
+    assert "process instance list" in codex_help.stdout
+    assert "app-server session list" in codex_help.stdout
+    assert "Use cli launch for an interactive session or cli exec for a non-interactive request. Use process instance list to find local processes." in codex_help.stdout
     assert not codex_help.stderr
+
+    # Interface-scoped help filters commands by interface prefix and emits no trace.
+    for iface, expected_cmd, excluded_cmd in (
+        ("cli", "cli launch", "app-server session list"),
+        ("process", "process instance list", "cli launch"),
+        ("app-server", "app-server session list", "cli launch"),
+    ):
+        iface_help = run_cli(["codex", "--trace", iface, "--help"], env=env, cwd=proj)
+        assert iface_help.returncode == 0, (iface, iface_help.stderr)
+        usage_lines = [line for line in iface_help.stdout.splitlines() if line.startswith("  ")]
+        assert any(expected_cmd in line for line in usage_lines), (iface, usage_lines)
+        assert not any(excluded_cmd in line for line in usage_lines), (iface, usage_lines)
+        assert not iface_help.stderr
 
     # Command help prints clap usage and emits no trace.
     cap_help = run_cli(["codex", "--trace", "capabilities", "--help"], env=env, cwd=proj)
@@ -147,16 +164,28 @@ trust_level = "trusted"
     assert "Usage: capabilities" in cap_help.stdout
     assert not cap_help.stderr
 
-    launch_help = run_cli(["codex", "--trace", "launch", "--help"], env=env, cwd=proj)
+    launch_help = run_cli(["codex", "--trace", "cli", "launch", "--help"], env=env, cwd=proj)
     assert launch_help.returncode == 0, launch_help.stderr
-    assert "Usage: launch" in launch_help.stdout
+    assert "Usage: cli launch" in launch_help.stdout
     assert "--model <MODEL>" in launch_help.stdout
     assert "[CODEX_ARGS]..." in launch_help.stdout
     assert not launch_help.stderr
 
-    # Unknown command fails cleanly.
-    unknown = run_cli(["codex", "nonexistent"], env=env, cwd=proj)
-    assert unknown.returncode != 0 and "unknown command" in unknown.stderr
+    # Unknown and legacy unprefixed commands fail cleanly (no legacy aliases).
+    for legacy in (
+        ["nonexistent"],
+        ["launch"],
+        ["exec", "hi"],
+        ["instance", "list", "--project", str(proj)],
+        ["session", "list", "--project", str(proj)],
+        ["turn", "start", "--socket", str(root / "missing.sock"), "--thread", "t1", "hi"],
+        ["hooks", "session-start", "--codex-home", str(codex_home), "--command", "echo ok"],
+    ):
+        unknown = run_cli(["codex", *legacy], env=env, cwd=proj)
+        assert unknown.returncode != 0 and not unknown.stdout, (legacy, unknown.returncode, unknown.stdout, unknown.stderr)
+        assert "unknown command" in unknown.stderr, (legacy, unknown.stderr)
+    unknown_help = run_cli(["codex", "hooks", "session-start", "--help"], env=env, cwd=proj)
+    assert unknown_help.returncode != 0 and "unknown interface or command" in unknown_help.stderr, unknown_help.stderr
 
     # Real codex capabilities with --trace to stderr.
     traced = run_cli(["codex", "--trace", "capabilities"], env=env, cwd=proj)
@@ -176,47 +205,47 @@ trust_level = "trusted"
     assert res["counts"]["implemented"] == 48
     assert res["counts"]["verified"] == 48
     assert res["commands"] == {
-        "mcp status": "protocol.mcp_server.status.list",
-        "session compact": "session.thread.compact.start",
-        "session background-terminals list": "session.thread.background_terminals.list",
-        "session model": "session.thread.model.set",
-        "instance list": "instance.process.list",
+        "app-server mcp status": "protocol.mcp_server.status.list",
+        "app-server session compact": "session.thread.compact.start",
+        "app-server session background-terminals list": "session.thread.background_terminals.list",
+        "app-server session model": "session.thread.model.set",
+        "process instance list": "instance.process.list",
         "capabilities": "capabilities",
-        "launch": "launch.interactive",
-        "exec": "launch.exec",
-        "session list": "session.thread.list",
-        "session read": "session.thread.read",
-        "session turns": "session.thread.turns.list",
-        "session items": "session.thread.items.list",
-        "session items read": "session.thread.items.read",
-        "session loaded": "session.thread.loaded.list",
-        "session token-usage": "session.event.thread.token_usage.updated",
-        "turn start": "protocol.turn.start",
-        "turn events": "protocol.turn.events",
-        "turn events stream": "protocol.turn.events.stream",
-        "user-input pending": "protocol.tool.request_user_input.pending",
-        "user-input reply": "protocol.tool.request_user_input",
-        "approval pending": "protocol.approval.pending",
-        "approval command": "protocol.approval.command",
-        "approval file-change": "protocol.approval.file_change",
-        "approval permissions": "protocol.approval.permissions",
-        "turn steer": "protocol.turn.steer",
-        "turn interrupt": "protocol.turn.interrupt",
-        "turn status": "protocol.turn.status",
-        "subagents list": "subagents.protocol.list",
-        "subagents activity": "subagents.protocol.observe-activity",
-        "model list": "protocol.model.list",
-        "collaboration-mode list": "protocol.collaboration_mode.list",
-        "account read": "protocol.account.read",
-        "account rate-limits": "protocol.account.rate_limits.read",
-        "skills list": "protocol.skills.list",
-        "hooks session-start": "hooks.session_start.inject_context",
-        "hooks session-end": "hooks.session_end.observe",
-        "hooks user-prompt-submit": "hooks.user_prompt_submit.inject_context",
-        "hooks pre-tool-use": "hooks.pre_tool_use.veto",
-        "hooks pre-compact": "hooks.pre_compact.veto",
-        "hooks subagent-start": "hooks.subagent_start.observe",
-        "hooks subagent-stop": "hooks.subagent_stop.observe",
+        "cli launch": "launch.interactive",
+        "cli exec": "launch.exec",
+        "app-server session list": "session.thread.list",
+        "app-server session read": "session.thread.read",
+        "app-server session turns": "session.thread.turns.list",
+        "app-server session items": "session.thread.items.list",
+        "app-server session items read": "session.thread.items.read",
+        "app-server session loaded": "session.thread.loaded.list",
+        "app-server session token-usage": "session.event.thread.token_usage.updated",
+        "app-server turn start": "protocol.turn.start",
+        "app-server turn events": "protocol.turn.events",
+        "app-server turn events stream": "protocol.turn.events.stream",
+        "app-server user-input pending": "protocol.tool.request_user_input.pending",
+        "app-server user-input reply": "protocol.tool.request_user_input",
+        "app-server approval pending": "protocol.approval.pending",
+        "app-server approval command": "protocol.approval.command",
+        "app-server approval file-change": "protocol.approval.file_change",
+        "app-server approval permissions": "protocol.approval.permissions",
+        "app-server turn steer": "protocol.turn.steer",
+        "app-server turn interrupt": "protocol.turn.interrupt",
+        "app-server turn status": "protocol.turn.status",
+        "app-server subagents list": "subagents.protocol.list",
+        "app-server subagents activity": "subagents.protocol.observe-activity",
+        "app-server model list": "protocol.model.list",
+        "app-server collaboration-mode list": "protocol.collaboration_mode.list",
+        "app-server account read": "protocol.account.read",
+        "app-server account rate-limits": "protocol.account.rate_limits.read",
+        "app-server skills list": "protocol.skills.list",
+        "app-server hooks session-start": "hooks.session_start.inject_context",
+        "app-server hooks session-end": "hooks.session_end.observe",
+        "app-server hooks user-prompt-submit": "hooks.user_prompt_submit.inject_context",
+        "app-server hooks pre-tool-use": "hooks.pre_tool_use.veto",
+        "app-server hooks pre-compact": "hooks.pre_compact.veto",
+        "app-server hooks subagent-start": "hooks.subagent_start.observe",
+        "app-server hooks subagent-stop": "hooks.subagent_stop.observe",
     }
     assert res["reference"]["capabilities"]["implemented"] is True
     assert res["reference"]["capabilities"]["verified"] is True
@@ -224,12 +253,12 @@ trust_level = "trusted"
     assert res["reference"]["launch.interactive"]["implemented"] is True
     assert res["reference"]["launch.interactive"]["verified"] is True
     assert res["reference"]["launch.interactive"]["available"] is True
-    assert res["reference"]["launch.interactive"]["command"] == "launch"
+    assert res["reference"]["launch.interactive"]["command"] == "cli launch"
     assert res["reference"]["launch.interactive"]["contract"]["output"]["mode"] == "handoff"
     assert res["reference"]["launch.control.model"]["implemented"] is True
     assert res["reference"]["launch.control.model"]["verified"] is True
     assert res["reference"]["launch.control.model"]["available"] is True
-    assert res["reference"]["launch.control.model"]["command"] == "launch"
+    assert res["reference"]["launch.control.model"]["command"] == "cli launch"
     assert res["reference"]["launch.control.model"]["parameter"] == "model"
     assert res["reference"]["launch.control.resume"]["implemented"] is True
     assert res["reference"]["launch.control.resume"]["verified"] is True
@@ -292,7 +321,7 @@ trust_level = "trusted"
 
     # Real Codex interactive launch handoff in a disposable PTY (default model + input echo, no Enter).
     clean, alive = run_pty_launch(
-        ["codex", f"--trace={trace_file}", "launch", "--", "--no-daemon", "--no-alt-screen"],
+        ["codex", f"--trace={trace_file}", "cli", "launch", "--", "--no-daemon", "--no-alt-screen"],
         env=env,
         cwd=proj,
         expect_bytes=(b"OpenAI Codex (v0.179.0)", b"default-local-model"),
@@ -308,6 +337,7 @@ trust_level = "trusted"
         [
             "codex",
             f"--trace={trace_file}",
+            "cli",
             "launch",
             "--model",
             "gpt-local-probe",
@@ -380,32 +410,32 @@ sys.exit(42)
 
     # Guarded failures must reject before launching codex.
     for bad in (
-        ["launch", "--model"],
-        ["launch", "--model", ""],
-        ["launch", "--model", "gpt 5"],
-        ["launch", "--model", "gpt\n5"],
-        ["launch", "--model=-foo"],
-        ["launch", "--model", "a", "--model", "b"],
-        ["launch", "--no-daemon"],
-        ["launch", "--model", "a", "--", "--model", "b"],
-        ["launch", "--model", "a", "--", "--model=b"],
-        ["launch", "--model", "a", "--", "-m", "b"],
-        ["launch", "--model", "a", "--", "-m=b"],
-        ["launch", "--model", "a", "--", "-mb"],
-        ["launch", "--model", "a", "--", "-c", "model=b"],
-        ["launch", "--model", "a", "--", "--config", "model=b"],
-        ["launch", "--model", "a", "--", "--config=model=b"],
-        ["launch", "--model", "a", "--", "-cmodel=b"],
-        ["launch", "--model", "a", "--", "-c", "model = b"],
-        ["launch", "--", "resume"],
-        ["launch", "--", "resume", "--last"],
-        ["launch", "--", "--no-daemon", "resume"],
-        ["launch", "--", "fork"],
-        ["launch", "--", "-C", str(work), "fork", "--last"],
-        ["launch", "--", "exec", "hi"],
-        ["launch", "--", "e", "hi"],
-        ["launch", "--", "login"],
-        ["launch", "--", "--codex-run-as-apply-patch"],
+        ["cli", "launch", "--model"],
+        ["cli", "launch", "--model", ""],
+        ["cli", "launch", "--model", "gpt 5"],
+        ["cli", "launch", "--model", "gpt\n5"],
+        ["cli", "launch", "--model=-foo"],
+        ["cli", "launch", "--model", "a", "--model", "b"],
+        ["cli", "launch", "--no-daemon"],
+        ["cli", "launch", "--model", "a", "--", "--model", "b"],
+        ["cli", "launch", "--model", "a", "--", "--model=b"],
+        ["cli", "launch", "--model", "a", "--", "-m", "b"],
+        ["cli", "launch", "--model", "a", "--", "-m=b"],
+        ["cli", "launch", "--model", "a", "--", "-mb"],
+        ["cli", "launch", "--model", "a", "--", "-c", "model=b"],
+        ["cli", "launch", "--model", "a", "--", "--config", "model=b"],
+        ["cli", "launch", "--model", "a", "--", "--config=model=b"],
+        ["cli", "launch", "--model", "a", "--", "-cmodel=b"],
+        ["cli", "launch", "--model", "a", "--", "-c", "model = b"],
+        ["cli", "launch", "--", "resume"],
+        ["cli", "launch", "--", "resume", "--last"],
+        ["cli", "launch", "--", "--no-daemon", "resume"],
+        ["cli", "launch", "--", "fork"],
+        ["cli", "launch", "--", "-C", str(work), "fork", "--last"],
+        ["cli", "launch", "--", "exec", "hi"],
+        ["cli", "launch", "--", "e", "hi"],
+        ["cli", "launch", "--", "login"],
+        ["cli", "launch", "--", "--codex-run-as-apply-patch"],
     ):
         res = run_cli(["codex", *bad], env=env, cwd=work)
         assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stderr)
@@ -416,6 +446,7 @@ sys.exit(42)
         [
             "codex",
             "--trace",
+            "cli",
             "launch",
             "--model",
             "gpt-5",

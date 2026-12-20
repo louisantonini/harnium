@@ -62,18 +62,18 @@ mod tests {
 
     #[test]
     fn levels_match_official_reasoning_effort_variants() {
-        let cmd = clap::Command::new("launch").arg(argument());
+        let cmd = clap::Command::new("cli launch").arg(argument());
         for level in LEVELS {
             let matches = cmd
                 .clone()
-                .try_get_matches_from(["launch", "--effort", level])
+                .try_get_matches_from(["cli launch", "--effort", level])
                 .unwrap();
             assert_eq!(parse(&matches), Some(level));
         }
         for bad in ["", " ", "HIGH", "fast", "auto", "-high", "high\n"] {
             assert!(
                 cmd.clone()
-                    .try_get_matches_from(["launch", "--effort", bad])
+                    .try_get_matches_from(["cli launch", "--effort", bad])
                     .is_err(),
                 "{bad:?}"
             );

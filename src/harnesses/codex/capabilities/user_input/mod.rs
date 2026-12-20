@@ -26,7 +26,7 @@ pub const PENDING: Operation = Operation::new(
     )],
 )
 .bind(Contract::read(
-    "user-input pending",
+    "app-server user-input pending",
     daemon::pending_args,
     daemon::PENDING_RESPONSE_SHAPE,
 ));
@@ -49,7 +49,7 @@ pub const REPLY: Operation = Operation::new(
     )],
 )
 .bind(Contract {
-    path: "user-input reply",
+    path: "app-server user-input reply",
     args: daemon::reply_args,
     effect: Effect::Submit,
     response: Response::Json(daemon::REPLY_RESPONSE_SHAPE),
@@ -71,8 +71,8 @@ mod tests {
                 "protocol.tool.request_user_input",
             ]
         );
-        assert_eq!(PENDING.contract.unwrap().path, "user-input pending");
-        assert_eq!(REPLY.contract.unwrap().path, "user-input reply");
+        assert_eq!(PENDING.contract.unwrap().path, "app-server user-input pending");
+        assert_eq!(REPLY.contract.unwrap().path, "app-server user-input reply");
         for op in INVENTORY {
             assert!(op.implemented(), "{} should be implemented", op.name);
             assert!(op.parameter.is_none());

@@ -64,7 +64,7 @@ pub const INVENTORY: &[Operation] = &[Operation::new(
     APP_SERVER_READ,
 )
 .bind(Contract::read(
-    "account read",
+    "app-server account read",
     Vec::new,
     ACCOUNT_READ_RESPONSE,
 ))];

@@ -26,7 +26,7 @@ pub const STEER: Operation = Operation::new(
     )],
 )
 .bind(Contract {
-    path: "turn steer",
+    path: "app-server turn steer",
     args: daemon::steer_args,
     effect: Effect::Submit,
     response: Response::Json(daemon::STEER_RESPONSE_SHAPE),
@@ -50,7 +50,7 @@ pub const INTERRUPT: Operation = Operation::new(
     )],
 )
 .bind(Contract {
-    path: "turn interrupt",
+    path: "app-server turn interrupt",
     args: daemon::interrupt_args,
     effect: Effect::Stop,
     response: Response::Json(daemon::INTERRUPT_RESPONSE_SHAPE),
@@ -69,8 +69,8 @@ mod tests {
             names,
             vec!["protocol.turn.steer", "protocol.turn.interrupt"]
         );
-        assert_eq!(STEER.contract.unwrap().path, "turn steer");
-        assert_eq!(INTERRUPT.contract.unwrap().path, "turn interrupt");
+        assert_eq!(STEER.contract.unwrap().path, "app-server turn steer");
+        assert_eq!(INTERRUPT.contract.unwrap().path, "app-server turn interrupt");
         for op in INVENTORY {
             assert!(op.implemented(), "{} should be implemented", op.name);
             assert!(op.parameter.is_none());

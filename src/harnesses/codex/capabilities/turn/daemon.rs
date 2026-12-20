@@ -376,7 +376,7 @@ mod tests {
             .contract
             .unwrap()
             .parser()
-            .try_get_matches_from(std::iter::once("turn steer").chain(args.iter().copied()))?)
+            .try_get_matches_from(std::iter::once("app-server turn steer").chain(args.iter().copied()))?)
     }
 
     fn parse_interrupt(args: &[&str]) -> Result<ArgMatches> {
@@ -384,7 +384,7 @@ mod tests {
             .contract
             .unwrap()
             .parser()
-            .try_get_matches_from(std::iter::once("turn interrupt").chain(args.iter().copied()))?)
+            .try_get_matches_from(std::iter::once("app-server turn interrupt").chain(args.iter().copied()))?)
     }
 
     #[test]

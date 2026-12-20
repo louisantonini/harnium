@@ -199,6 +199,7 @@ fn turn_start_guards_idle_thread_and_dispatches_exact_payload() {
         &[
             "codex",
             "--trace",
+            "app-server",
             "turn",
             "start",
             "--socket",
@@ -276,6 +277,7 @@ fn turn_start_rejects_active_thread_without_calling_turn_start() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "start",
             "--socket",
@@ -331,6 +333,7 @@ fn turn_start_rejects_not_loaded_and_system_error_threads_without_mutating() {
             dir.path(),
             &[
                 "codex",
+                "app-server",
                 "turn",
                 "start",
                 "--socket",
@@ -381,6 +384,7 @@ fn turn_start_rejects_mismatched_thread_id_and_unexpected_turn_status() {
             dir.path(),
             &[
                 "codex",
+                "app-server",
                 "turn",
                 "start",
                 "--socket",
@@ -442,6 +446,7 @@ fn turn_start_rejects_mismatched_thread_id_and_unexpected_turn_status() {
             dir.path(),
             &[
                 "codex",
+                "app-server",
                 "turn",
                 "start",
                 "--socket",
@@ -486,10 +491,11 @@ fn turn_start_validates_locally_and_gates_version_before_connecting() {
     });
 
     for bad_args in [
-        vec!["codex", "turn", "start", "--socket", &sock_str, "--thread", "thr_1", "   "],
-        vec!["codex", "turn", "start", "--socket", &sock_str, "--thread", "", "hello"],
+        vec!["codex", "app-server", "turn", "start", "--socket", &sock_str, "--thread", "thr_1", "   "],
+        vec!["codex", "app-server", "turn", "start", "--socket", &sock_str, "--thread", "", "hello"],
         vec![
             "codex",
+            "app-server",
             "turn",
             "start",
             "--socket",
@@ -520,6 +526,7 @@ fn turn_start_validates_locally_and_gates_version_before_connecting() {
         vdir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "start",
             "--socket",
@@ -533,7 +540,7 @@ fn turn_start_validates_locally_and_gates_version_before_connecting() {
     assert!(out.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.contains("operation unavailable") || stderr.contains("unsupported Codex revision"),
+        stderr.contains("binding unavailable") || stderr.contains("operation unavailable") || stderr.contains("unsupported Codex revision"),
         "stderr: {stderr}"
     );
     assert!(!missing_sock.exists());

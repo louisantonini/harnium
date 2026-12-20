@@ -74,7 +74,7 @@ pub const SWITCH_MODEL: Operation = Operation::new(
     )],
 )
 .bind(Contract {
-    path: "session model",
+    path: "app-server session model",
     args: arguments,
     effect: Effect::Edit,
     response: Response::Json(RESPONSE_SHAPE),
@@ -536,7 +536,7 @@ mod tests {
             .contract
             .unwrap()
             .parser()
-            .try_get_matches_from(std::iter::once("session model").chain(args.iter().copied()))?)
+            .try_get_matches_from(std::iter::once("app-server session model").chain(args.iter().copied()))?)
     }
 
     #[test]

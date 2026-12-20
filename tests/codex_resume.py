@@ -102,7 +102,7 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
     pty_env["TERM"] = "xterm-256color"
 
     # Launch help advertises --resume and --fork.
-    launch_help = run_cli(["codex", "launch", "--help"], env=pty_env, cwd=fx.project)
+    launch_help = run_cli(["codex", "cli", "launch", "--help"], env=pty_env, cwd=fx.project)
     assert launch_help.returncode == 0, launch_help.stderr
     assert "--resume <SESSION_ID>" in launch_help.stdout, launch_help.stdout
     assert "--fork <SESSION_ID>" in launch_help.stdout, launch_help.stdout
@@ -121,7 +121,7 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
         assert entry["implemented"] is True, (op_name, entry)
         assert entry["verified"] is True, (op_name, entry)
         assert entry["available"] is True, (op_name, entry)
-        assert entry["command"] == "launch", (op_name, entry)
+        assert entry["command"] == "cli launch", (op_name, entry)
         assert entry["parameter"] == param, (op_name, entry)
 
     # Seed a persisted local session in the disposable CODEX_HOME via the local mock Responses endpoint.
@@ -144,6 +144,7 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
         [
             "codex",
             f"--trace={trace_file}",
+            "cli",
             "launch",
             "--resume",
             seed_id,
@@ -165,6 +166,7 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
         [
             "codex",
             f"--trace={trace_file}",
+            "cli",
             "launch",
             "--fork",
             seed_id,
@@ -191,6 +193,7 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
         missing_clean, missing_alive, missing_rc = run_pty_launch(
             [
                 "codex",
+                "cli",
                 "launch",
                 flag,
                 missing_id,
@@ -253,35 +256,35 @@ sys.exit(42)
     valid_id_2 = "019e72f4-e09a-70f2-b2c2-a153a57b8cc1"
 
     for bad in (
-        ["launch", "--resume"],
-        ["launch", "--fork"],
-        ["launch", "--resume", ""],
-        ["launch", "--fork", ""],
-        ["launch", "--resume", "my-session-name"],
-        ["launch", "--fork", "my-session-name"],
-        ["launch", "--resume=--last"],
-        ["launch", "--fork=--last"],
-        ["launch", "--resume", "019e72f4-e09a-70f2-b2c2-a153a57b8cc"],
-        ["launch", "--resume", valid_id, "--fork", valid_id_2],
-        ["launch", "--resume", valid_id, "--resume", valid_id_2],
-        ["launch", "--fork", valid_id, "--fork", valid_id_2],
-        ["launch", "--resume", valid_id, "--", "--last"],
-        ["launch", "--fork", valid_id, "--", "--last"],
-        ["launch", "--resume", valid_id, "--", "--all"],
-        ["launch", "--fork", valid_id, "--", "--all"],
-        ["launch", "--resume", valid_id, "--", "--include-non-interactive"],
-        ["launch", "--fork", valid_id, "--", "--include-non-interactive"],
-        ["launch", "--resume", valid_id, "--", "--worktree"],
-        ["launch", "--fork", valid_id, "--", "--cloud"],
-        ["launch", "--fork", valid_id, "--", "--env", "env_123"],
-        ["launch", "--fork", valid_id, "--", "--env=env_123"],
-        ["launch", "--resume", valid_id, "--", "resume"],
-        ["launch", "--fork", valid_id, "--", "fork"],
-        ["launch", "--resume", valid_id, "--", "exec", "hi"],
-        ["launch", "--resume", valid_id, "--", "--resume"],
-        ["launch", "--fork", valid_id, "--", "--fork"],
-        ["launch", "--resume", valid_id, "--model", "gpt-5", "--", "-m", "o3"],
-        ["launch", "--fork", valid_id, "--model", "gpt-5", "--", "-c", "model=o3"],
+        ["cli", "launch", "--resume"],
+        ["cli", "launch", "--fork"],
+        ["cli", "launch", "--resume", ""],
+        ["cli", "launch", "--fork", ""],
+        ["cli", "launch", "--resume", "my-session-name"],
+        ["cli", "launch", "--fork", "my-session-name"],
+        ["cli", "launch", "--resume=--last"],
+        ["cli", "launch", "--fork=--last"],
+        ["cli", "launch", "--resume", "019e72f4-e09a-70f2-b2c2-a153a57b8cc"],
+        ["cli", "launch", "--resume", valid_id, "--fork", valid_id_2],
+        ["cli", "launch", "--resume", valid_id, "--resume", valid_id_2],
+        ["cli", "launch", "--fork", valid_id, "--fork", valid_id_2],
+        ["cli", "launch", "--resume", valid_id, "--", "--last"],
+        ["cli", "launch", "--fork", valid_id, "--", "--last"],
+        ["cli", "launch", "--resume", valid_id, "--", "--all"],
+        ["cli", "launch", "--fork", valid_id, "--", "--all"],
+        ["cli", "launch", "--resume", valid_id, "--", "--include-non-interactive"],
+        ["cli", "launch", "--fork", valid_id, "--", "--include-non-interactive"],
+        ["cli", "launch", "--resume", valid_id, "--", "--worktree"],
+        ["cli", "launch", "--fork", valid_id, "--", "--cloud"],
+        ["cli", "launch", "--fork", valid_id, "--", "--env", "env_123"],
+        ["cli", "launch", "--fork", valid_id, "--", "--env=env_123"],
+        ["cli", "launch", "--resume", valid_id, "--", "resume"],
+        ["cli", "launch", "--fork", valid_id, "--", "fork"],
+        ["cli", "launch", "--resume", valid_id, "--", "exec", "hi"],
+        ["cli", "launch", "--resume", valid_id, "--", "--resume"],
+        ["cli", "launch", "--fork", valid_id, "--", "--fork"],
+        ["cli", "launch", "--resume", valid_id, "--model", "gpt-5", "--", "-m", "o3"],
+        ["cli", "launch", "--fork", valid_id, "--model", "gpt-5", "--", "-c", "model=o3"],
     ):
         res = run_cli(["codex", *bad], env=env, cwd=work)
         assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stderr)
@@ -292,6 +295,7 @@ sys.exit(42)
         [
             "codex",
             "--trace",
+            "cli",
             "launch",
             "--resume",
             valid_id,
@@ -328,6 +332,7 @@ sys.exit(42)
         [
             "codex",
             "--trace",
+            "cli",
             "launch",
             "--fork",
             valid_id,

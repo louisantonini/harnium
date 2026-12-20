@@ -148,7 +148,7 @@ trust_level = "trusted"
     )
 
     # Launch help advertises typed --sandbox and --approval-policy and no bypass options.
-    launch_help = run_cli(["codex", "launch", "--help"], env=pty_env, cwd=proj)
+    launch_help = run_cli(["codex", "cli", "launch", "--help"], env=pty_env, cwd=proj)
     assert launch_help.returncode == 0, launch_help.stderr
     assert "--sandbox <MODE>" in launch_help.stdout, launch_help.stdout
     assert "--approval-policy <POLICY>" in launch_help.stdout, launch_help.stdout
@@ -180,7 +180,7 @@ trust_level = "trusted"
         assert entry["implemented"] is True, (op_name, entry)
         assert entry["verified"] is True, (op_name, entry)
         assert entry["available"] is True, (op_name, entry)
-        assert entry["command"] == "launch", (op_name, entry)
+        assert entry["command"] == "cli launch", (op_name, entry)
         assert entry["parameter"] == param, (op_name, entry)
 
     launch_inputs = {
@@ -206,6 +206,7 @@ trust_level = "trusted"
         [
             "codex",
             f"--trace={trace_file}",
+            "cli",
             "launch",
             "--sandbox",
             "read-only",
@@ -226,6 +227,7 @@ trust_level = "trusted"
         [
             "codex",
             f"--trace={trace_file}",
+            "cli",
             "launch",
             "--approval-policy",
             "never",
@@ -246,6 +248,7 @@ trust_level = "trusted"
         [
             "codex",
             f"--trace={trace_file}",
+            "cli",
             "launch",
             "--sandbox",
             "danger-full-access",
@@ -303,54 +306,54 @@ sys.exit(42)
     valid_id = "019e72f4-e09a-70f2-b2c2-a153a57b8cc0"
 
     for bad in (
-        ["launch", "--sandbox"],
-        ["launch", "--sandbox", ""],
-        ["launch", "--sandbox", "full-access"],
-        ["launch", "--sandbox", "read-only", "--sandbox", "workspace-write"],
-        ["launch", "--approval-policy"],
-        ["launch", "--approval-policy", ""],
-        ["launch", "--approval-policy", "untrusted"],
-        ["launch", "--approval-policy", "on-failure"],
-        ["launch", "--approval-policy", "on-request", "--approval-policy", "never"],
-        ["launch", "--dangerously-bypass-approvals-and-sandbox"],
-        ["launch", "--yolo"],
-        ["launch", "--approve-for-me"],
-        ["launch", "--not-so-yolo"],
-        ["launch", "--dangerously-bypass-hook-trust"],
-        ["launch", "--sandbox", "read-only", "--", "--sandbox", "workspace-write"],
-        ["launch", "--sandbox", "read-only", "--", "--sandbox=workspace-write"],
-        ["launch", "--sandbox", "read-only", "--", "-s", "workspace-write"],
-        ["launch", "--sandbox", "read-only", "--", "-s=workspace-write"],
-        ["launch", "--sandbox", "read-only", "--", "-sworkspace-write"],
-        ["launch", "--sandbox", "read-only", "--", "-c", "sandbox_mode=workspace-write"],
-        ["launch", "--sandbox", "read-only", "--", "--config=sandbox_mode=workspace-write"],
-        ["launch", "--sandbox", "read-only", "--", "-csandbox_mode=workspace-write"],
-        ["launch", "--sandbox", "read-only", "--", "--approve-for-me"],
-        ["launch", "--sandbox", "read-only", "--", "--not-so-yolo"],
-        ["launch", "--sandbox", "read-only", "--", "--dangerously-bypass-approvals-and-sandbox"],
-        ["launch", "--sandbox", "read-only", "--", "--yolo"],
-        ["launch", "--sandbox", "read-only", "--", "--cloud"],
-        ["launch", "--sandbox", "read-only", "--", "--env", "env_1"],
-        ["launch", "--approval-policy", "on-request", "--", "--ask-for-approval", "never"],
-        ["launch", "--approval-policy", "on-request", "--", "--ask-for-approval=never"],
-        ["launch", "--approval-policy", "on-request", "--", "-a", "never"],
-        ["launch", "--approval-policy", "on-request", "--", "-a=never"],
-        ["launch", "--approval-policy", "on-request", "--", "-anever"],
-        ["launch", "--approval-policy", "on-request", "--", "-c", "approval_policy=never"],
-        ["launch", "--approval-policy", "on-request", "--", "--config=approval_policy=never"],
-        ["launch", "--approval-policy", "on-request", "--", "-capproval_policy=never"],
-        ["launch", "--approval-policy", "on-request", "--", "--approve-for-me"],
-        ["launch", "--approval-policy", "on-request", "--", "--not-so-yolo"],
+        ["cli", "launch", "--sandbox"],
+        ["cli", "launch", "--sandbox", ""],
+        ["cli", "launch", "--sandbox", "full-access"],
+        ["cli", "launch", "--sandbox", "read-only", "--sandbox", "workspace-write"],
+        ["cli", "launch", "--approval-policy"],
+        ["cli", "launch", "--approval-policy", ""],
+        ["cli", "launch", "--approval-policy", "untrusted"],
+        ["cli", "launch", "--approval-policy", "on-failure"],
+        ["cli", "launch", "--approval-policy", "on-request", "--approval-policy", "never"],
+        ["cli", "launch", "--dangerously-bypass-approvals-and-sandbox"],
+        ["cli", "launch", "--yolo"],
+        ["cli", "launch", "--approve-for-me"],
+        ["cli", "launch", "--not-so-yolo"],
+        ["cli", "launch", "--dangerously-bypass-hook-trust"],
+        ["cli", "launch", "--sandbox", "read-only", "--", "--sandbox", "workspace-write"],
+        ["cli", "launch", "--sandbox", "read-only", "--", "--sandbox=workspace-write"],
+        ["cli", "launch", "--sandbox", "read-only", "--", "-s", "workspace-write"],
+        ["cli", "launch", "--sandbox", "read-only", "--", "-s=workspace-write"],
+        ["cli", "launch", "--sandbox", "read-only", "--", "-sworkspace-write"],
+        ["cli", "launch", "--sandbox", "read-only", "--", "-c", "sandbox_mode=workspace-write"],
+        ["cli", "launch", "--sandbox", "read-only", "--", "--config=sandbox_mode=workspace-write"],
+        ["cli", "launch", "--sandbox", "read-only", "--", "-csandbox_mode=workspace-write"],
+        ["cli", "launch", "--sandbox", "read-only", "--", "--approve-for-me"],
+        ["cli", "launch", "--sandbox", "read-only", "--", "--not-so-yolo"],
+        ["cli", "launch", "--sandbox", "read-only", "--", "--dangerously-bypass-approvals-and-sandbox"],
+        ["cli", "launch", "--sandbox", "read-only", "--", "--yolo"],
+        ["cli", "launch", "--sandbox", "read-only", "--", "--cloud"],
+        ["cli", "launch", "--sandbox", "read-only", "--", "--env", "env_1"],
+        ["cli", "launch", "--approval-policy", "on-request", "--", "--ask-for-approval", "never"],
+        ["cli", "launch", "--approval-policy", "on-request", "--", "--ask-for-approval=never"],
+        ["cli", "launch", "--approval-policy", "on-request", "--", "-a", "never"],
+        ["cli", "launch", "--approval-policy", "on-request", "--", "-a=never"],
+        ["cli", "launch", "--approval-policy", "on-request", "--", "-anever"],
+        ["cli", "launch", "--approval-policy", "on-request", "--", "-c", "approval_policy=never"],
+        ["cli", "launch", "--approval-policy", "on-request", "--", "--config=approval_policy=never"],
+        ["cli", "launch", "--approval-policy", "on-request", "--", "-capproval_policy=never"],
+        ["cli", "launch", "--approval-policy", "on-request", "--", "--approve-for-me"],
+        ["cli", "launch", "--approval-policy", "on-request", "--", "--not-so-yolo"],
         [
-            "launch",
+            "cli","launch",
             "--approval-policy",
             "on-request",
             "--",
             "--dangerously-bypass-approvals-and-sandbox",
         ],
-        ["launch", "--approval-policy", "on-request", "--", "--yolo"],
-        ["launch", "--approval-policy", "on-request", "--", "--cloud"],
-        ["launch", "--approval-policy", "on-request", "--", "--env=env_1"],
+        ["cli", "launch", "--approval-policy", "on-request", "--", "--yolo"],
+        ["cli", "launch", "--approval-policy", "on-request", "--", "--cloud"],
+        ["cli", "launch", "--approval-policy", "on-request", "--", "--env=env_1"],
     ):
         res = run_cli(["codex", *bad], env=env, cwd=work)
         assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stderr)
@@ -361,6 +364,7 @@ sys.exit(42)
         [
             "codex",
             "--trace",
+            "cli",
             "launch",
             "--resume",
             valid_id,

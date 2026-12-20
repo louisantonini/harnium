@@ -64,7 +64,7 @@ pub const EXEC: Operation = Operation::new(
     )],
 )
 .bind(Contract {
-    path: "exec",
+    path: "cli exec",
     args: arguments,
     effect: Effect::Submit,
     response: Response::Json(RESULT_SHAPE),
@@ -80,7 +80,7 @@ pub const CONTROLS: &[Operation] = &[Operation::new(
         "isolated non-interactive exec with local fake Responses endpoint confirming base system instructions delivery",
     )],
 )
-.parameter("exec", "instructions")];
+.parameter("cli exec", "instructions")];
 
 pub fn annotate(receipt: &mut Value, args: &[String]) -> Result<()> {
     let matches = parse(args)?;
@@ -101,7 +101,7 @@ fn parse(args: &[String]) -> Result<clap::ArgMatches> {
         .contract
         .unwrap()
         .parser()
-        .try_get_matches_from(std::iter::once("exec").chain(args.iter().map(String::as_str)))?)
+        .try_get_matches_from(std::iter::once("cli exec").chain(args.iter().map(String::as_str)))?)
 }
 
 fn validate_prompt(prompt: &str) -> Result<()> {

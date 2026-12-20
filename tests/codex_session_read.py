@@ -111,6 +111,7 @@ def create_exec_session(fixture, project, prompt_text):
     proc = subprocess.run(
         [
             "codex",
+            "cli",
             "exec",
             "--json",
             "--skip-git-repo-check",
@@ -166,12 +167,12 @@ with codex_fixture.CodexFixture() as fixture:
         trace_file.touch(mode=0o600)
 
     # Help output and no trace on --help.
-    list_help = run_cli(["codex", "--trace", "session", "list", "--help"], env=fixture.env, cwd=proj_a)
+    list_help = run_cli(["codex", "--trace", "app-server", "session", "list", "--help"], env=fixture.env, cwd=proj_a)
     assert list_help.returncode == 0, list_help.stderr
     assert "--project <DIR>" in list_help.stdout
     assert not list_help.stderr
 
-    read_help = run_cli(["codex", "--trace", "session", "read", "--help"], env=fixture.env, cwd=proj_a)
+    read_help = run_cli(["codex", "--trace", "app-server", "session", "read", "--help"], env=fixture.env, cwd=proj_a)
     assert read_help.returncode == 0, read_help.stderr
     assert "--project <DIR>" in read_help.stdout
     assert "<THREAD_ID>" in read_help.stdout
@@ -182,8 +183,8 @@ with codex_fixture.CodexFixture() as fixture:
     caps = run_cli(["codex", "capabilities"], env=fixture.env, cwd=proj_a)
     assert caps.returncode == 0, caps.stderr
     caps_res = json.loads(caps.stdout)["result"]
-    assert caps_res["commands"]["session list"] == "session.thread.list"
-    assert caps_res["commands"]["session read"] == "session.thread.read"
+    assert caps_res["commands"]["app-server session list"] == "session.thread.list"
+    assert caps_res["commands"]["app-server session read"] == "session.thread.read"
     for op_name in ("session.thread.list", "session.thread.read"):
         entry = caps_res["reference"][op_name]
         assert entry["implemented"] is True, op_name
@@ -194,7 +195,7 @@ with codex_fixture.CodexFixture() as fixture:
 
     # Positive: list proj_a (interactive sources by default -> {tid_a1, tid_a2}, no tid_b1, no tid_a_exec).
     listed_a = run_cli(
-        ["codex", f"--trace={trace_file}", "session", "list", "--project", str(proj_a)],
+        ["codex", f"--trace={trace_file}", "app-server", "session", "list", "--project", str(proj_a)],
         env=fixture.env,
         cwd=proj_b,  # intentionally different cwd from --project
     )
@@ -212,7 +213,7 @@ with codex_fixture.CodexFixture() as fixture:
 
     # Positive: symlinked --project resolves to canonical proj_a.
     listed_link = run_cli(
-        ["codex", "session", "list", "--project", str(proj_a_link)],
+        ["codex", "app-server", "session", "list", "--project", str(proj_a_link)],
         env=fixture.env,
         cwd=proj_empty,
     )
@@ -223,6 +224,7 @@ with codex_fixture.CodexFixture() as fixture:
     page1 = run_cli(
         [
             "codex",
+            "app-server",
             "session",
             "list",
             "--project",
@@ -244,6 +246,7 @@ with codex_fixture.CodexFixture() as fixture:
     page2 = run_cli(
         [
             "codex",
+            "app-server",
             "session",
             "list",
             "--project",
@@ -267,7 +270,7 @@ with codex_fixture.CodexFixture() as fixture:
 
     # Positive: --source-kind exec returns the exec-sourced thread in proj_a.
     listed_exec = run_cli(
-        ["codex", "session", "list", "--project", str(proj_a), "--source-kind", "exec"],
+        ["codex", "app-server", "session", "list", "--project", str(proj_a), "--source-kind", "exec"],
         env=fixture.env,
         cwd=proj_a,
     )
@@ -276,7 +279,7 @@ with codex_fixture.CodexFixture() as fixture:
 
     # Positive: --search filters by title/preview.
     searched = run_cli(
-        ["codex", "session", "list", "--project", str(proj_a), "--search", "alpha first"],
+        ["codex", "app-server", "session", "list", "--project", str(proj_a), "--search", "alpha first"],
         env=fixture.env,
         cwd=proj_a,
     )
@@ -284,17 +287,17 @@ with codex_fixture.CodexFixture() as fixture:
     assert [row["id"] for row in json.loads(searched.stdout)["result"]["data"]] == [tid_a1]
 
     # Positive: proj_b only sees tid_b1; empty project sees [].
-    listed_b = run_cli(["codex", "session", "list", "--project", str(proj_b)], env=fixture.env, cwd=proj_a)
+    listed_b = run_cli(["codex", "app-server", "session", "list", "--project", str(proj_b)], env=fixture.env, cwd=proj_a)
     assert listed_b.returncode == 0, listed_b.stderr
     assert [row["id"] for row in json.loads(listed_b.stdout)["result"]["data"]] == [tid_b1]
 
-    listed_empty = run_cli(["codex", "session", "list", "--project", str(proj_empty)], env=fixture.env, cwd=proj_a)
+    listed_empty = run_cli(["codex", "app-server", "session", "list", "--project", str(proj_empty)], env=fixture.env, cwd=proj_a)
     assert listed_empty.returncode == 0, listed_empty.stderr
     assert json.loads(listed_empty.stdout)["result"]["data"] == []
 
     # Positive: session read (metadata-only by default).
     read_meta = run_cli(
-        ["codex", f"--trace={trace_file}", "session", "read", "--project", str(proj_a), tid_a1],
+        ["codex", f"--trace={trace_file}", "app-server", "session", "read", "--project", str(proj_a), tid_a1],
         env=fixture.env,
         cwd=proj_b,
     )
@@ -312,7 +315,7 @@ with codex_fixture.CodexFixture() as fixture:
 
     # Positive: session read with --include-turns returns full turn history.
     read_turns = run_cli(
-        ["codex", "session", "read", "--project", str(proj_a), tid_a1, "--include-turns"],
+        ["codex", "app-server", "session", "read", "--project", str(proj_a), tid_a1, "--include-turns"],
         env=fixture.env,
         cwd=proj_b,
     )
@@ -324,7 +327,7 @@ with codex_fixture.CodexFixture() as fixture:
 
     # Positive: session read via symlinked --project and for exec-sourced thread in proj_a.
     read_link = run_cli(
-        ["codex", "session", "read", "--project", str(proj_a_link), tid_a1],
+        ["codex", "app-server", "session", "read", "--project", str(proj_a_link), tid_a1],
         env=fixture.env,
         cwd=proj_empty,
     )
@@ -332,7 +335,7 @@ with codex_fixture.CodexFixture() as fixture:
     assert json.loads(read_link.stdout)["result"]["thread"]["id"] == tid_a1
 
     read_exec = run_cli(
-        ["codex", "session", "read", "--project", str(proj_a), tid_a_exec, "--include-turns"],
+        ["codex", "app-server", "session", "read", "--project", str(proj_a), tid_a_exec, "--include-turns"],
         env=fixture.env,
         cwd=proj_a,
     )
@@ -342,7 +345,7 @@ with codex_fixture.CodexFixture() as fixture:
     # Negative: cross-project read MUST be blocked without leaking target thread data or path.
     for extra in ([], ["--include-turns"]):
         cross = run_cli(
-            ["codex", "session", "read", "--project", str(proj_a), tid_b1, *extra],
+            ["codex", "app-server", "session", "read", "--project", str(proj_a), tid_b1, *extra],
             env=fixture.env,
             cwd=proj_a,
         )
@@ -354,7 +357,7 @@ with codex_fixture.CodexFixture() as fixture:
         assert "beta-secret-reply" not in cross.stderr
 
     cross_rev = run_cli(
-        ["codex", "session", "read", "--project", str(proj_b), tid_a1],
+        ["codex", "app-server", "session", "read", "--project", str(proj_b), tid_a1],
         env=fixture.env,
         cwd=proj_b,
     )
@@ -365,14 +368,14 @@ with codex_fixture.CodexFixture() as fixture:
     proj_a_sub = proj_a / "nested"
     proj_a_sub.mkdir()
     listed_sub = run_cli(
-        ["codex", "session", "list", "--project", str(proj_a_sub)],
+        ["codex", "app-server", "session", "list", "--project", str(proj_a_sub)],
         env=fixture.env,
         cwd=proj_a_sub,
     )
     assert listed_sub.returncode == 0, listed_sub.stderr
     assert json.loads(listed_sub.stdout)["result"]["data"] == []
     read_sub = run_cli(
-        ["codex", "session", "read", "--project", str(proj_a_sub), tid_a1],
+        ["codex", "app-server", "session", "read", "--project", str(proj_a_sub), tid_a1],
         env=fixture.env,
         cwd=proj_a_sub,
     )
@@ -382,7 +385,7 @@ with codex_fixture.CodexFixture() as fixture:
     # Negative: non-existent valid UUID thread ID fails cleanly.
     missing_tid = "019a0000-0000-7000-8000-000000000000"
     missing_read = run_cli(
-        ["codex", "session", "read", "--project", str(proj_a), missing_tid],
+        ["codex", "app-server", "session", "read", "--project", str(proj_a), missing_tid],
         env=fixture.env,
         cwd=proj_a,
     )
@@ -390,23 +393,23 @@ with codex_fixture.CodexFixture() as fixture:
 
     # Negative: invalid inputs (missing --project, non-existent/file project, partial/uppercase/bad IDs, bad flags).
     for bad in (
-        ["session", "list"],
-        ["session", "list", "--project", str(fixture.root / "missing-dir")],
-        ["session", "list", "--project", str(regular_file)],
-        ["session", "list", "--project", str(proj_a), "--limit", "0"],
-        ["session", "list", "--project", str(proj_a), "--limit", "abc"],
-        ["session", "list", "--project", str(proj_a), "--cursor", ""],
-        ["session", "list", "--project", str(proj_a), "--search", "   "],
-        ["session", "list", "--project", str(proj_a), "--sort-key", "invalid"],
-        ["session", "list", "--project", str(proj_a), "--sort-direction", "sideways"],
-        ["session", "list", "--project", str(proj_a), "--source-kind", "invalid"],
-        ["session", "read", tid_a1],
-        ["session", "read", "--project", str(proj_a)],
-        ["session", "read", "--project", str(proj_a), tid_a1[:8]],
-        ["session", "read", "--project", str(proj_a), tid_a1.upper()],
-        ["session", "read", "--project", str(proj_a), "not-a-uuid"],
-        ["session", "read", "--project", str(fixture.root / "missing-dir"), tid_a1],
-        ["session", "read", "--project", str(regular_file), tid_a1],
+        ["app-server", "session", "list"],
+        ["app-server", "session", "list", "--project", str(fixture.root / "missing-dir")],
+        ["app-server", "session", "list", "--project", str(regular_file)],
+        ["app-server", "session", "list", "--project", str(proj_a), "--limit", "0"],
+        ["app-server", "session", "list", "--project", str(proj_a), "--limit", "abc"],
+        ["app-server", "session", "list", "--project", str(proj_a), "--cursor", ""],
+        ["app-server", "session", "list", "--project", str(proj_a), "--search", "   "],
+        ["app-server", "session", "list", "--project", str(proj_a), "--sort-key", "invalid"],
+        ["app-server", "session", "list", "--project", str(proj_a), "--sort-direction", "sideways"],
+        ["app-server", "session", "list", "--project", str(proj_a), "--source-kind", "invalid"],
+        ["app-server", "session", "read", tid_a1],
+        ["app-server", "session", "read", "--project", str(proj_a)],
+        ["app-server", "session", "read", "--project", str(proj_a), tid_a1[:8]],
+        ["app-server", "session", "read", "--project", str(proj_a), tid_a1.upper()],
+        ["app-server", "session", "read", "--project", str(proj_a), "not-a-uuid"],
+        ["app-server", "session", "read", "--project", str(fixture.root / "missing-dir"), tid_a1],
+        ["app-server", "session", "read", "--project", str(regular_file), tid_a1],
     ):
         res = run_cli(["codex", *bad], env=fixture.env, cwd=proj_a)
         assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stdout, res.stderr)
@@ -438,11 +441,11 @@ sys.exit(99)
     fake.chmod(0o700)
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
 
-    gated_list = run_cli(["codex", "session", "list", "--project", str(proj)], env=env, cwd=proj)
+    gated_list = run_cli(["codex", "app-server", "session", "list", "--project", str(proj)], env=env, cwd=proj)
     assert gated_list.returncode != 0 and not gated_list.stdout
 
     gated_read = run_cli(
-        ["codex", "session", "read", "--project", str(proj), "019a1234-5678-7abc-8def-0123456789ab"],
+        ["codex", "app-server", "session", "read", "--project", str(proj), "019a1234-5678-7abc-8def-0123456789ab"],
         env=env,
         cwd=proj,
     )

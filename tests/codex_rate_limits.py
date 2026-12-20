@@ -296,7 +296,7 @@ try:
             trace_file.touch(mode=0o600)
 
         # Help output works without spawning app-server.
-        help_res = run_cli(["codex", "account", "rate-limits", "--help"], env=env, cwd=proj)
+        help_res = run_cli(["codex", "app-server", "account", "rate-limits", "--help"], env=env, cwd=proj)
         assert help_res.returncode == 0, help_res.stderr
         assert "--project <DIR>" in help_res.stdout
         assert "--exclude-reset-credit-details" in help_res.stdout
@@ -307,7 +307,7 @@ try:
         caps = run_cli(["codex", "capabilities"], env=env, cwd=proj)
         assert caps.returncode == 0, caps.stderr
         caps_res = json.loads(caps.stdout)["result"]
-        assert caps_res["commands"]["account rate-limits"] == "protocol.account.rate_limits.read"
+        assert caps_res["commands"]["app-server account rate-limits"] == "protocol.account.rate_limits.read"
         entry = caps_res["reference"]["protocol.account.rate_limits.read"]
         assert entry["implemented"] is True
         assert entry["verified"] is True
@@ -318,7 +318,7 @@ try:
         # Positive: default rate-limits read with trace receipt.
         server.clear_requests()
         default_run = run_cli(
-            ["codex", f"--trace={trace_file}", "account", "rate-limits"],
+            ["codex", f"--trace={trace_file}", "app-server", "account", "rate-limits"],
             env=env,
             cwd=proj,
         )
@@ -363,7 +363,7 @@ try:
         # Positive: --exclude-reset-credit-details skips the detail endpoint and preserves availableCount.
         server.clear_requests()
         no_details = run_cli(
-            ["codex", "account", "rate-limits", "--exclude-reset-credit-details"],
+            ["codex", "app-server", "account", "rate-limits", "--exclude-reset-credit-details"],
             env=env,
             cwd=proj,
         )
@@ -378,7 +378,7 @@ try:
         # Positive: explicit and symlinked --project directories work.
         for target_dir in (proj, proj_link):
             p_res = run_cli(
-                ["codex", "account", "rate-limits", "--project", str(target_dir)],
+                ["codex", "app-server", "account", "rate-limits", "--project", str(target_dir)],
                 env=env,
                 cwd=root,
             )
@@ -388,9 +388,9 @@ try:
         # Negative: invalid --project paths are rejected before spawning app-server.
         server.clear_requests()
         for bad in (
-            ["account", "rate-limits", "--project", ""],
-            ["account", "rate-limits", "--project", str(root / "missing-dir")],
-            ["account", "rate-limits", "--project", str(regular_file)],
+            ["app-server", "account", "rate-limits", "--project", ""],
+            ["app-server", "account", "rate-limits", "--project", str(root / "missing-dir")],
+            ["app-server", "account", "rate-limits", "--project", str(regular_file)],
         ):
             r = run_cli(["codex", *bad], env=env, cwd=proj)
             assert r.returncode != 0 and not r.stdout, (bad, r.returncode, r.stdout, r.stderr)
@@ -398,7 +398,7 @@ try:
 
         # Negative: backend HTTP 500 surfaces cleanly as an error.
         server.fail_usage = True
-        fail_res = run_cli(["codex", "account", "rate-limits"], env=env, cwd=proj)
+        fail_res = run_cli(["codex", "app-server", "account", "rate-limits"], env=env, cwd=proj)
         assert fail_res.returncode != 0 and not fail_res.stdout
         server.fail_usage = False
 
@@ -406,7 +406,7 @@ try:
         unauth_home = root / "codex-unauth"
         unauth_env = build_isolated_env(root / "u", unauth_home)
         write_config(unauth_home, server.url)
-        unauth_res = run_cli(["codex", "account", "rate-limits"], env=unauth_env, cwd=proj)
+        unauth_res = run_cli(["codex", "app-server", "account", "rate-limits"], env=unauth_env, cwd=proj)
         assert unauth_res.returncode != 0 and not unauth_res.stdout
 
         # Negative: API-key-only auth fails cleanly (ChatGPT auth required).
@@ -414,7 +414,7 @@ try:
         apikey_env = build_isolated_env(root / "k", apikey_home)
         write_config(apikey_home, server.url)
         write_fake_api_key_auth(apikey_home)
-        apikey_res = run_cli(["codex", "account", "rate-limits"], env=apikey_env, cwd=proj)
+        apikey_res = run_cli(["codex", "app-server", "account", "rate-limits"], env=apikey_env, cwd=proj)
         assert apikey_res.returncode != 0 and not apikey_res.stdout
 
         # Confirm trace file contains observed receipt.
@@ -445,7 +445,7 @@ sys.exit(99)
     fake.chmod(0o700)
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
 
-    gated = run_cli(["codex", "account", "rate-limits"], env=env, cwd=proj)
+    gated = run_cli(["codex", "app-server", "account", "rate-limits"], env=env, cwd=proj)
     assert gated.returncode != 0 and not gated.stdout
     assert not calls.exists(), "version-gated account rate-limits must not spawn codex app-server"
 

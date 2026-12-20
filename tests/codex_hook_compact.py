@@ -114,9 +114,9 @@ def check(binary, trace_path, root, server):
     assert version == EXPECTED_VERSION, f"Expected {EXPECTED_VERSION}, got {version!r}"
 
     # Verify help and capabilities discovery before config setup.
-    help_res = run_cli(binary, ["codex", "--trace", "hooks", "pre-compact", "--help"], env=env, cwd=project)
+    help_res = run_cli(binary, ["codex", "--trace", "app-server", "hooks", "pre-compact", "--help"], env=env, cwd=project)
     assert help_res.returncode == 0, help_res.stderr
-    assert "Usage: hooks pre-compact" in help_res.stdout, help_res.stdout
+    assert "Usage: app-server hooks pre-compact" in help_res.stdout, help_res.stdout
     for flag in ("--codex-home", "--command", "--matcher", "--timeout", "--project", "--expected-version", "--trust"):
         assert flag in help_res.stdout, (flag, help_res.stdout)
     assert not help_res.stderr
@@ -126,9 +126,9 @@ def check(binary, trace_path, root, server):
     caps = json.loads(caps_res.stdout)["result"]
     entry = caps["reference"]["hooks.pre_compact.veto"]
     assert entry["implemented"] is True, entry
-    assert entry["command"] == "hooks pre-compact", entry
+    assert entry["command"] == "app-server hooks pre-compact", entry
     assert entry["contract"]["effect"] == "edit", entry
-    assert caps["commands"]["hooks pre-compact"] == "hooks.pre_compact.veto", caps["commands"]
+    assert caps["commands"]["app-server hooks pre-compact"] == "hooks.pre_compact.veto", caps["commands"]
 
     # Seed isolated offline config with local mock provider and a preexisting PreCompact hook.
     preexisting_cmd = json.dumps(f"{sys.executable} -c 'pass'")
@@ -166,13 +166,13 @@ timeout = 5
 
     # 1. Rejected inputs fail closed before touching config.
     bad_cases = [
-        ["codex", "hooks", "pre-compact", "--command", "echo ok", "--project", str(project)],
-        ["codex", "hooks", "pre-compact", "--codex-home", str(root / "missing-home"), "--command", "echo ok", "--project", str(project)],
-        ["codex", "hooks", "pre-compact", "--codex-home", str(codex_home), "--command", "   ", "--project", str(project)],
-        ["codex", "hooks", "pre-compact", "--codex-home", str(codex_home), "--command", "echo ok", "--matcher", "   ", "--project", str(project)],
-        ["codex", "hooks", "pre-compact", "--codex-home", str(codex_home), "--command", "echo ok", "--timeout", "0", "--project", str(project)],
-        ["codex", "hooks", "pre-compact", "--codex-home", str(codex_home), "--command", "echo ok", "--project", str(root / "missing")],
-        ["codex", "hooks", "pre-compact", "--codex-home", str(codex_home), "--command", "echo ok", "--expected-version", "stale-version-token", "--project", str(project)],
+        ["codex", "app-server", "hooks", "pre-compact", "--command", "echo ok", "--project", str(project)],
+        ["codex", "app-server", "hooks", "pre-compact", "--codex-home", str(root / "missing-home"), "--command", "echo ok", "--project", str(project)],
+        ["codex", "app-server", "hooks", "pre-compact", "--codex-home", str(codex_home), "--command", "   ", "--project", str(project)],
+        ["codex", "app-server", "hooks", "pre-compact", "--codex-home", str(codex_home), "--command", "echo ok", "--matcher", "   ", "--project", str(project)],
+        ["codex", "app-server", "hooks", "pre-compact", "--codex-home", str(codex_home), "--command", "echo ok", "--timeout", "0", "--project", str(project)],
+        ["codex", "app-server", "hooks", "pre-compact", "--codex-home", str(codex_home), "--command", "echo ok", "--project", str(root / "missing")],
+        ["codex", "app-server", "hooks", "pre-compact", "--codex-home", str(codex_home), "--command", "echo ok", "--expected-version", "stale-version-token", "--project", str(project)],
     ]
     for bad in bad_cases:
         res = run_cli(binary, bad, env=env, cwd=project)
@@ -186,7 +186,7 @@ timeout = 5
     fake_codex.chmod(0o700)
     gated = run_cli(
         binary,
-        ["codex", "hooks", "pre-compact", "--codex-home", str(codex_home), "--command", "echo ok", "--project", str(project)],
+        ["codex", "app-server", "hooks", "pre-compact", "--codex-home", str(codex_home), "--command", "echo ok", "--project", str(project)],
         env=dict(env, PATH=f"{stale_bin_dir}:{env['PATH']}"),
         cwd=project,
     )
@@ -199,7 +199,7 @@ timeout = 5
     disabled_cfg.write_text("[features]\nhooks = false\n", encoding="utf-8")
     disabled_res = run_cli(
         binary,
-        ["codex", "hooks", "pre-compact", "--codex-home", str(disabled_home), "--command", "echo ok", "--project", str(project)],
+        ["codex", "app-server", "hooks", "pre-compact", "--codex-home", str(disabled_home), "--command", "echo ok", "--project", str(project)],
         env=env,
         cwd=project,
     )
@@ -220,6 +220,7 @@ timeout = 5
         [
             "codex",
             trace_flag,
+            "app-server",
             "hooks",
             "pre-compact",
             "--codex-home",
@@ -264,6 +265,7 @@ timeout = 5
         binary,
         [
             "codex",
+            "app-server",
             "hooks",
             "pre-compact",
             "--codex-home",
@@ -293,6 +295,7 @@ timeout = 5
         binary,
         [
             "codex",
+            "app-server",
             "hooks",
             "pre-compact",
             "--codex-home",
@@ -314,6 +317,7 @@ timeout = 5
         binary,
         [
             "codex",
+            "app-server",
             "hooks",
             "pre-compact",
             "--codex-home",

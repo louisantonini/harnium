@@ -68,7 +68,7 @@ pub const BACKGROUND_TERMINALS_LIST: Operation = Operation::new(
     }.tested_on("0.179.0", "tests/codex_background_terminals.py", "empty terminal listing on a loaded thread in an isolated daemon")],
 )
 .bind(Contract::read(
-    "session background-terminals list",
+    "app-server session background-terminals list",
     arguments,
     RESPONSE_SHAPE,
 ));
@@ -410,7 +410,7 @@ mod tests {
             .unwrap()
             .parser()
             .try_get_matches_from(
-                std::iter::once("session background-terminals list").chain(args.iter().copied()),
+                std::iter::once("app-server session background-terminals list").chain(args.iter().copied()),
             )?)
     }
 

@@ -336,9 +336,9 @@ trust_level = "trusted"
     )
 
     # Help output exposes explicit --socket, --thread, --turn, --limit, --timeout-ms, --until-turn-end.
-    help_res = run_cli(["codex", "turn", "events", "--help"], env=env, cwd=proj)
+    help_res = run_cli(["codex", "app-server", "turn", "events", "--help"], env=env, cwd=proj)
     assert help_res.returncode == 0, help_res.stderr
-    assert "Usage: turn events" in help_res.stdout
+    assert "Usage: app-server turn events" in help_res.stdout
     for opt in ("--socket <PATH>", "--thread <THREAD_ID>", "--turn <TURN_ID>", "--limit <COUNT>", "--timeout-ms <MS>", "--until-turn-end"):
         assert opt in help_res.stdout, f"missing {opt} in {help_res.stdout}"
     assert not help_res.stderr
@@ -352,14 +352,14 @@ trust_level = "trusted"
     assert entry["verified"] is True, entry
     assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
-    assert entry["command"] == "turn events", entry
+    assert entry["command"] == "app-server turn events", entry
     assert entry["contract"]["effect"] == "observe", entry
-    assert caps["commands"]["turn events"] == "protocol.turn.events"
+    assert caps["commands"]["app-server turn events"] == "protocol.turn.events"
 
     # Missing socket must fail cleanly and NEVER auto-start a daemon.
     missing_sock = sock_dir / "missing.sock"
     missing_res = run_cli(
-        ["codex", "turn", "events", "--socket", str(missing_sock), "--thread", "t1"],
+        ["codex", "app-server", "turn", "events", "--socket", str(missing_sock), "--thread", "t1"],
         env=env,
         cwd=proj,
     )
@@ -414,6 +414,7 @@ trust_level = "trusted"
                     binary,
                     "codex",
                     f"--trace={trace_file}",
+                    "app-server",
                     "turn",
                     "events",
                     "--socket",
@@ -477,6 +478,7 @@ trust_level = "trusted"
             idle_res = run_cli(
                 [
                     "codex",
+                    "app-server",
                     "turn",
                     "events",
                     "--socket",
@@ -505,6 +507,7 @@ trust_level = "trusted"
             unknown_res = run_cli(
                 [
                     "codex",
+                    "app-server",
                     "turn",
                     "events",
                     "--socket",

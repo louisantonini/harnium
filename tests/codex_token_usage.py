@@ -336,9 +336,9 @@ trust_level = "trusted"
     )
 
     # Help output exposes explicit --socket, --thread, --turn, --limit, --timeout-ms, --until-turn-end.
-    help_res = run_cli(["codex", "session", "token-usage", "--help"], env=env, cwd=proj)
+    help_res = run_cli(["codex", "app-server", "session", "token-usage", "--help"], env=env, cwd=proj)
     assert help_res.returncode == 0, help_res.stderr
-    assert "Usage: session token-usage" in help_res.stdout
+    assert "Usage: app-server session token-usage" in help_res.stdout
     for opt in (
         "--socket <PATH>",
         "--thread <THREAD_ID>",
@@ -359,14 +359,14 @@ trust_level = "trusted"
     assert entry["verified"] is True, entry
     assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
-    assert entry["command"] == "session token-usage", entry
+    assert entry["command"] == "app-server session token-usage", entry
     assert entry["contract"]["effect"] == "observe", entry
-    assert caps["commands"]["session token-usage"] == "session.event.thread.token_usage.updated"
+    assert caps["commands"]["app-server session token-usage"] == "session.event.thread.token_usage.updated"
 
     # Missing socket must fail cleanly and NEVER auto-start a daemon.
     missing_sock = sock_dir / "missing.sock"
     missing_res = run_cli(
-        ["codex", "session", "token-usage", "--socket", str(missing_sock), "--thread", "t1"],
+        ["codex", "app-server", "session", "token-usage", "--socket", str(missing_sock), "--thread", "t1"],
         env=env,
         cwd=proj,
     )
@@ -421,6 +421,7 @@ trust_level = "trusted"
                     binary,
                     "codex",
                     f"--trace={trace_file}",
+                    "app-server",
                     "session",
                     "token-usage",
                     "--socket",
@@ -495,6 +496,7 @@ trust_level = "trusted"
             idle_res = run_cli(
                 [
                     "codex",
+                    "app-server",
                     "session",
                     "token-usage",
                     "--socket",
@@ -523,6 +525,7 @@ trust_level = "trusted"
             unknown_res = run_cli(
                 [
                     "codex",
+                    "app-server",
                     "session",
                     "token-usage",
                     "--socket",

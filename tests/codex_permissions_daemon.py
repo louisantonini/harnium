@@ -407,6 +407,7 @@ trust_level = "trusted"
                 no_attach = run_cli(
                     [
                         "codex",
+                        "app-server",
                         "approval",
                         "permissions",
                         "--socket",
@@ -431,6 +432,7 @@ trust_level = "trusted"
                 bad_turn = run_cli(
                     [
                         "codex",
+                        "app-server",
                         "approval",
                         "permissions",
                         "--socket",
@@ -456,6 +458,7 @@ trust_level = "trusted"
                 bad_sha = run_cli(
                     [
                         "codex",
+                        "app-server",
                         "approval",
                         "permissions",
                         "--socket",
@@ -484,6 +487,7 @@ trust_level = "trusted"
                     [
                         "codex",
                         f"--trace={trace_file}",
+                        "app-server",
                         "approval",
                         "permissions",
                         "--socket",
@@ -557,6 +561,7 @@ trust_level = "trusted"
                     [
                         "codex",
                         f"--trace={trace_file}",
+                        "app-server",
                         "approval",
                         "permissions",
                         "--socket",

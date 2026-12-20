@@ -337,9 +337,9 @@ trust_level = "trusted"
     )
 
     # Help output exposes explicit --socket and --thread options.
-    help_res = run_cli(["codex", "--trace", "turn", "status", "--help"], env=env, cwd=proj)
+    help_res = run_cli(["codex", "--trace", "app-server", "turn", "status", "--help"], env=env, cwd=proj)
     assert help_res.returncode == 0, help_res.stderr
-    assert "Usage: turn status" in help_res.stdout
+    assert "Usage: app-server turn status" in help_res.stdout
     assert "--socket <PATH>" in help_res.stdout
     assert "--thread <THREAD_ID>" in help_res.stdout
     assert not help_res.stderr
@@ -353,14 +353,14 @@ trust_level = "trusted"
     assert entry["verified"] is True, entry
     assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
-    assert entry["command"] == "turn status", entry
+    assert entry["command"] == "app-server turn status", entry
     assert entry["contract"]["effect"] == "read", entry
-    assert caps["commands"]["turn status"] == "protocol.turn.status"
+    assert caps["commands"]["app-server turn status"] == "protocol.turn.status"
 
     # Missing socket must fail cleanly and NEVER auto-start a daemon.
     missing_sock = sock_dir / "missing.sock"
     missing_res = run_cli(
-        ["codex", "turn", "status", "--socket", str(missing_sock), "--thread", "t1"],
+        ["codex", "app-server", "turn", "status", "--socket", str(missing_sock), "--thread", "t1"],
         env=env,
         cwd=proj,
     )
@@ -397,7 +397,7 @@ trust_level = "trusted"
 
             # 1a. Freshly started idle persisted thread (before first turn).
             idle_res = run_cli(
-                ["codex", "turn", "status", "--socket", str(sock_path), "--thread", thread_id],
+                ["codex", "app-server", "turn", "status", "--socket", str(sock_path), "--thread", thread_id],
                 env=env,
                 cwd=proj,
             )
@@ -433,6 +433,7 @@ trust_level = "trusted"
                 [
                     "codex",
                     f"--trace={trace_file}",
+                    "app-server",
                     "turn",
                     "status",
                     "--socket",
@@ -468,7 +469,7 @@ trust_level = "trusted"
             assert driver.wait_for_turn_event("turn/completed", thread_id, turn1_id) == "completed"
 
             done_res = run_cli(
-                ["codex", "turn", "status", "--socket", str(sock_path), "--thread", thread_id],
+                ["codex", "app-server", "turn", "status", "--socket", str(sock_path), "--thread", thread_id],
                 env=env,
                 cwd=proj,
             )
@@ -483,7 +484,7 @@ trust_level = "trusted"
             # 1d. Ephemeral loaded thread is inspected read-only without calling thread/turns/list.
             eph_id = driver.call("thread/start", {"cwd": str(proj), "ephemeral": True})["thread"]["id"]
             eph_res = run_cli(
-                ["codex", "turn", "status", "--socket", str(sock_path), "--thread", eph_id],
+                ["codex", "app-server", "turn", "status", "--socket", str(sock_path), "--thread", eph_id],
                 env=env,
                 cwd=proj,
             )
@@ -501,12 +502,12 @@ trust_level = "trusted"
             regular_file = root / "not_a_socket"
             regular_file.write_text("plain file", encoding="utf-8")
             for bad in (
-                ["turn", "status"],
-                ["turn", "status", "--socket", str(sock_path)],
-                ["turn", "status", "--socket", str(regular_file), "--thread", thread_id],
-                ["turn", "status", "--socket", f"unix://{sock_path}", "--thread", thread_id],
-                ["turn", "status", "--socket", str(sock_path), "--thread", ""],
-                ["turn", "status", "--socket", str(sock_path), "--thread", "01950000-0000-7000-8000-000000000099"],
+                ["app-server", "turn", "status"],
+                ["app-server", "turn", "status", "--socket", str(sock_path)],
+                ["app-server", "turn", "status", "--socket", str(regular_file), "--thread", thread_id],
+                ["app-server", "turn", "status", "--socket", f"unix://{sock_path}", "--thread", thread_id],
+                ["app-server", "turn", "status", "--socket", str(sock_path), "--thread", ""],
+                ["app-server", "turn", "status", "--socket", str(sock_path), "--thread", "01950000-0000-7000-8000-000000000099"],
             ):
                 bad_res = run_cli(["codex", *bad], env=env, cwd=proj)
                 assert bad_res.returncode != 0 and not bad_res.stdout, (bad, bad_res.returncode, bad_res.stderr)
@@ -537,7 +538,7 @@ trust_level = "trusted"
 
     # After daemon shutdown, targeting the same socket path must fail and NOT auto-start.
     stopped = run_cli(
-        ["codex", "turn", "status", "--socket", str(sock_path), "--thread", "t1"],
+        ["codex", "app-server", "turn", "status", "--socket", str(sock_path), "--thread", "t1"],
         env=env,
         cwd=proj,
     )
@@ -564,7 +565,7 @@ trust_level = "trusted"
         assert sock_path2.exists(), "second isolated daemon socket did not appear"
 
         unloaded_res = run_cli(
-            ["codex", "turn", "status", "--socket", str(sock_path2), "--thread", thread_id],
+            ["codex", "app-server", "turn", "status", "--socket", str(sock_path2), "--thread", thread_id],
             env=env,
             cwd=proj,
         )
@@ -577,7 +578,7 @@ trust_level = "trusted"
         assert unloaded_body["latest_turn"] is None
 
         loaded_after = run_cli(
-            ["codex", "session", "loaded", "--socket", str(sock_path2)],
+            ["codex", "app-server", "session", "loaded", "--socket", str(sock_path2)],
             env=env,
             cwd=proj,
         )
@@ -599,11 +600,11 @@ with tempfile.TemporaryDirectory(prefix="harnctl-cxst-ver-") as tmp:
     fake.chmod(0o700)
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
     gated = run_cli(
-        ["codex", "turn", "status", "--socket", str(work / "missing.sock"), "--thread", "t1"],
+        ["codex", "app-server", "turn", "status", "--socket", str(work / "missing.sock"), "--thread", "t1"],
         env=env,
         cwd=work,
     )
     assert gated.returncode != 0 and not gated.stdout
-    assert "operation unavailable" in gated.stderr or "unsupported Codex revision" in gated.stderr, gated.stderr
+    assert "binding unavailable" in gated.stderr or "operation unavailable" in gated.stderr or "unsupported Codex revision" in gated.stderr, gated.stderr
 
 print("Codex isolated daemon read-only active turn status inspection passed.")

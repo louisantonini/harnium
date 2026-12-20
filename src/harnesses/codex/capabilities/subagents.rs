@@ -34,7 +34,7 @@ pub const INVENTORY: &[Operation] = &[
         list::APP_SERVER_LIST,
     )
     .bind(Contract::read(
-        "subagents list",
+        "app-server subagents list",
         list::args,
         list::RESPONSE_SHAPE,
     )),
@@ -55,7 +55,7 @@ pub const INVENTORY: &[Operation] = &[
         activity::DAEMON_ACTIVITY,
     )
     .bind(Contract {
-        path: "subagents activity",
+        path: "app-server subagents activity",
         args: activity::args,
         effect: Effect::Observe,
         response: Response::Json(activity::RESPONSE_SHAPE),

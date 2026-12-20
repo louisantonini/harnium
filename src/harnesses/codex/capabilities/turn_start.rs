@@ -69,7 +69,7 @@ pub const TURN_START: Operation = Operation::new(
     )],
 )
 .bind(Contract {
-    path: "turn start",
+    path: "app-server turn start",
     args: arguments,
     effect: Effect::Submit,
     response: Response::Json(RESPONSE_SHAPE),
@@ -468,7 +468,7 @@ mod tests {
             .contract
             .unwrap()
             .parser()
-            .try_get_matches_from(std::iter::once("turn start").chain(args.iter().copied()))?)
+            .try_get_matches_from(std::iter::once("app-server turn start").chain(args.iter().copied()))?)
     }
 
     #[test]

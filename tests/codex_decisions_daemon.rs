@@ -199,6 +199,7 @@ fn approval_pending_filters_human_and_verification_and_decides_exact_once_only()
         &[
             "codex",
             "--trace",
+            "app-server",
             "approval",
             "pending",
             "--socket",
@@ -257,6 +258,7 @@ fn approval_pending_filters_human_and_verification_and_decides_exact_once_only()
         dir.path(),
         &[
             "codex",
+            "app-server",
             "approval",
             "command",
             "--socket",
@@ -320,6 +322,7 @@ fn approval_pending_filters_human_and_verification_and_decides_exact_once_only()
         &[
             "codex",
             "--trace",
+            "app-server",
             "approval",
             "file-change",
             "--socket",

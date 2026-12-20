@@ -379,7 +379,7 @@ mod tests {
         let op = activity_op();
         assert!(op.implemented());
         let contract = op.contract.expect("bound contract");
-        assert_eq!(contract.path, "subagents activity");
+        assert_eq!(contract.path, "app-server subagents activity");
         assert!(matches!(contract.effect, Effect::Observe));
         assert!(handles(SELECTOR));
         assert!(!handles(events::SELECTOR));
@@ -392,7 +392,7 @@ mod tests {
         let ok = cmd
             .clone()
             .try_get_matches_from([
-                "subagents activity",
+                "app-server subagents activity",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",
@@ -421,7 +421,7 @@ mod tests {
 
         for bad in [
             vec![
-                "subagents activity",
+                "app-server subagents activity",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",
@@ -430,7 +430,7 @@ mod tests {
                 "",
             ],
             vec![
-                "subagents activity",
+                "app-server subagents activity",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",
@@ -439,7 +439,7 @@ mod tests {
                 "bad id",
             ],
             vec![
-                "subagents activity",
+                "app-server subagents activity",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",
@@ -448,7 +448,7 @@ mod tests {
                 "spawned",
             ],
             vec![
-                "subagents activity",
+                "app-server subagents activity",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",

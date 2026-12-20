@@ -182,6 +182,7 @@ fn turn_status_observes_active_turn_and_flags_read_only() {
         &[
             "codex",
             "--trace",
+            "app-server",
             "turn",
             "status",
             "--socket",
@@ -272,6 +273,7 @@ fn turn_status_handles_idle_unmaterialized_and_not_loaded_without_resume() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "status",
             "--socket",
@@ -324,6 +326,7 @@ fn turn_status_handles_idle_unmaterialized_and_not_loaded_without_resume() {
         dir2.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "status",
             "--socket",
@@ -384,6 +387,7 @@ fn turn_status_handles_ephemeral_thread_without_turns_list() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "status",
             "--socket",
@@ -437,6 +441,7 @@ fn turn_status_rejects_mismatched_thread_id_and_invalid_inputs_before_connecting
         dir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "status",
             "--socket",
@@ -459,6 +464,7 @@ fn turn_status_rejects_mismatched_thread_id_and_invalid_inputs_before_connecting
             dir.path(),
             &[
                 "codex",
+                "app-server",
                 "turn",
                 "status",
                 "--socket",

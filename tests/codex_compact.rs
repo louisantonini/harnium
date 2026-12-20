@@ -180,6 +180,7 @@ fn compact_start_guards_idle_thread_and_distinguishes_dispatch_from_completion()
         &[
             "codex",
             "--trace",
+            "app-server",
             "session",
             "compact",
             "--socket",
@@ -253,6 +254,7 @@ fn compact_start_rejects_active_thread_without_calling_compact() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "session",
             "compact",
             "--socket",
@@ -307,6 +309,7 @@ fn compact_start_rejects_not_loaded_and_system_error_threads_without_mutating() 
             dir.path(),
             &[
                 "codex",
+                "app-server",
                 "session",
                 "compact",
                 "--socket",
@@ -356,6 +359,7 @@ fn compact_start_rejects_mismatched_thread_id_and_non_empty_compact_response() {
             dir.path(),
             &[
                 "codex",
+                "app-server",
                 "session",
                 "compact",
                 "--socket",
@@ -413,6 +417,7 @@ fn compact_start_rejects_mismatched_thread_id_and_non_empty_compact_response() {
             dir.path(),
             &[
                 "codex",
+                "app-server",
                 "session",
                 "compact",
                 "--socket",
@@ -456,9 +461,9 @@ fn compact_start_validates_locally_and_gates_version_before_connecting() {
     });
 
     for bad_args in [
-        vec!["codex", "session", "compact", "--socket", &sock_str, "--thread", ""],
-        vec!["codex", "session", "compact", "--socket", &sock_str, "--thread", " bad"],
-        vec!["codex", "session", "compact", "--socket", "", "--thread", "thr_1"],
+        vec!["codex", "app-server", "session", "compact", "--socket", &sock_str, "--thread", ""],
+        vec!["codex", "app-server", "session", "compact", "--socket", &sock_str, "--thread", " bad"],
+        vec!["codex", "app-server", "session", "compact", "--socket", "", "--thread", "thr_1"],
     ] {
         let out = run_harnctl(dir.path(), &bad_args);
         assert!(!out.status.success(), "{bad_args:?}");
@@ -479,6 +484,7 @@ fn compact_start_validates_locally_and_gates_version_before_connecting() {
         vdir.path(),
         &[
             "codex",
+            "app-server",
             "session",
             "compact",
             "--socket",
@@ -491,7 +497,7 @@ fn compact_start_validates_locally_and_gates_version_before_connecting() {
     assert!(out.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.contains("operation unavailable") || stderr.contains("unsupported Codex revision"),
+        stderr.contains("binding unavailable") || stderr.contains("operation unavailable") || stderr.contains("unsupported Codex revision"),
         "stderr: {stderr}"
     );
     assert!(!missing_sock.exists());

@@ -64,7 +64,7 @@ pub const LOADED_LIST: Operation = Operation::new(
         "owned temporary isolated local daemon socket without auto-start",
     )],
 )
-.bind(Contract::read("session loaded", arguments, RESPONSE_SHAPE));
+.bind(Contract::read("app-server session loaded", arguments, RESPONSE_SHAPE));
 
 pub const OPERATIONS: &[Operation] = &[LOADED_LIST];
 
@@ -125,7 +125,7 @@ mod tests {
             .contract
             .unwrap()
             .parser()
-            .try_get_matches_from(std::iter::once("session loaded").chain(args.iter().copied()))?)
+            .try_get_matches_from(std::iter::once("app-server session loaded").chain(args.iter().copied()))?)
     }
 
     #[test]

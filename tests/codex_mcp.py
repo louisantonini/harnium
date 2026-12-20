@@ -85,9 +85,9 @@ args = ["-c", {json.dumps(f"open({str(untrusted_sentinel)!r}, 'w').write('ran')"
         trace_file.touch(mode=0o600)
 
     # Help output works without spawning app-server.
-    help_res = run_cli(["codex", "mcp", "status", "--help"], env=fixture.env, cwd=proj)
+    help_res = run_cli(["codex", "app-server", "mcp", "status", "--help"], env=fixture.env, cwd=proj)
     assert help_res.returncode == 0, help_res.stderr
-    assert "Usage: mcp status" in help_res.stdout
+    assert "Usage: app-server mcp status" in help_res.stdout
     assert "--project <DIR>" in help_res.stdout
     assert "--limit <COUNT>" in help_res.stdout
     assert "--cursor <CURSOR>" in help_res.stdout
@@ -100,7 +100,7 @@ args = ["-c", {json.dumps(f"open({str(untrusted_sentinel)!r}, 'w').write('ran')"
     caps = run_cli(["codex", "capabilities"], env=fixture.env, cwd=proj)
     assert caps.returncode == 0, caps.stderr
     caps_res = json.loads(caps.stdout)["result"]
-    assert caps_res["commands"]["mcp status"] == "protocol.mcp_server.status.list"
+    assert caps_res["commands"]["app-server mcp status"] == "protocol.mcp_server.status.list"
     entry = caps_res["reference"]["protocol.mcp_server.status.list"]
     assert entry["implemented"] is True
     assert entry["available"] is True
@@ -109,7 +109,7 @@ args = ["-c", {json.dumps(f"open({str(untrusted_sentinel)!r}, 'w').write('ran')"
 
     # Positive: empty config with untrusted project config must return empty list and never start untrusted server.
     empty_run = run_cli(
-        ["codex", f"--trace={trace_file}", "mcp", "status", "--project", str(proj)],
+        ["codex", f"--trace={trace_file}", "app-server", "mcp", "status", "--project", str(proj)],
         env=fixture.env,
         cwd=fixture.root,
     )
@@ -168,7 +168,7 @@ enabled = false
 
         # Full list returns alpha and beta cleanly with zero secret leaks.
         full_run = run_cli(
-            ["codex", "mcp", "status", "--project", str(proj)],
+            ["codex", "app-server", "mcp", "status", "--project", str(proj)],
             env=env,
             cwd=fixture.root,
         )
@@ -196,7 +196,7 @@ enabled = false
         cursor = None
         pages = 0
         while True:
-            cmd = ["codex", "mcp", "status", "--project", str(proj_link), "--limit", "1"]
+            cmd = ["codex", "app-server", "mcp", "status", "--project", str(proj_link), "--limit", "1"]
             if cursor is not None:
                 cmd.extend(["--cursor", cursor])
             page_run = run_cli(cmd, env=env, cwd=fixture.root)
@@ -222,7 +222,7 @@ enabled = false
             ["--server", "beta", "--detail", "full", "--connector", "conn-1"],
         ):
             filtered = run_cli(
-                ["codex", "mcp", "status", "--project", str(proj), *extra_args],
+                ["codex", "app-server", "mcp", "status", "--project", str(proj), *extra_args],
                 env=env,
                 cwd=fixture.root,
             )
@@ -236,7 +236,7 @@ enabled = false
 
         # Unknown --server returns an empty page cleanly.
         missing_srv = run_cli(
-            ["codex", "mcp", "status", "--project", str(proj), "--server", "no-such-server"],
+            ["codex", "app-server", "mcp", "status", "--project", str(proj), "--server", "no-such-server"],
             env=env,
             cwd=fixture.root,
         )
@@ -245,18 +245,18 @@ enabled = false
 
         # Negative: rejected inputs fail cleanly without emitting stdout.
         for bad in (
-            ["mcp", "status"],
-            ["mcp", "status", "--project", ""],
-            ["mcp", "status", "--project", str(fixture.root / "missing-dir")],
-            ["mcp", "status", "--project", str(regular_file)],
-            ["mcp", "status", "--project", str(proj), "--limit", "0"],
-            ["mcp", "status", "--project", str(proj), "--limit", "abc"],
-            ["mcp", "status", "--project", str(proj), "--cursor", ""],
-            ["mcp", "status", "--project", str(proj), "--cursor", "not-a-number"],
-            ["mcp", "status", "--project", str(proj), "--cursor", "99999"],
-            ["mcp", "status", "--project", str(proj), "--detail", "bogus"],
-            ["mcp", "status", "--project", str(proj), "--server", ""],
-            ["mcp", "status", "--project", str(proj), "--connector", ""],
+            ["app-server", "mcp", "status"],
+            ["app-server", "mcp", "status", "--project", ""],
+            ["app-server", "mcp", "status", "--project", str(fixture.root / "missing-dir")],
+            ["app-server", "mcp", "status", "--project", str(regular_file)],
+            ["app-server", "mcp", "status", "--project", str(proj), "--limit", "0"],
+            ["app-server", "mcp", "status", "--project", str(proj), "--limit", "abc"],
+            ["app-server", "mcp", "status", "--project", str(proj), "--cursor", ""],
+            ["app-server", "mcp", "status", "--project", str(proj), "--cursor", "not-a-number"],
+            ["app-server", "mcp", "status", "--project", str(proj), "--cursor", "99999"],
+            ["app-server", "mcp", "status", "--project", str(proj), "--detail", "bogus"],
+            ["app-server", "mcp", "status", "--project", str(proj), "--server", ""],
+            ["app-server", "mcp", "status", "--project", str(proj), "--connector", ""],
         ):
             res = run_cli(["codex", *bad], env=env, cwd=fixture.root)
             assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stdout, res.stderr)
@@ -287,7 +287,7 @@ sys.exit(99)
     fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
 
-    gated = run_cli(["codex", "mcp", "status", "--project", str(proj)], env=env, cwd=proj)
+    gated = run_cli(["codex", "app-server", "mcp", "status", "--project", str(proj)], env=env, cwd=proj)
     assert gated.returncode != 0 and not gated.stdout
     assert not calls.exists(), "version-gated mcp status must not spawn codex app-server"
 

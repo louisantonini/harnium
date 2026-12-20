@@ -32,15 +32,15 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     if not trace_file.exists():
         trace_file.touch(mode=0o600)
 
-    # Help output lists exec and emits no trace.
+    # Help output lists cli exec and emits no trace.
     codex_help = run_cli(["codex", "--trace", "--help"], env=fx.env, cwd=fx.project)
     assert codex_help.returncode == 0, codex_help.stderr
-    assert "exec" in codex_help.stdout
+    assert "cli exec" in codex_help.stdout
     assert not codex_help.stderr
 
-    exec_help = run_cli(["codex", "--trace", "exec", "--help"], env=fx.env, cwd=fx.project)
+    exec_help = run_cli(["codex", "--trace", "cli", "exec", "--help"], env=fx.env, cwd=fx.project)
     assert exec_help.returncode == 0, exec_help.stderr
-    assert "Usage: exec" in exec_help.stdout
+    assert "Usage: cli exec" in exec_help.stdout
     for flag in (
         "--model <MODEL>",
         "--sandbox <MODE>",
@@ -58,12 +58,12 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     caps = run_cli(["codex", "capabilities"], env=fx.env, cwd=fx.project)
     assert caps.returncode == 0, caps.stderr
     caps_res = json.loads(caps.stdout)["result"]
-    assert caps_res["commands"]["exec"] == "launch.exec"
+    assert caps_res["commands"]["cli exec"] == "launch.exec"
     exec_ref = caps_res["reference"]["launch.exec"]
     assert exec_ref["implemented"] is True
     assert exec_ref["verified"] is True
     assert exec_ref["available"] is True
-    assert exec_ref["command"] == "exec"
+    assert exec_ref["command"] == "cli exec"
     assert exec_ref["contract"]["effect"] == "submit"
     assert exec_ref["contract"]["output"]["mode"] == "json"
 
@@ -73,6 +73,7 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
         [
             "codex",
             f"--trace={trace_file}",
+            "cli",
             "exec",
             "--ephemeral",
             "--skip-git-repo-check",
@@ -136,6 +137,7 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     res_schema = run_cli(
         [
             "codex",
+            "cli",
             "exec",
             "--model",
             "gpt-local-exec",
@@ -166,6 +168,7 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     res_resume_word = run_cli(
         [
             "codex",
+            "cli",
             "exec",
             "--ephemeral",
             "--skip-git-repo-check",
@@ -185,6 +188,7 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     res_flag_word = run_cli(
         [
             "codex",
+            "cli",
             "exec",
             "--ephemeral",
             "--skip-git-repo-check",
@@ -217,6 +221,7 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     res_multi = run_cli(
         [
             "codex",
+            "cli",
             "exec",
             "--ephemeral",
             "--skip-git-repo-check",
@@ -290,18 +295,18 @@ sys.exit(0)
     bad_schema = work / "bad-schema.json"
     bad_schema.write_text("not json", encoding="utf-8")
     for bad in (
-        ["exec"],
-        ["exec", ""],
-        ["exec", "   "],
-        ["exec", "-"],
-        ["exec", "--model", "", "hi"],
-        ["exec", "--model", "-bad", "hi"],
-        ["exec", "--model", "gpt 5", "hi"],
-        ["exec", "--sandbox", "bogus", "hi"],
-        ["exec", "--cd", str(work / "missing-dir"), "hi"],
-        ["exec", "--output-schema", str(work / "missing-schema.json"), "hi"],
-        ["exec", "--output-schema", str(bad_schema), "hi"],
-        ["exec", "--unknown-flag", "hi"],
+        ["cli", "exec"],
+        ["cli", "exec", ""],
+        ["cli", "exec", "   "],
+        ["cli", "exec", "-"],
+        ["cli", "exec", "--model", "", "hi"],
+        ["cli", "exec", "--model", "-bad", "hi"],
+        ["cli", "exec", "--model", "gpt 5", "hi"],
+        ["cli", "exec", "--sandbox", "bogus", "hi"],
+        ["cli", "exec", "--cd", str(work / "missing-dir"), "hi"],
+        ["cli", "exec", "--output-schema", str(work / "missing-schema.json"), "hi"],
+        ["cli", "exec", "--output-schema", str(bad_schema), "hi"],
+        ["cli", "exec", "--unknown-flag", "hi"],
     ):
         failed = run_cli(["codex", *bad], env=env, cwd=work)
         assert failed.returncode != 0 and not failed.stdout, (bad, failed.returncode, failed.stderr)
@@ -316,7 +321,7 @@ sys.exit(0)
         ("nonzero", "mock fatal stderr"),
     ):
         mode_file.write_text(mode, encoding="utf-8")
-        failed = run_cli(["codex", "--trace", "exec", "hello"], env=env, cwd=work)
+        failed = run_cli(["codex", "--trace", "cli", "exec", "hello"], env=env, cwd=work)
         assert failed.returncode != 0, (mode, failed.stdout, failed.stderr)
         assert not failed.stdout, (mode, failed.stdout)
         assert expected_err in failed.stderr, (mode, failed.stderr)

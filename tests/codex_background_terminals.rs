@@ -187,6 +187,7 @@ fn lists_populated_background_terminals_with_pagination_notifications_and_trace(
         &[
             "codex",
             &trace_arg,
+            "app-server",
             "session",
             "background-terminals",
             "list",
@@ -286,6 +287,7 @@ fn lists_empty_background_terminals_omitting_optional_params() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "session",
             "background-terminals",
             "list",
@@ -335,6 +337,7 @@ fn propagates_unloaded_thread_rpc_error_and_rejects_malformed_response() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "session",
             "background-terminals",
             "list",
@@ -380,6 +383,7 @@ fn propagates_unloaded_thread_rpc_error_and_rejects_malformed_response() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "session",
             "background-terminals",
             "list",
@@ -407,6 +411,7 @@ fn rejects_invalid_args_missing_socket_and_version_mismatch() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "session",
             "background-terminals",
             "list",
@@ -441,7 +446,7 @@ fn rejects_invalid_args_missing_socket_and_version_mismatch() {
             "",
         ],
     ] {
-        let mut args = vec!["codex", "session", "background-terminals", "list"];
+        let mut args = vec!["codex", "app-server", "session", "background-terminals", "list"];
         args.extend(bad_args);
         let out = run_harnctl(dir.path(), &args);
         assert!(!out.status.success(), "args={args:?}");
@@ -455,6 +460,7 @@ fn rejects_invalid_args_missing_socket_and_version_mismatch() {
         old_dir.path(),
         &[
             "codex",
+            "app-server",
             "session",
             "background-terminals",
             "list",

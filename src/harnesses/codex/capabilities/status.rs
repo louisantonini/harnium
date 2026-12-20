@@ -69,7 +69,7 @@ pub const TURN_STATUS: Operation = Operation::new(
         "owned temporary isolated local daemon socket with fake local Responses",
     )],
 )
-.bind(Contract::read("turn status", arguments, RESPONSE_SHAPE));
+.bind(Contract::read("app-server turn status", arguments, RESPONSE_SHAPE));
 
 pub const OPERATIONS: &[Operation] = &[TURN_STATUS];
 
@@ -468,7 +468,7 @@ mod tests {
             .contract
             .unwrap()
             .parser()
-            .try_get_matches_from(std::iter::once("turn status").chain(args.iter().copied()))?)
+            .try_get_matches_from(std::iter::once("app-server turn status").chain(args.iter().copied()))?)
     }
 
     #[test]

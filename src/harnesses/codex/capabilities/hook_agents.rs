@@ -46,7 +46,7 @@ pub const SUBAGENT_START_OBSERVE: Operation = Operation::new(
     APP_SERVER_SUBAGENT_START,
 )
 .bind(Contract {
-    path: "hooks subagent-start",
+    path: "app-server hooks subagent-start",
     args: matcher_hook_args,
     effect: Effect::Edit,
     response: Response::Json(HOOK_REGISTRATION_RESPONSE),
@@ -59,7 +59,7 @@ pub const SUBAGENT_STOP_OBSERVE: Operation = Operation::new(
     APP_SERVER_SUBAGENT_STOP,
 )
 .bind(Contract {
-    path: "hooks subagent-stop",
+    path: "app-server hooks subagent-stop",
     args: matcher_hook_args,
     effect: Effect::Edit,
     response: Response::Json(HOOK_REGISTRATION_RESPONSE),
@@ -88,7 +88,7 @@ mod tests {
             .unwrap()
             .parser()
             .try_get_matches_from(
-                std::iter::once("hooks subagent-start").chain(argv.iter().copied()),
+                std::iter::once("app-server hooks subagent-start").chain(argv.iter().copied()),
             )?;
         RegistrationSpec::from_matches(HookEvent::SubagentStart, &matches)
     }
@@ -99,7 +99,7 @@ mod tests {
             .unwrap()
             .parser()
             .try_get_matches_from(
-                std::iter::once("hooks subagent-stop").chain(argv.iter().copied()),
+                std::iter::once("app-server hooks subagent-stop").chain(argv.iter().copied()),
             )?;
         RegistrationSpec::from_matches(HookEvent::SubagentStop, &matches)
     }
@@ -112,11 +112,11 @@ mod tests {
         assert!(SUBAGENT_STOP_OBSERVE.implemented());
 
         let start_contract = SUBAGENT_START_OBSERVE.contract.unwrap();
-        assert_eq!(start_contract.path, "hooks subagent-start");
+        assert_eq!(start_contract.path, "app-server hooks subagent-start");
         assert!(matches!(start_contract.effect, Effect::Edit));
 
         let stop_contract = SUBAGENT_STOP_OBSERVE.contract.unwrap();
-        assert_eq!(stop_contract.path, "hooks subagent-stop");
+        assert_eq!(stop_contract.path, "app-server hooks subagent-stop");
         assert!(matches!(stop_contract.effect, Effect::Edit));
 
         for name in [

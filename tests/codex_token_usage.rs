@@ -277,6 +277,7 @@ fn codex_session_token_usage_filters_and_stops_on_turn_end() {
         tmp.path(),
         &[
             "codex",
+            "app-server",
             "session",
             "token-usage",
             "--socket",
@@ -365,6 +366,7 @@ fn codex_session_token_usage_enforces_limit_and_sets_truncated() {
         tmp.path(),
         &[
             "codex",
+            "app-server",
             "session",
             "token-usage",
             "--socket",
@@ -404,6 +406,7 @@ fn codex_session_token_usage_times_out_cleanly_with_null_latest() {
         tmp.path(),
         &[
             "codex",
+            "app-server",
             "session",
             "token-usage",
             "--socket",
@@ -462,6 +465,7 @@ fn codex_session_token_usage_refuses_cold_load_of_unloaded_thread() {
         tmp.path(),
         &[
             "codex",
+            "app-server",
             "session",
             "token-usage",
             "--socket",
@@ -508,6 +512,7 @@ fn codex_session_token_usage_aborts_passively_on_server_request() {
         tmp.path(),
         &[
             "codex",
+            "app-server",
             "session",
             "token-usage",
             "--socket",
@@ -555,6 +560,7 @@ fn codex_session_token_usage_rejects_malformed_notification_payload() {
         tmp.path(),
         &[
             "codex",
+            "app-server",
             "session",
             "token-usage",
             "--socket",
@@ -580,6 +586,7 @@ fn codex_session_token_usage_rejects_missing_socket_and_wrong_version() {
         tmp.path(),
         &[
             "codex",
+            "app-server",
             "session",
             "token-usage",
             "--socket",
@@ -599,6 +606,7 @@ fn codex_session_token_usage_rejects_missing_socket_and_wrong_version() {
         tmp_old.path(),
         &[
             "codex",
+            "app-server",
             "session",
             "token-usage",
             "--socket",

@@ -220,6 +220,7 @@ fn permissions_reply_grants_exact_turn_scoped_request_and_confirms_resolution() 
         tmp.path(),
         &[
             "codex",
+            "app-server",
             "approval",
             "permissions",
             "--socket",
@@ -300,6 +301,7 @@ fn permissions_decline_preserves_string_request_id_and_sends_empty_turn_grant() 
         tmp.path(),
         &[
             "codex",
+            "app-server",
             "approval",
             "permissions",
             "--socket",
@@ -349,6 +351,7 @@ fn permissions_reply_fails_closed_on_identity_or_digest_mismatch_without_answeri
         tmp.path(),
         &[
             "codex",
+            "app-server",
             "approval",
             "permissions",
             "--socket",
@@ -403,6 +406,7 @@ fn permissions_reply_ignores_non_permissions_server_requests_without_answering()
         tmp.path(),
         &[
             "codex",
+            "app-server",
             "approval",
             "permissions",
             "--socket",

@@ -108,7 +108,7 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
     pty_env["TERM"] = "xterm-256color"
 
     # Launch help advertises --effort <LEVEL> and typed choices.
-    launch_help = run_cli(["codex", "launch", "--help"], env=pty_env, cwd=fx.project)
+    launch_help = run_cli(["codex", "cli", "launch", "--help"], env=pty_env, cwd=fx.project)
     assert launch_help.returncode == 0, launch_help.stderr
     assert "--effort <LEVEL>" in launch_help.stdout, launch_help.stdout
     for level in EXPECTED_EFFORT_CHOICES:
@@ -123,7 +123,7 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
     assert effort_ref["implemented"] is True, effort_ref
     assert effort_ref["verified"] is True, effort_ref
     assert effort_ref["available"] is True, effort_ref
-    assert effort_ref["command"] == "launch", effort_ref
+    assert effort_ref["command"] == "cli launch", effort_ref
     assert effort_ref["parameter"] == "effort", effort_ref
     launch_inputs = {
         item["name"]: item
@@ -141,6 +141,7 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
         [
             "codex",
             f"--trace={trace_file}",
+            "cli",
             "launch",
             "--effort",
             "high",
@@ -174,6 +175,7 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
         [
             "codex",
             f"--trace={trace_file}",
+            "cli",
             "launch",
             "--model",
             DEFAULT_MODEL,
@@ -206,6 +208,7 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
     clean_xhigh, _ = run_pty_until_request(
         [
             "codex",
+            "cli",
             "launch",
             "--effort",
             "xhigh",
@@ -276,16 +279,16 @@ sys.exit(42)
 
     # Reject invalid values, duplicates, and conflicting native overrides before invoking codex.
     for bad in (
-        ["codex", "launch", "--effort"],
-        ["codex", "launch", "--effort", "invalid"],
-        ["codex", "launch", "--effort", "HIGH"],
-        ["codex", "launch", "--effort", "low", "--effort", "high"],
-        ["codex", "launch", "--effort", "high", "--", "--effort", "low"],
-        ["codex", "launch", "--effort", "high", "--", "-c", "model_reasoning_effort=low"],
-        ["codex", "launch", "--effort", "high", "--", "--config", "model_reasoning_effort=low"],
-        ["codex", "launch", "--effort", "high", "--", "--config=model_reasoning_effort=low"],
-        ["codex", "launch", "--effort", "high", "--", "-cmodel_reasoning_effort=low"],
-        ["codex", "launch", "--effort", "high", "--", "-c=model_reasoning_effort=low"],
+        ["codex", "cli", "launch", "--effort"],
+        ["codex", "cli", "launch", "--effort", "invalid"],
+        ["codex", "cli", "launch", "--effort", "HIGH"],
+        ["codex", "cli", "launch", "--effort", "low", "--effort", "high"],
+        ["codex", "cli", "launch", "--effort", "high", "--", "--effort", "low"],
+        ["codex", "cli", "launch", "--effort", "high", "--", "-c", "model_reasoning_effort=low"],
+        ["codex", "cli", "launch", "--effort", "high", "--", "--config", "model_reasoning_effort=low"],
+        ["codex", "cli", "launch", "--effort", "high", "--", "--config=model_reasoning_effort=low"],
+        ["codex", "cli", "launch", "--effort", "high", "--", "-cmodel_reasoning_effort=low"],
+        ["codex", "cli", "launch", "--effort", "high", "--", "-c=model_reasoning_effort=low"],
     ):
         res = run_cli(bad, env=env, cwd=work)
         assert res.returncode != 0, (bad, res.stdout, res.stderr)
@@ -294,12 +297,13 @@ sys.exit(42)
     # Valid invocations preserve exact argv and native exit code 42.
     expected_invocations = [
         (
-            ["codex", "launch", "--effort", "high", "--", "--no-daemon"],
+            ["codex", "cli", "launch", "--effort", "high", "--", "--no-daemon"],
             ["-c", "model_reasoning_effort=high", "--no-daemon"],
         ),
         (
             [
                 "codex",
+                "cli",
                 "launch",
                 "--model",
                 "gpt-5.4",
@@ -321,15 +325,15 @@ sys.exit(42)
             ],
         ),
         (
-            ["codex", "launch", "--resume", valid_id, "--effort", "xhigh", "--", "--no-daemon"],
+            ["codex", "cli", "launch", "--resume", valid_id, "--effort", "xhigh", "--", "--no-daemon"],
             ["resume", valid_id, "-c", "model_reasoning_effort=xhigh", "--no-daemon"],
         ),
         (
-            ["codex", "launch", "--fork", valid_id, "--effort", "minimal", "--", "--no-daemon"],
+            ["codex", "cli", "launch", "--fork", valid_id, "--effort", "minimal", "--", "--no-daemon"],
             ["fork", valid_id, "-c", "model_reasoning_effort=minimal", "--no-daemon"],
         ),
         (
-            ["codex", "launch", "--", "-c", "model_reasoning_effort=high"],
+            ["codex", "cli", "launch", "--", "-c", "model_reasoning_effort=high"],
             ["-c", "model_reasoning_effort=high"],
         ),
     ]

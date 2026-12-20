@@ -116,9 +116,9 @@ trust_level = "trusted"
     )
 
     # 1. Command help exposes explicit --project and --force-reload.
-    help_proc = run_cli(["codex", "skills", "list", "--help"], env=env, cwd=proj_empty)
+    help_proc = run_cli(["codex", "app-server", "skills", "list", "--help"], env=env, cwd=proj_empty)
     assert help_proc.returncode == 0, help_proc.stderr
-    assert "Usage: skills list" in help_proc.stdout
+    assert "Usage: app-server skills list" in help_proc.stdout
     assert "--project <DIR>" in help_proc.stdout
     assert "--force-reload" in help_proc.stdout
     assert not help_proc.stderr
@@ -128,7 +128,7 @@ trust_level = "trusted"
     if not trace_file.exists():
         trace_file.touch(mode=0o600)
     list_a = run_cli(
-        ["codex", f"--trace={trace_file}", "skills", "list", "--project", str(proj_a)],
+        ["codex", f"--trace={trace_file}", "app-server", "skills", "list", "--project", str(proj_a)],
         env=env,
         cwd=proj_empty,
     )
@@ -163,7 +163,7 @@ trust_level = "trusted"
 
     # 3. List skills for proj-b: discovers beta-unrelated-skill and excludes alpha-local-skill.
     list_b = run_cli(
-        ["codex", "skills", "list", "--project", str(proj_b)],
+        ["codex", "app-server", "skills", "list", "--project", str(proj_b)],
         env=env,
         cwd=proj_a,
     )
@@ -178,7 +178,7 @@ trust_level = "trusted"
 
     # 4. List skills for proj-empty: excludes both unrelated project skills.
     list_empty = run_cli(
-        ["codex", "skills", "list", "--project", str(proj_empty)],
+        ["codex", "app-server", "skills", "list", "--project", str(proj_empty)],
         env=env,
         cwd=proj_a,
     )
@@ -191,7 +191,7 @@ trust_level = "trusted"
 
     # 5. Symlinked --project and --force-reload resolve to canonical proj-a cleanly.
     list_link = run_cli(
-        ["codex", "skills", "list", "--project", str(proj_a_link), "--force-reload"],
+        ["codex", "app-server", "skills", "list", "--project", str(proj_a_link), "--force-reload"],
         env=env,
         cwd=proj_empty,
     )
@@ -204,7 +204,7 @@ trust_level = "trusted"
 
     # 6. Malformed SKILL.md surfaces in entry errors without failing the read-only list.
     list_broken = run_cli(
-        ["codex", "skills", "list", "--project", str(proj_broken)],
+        ["codex", "app-server", "skills", "list", "--project", str(proj_broken)],
         env=env,
         cwd=proj_empty,
     )
@@ -217,10 +217,10 @@ trust_level = "trusted"
 
     # 7. Rejected inputs fail cleanly.
     for bad_args in (
-        ["codex", "skills", "list"],
-        ["codex", "skills", "list", "--project", ""],
-        ["codex", "skills", "list", "--project", str(root / "missing-dir")],
-        ["codex", "skills", "list", "--project", str(regular_file)],
+        ["codex", "app-server", "skills", "list"],
+        ["codex", "app-server", "skills", "list", "--project", ""],
+        ["codex", "app-server", "skills", "list", "--project", str(root / "missing-dir")],
+        ["codex", "app-server", "skills", "list", "--project", str(regular_file)],
     ):
         bad = run_cli(bad_args, env=env, cwd=proj_empty)
         assert bad.returncode != 0, (bad_args, bad.stdout, bad.stderr)
@@ -246,7 +246,7 @@ sys.exit(99)
     fake_codex.chmod(fake_codex.stat().st_mode | stat.S_IXUSR)
     gated_env = dict(env, PATH=f"{fake_bin}:{env['PATH']}")
     gated = run_cli(
-        ["codex", "skills", "list", "--project", str(proj_a)],
+        ["codex", "app-server", "skills", "list", "--project", str(proj_a)],
         env=gated_env,
         cwd=proj_empty,
     )

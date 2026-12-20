@@ -101,9 +101,9 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
         trace_file.touch(mode=0o600)
 
     # 1. Help & capabilities metadata.
-    help_res = run_cli(["codex", "--trace", "instance", "list", "--help"], env=env_1, cwd=proj)
+    help_res = run_cli(["codex", "--trace", "process", "instance", "list", "--help"], env=env_1, cwd=proj)
     assert help_res.returncode == 0, help_res.stderr
-    assert "Usage: instance list" in help_res.stdout
+    assert "Usage: process instance list" in help_res.stdout
     assert "--project <DIR>" in help_res.stdout
     assert "--codex-home <DIR>" in help_res.stdout
     assert "--socket <PATH>" in help_res.stdout
@@ -117,12 +117,12 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
     assert inst_cap["verified"] is True, inst_cap
     assert inst_cap["available"] is True, inst_cap
     assert inst_cap["requires_instance"] is False, inst_cap
-    assert inst_cap["command"] == "instance list", inst_cap
-    assert caps["commands"]["instance list"] == "instance.process.list"
+    assert inst_cap["command"] == "process instance list", inst_cap
+    assert caps["commands"]["process instance list"] == "instance.process.list"
 
     # 2. Empty discovery returns [] without auto-starting or creating control dirs.
     empty_proj = run_cli(
-        ["codex", f"--trace={trace_file}", "instance", "list", "--project", str(proj)],
+        ["codex", f"--trace={trace_file}", "process", "instance", "list", "--project", str(proj)],
         env=env_1,
         cwd=proj,
     )
@@ -137,7 +137,7 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
     assert empty_payload["result"] == {"instances": []}
 
     empty_home = run_cli(
-        ["codex", "instance", "list", "--codex-home", str(codex_home_1)],
+        ["codex", "process", "instance", "list", "--codex-home", str(codex_home_1)],
         env=env_1,
         cwd=proj,
     )
@@ -147,7 +147,7 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
 
     missing_sock = sock_dir / "missing.sock"
     empty_sock = run_cli(
-        ["codex", "instance", "list", "--socket", str(missing_sock)],
+        ["codex", "process", "instance", "list", "--socket", str(missing_sock)],
         env=env_1,
         cwd=proj,
     )
@@ -166,7 +166,7 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
     )
     try:
         unrel_res = run_cli(
-            ["codex", "instance", "list", "--project", str(proj)],
+            ["codex", "process", "instance", "list", "--project", str(proj)],
             env=env_1,
             cwd=proj,
         )
@@ -272,7 +272,7 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
 
             # Query by --project proj: must discover all 4 proj Codex instances, and NOT daemon_other or sleep.
             proj_res = run_cli(
-                ["codex", f"--trace={trace_file}", "instance", "list", "--project", str(proj)],
+                ["codex", f"--trace={trace_file}", "process", "instance", "list", "--project", str(proj)],
                 env=env_1,
                 cwd=proj,
             )
@@ -331,7 +331,7 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
 
             # Query by --codex-home codex_home_1: discovers only daemon_1.
             home_res = run_cli(
-                ["codex", f"--trace={trace_file}", "instance", "list", "--codex-home", str(codex_home_1)],
+                ["codex", f"--trace={trace_file}", "process", "instance", "list", "--codex-home", str(codex_home_1)],
                 env=env_1,
                 cwd=other_proj,
             )
@@ -344,6 +344,7 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
             mismatch_home = run_cli(
                 [
                     "codex",
+                    "process",
                     "instance",
                     "list",
                     "--codex-home",
@@ -359,7 +360,7 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
 
             # Query by --socket sock_3: discovers only daemon_other in other_proj.
             sock_res = run_cli(
-                ["codex", "instance", "list", "--socket", str(sock_3)],
+                ["codex", "process", "instance", "list", "--socket", str(sock_3)],
                 env=env_1,
                 cwd=proj,
             )
@@ -371,7 +372,7 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
 
             # Query by --project other_proj exercises explicit `--listen unix://<PATH>` discovery.
             other_proj_res = run_cli(
-                ["codex", "instance", "list", "--project", str(other_proj)],
+                ["codex", "process", "instance", "list", "--project", str(other_proj)],
                 env=env_1,
                 cwd=proj,
             )
@@ -383,7 +384,7 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
 
             # Discovered attachable socket works read-only with `session loaded`.
             loaded_res = run_cli(
-                ["codex", "session", "loaded", "--socket", d1["socket"]],
+                ["codex", "app-server", "session", "loaded", "--socket", d1["socket"]],
                 env=env_1,
                 cwd=proj,
             )
@@ -406,12 +407,12 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
     regular_file = root / "not_a_socket"
     regular_file.write_text("plain file")
     for bad in (
-        ["instance", "list"],
-        ["instance", "list", "--codex-home", str(codex_home_1), "--socket", str(sock_1)],
-        ["instance", "list", "--project", str(regular_file)],
-        ["instance", "list", "--codex-home", str(regular_file)],
-        ["instance", "list", "--socket", str(regular_file)],
-        ["instance", "list", "--socket", f"unix://{sock_1}"],
+        ["process", "instance", "list"],
+        ["process", "instance", "list", "--codex-home", str(codex_home_1), "--socket", str(sock_1)],
+        ["process", "instance", "list", "--project", str(regular_file)],
+        ["process", "instance", "list", "--codex-home", str(regular_file)],
+        ["process", "instance", "list", "--socket", str(regular_file)],
+        ["process", "instance", "list", "--socket", f"unix://{sock_1}"],
     ):
         bad_res = run_cli(["codex", *bad], env=env_1, cwd=proj)
         assert bad_res.returncode != 0 and not bad_res.stdout, (bad, bad_res.returncode, bad_res.stderr)
@@ -435,11 +436,11 @@ with tempfile.TemporaryDirectory(prefix="harnctl-cxi-ver-") as tmp:
     fake.chmod(0o700)
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
     gated = run_cli(
-        ["codex", "instance", "list", "--project", str(work)],
+        ["codex", "process", "instance", "list", "--project", str(work)],
         env=env,
         cwd=work,
     )
     assert gated.returncode != 0 and not gated.stdout
-    assert "operation unavailable" in gated.stderr or "unsupported Codex revision" in gated.stderr, gated.stderr
+    assert "binding unavailable" in gated.stderr or "operation unavailable" in gated.stderr or "unsupported Codex revision" in gated.stderr, gated.stderr
 
 print("Codex isolated instance discovery passed.")

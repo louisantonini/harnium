@@ -409,9 +409,9 @@ trust_level = "trusted"
     )
 
     # Help output exposes explicit --socket and --thread options and emits no trace.
-    help_res = run_cli(["codex", "--trace", "session", "compact", "--help"], env=env, cwd=proj)
+    help_res = run_cli(["codex", "--trace", "app-server", "session", "compact", "--help"], env=env, cwd=proj)
     assert help_res.returncode == 0, help_res.stderr
-    assert "Usage: session compact" in help_res.stdout
+    assert "Usage: app-server session compact" in help_res.stdout
     for flag in ("--socket <PATH>", "--thread <THREAD_ID>"):
         assert flag in help_res.stdout, (flag, help_res.stdout)
     assert not help_res.stderr
@@ -425,14 +425,14 @@ trust_level = "trusted"
     assert isinstance(entry["verified"], bool), entry
     assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
-    assert entry["command"] == "session compact", entry
+    assert entry["command"] == "app-server session compact", entry
     assert entry["contract"]["effect"] == "submit", entry
-    assert caps["commands"]["session compact"] == "session.thread.compact.start"
+    assert caps["commands"]["app-server session compact"] == "session.thread.compact.start"
 
     # Missing socket fails cleanly and NEVER auto-starts a daemon.
     missing_sock = sock_dir / "missing.sock"
     missing_res = run_cli(
-        ["codex", "session", "compact", "--socket", str(missing_sock), "--thread", "t1"],
+        ["codex", "app-server", "session", "compact", "--socket", str(missing_sock), "--thread", "t1"],
         env=env,
         cwd=proj,
     )
@@ -456,6 +456,7 @@ trust_level = "trusted"
             unknown_res = run_cli(
                 [
                     "codex",
+                    "app-server",
                     "session",
                     "compact",
                     "--socket",
@@ -491,6 +492,7 @@ trust_level = "trusted"
             busy_res = run_cli(
                 [
                     "codex",
+                    "app-server",
                     "session",
                     "compact",
                     "--socket",
@@ -515,6 +517,7 @@ trust_level = "trusted"
                 [
                     "codex",
                     f"--trace={trace_file}",
+                    "app-server",
                     "session",
                     "compact",
                     "--socket",
@@ -549,6 +552,7 @@ trust_level = "trusted"
             during_compact = run_cli(
                 [
                     "codex",
+                    "app-server",
                     "session",
                     "compact",
                     "--socket",
@@ -577,7 +581,7 @@ trust_level = "trusted"
 
     # After daemon shutdown, targeting the same socket must fail and NOT auto-start.
     stopped = run_cli(
-        ["codex", "session", "compact", "--socket", str(sock_path), "--thread", thread_id],
+        ["codex", "app-server", "session", "compact", "--socket", str(sock_path), "--thread", thread_id],
         env=env,
         cwd=proj,
     )
@@ -592,6 +596,7 @@ trust_level = "trusted"
         not_loaded = run_cli(
             [
                 "codex",
+                "app-server",
                 "session",
                 "compact",
                 "--socket",
@@ -607,7 +612,7 @@ trust_level = "trusted"
 
         # Verify persisted thread stayed unloaded (no implicit thread/resume).
         loaded_check = run_cli(
-            ["codex", "session", "loaded", "--socket", str(sock_path2)],
+            ["codex", "app-server", "session", "loaded", "--socket", str(sock_path2)],
             env=env,
             cwd=proj,
         )
@@ -639,11 +644,11 @@ with tempfile.TemporaryDirectory(prefix="harnctl-cxcp-ver-") as tmp:
     fake.chmod(0o700)
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
     gated = run_cli(
-        ["codex", "session", "compact", "--socket", str(work / "missing.sock"), "--thread", "t1"],
+        ["codex", "app-server", "session", "compact", "--socket", str(work / "missing.sock"), "--thread", "t1"],
         env=env,
         cwd=work,
     )
     assert gated.returncode != 0 and not gated.stdout
-    assert "operation unavailable" in gated.stderr or "unsupported Codex revision" in gated.stderr, gated.stderr
+    assert "binding unavailable" in gated.stderr or "operation unavailable" in gated.stderr or "unsupported Codex revision" in gated.stderr, gated.stderr
 
 print("Codex isolated daemon guarded context compaction dispatch passed.")

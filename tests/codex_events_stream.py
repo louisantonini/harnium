@@ -395,9 +395,9 @@ trust_level = "trusted"
     )
 
     # 1. Help & capabilities discovery.
-    help_res = run_cli(["codex", "turn", "events", "stream", "--help"], env=env, cwd=proj)
+    help_res = run_cli(["codex", "app-server", "turn", "events", "stream", "--help"], env=env, cwd=proj)
     assert help_res.returncode == 0, help_res.stderr
-    assert "Usage: turn events stream" in help_res.stdout
+    assert "Usage: app-server turn events stream" in help_res.stdout
     for opt in ("--socket <PATH>", "--thread <THREAD_ID>", "--turn <TURN_ID>", "--timeout-ms <MS>"):
         assert opt in help_res.stdout, f"missing {opt} in {help_res.stdout}"
     assert not help_res.stderr
@@ -410,15 +410,15 @@ trust_level = "trusted"
     assert entry["verified"] is True, entry
     assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
-    assert entry["command"] == "turn events stream", entry
+    assert entry["command"] == "app-server turn events stream", entry
     assert entry["contract"]["effect"] == "observe", entry
     assert entry["contract"]["output"]["mode"] == "ndjson", entry
-    assert caps["commands"]["turn events stream"] == "protocol.turn.events.stream"
+    assert caps["commands"]["app-server turn events stream"] == "protocol.turn.events.stream"
 
     # Missing socket fails cleanly without auto-starting a daemon.
     missing_sock = sock_dir / "missing.sock"
     missing_res = run_cli(
-        ["codex", "turn", "events", "stream", "--socket", str(missing_sock), "--thread", "t1", "--turn", "turn-1"],
+        ["codex", "app-server", "turn", "events", "stream", "--socket", str(missing_sock), "--thread", "t1", "--turn", "turn-1"],
         env=env,
         cwd=proj,
     )
@@ -473,6 +473,7 @@ trust_level = "trusted"
             wrong_turn = run_cli(
                 [
                     "codex",
+                    "app-server",
                     "turn",
                     "events",
                     "stream",
@@ -495,6 +496,7 @@ trust_level = "trusted"
                     binary,
                     "codex",
                     f"--trace={trace_file}",
+                    "app-server",
                     "turn",
                     "events",
                     "stream",
@@ -562,6 +564,7 @@ trust_level = "trusted"
             completed_res = run_cli(
                 [
                     "codex",
+                    "app-server",
                     "turn",
                     "events",
                     "stream",
@@ -583,6 +586,7 @@ trust_level = "trusted"
             unknown_res = run_cli(
                 [
                     "codex",
+                    "app-server",
                     "turn",
                     "events",
                     "stream",
@@ -617,6 +621,7 @@ trust_level = "trusted"
                 [
                     binary,
                     "codex",
+                    "app-server",
                     "turn",
                     "events",
                     "stream",
@@ -667,6 +672,7 @@ trust_level = "trusted"
                     binary,
                     "codex",
                     f"--trace={disc_trace_file}",
+                    "app-server",
                     "turn",
                     "events",
                     "stream",

@@ -67,7 +67,7 @@ pub const PERMISSIONS: Operation = Operation::new(
     )],
 )
 .bind(Contract {
-    path: "approval permissions",
+    path: "app-server approval permissions",
     args: reply_args,
     effect: Effect::Submit,
     response: Response::Json(RESPONSE_SHAPE),
@@ -723,7 +723,7 @@ mod tests {
             .unwrap()
             .parser()
             .try_get_matches_from(
-                std::iter::once("approval permissions").chain(args.iter().copied()),
+                std::iter::once("app-server approval permissions").chain(args.iter().copied()),
             )?)
     }
 
@@ -731,7 +731,7 @@ mod tests {
     fn operation_contract_binds_daemon_socket_for_permissions() {
         assert_eq!(PERMISSIONS.name, "protocol.approval.permissions");
         assert!(PERMISSIONS.implemented());
-        assert_eq!(PERMISSIONS.contract.unwrap().path, "approval permissions");
+        assert_eq!(PERMISSIONS.contract.unwrap().path, "app-server approval permissions");
         assert!(PERMISSIONS.implemented());
         assert_eq!(PERMISSIONS.implementation.unwrap().id, "daemon");
         assert!(matches!(

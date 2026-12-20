@@ -36,7 +36,7 @@ pub const PRE_TOOL_USE_VETO: Operation = Operation::new(
     APP_SERVER_PRE_TOOL_USE,
 )
 .bind(Contract {
-    path: "hooks pre-tool-use",
+    path: "app-server hooks pre-tool-use",
     args: session_start_args,
     effect: Effect::Edit,
     response: Response::Json(HOOK_REGISTRATION_RESPONSE),
@@ -49,7 +49,7 @@ pub const SESSION_END_OBSERVE: Operation = Operation::new(
     APP_SERVER_SESSION_END,
 )
 .bind(Contract {
-    path: "hooks session-end",
+    path: "app-server hooks session-end",
     args: session_start_args,
     effect: Effect::Edit,
     response: Response::Json(HOOK_REGISTRATION_RESPONSE),
@@ -74,7 +74,7 @@ mod tests {
             .unwrap()
             .parser()
             .try_get_matches_from(
-                std::iter::once("hooks pre-tool-use").chain(argv.iter().copied()),
+                std::iter::once("app-server hooks pre-tool-use").chain(argv.iter().copied()),
             )?;
         RegistrationSpec::from_matches(HookEvent::PreToolUse, &matches)
     }
@@ -85,7 +85,7 @@ mod tests {
             .unwrap()
             .parser()
             .try_get_matches_from(
-                std::iter::once("hooks session-end").chain(argv.iter().copied()),
+                std::iter::once("app-server hooks session-end").chain(argv.iter().copied()),
             )?;
         RegistrationSpec::from_matches(HookEvent::SessionEnd, &matches)
     }
@@ -95,14 +95,14 @@ mod tests {
         assert_eq!(PRE_TOOL_USE_VETO.name, "hooks.pre_tool_use.veto");
         assert_eq!(
             PRE_TOOL_USE_VETO.contract.unwrap().path,
-            "hooks pre-tool-use"
+            "app-server hooks pre-tool-use"
         );
         assert!(PRE_TOOL_USE_VETO.implemented());
 
         assert_eq!(SESSION_END_OBSERVE.name, "hooks.session_end.observe");
         assert_eq!(
             SESSION_END_OBSERVE.contract.unwrap().path,
-            "hooks session-end"
+            "app-server hooks session-end"
         );
         assert!(SESSION_END_OBSERVE.implemented());
     }

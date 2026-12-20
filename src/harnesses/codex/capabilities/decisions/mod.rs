@@ -26,7 +26,7 @@ pub const PENDING: Operation = Operation::new(
     )],
 )
 .bind(Contract::read(
-    "approval pending",
+    "app-server approval pending",
     daemon::pending_args,
     daemon::PENDING_RESPONSE_SHAPE,
 ));
@@ -49,7 +49,7 @@ pub const COMMAND: Operation = Operation::new(
     )],
 )
 .bind(Contract {
-    path: "approval command",
+    path: "app-server approval command",
     args: daemon::decide_args,
     effect: Effect::Submit,
     response: Response::Json(daemon::DECIDE_RESPONSE_SHAPE),
@@ -73,7 +73,7 @@ pub const FILE_CHANGE: Operation = Operation::new(
     )],
 )
 .bind(Contract {
-    path: "approval file-change",
+    path: "app-server approval file-change",
     args: daemon::decide_args,
     effect: Effect::Submit,
     response: Response::Json(daemon::DECIDE_RESPONSE_SHAPE),
@@ -96,9 +96,9 @@ mod tests {
                 "protocol.approval.file_change",
             ]
         );
-        assert_eq!(PENDING.contract.unwrap().path, "approval pending");
-        assert_eq!(COMMAND.contract.unwrap().path, "approval command");
-        assert_eq!(FILE_CHANGE.contract.unwrap().path, "approval file-change");
+        assert_eq!(PENDING.contract.unwrap().path, "app-server approval pending");
+        assert_eq!(COMMAND.contract.unwrap().path, "app-server approval command");
+        assert_eq!(FILE_CHANGE.contract.unwrap().path, "app-server approval file-change");
         for op in INVENTORY {
             assert!(op.implemented(), "{} should be implemented", op.name);
             assert!(op.parameter.is_none());

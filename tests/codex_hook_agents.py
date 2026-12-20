@@ -209,7 +209,7 @@ timeout = 5
         for subcmd in ("subagent-start", "subagent-stop"):
             help_res = run_cli(
                 binary,
-                ["codex", "--trace", "hooks", subcmd, "--help"],
+                ["codex", "--trace", "app-server", "hooks", subcmd, "--help"],
                 env=fx.env,
                 cwd=fx.project,
             )
@@ -225,8 +225,8 @@ timeout = 5
         caps_res = run_cli(binary, ["codex", "capabilities"], env=fx.env, cwd=fx.project)
         assert caps_res.returncode == 0, caps_res.stderr
         caps = json.loads(caps_res.stdout)["result"]
-        assert caps["commands"]["hooks subagent-start"] == "hooks.subagent_start.observe"
-        assert caps["commands"]["hooks subagent-stop"] == "hooks.subagent_stop.observe"
+        assert caps["commands"]["app-server hooks subagent-start"] == "hooks.subagent_start.observe"
+        assert caps["commands"]["app-server hooks subagent-stop"] == "hooks.subagent_stop.observe"
         for op_name in ("hooks.subagent_start.observe", "hooks.subagent_stop.observe"):
             entry = caps["reference"][op_name]
             assert entry["implemented"] is True, (op_name, entry)
@@ -245,13 +245,13 @@ timeout = 5
         before_bad = config_path.read_text(encoding="utf-8")
         for subcmd in ("subagent-start", "subagent-stop"):
             bad_cases = [
-                ["codex", "hooks", subcmd, "--command", "echo ok", "--project", str(fx.project)],
-                ["codex", "hooks", subcmd, "--codex-home", str(fx.root / "missing-home"), "--command", "echo ok", "--project", str(fx.project)],
-                ["codex", "hooks", subcmd, "--codex-home", str(fx.codex_home), "--command", "   ", "--project", str(fx.project)],
-                ["codex", "hooks", subcmd, "--codex-home", str(fx.codex_home), "--command", "echo ok", "--matcher", "   ", "--project", str(fx.project)],
-                ["codex", "hooks", subcmd, "--codex-home", str(fx.codex_home), "--command", "echo ok", "--timeout", "0", "--project", str(fx.project)],
-                ["codex", "hooks", subcmd, "--codex-home", str(fx.codex_home), "--command", "echo ok", "--project", str(fx.root / "missing-proj")],
-                ["codex", "hooks", subcmd, "--codex-home", str(fx.codex_home), "--command", "echo ok", "--expected-version", "stale-version", "--project", str(fx.project)],
+                ["codex", "app-server", "hooks", subcmd, "--command", "echo ok", "--project", str(fx.project)],
+                ["codex", "app-server", "hooks", subcmd, "--codex-home", str(fx.root / "missing-home"), "--command", "echo ok", "--project", str(fx.project)],
+                ["codex", "app-server", "hooks", subcmd, "--codex-home", str(fx.codex_home), "--command", "   ", "--project", str(fx.project)],
+                ["codex", "app-server", "hooks", subcmd, "--codex-home", str(fx.codex_home), "--command", "echo ok", "--matcher", "   ", "--project", str(fx.project)],
+                ["codex", "app-server", "hooks", subcmd, "--codex-home", str(fx.codex_home), "--command", "echo ok", "--timeout", "0", "--project", str(fx.project)],
+                ["codex", "app-server", "hooks", subcmd, "--codex-home", str(fx.codex_home), "--command", "echo ok", "--project", str(fx.root / "missing-proj")],
+                ["codex", "app-server", "hooks", subcmd, "--codex-home", str(fx.codex_home), "--command", "echo ok", "--expected-version", "stale-version", "--project", str(fx.project)],
             ]
             for bad in bad_cases:
                 res = run_cli(binary, bad, env=fx.env, cwd=fx.project)
@@ -285,6 +285,7 @@ timeout = 5
             [
                 "codex",
                 trace_flag,
+                "app-server",
                 "hooks",
                 "subagent-start",
                 "--codex-home",
@@ -331,6 +332,7 @@ timeout = 5
             [
                 "codex",
                 trace_flag,
+                "app-server",
                 "hooks",
                 "subagent-stop",
                 "--codex-home",
@@ -372,6 +374,7 @@ timeout = 5
             binary,
             [
                 "codex",
+                "app-server",
                 "hooks",
                 "subagent-stop",
                 "--codex-home",
@@ -397,6 +400,7 @@ timeout = 5
                 binary,
                 [
                     "codex",
+                    "app-server",
                     "hooks",
                     subcmd,
                     "--codex-home",
@@ -424,6 +428,7 @@ timeout = 5
                 binary,
                 [
                     "codex",
+                    "app-server",
                     "hooks",
                     subcmd,
                     "--codex-home",
@@ -565,7 +570,7 @@ timeout = 5
         # Cross-check with harnctl codex subagents list that worker_id & explorer_id are real subagents.
         sub_list = run_cli(
             binary,
-            ["codex", "subagents", "list", "--project", str(fx.project), parent_thread_id],
+            ["codex", "app-server", "subagents", "list", "--project", str(fx.project), parent_thread_id],
             env=fx.env,
             cwd=fx.project,
         )
@@ -588,6 +593,7 @@ timeout = 5
                 binary,
                 [
                     "codex",
+                    "app-server",
                     "hooks",
                     subcmd,
                     "--codex-home",
@@ -632,6 +638,7 @@ sys.exit(99)
                 binary,
                 [
                     "codex",
+                    "app-server",
                     "hooks",
                     subcmd,
                     "--codex-home",

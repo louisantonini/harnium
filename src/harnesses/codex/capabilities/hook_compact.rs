@@ -39,7 +39,7 @@ pub const PRE_COMPACT_VETO: Operation = Operation::new(
     APP_SERVER_PRE_COMPACT,
 )
 .bind(Contract {
-    path: "hooks pre-compact",
+    path: "app-server hooks pre-compact",
     args: pre_compact_args,
     effect: Effect::Edit,
     response: Response::Json(HOOK_REGISTRATION_RESPONSE),
@@ -62,7 +62,7 @@ mod tests {
             .unwrap()
             .parser()
             .try_get_matches_from(
-                std::iter::once("hooks pre-compact").chain(argv.iter().copied()),
+                std::iter::once("app-server hooks pre-compact").chain(argv.iter().copied()),
             )?;
         RegistrationSpec::from_matches(HookEvent::PreCompact, &matches)
     }

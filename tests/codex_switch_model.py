@@ -388,12 +388,12 @@ trust_level = "trusted"
 
     # 1. Command help and capabilities report.
     help_res = run_cli(
-        ["codex", "--trace", "session", "model", "--help"],
+        ["codex", "--trace", "app-server", "session", "model", "--help"],
         env=env,
         cwd=proj,
     )
     assert help_res.returncode == 0, help_res.stderr
-    assert "Usage: session model" in help_res.stdout
+    assert "Usage: app-server session model" in help_res.stdout
     assert "--socket <PATH>" in help_res.stdout
     assert "--thread <THREAD_ID>" in help_res.stdout
     assert "--model <MODEL>" in help_res.stdout
@@ -407,8 +407,8 @@ trust_level = "trusted"
     assert cap["implemented"] is True
     assert cap["available"] is None
     assert cap["requires_instance"] is True
-    assert cap["command"] == "session model"
-    assert caps["commands"]["session model"] == "session.thread.model.set"
+    assert cap["command"] == "app-server session model"
+    assert caps["commands"]["app-server session model"] == "session.thread.model.set"
     assert caps["reference"]["session.thread.settings.update"]["implemented"] is False
 
     # 2. Invalid arguments and missing socket must fail closed without auto-starting a daemon.
@@ -419,7 +419,7 @@ trust_level = "trusted"
         ["--socket", str(missing_sock), "--thread", "thr-1", "--model", ""],
         ["--socket", str(missing_sock), "--thread", "thr-1", "--model", "bad model"],
     ]:
-        bad_res = run_cli(["codex", "session", "model", *bad_args], env=env, cwd=proj)
+        bad_res = run_cli(["codex", "app-server", "session", "model", *bad_args], env=env, cwd=proj)
         assert bad_res.returncode != 0 and not bad_res.stdout
     assert not missing_sock.exists() and not missing_sock.is_symlink()
 
@@ -459,6 +459,7 @@ trust_level = "trusted"
         unknown_res = run_cli(
             [
                 "codex",
+                "app-server",
                 "session",
                 "model",
                 "--socket",
@@ -477,6 +478,7 @@ trust_level = "trusted"
         expect_fail = run_cli(
             [
                 "codex",
+                "app-server",
                 "session",
                 "model",
                 "--socket",
@@ -501,6 +503,7 @@ trust_level = "trusted"
             [
                 "codex",
                 f"--trace={trace_file}",
+                "app-server",
                 "session",
                 "model",
                 "--socket",
@@ -561,6 +564,7 @@ trust_level = "trusted"
         noop_res = run_cli(
             [
                 "codex",
+                "app-server",
                 "session",
                 "model",
                 "--socket",
@@ -599,6 +603,7 @@ trust_level = "trusted"
         active_switch_res = run_cli(
             [
                 "codex",
+                "app-server",
                 "session",
                 "model",
                 "--socket",
@@ -667,6 +672,7 @@ trust_level = "trusted"
         not_loaded_res = run_cli(
             [
                 "codex",
+                "app-server",
                 "session",
                 "model",
                 "--socket",

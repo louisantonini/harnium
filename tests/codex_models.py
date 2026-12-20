@@ -69,7 +69,7 @@ with codex_fixture.CodexFixture(extra_config=extra_provider) as fixture:
         trace_file.touch(mode=0o600)
 
     # Help output works without spawning app-server.
-    help_res = run_cli(["codex", "model", "list", "--help"], env=fixture.env, cwd=proj)
+    help_res = run_cli(["codex", "app-server", "model", "list", "--help"], env=fixture.env, cwd=proj)
     assert help_res.returncode == 0, help_res.stderr
     assert "--provider <PROVIDER>" in help_res.stdout
     assert "--limit <COUNT>" in help_res.stdout
@@ -82,7 +82,7 @@ with codex_fixture.CodexFixture(extra_config=extra_provider) as fixture:
     caps = run_cli(["codex", "capabilities"], env=fixture.env, cwd=proj)
     assert caps.returncode == 0, caps.stderr
     caps_res = json.loads(caps.stdout)["result"]
-    assert caps_res["commands"]["model list"] == "protocol.model.list"
+    assert caps_res["commands"]["app-server model list"] == "protocol.model.list"
     entry = caps_res["reference"]["protocol.model.list"]
     assert entry["implemented"] is True
     assert entry["verified"] is True
@@ -92,7 +92,7 @@ with codex_fixture.CodexFixture(extra_config=extra_provider) as fixture:
 
     # Positive: default model list with trace receipt.
     default_run = run_cli(
-        ["codex", f"--trace={trace_file}", "model", "list"],
+        ["codex", f"--trace={trace_file}", "app-server", "model", "list"],
         env=fixture.env,
         cwd=proj,
     )
@@ -120,7 +120,7 @@ with codex_fixture.CodexFixture(extra_config=extra_provider) as fixture:
     cursor = None
     pages = 0
     while True:
-        cmd = ["codex", "model", "list", "--limit", "2"]
+        cmd = ["codex", "app-server", "model", "list", "--limit", "2"]
         if cursor is not None:
             cmd.extend(["--cursor", cursor])
         page_run = run_cli(cmd, env=fixture.env, cwd=proj)
@@ -142,7 +142,7 @@ with codex_fixture.CodexFixture(extra_config=extra_provider) as fixture:
 
     # Positive: --include-hidden returns hidden models as well and paginates across them.
     hidden_run = run_cli(
-        ["codex", "model", "list", "--include-hidden"],
+        ["codex", "app-server", "model", "list", "--include-hidden"],
         env=fixture.env,
         cwd=proj,
     )
@@ -157,7 +157,7 @@ with codex_fixture.CodexFixture(extra_config=extra_provider) as fixture:
     paged_all_ids = []
     cursor = None
     while True:
-        cmd = ["codex", "model", "list", "--include-hidden", "--limit", "4"]
+        cmd = ["codex", "app-server", "model", "list", "--include-hidden", "--limit", "4"]
         if cursor is not None:
             cmd.extend(["--cursor", cursor])
         page_run = run_cli(cmd, env=fixture.env, cwd=proj)
@@ -177,7 +177,7 @@ with codex_fixture.CodexFixture(extra_config=extra_provider) as fixture:
         ["--project", str(proj), "--limit", "2"],
         ["--project", str(proj_link), "--limit", "2"],
     ):
-        res = run_cli(["codex", "model", "list", *extra_args], env=fixture.env, cwd=fixture.root)
+        res = run_cli(["codex", "app-server", "model", "list", *extra_args], env=fixture.env, cwd=fixture.root)
         assert res.returncode == 0, (extra_args, res.stderr)
         parsed = json.loads(res.stdout)
         assert len(parsed["result"]["data"]) == 2
@@ -185,16 +185,16 @@ with codex_fixture.CodexFixture(extra_config=extra_provider) as fixture:
 
     # Negative: unknown provider, invalid/out-of-bounds cursors, invalid limits, bad project paths.
     for bad in (
-        ["model", "list", "--provider", "nonexistent-provider"],
-        ["model", "list", "--provider", ""],
-        ["model", "list", "--provider", "bad provider"],
-        ["model", "list", "--cursor", ""],
-        ["model", "list", "--cursor", "not-a-number"],
-        ["model", "list", "--cursor", "99999"],
-        ["model", "list", "--limit", "0"],
-        ["model", "list", "--limit", "abc"],
-        ["model", "list", "--project", str(fixture.root / "missing-dir")],
-        ["model", "list", "--project", str(regular_file)],
+        ["app-server", "model", "list", "--provider", "nonexistent-provider"],
+        ["app-server", "model", "list", "--provider", ""],
+        ["app-server", "model", "list", "--provider", "bad provider"],
+        ["app-server", "model", "list", "--cursor", ""],
+        ["app-server", "model", "list", "--cursor", "not-a-number"],
+        ["app-server", "model", "list", "--cursor", "99999"],
+        ["app-server", "model", "list", "--limit", "0"],
+        ["app-server", "model", "list", "--limit", "abc"],
+        ["app-server", "model", "list", "--project", str(fixture.root / "missing-dir")],
+        ["app-server", "model", "list", "--project", str(regular_file)],
     ):
         res = run_cli(["codex", *bad], env=fixture.env, cwd=proj)
         assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stdout, res.stderr)
@@ -228,7 +228,7 @@ sys.exit(99)
     fake.chmod(0o700)
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
 
-    gated = run_cli(["codex", "model", "list"], env=env, cwd=proj)
+    gated = run_cli(["codex", "app-server", "model", "list"], env=env, cwd=proj)
     assert gated.returncode != 0 and not gated.stdout
     assert not calls.exists(), "version-gated model list must not spawn codex app-server"
 

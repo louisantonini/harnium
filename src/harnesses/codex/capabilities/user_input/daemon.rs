@@ -637,13 +637,13 @@ mod tests {
 
     fn parse_pending(args: &[&str]) -> Result<ArgMatches> {
         Ok(PENDING.contract.unwrap().parser().try_get_matches_from(
-            std::iter::once("user-input pending").chain(args.iter().copied()),
+            std::iter::once("app-server user-input pending").chain(args.iter().copied()),
         )?)
     }
 
     fn parse_reply(args: &[&str]) -> Result<ArgMatches> {
         Ok(REPLY.contract.unwrap().parser().try_get_matches_from(
-            std::iter::once("user-input reply").chain(args.iter().copied()),
+            std::iter::once("app-server user-input reply").chain(args.iter().copied()),
         )?)
     }
 

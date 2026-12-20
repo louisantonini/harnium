@@ -110,9 +110,9 @@ with codex_fixture.CodexFixture() as fixture:
         trace_file.touch(mode=0o600)
 
     # Help output works without spawning app-server.
-    help_res = run_cli(["codex", "collaboration-mode", "list", "--help"], env=fixture.env, cwd=proj)
+    help_res = run_cli(["codex", "app-server", "collaboration-mode", "list", "--help"], env=fixture.env, cwd=proj)
     assert help_res.returncode == 0, help_res.stderr
-    assert "Usage: collaboration-mode list" in help_res.stdout
+    assert "Usage: app-server collaboration-mode list" in help_res.stdout
     assert "--project <DIR>" in help_res.stdout
     assert not help_res.stderr
 
@@ -120,7 +120,7 @@ with codex_fixture.CodexFixture() as fixture:
     caps = run_cli(["codex", "capabilities"], env=fixture.env, cwd=proj)
     assert caps.returncode == 0, caps.stderr
     caps_res = json.loads(caps.stdout)["result"]
-    assert caps_res["commands"]["collaboration-mode list"] == "protocol.collaboration_mode.list"
+    assert caps_res["commands"]["app-server collaboration-mode list"] == "protocol.collaboration_mode.list"
     entry = caps_res["reference"]["protocol.collaboration_mode.list"]
     assert entry["implemented"] is True
     assert entry["verified"] is True
@@ -130,7 +130,7 @@ with codex_fixture.CodexFixture() as fixture:
 
     # Positive: default collaboration mode preset listing with trace receipt.
     default_run = run_cli(
-        ["codex", f"--trace={trace_file}", "collaboration-mode", "list"],
+        ["codex", f"--trace={trace_file}", "app-server", "collaboration-mode", "list"],
         env=fixture.env,
         cwd=proj,
     )
@@ -170,7 +170,7 @@ with codex_fixture.CodexFixture() as fixture:
         ["--project", str(proj_link)],
     ):
         res = run_cli(
-            ["codex", "collaboration-mode", "list", *extra_args],
+            ["codex", "app-server", "collaboration-mode", "list", *extra_args],
             env=fixture.env,
             cwd=fixture.root,
         )
@@ -188,11 +188,11 @@ with codex_fixture.CodexFixture() as fixture:
 
     # Negative: bad --project paths and unexpected arguments fail cleanly.
     for bad in (
-        ["collaboration-mode", "list", "--project", ""],
-        ["collaboration-mode", "list", "--project", str(fixture.root / "missing-dir")],
-        ["collaboration-mode", "list", "--project", str(regular_file)],
-        ["collaboration-mode", "list", "--unknown-flag"],
-        ["collaboration-mode", "list", "unexpected-positional"],
+        ["app-server", "collaboration-mode", "list", "--project", ""],
+        ["app-server", "collaboration-mode", "list", "--project", str(fixture.root / "missing-dir")],
+        ["app-server", "collaboration-mode", "list", "--project", str(regular_file)],
+        ["app-server", "collaboration-mode", "list", "--unknown-flag"],
+        ["app-server", "collaboration-mode", "list", "unexpected-positional"],
     ):
         res = run_cli(["codex", *bad], env=fixture.env, cwd=proj)
         assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stdout, res.stderr)
@@ -226,7 +226,7 @@ sys.exit(99)
     fake.chmod(0o700)
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
 
-    gated = run_cli(["codex", "collaboration-mode", "list"], env=env, cwd=proj)
+    gated = run_cli(["codex", "app-server", "collaboration-mode", "list"], env=env, cwd=proj)
     assert gated.returncode != 0 and not gated.stdout
     assert not calls.exists(), "version-gated collaboration-mode list must not spawn codex app-server"
 

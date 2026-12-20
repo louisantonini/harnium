@@ -278,7 +278,7 @@ with codex_fixture.CodexFixture(
         trace_file.touch(mode=0o600)
 
     # Help output and no trace on --help.
-    help_res = run_cli(["codex", "--trace", "subagents", "list", "--help"], env=fixture.env, cwd=proj_a)
+    help_res = run_cli(["codex", "--trace", "app-server", "subagents", "list", "--help"], env=fixture.env, cwd=proj_a)
     assert help_res.returncode == 0, help_res.stderr
     assert "--project <DIR>" in help_res.stdout
     assert "<PARENT_THREAD_ID>" in help_res.stdout
@@ -290,7 +290,7 @@ with codex_fixture.CodexFixture(
     caps = run_cli(["codex", "capabilities"], env=fixture.env, cwd=proj_a)
     assert caps.returncode == 0, caps.stderr
     caps_res = json.loads(caps.stdout)["result"]
-    assert caps_res["commands"]["subagents list"] == "subagents.protocol.list"
+    assert caps_res["commands"]["app-server subagents list"] == "subagents.protocol.list"
     entry = caps_res["reference"]["subagents.protocol.list"]
     assert entry["implemented"] is True
     assert entry["verified"] is True
@@ -303,6 +303,7 @@ with codex_fixture.CodexFixture(
         [
             "codex",
             f"--trace={trace_file}",
+            "app-server",
             "subagents",
             "list",
             "--project",
@@ -331,7 +332,7 @@ with codex_fixture.CodexFixture(
 
     # Positive: direct children of child_a1 -> [grandchild_a1].
     direct_c1 = run_cli(
-        ["codex", "subagents", "list", "--project", str(proj_a), child_a1],
+        ["codex", "app-server", "subagents", "list", "--project", str(proj_a), child_a1],
         env=fixture.env,
         cwd=proj_a,
     )
@@ -342,7 +343,7 @@ with codex_fixture.CodexFixture(
 
     # Positive: --descendants for parent_a1 returns full tree {child_a1, child_a2, grandchild_a1}.
     desc_a1 = run_cli(
-        ["codex", "subagents", "list", "--project", str(proj_a), parent_a1, "--descendants"],
+        ["codex", "app-server", "subagents", "list", "--project", str(proj_a), parent_a1, "--descendants"],
         env=fixture.env,
         cwd=proj_b,
     )
@@ -357,7 +358,7 @@ with codex_fixture.CodexFixture(
 
     # Positive: symlinked --project resolves to canonical proj_a.
     link_res = run_cli(
-        ["codex", "subagents", "list", "--project", str(proj_a_link), parent_a1],
+        ["codex", "app-server", "subagents", "list", "--project", str(proj_a_link), parent_a1],
         env=fixture.env,
         cwd=proj_b,
     )
@@ -368,6 +369,7 @@ with codex_fixture.CodexFixture(
     p1_res = run_cli(
         [
             "codex",
+            "app-server",
             "subagents",
             "list",
             "--project",
@@ -389,6 +391,7 @@ with codex_fixture.CodexFixture(
     p2_res = run_cli(
         [
             "codex",
+            "app-server",
             "subagents",
             "list",
             "--project",
@@ -417,6 +420,7 @@ with codex_fixture.CodexFixture(
     for _ in range(4):
         cmd = [
             "codex",
+            "app-server",
             "subagents",
             "list",
             "--project",
@@ -445,6 +449,7 @@ with codex_fixture.CodexFixture(
     desc_filtered = run_cli(
         [
             "codex",
+            "app-server",
             "subagents",
             "list",
             "--project",
@@ -464,7 +469,7 @@ with codex_fixture.CodexFixture(
     proj_a_sub = proj_a / "nested"
     proj_a_sub.mkdir()
     sub_err = run_cli(
-        ["codex", "subagents", "list", "--project", str(proj_a_sub), parent_a1],
+        ["codex", "app-server", "subagents", "list", "--project", str(proj_a_sub), parent_a1],
         env=fixture.env,
         cwd=proj_a_sub,
     )
@@ -475,6 +480,7 @@ with codex_fixture.CodexFixture(
     spawn_kind = run_cli(
         [
             "codex",
+            "app-server",
             "subagents",
             "list",
             "--project",
@@ -492,6 +498,7 @@ with codex_fixture.CodexFixture(
     review_kind = run_cli(
         [
             "codex",
+            "app-server",
             "subagents",
             "list",
             "--project",
@@ -510,6 +517,7 @@ with codex_fixture.CodexFixture(
     searched = run_cli(
         [
             "codex",
+            "app-server",
             "subagents",
             "list",
             "--project",
@@ -526,7 +534,7 @@ with codex_fixture.CodexFixture(
 
     # Positive: valid parent with no subagents returns empty list.
     empty_res = run_cli(
-        ["codex", "subagents", "list", "--project", str(proj_a), parent_a2],
+        ["codex", "app-server", "subagents", "list", "--project", str(proj_a), parent_a2],
         env=fixture.env,
         cwd=proj_a,
     )
@@ -535,7 +543,7 @@ with codex_fixture.CodexFixture(
 
     # Positive: proj_b parent sees only child_b1.
     proj_b_res = run_cli(
-        ["codex", "subagents", "list", "--project", str(proj_b), parent_b1],
+        ["codex", "app-server", "subagents", "list", "--project", str(proj_b), parent_b1],
         env=fixture.env,
         cwd=proj_a,
     )
@@ -545,7 +553,7 @@ with codex_fixture.CodexFixture(
     # Negative: cross-project parent queries MUST fail without leaking the other project or children.
     for extra in ([], ["--descendants"]):
         cross = run_cli(
-            ["codex", "subagents", "list", "--project", str(proj_a), parent_b1, *extra],
+            ["codex", "app-server", "subagents", "list", "--project", str(proj_a), parent_b1, *extra],
             env=fixture.env,
             cwd=proj_a,
         )
@@ -556,7 +564,7 @@ with codex_fixture.CodexFixture(
         assert "BETA_" not in cross.stderr
 
     cross_rev = run_cli(
-        ["codex", "subagents", "list", "--project", str(proj_b), parent_a1],
+        ["codex", "app-server", "subagents", "list", "--project", str(proj_b), parent_a1],
         env=fixture.env,
         cwd=proj_b,
     )
@@ -567,6 +575,7 @@ with codex_fixture.CodexFixture(
     missing_res = run_cli(
         [
             "codex",
+            "app-server",
             "subagents",
             "list",
             "--project",
@@ -580,21 +589,21 @@ with codex_fixture.CodexFixture(
 
     # Negative: invalid CLI inputs fail cleanly before RPC.
     for bad in (
-        ["subagents", "list"],
-        ["subagents", "list", parent_a1],
-        ["subagents", "list", "--project", str(proj_a)],
-        ["subagents", "list", "--project", str(fixture.root / "missing-dir"), parent_a1],
-        ["subagents", "list", "--project", str(regular_file), parent_a1],
-        ["subagents", "list", "--project", str(proj_a), parent_a1[:8]],
-        ["subagents", "list", "--project", str(proj_a), parent_a1.upper()],
-        ["subagents", "list", "--project", str(proj_a), "not-a-uuid"],
-        ["subagents", "list", "--project", str(proj_a), parent_a1, "--limit", "0"],
-        ["subagents", "list", "--project", str(proj_a), parent_a1, "--limit", "abc"],
-        ["subagents", "list", "--project", str(proj_a), parent_a1, "--cursor", ""],
-        ["subagents", "list", "--project", str(proj_a), parent_a1, "--search", "   "],
-        ["subagents", "list", "--project", str(proj_a), parent_a1, "--source-kind", "cli"],
-        ["subagents", "list", "--project", str(proj_a), parent_a1, "--sort-key", "invalid"],
-        ["subagents", "list", "--project", str(proj_a), parent_a1, "--sort-direction", "sideways"],
+        ["app-server", "subagents", "list"],
+        ["app-server", "subagents", "list", parent_a1],
+        ["app-server", "subagents", "list", "--project", str(proj_a)],
+        ["app-server", "subagents", "list", "--project", str(fixture.root / "missing-dir"), parent_a1],
+        ["app-server", "subagents", "list", "--project", str(regular_file), parent_a1],
+        ["app-server", "subagents", "list", "--project", str(proj_a), parent_a1[:8]],
+        ["app-server", "subagents", "list", "--project", str(proj_a), parent_a1.upper()],
+        ["app-server", "subagents", "list", "--project", str(proj_a), "not-a-uuid"],
+        ["app-server", "subagents", "list", "--project", str(proj_a), parent_a1, "--limit", "0"],
+        ["app-server", "subagents", "list", "--project", str(proj_a), parent_a1, "--limit", "abc"],
+        ["app-server", "subagents", "list", "--project", str(proj_a), parent_a1, "--cursor", ""],
+        ["app-server", "subagents", "list", "--project", str(proj_a), parent_a1, "--search", "   "],
+        ["app-server", "subagents", "list", "--project", str(proj_a), parent_a1, "--source-kind", "cli"],
+        ["app-server", "subagents", "list", "--project", str(proj_a), parent_a1, "--sort-key", "invalid"],
+        ["app-server", "subagents", "list", "--project", str(proj_a), parent_a1, "--sort-direction", "sideways"],
     ):
         res = run_cli(["codex", *bad], env=fixture.env, cwd=proj_a)
         assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stdout, res.stderr)
@@ -628,6 +637,7 @@ sys.exit(99)
     gated = run_cli(
         [
             "codex",
+            "app-server",
             "subagents",
             "list",
             "--project",

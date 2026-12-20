@@ -164,7 +164,7 @@ pub const INVENTORY: &[Operation] = &[
         APP_SERVER_SESSION_START,
     )
     .bind(Contract {
-        path: "hooks session-start",
+        path: "app-server hooks session-start",
         args: matcher_hook_args,
         effect: Effect::Edit,
         response: Response::Json(HOOK_REGISTRATION_RESPONSE),
@@ -182,7 +182,7 @@ pub const INVENTORY: &[Operation] = &[
         APP_SERVER_USER_PROMPT_SUBMIT,
     )
     .bind(Contract {
-        path: "hooks user-prompt-submit",
+        path: "app-server hooks user-prompt-submit",
         args: user_prompt_submit_args,
         effect: Effect::Edit,
         response: Response::Json(HOOK_REGISTRATION_RESPONSE),
@@ -950,7 +950,7 @@ mod tests {
             .find(|o| o.name == "hooks.session_start.inject_context")
             .unwrap();
         let matches = op.contract.unwrap().parser().try_get_matches_from(
-            std::iter::once("hooks session-start").chain(argv.iter().copied()),
+            std::iter::once("app-server hooks session-start").chain(argv.iter().copied()),
         )?;
         RegistrationSpec::from_matches(HookEvent::SessionStart, &matches)
     }
@@ -961,7 +961,7 @@ mod tests {
             .find(|o| o.name == "hooks.user_prompt_submit.inject_context")
             .unwrap();
         let matches = op.contract.unwrap().parser().try_get_matches_from(
-            std::iter::once("hooks user-prompt-submit").chain(argv.iter().copied()),
+            std::iter::once("app-server hooks user-prompt-submit").chain(argv.iter().copied()),
         )?;
         RegistrationSpec::from_matches(HookEvent::UserPromptSubmit, &matches)
     }

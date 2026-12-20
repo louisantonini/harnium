@@ -43,7 +43,7 @@ with fx_mod.CodexFixture(default_text="local-instructions-ok") as fx:
     if not trace_file.exists():
         trace_file.touch(mode=0o600)
 
-    exec_help = run_cli(["codex", "--trace", "exec", "--help"], env=fx.env, cwd=fx.project)
+    exec_help = run_cli(["codex", "--trace", "cli", "exec", "--help"], env=fx.env, cwd=fx.project)
     assert exec_help.returncode == 0, exec_help.stderr
     for flag in ("--instructions <TEXT>", "--instructions-file <FILE>"):
         assert flag in exec_help.stdout, (flag, exec_help.stdout)
@@ -56,12 +56,14 @@ with fx_mod.CodexFixture(default_text="local-instructions-ok") as fx:
     assert instr_ref["implemented"] is True, instr_ref
     assert instr_ref["verified"] is True, instr_ref
     assert instr_ref["available"] is True, instr_ref
+    assert instr_ref["command"] == "cli exec", instr_ref
     assert instr_ref["parameter"] == "instructions", instr_ref
 
     # Baseline exec without --instructions carries Codex's default base instructions at input[0].
     baseline = run_cli(
         [
             "codex",
+            "cli",
             "exec",
             "--ephemeral",
             "--skip-git-repo-check",
@@ -85,6 +87,7 @@ with fx_mod.CodexFixture(default_text="local-instructions-ok") as fx:
         [
             "codex",
             f"--trace={trace_file}",
+            "cli",
             "exec",
             "--instructions",
             inline_marker,
@@ -151,6 +154,7 @@ with fx_mod.CodexFixture(default_text="local-instructions-ok") as fx:
         [
             "codex",
             f"--trace={trace_file}",
+            "cli",
             "exec",
             "--model",
             "gpt-local-instr",
@@ -218,13 +222,13 @@ sys.exit(0)
     valid_file.write_text("Valid base instructions", encoding="utf-8")
 
     for bad in (
-        ["exec", "--instructions", "", "hi"],
-        ["exec", "--instructions", "   \n ", "hi"],
-        ["exec", "--instructions-file", "", "hi"],
-        ["exec", "--instructions-file", str(work), "hi"],
-        ["exec", "--instructions-file", str(work / "missing.txt"), "hi"],
-        ["exec", "--instructions-file", str(empty_file), "hi"],
-        ["exec", "--instructions", "inline", "--instructions-file", str(valid_file), "hi"],
+        ["cli", "exec", "--instructions", "", "hi"],
+        ["cli", "exec", "--instructions", "   \n ", "hi"],
+        ["cli", "exec", "--instructions-file", "", "hi"],
+        ["cli", "exec", "--instructions-file", str(work), "hi"],
+        ["cli", "exec", "--instructions-file", str(work / "missing.txt"), "hi"],
+        ["cli", "exec", "--instructions-file", str(empty_file), "hi"],
+        ["cli", "exec", "--instructions", "inline", "--instructions-file", str(valid_file), "hi"],
     ):
         failed = run_cli(["codex", *bad], env=env, cwd=work)
         assert failed.returncode != 0 and not failed.stdout, (bad, failed.returncode, failed.stderr)

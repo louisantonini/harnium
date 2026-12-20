@@ -188,9 +188,9 @@ with NoTrafficSpy() as spy, tempfile.TemporaryDirectory() as tmp:
         trace_file.touch(mode=0o600)
 
     # Help output works without spawning app-server.
-    help_res = run_cli(["codex", "account", "read", "--help"], env=env, cwd=proj)
+    help_res = run_cli(["codex", "app-server", "account", "read", "--help"], env=env, cwd=proj)
     assert help_res.returncode == 0, help_res.stderr
-    assert "Usage: account read" in help_res.stdout
+    assert "Usage: app-server account read" in help_res.stdout
     assert "--refresh-token" not in help_res.stdout
     assert not help_res.stderr
 
@@ -199,7 +199,7 @@ with NoTrafficSpy() as spy, tempfile.TemporaryDirectory() as tmp:
     caps = run_cli(["codex", "capabilities"], env=env, cwd=proj)
     assert caps.returncode == 0, caps.stderr
     caps_res = json.loads(caps.stdout)["result"]
-    assert caps_res["commands"]["account read"] == "protocol.account.read"
+    assert caps_res["commands"]["app-server account read"] == "protocol.account.read"
     entry = caps_res["reference"]["protocol.account.read"]
     assert entry["implemented"] is True
     assert entry["verified"] is True
@@ -209,7 +209,7 @@ with NoTrafficSpy() as spy, tempfile.TemporaryDirectory() as tmp:
 
     # Case A: Signed-out local provider (requires_openai_auth = false) with trace receipt.
     res_local = run_cli(
-        ["codex", f"--trace={trace_file}", "account", "read"],
+        ["codex", f"--trace={trace_file}", "app-server", "account", "read"],
         env=env,
         cwd=proj,
     )
@@ -226,7 +226,7 @@ with NoTrafficSpy() as spy, tempfile.TemporaryDirectory() as tmp:
 
     # Case B: Signed-out OpenAI-auth provider (requires_openai_auth = true, no credentials).
     write_isolated_config(codex_home, spy=spy, requires_openai_auth=True)
-    res_unauth = run_cli(["codex", "account", "read"], env=env, cwd=proj)
+    res_unauth = run_cli(["codex", "app-server", "account", "read"], env=env, cwd=proj)
     assert_sanitized(
         res_unauth,
         expected={
@@ -244,7 +244,7 @@ with NoTrafficSpy() as spy, tempfile.TemporaryDirectory() as tmp:
         json.dumps({"auth_mode": "apikey", "OPENAI_API_KEY": fake_api_key}),
         encoding="utf-8",
     )
-    res_apikey = run_cli(["codex", "account", "read"], env=env, cwd=proj)
+    res_apikey = run_cli(["codex", "app-server", "account", "read"], env=env, cwd=proj)
     assert_sanitized(
         res_apikey,
         expected={
@@ -287,7 +287,7 @@ with NoTrafficSpy() as spy, tempfile.TemporaryDirectory() as tmp:
         ),
         encoding="utf-8",
     )
-    res_chatgpt = run_cli(["codex", "account", "read"], env=env, cwd=proj)
+    res_chatgpt = run_cli(["codex", "app-server", "account", "read"], env=env, cwd=proj)
     assert_sanitized(
         res_chatgpt,
         expected={
@@ -308,9 +308,9 @@ with NoTrafficSpy() as spy, tempfile.TemporaryDirectory() as tmp:
 
     # Case E: Negative CLI args rejected before spawning app-server.
     for bad in (
-        ["account", "read", "--refresh-token"],
-        ["account", "read", "--unknown-flag"],
-        ["account", "read", "unexpected-positional"],
+        ["app-server", "account", "read", "--refresh-token"],
+        ["app-server", "account", "read", "--unknown-flag"],
+        ["app-server", "account", "read", "unexpected-positional"],
     ):
         bad_res = run_cli(["codex", *bad], env=env, cwd=proj)
         assert bad_res.returncode != 0 and not bad_res.stdout, (bad, bad_res.returncode, bad_res.stdout)
@@ -422,7 +422,7 @@ for line in sys.stdin:
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
 
     mode_file.write_text("chatgpt_sensitive")
-    res = run_cli(["codex", "account", "read"], env=env, cwd=proj)
+    res = run_cli(["codex", "app-server", "account", "read"], env=env, cwd=proj)
     assert_sanitized(
         res,
         expected={
@@ -443,7 +443,7 @@ for line in sys.stdin:
     )
 
     mode_file.write_text("bedrock")
-    res_bedrock = run_cli(["codex", "account", "read"], env=env, cwd=proj)
+    res_bedrock = run_cli(["codex", "app-server", "account", "read"], env=env, cwd=proj)
     assert_sanitized(
         res_bedrock,
         expected={
@@ -456,7 +456,7 @@ for line in sys.stdin:
     )
 
     mode_file.write_text("gcp")
-    res_gcp = run_cli(["codex", "account", "read"], env=env, cwd=proj)
+    res_gcp = run_cli(["codex", "app-server", "account", "read"], env=env, cwd=proj)
     assert_sanitized(
         res_gcp,
         expected={
@@ -469,11 +469,11 @@ for line in sys.stdin:
     )
 
     mode_file.write_text("malformed")
-    res_bad = run_cli(["codex", "account", "read"], env=env, cwd=proj)
+    res_bad = run_cli(["codex", "app-server", "account", "read"], env=env, cwd=proj)
     assert res_bad.returncode != 0 and not res_bad.stdout
 
     mode_file.write_text("rpc_error")
-    res_err = run_cli(["codex", "account", "read"], env=env, cwd=proj)
+    res_err = run_cli(["codex", "app-server", "account", "read"], env=env, cwd=proj)
     assert res_err.returncode != 0 and not res_err.stdout and "mock account error" in res_err.stderr
 
     # Verify every wire request sent refreshToken=False explicitly.
@@ -503,7 +503,7 @@ sys.exit(99)
     fake.chmod(0o700)
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
 
-    gated = run_cli(["codex", "account", "read"], env=env, cwd=proj)
+    gated = run_cli(["codex", "app-server", "account", "read"], env=env, cwd=proj)
     assert gated.returncode != 0 and not gated.stdout
     assert not calls.exists(), "version-gated account read must not spawn codex app-server"
 

@@ -307,17 +307,17 @@ timeout = 5
 
         # 1. Rejected inputs fail closed before modifying config.
         bad_cases = [
-            ["codex", "hooks", "pre-tool-use", "--command", "echo ok", "--project", str(project)],
-            ["codex", "hooks", "pre-tool-use", "--codex-home", str(root / "missing-home"), "--command", "echo ok", "--project", str(project)],
-            ["codex", "hooks", "pre-tool-use", "--codex-home", str(codex_home), "--command", "   ", "--project", str(project)],
-            ["codex", "hooks", "pre-tool-use", "--codex-home", str(codex_home), "--command", "echo ok", "--timeout", "0", "--project", str(project)],
-            ["codex", "hooks", "pre-tool-use", "--codex-home", str(codex_home), "--command", "echo ok", "--timeout", "3601", "--project", str(project)],
-            ["codex", "hooks", "pre-tool-use", "--codex-home", str(codex_home), "--command", "echo ok", "--expected-version", "stale-token", "--project", str(project)],
-            ["codex", "hooks", "session-end", "--command", "echo bye", "--project", str(project)],
-            ["codex", "hooks", "session-end", "--codex-home", str(codex_home), "--command", "", "--project", str(project)],
-            ["codex", "hooks", "session-end", "--codex-home", str(codex_home), "--command", "echo bye", "--timeout", "0", "--project", str(project)],
-            ["codex", "hooks", "session-end", "--codex-home", str(codex_home), "--command", "echo bye", "--timeout", "4", "--project", str(project)],
-            ["codex", "hooks", "session-end", "--codex-home", str(codex_home), "--command", "echo bye", "--expected-version", "stale-token", "--project", str(project)],
+            ["codex", "app-server", "hooks", "pre-tool-use", "--command", "echo ok", "--project", str(project)],
+            ["codex", "app-server", "hooks", "pre-tool-use", "--codex-home", str(root / "missing-home"), "--command", "echo ok", "--project", str(project)],
+            ["codex", "app-server", "hooks", "pre-tool-use", "--codex-home", str(codex_home), "--command", "   ", "--project", str(project)],
+            ["codex", "app-server", "hooks", "pre-tool-use", "--codex-home", str(codex_home), "--command", "echo ok", "--timeout", "0", "--project", str(project)],
+            ["codex", "app-server", "hooks", "pre-tool-use", "--codex-home", str(codex_home), "--command", "echo ok", "--timeout", "3601", "--project", str(project)],
+            ["codex", "app-server", "hooks", "pre-tool-use", "--codex-home", str(codex_home), "--command", "echo ok", "--expected-version", "stale-token", "--project", str(project)],
+            ["codex", "app-server", "hooks", "session-end", "--command", "echo bye", "--project", str(project)],
+            ["codex", "app-server", "hooks", "session-end", "--codex-home", str(codex_home), "--command", "", "--project", str(project)],
+            ["codex", "app-server", "hooks", "session-end", "--codex-home", str(codex_home), "--command", "echo bye", "--timeout", "0", "--project", str(project)],
+            ["codex", "app-server", "hooks", "session-end", "--codex-home", str(codex_home), "--command", "echo bye", "--timeout", "4", "--project", str(project)],
+            ["codex", "app-server", "hooks", "session-end", "--codex-home", str(codex_home), "--command", "echo bye", "--expected-version", "stale-token", "--project", str(project)],
         ]
         for bad in bad_cases:
             res = run_cli(binary, bad, env=env, cwd=project)
@@ -349,6 +349,7 @@ timeout = 5
             [
                 "codex",
                 trace_flag,
+                "app-server",
                 "hooks",
                 "pre-tool-use",
                 "--codex-home",
@@ -389,6 +390,7 @@ timeout = 5
             binary,
             [
                 "codex",
+                "app-server",
                 "hooks",
                 "pre-tool-use",
                 "--codex-home",
@@ -415,6 +417,7 @@ timeout = 5
             binary,
             [
                 "codex",
+                "app-server",
                 "hooks",
                 "session-end",
                 "--codex-home",
@@ -437,6 +440,7 @@ timeout = 5
             [
                 "codex",
                 trace_flag,
+                "app-server",
                 "hooks",
                 "session-end",
                 "--codex-home",
@@ -476,6 +480,7 @@ timeout = 5
             binary,
             [
                 "codex",
+                "app-server",
                 "hooks",
                 "session-end",
                 "--codex-home",
@@ -500,6 +505,7 @@ timeout = 5
             binary,
             [
                 "codex",
+                "app-server",
                 "hooks",
                 "session-end",
                 "--codex-home",

@@ -163,9 +163,9 @@ trust_level = "trusted"
     )
 
     # Command help exposes explicit --socket, --cursor, and --limit options.
-    help_res = run_cli(["codex", "--trace", "session", "loaded", "--help"], env=env, cwd=proj)
+    help_res = run_cli(["codex", "--trace", "app-server", "session", "loaded", "--help"], env=env, cwd=proj)
     assert help_res.returncode == 0, help_res.stderr
-    assert "Usage: session loaded" in help_res.stdout
+    assert "Usage: app-server session loaded" in help_res.stdout
     assert "--socket <PATH>" in help_res.stdout
     assert "--cursor <CURSOR>" in help_res.stdout
     assert "--limit <LIMIT>" in help_res.stdout
@@ -180,13 +180,13 @@ trust_level = "trusted"
     assert loaded_cap["verified"] is True
     assert loaded_cap["available"] is None
     assert loaded_cap["requires_instance"] is True
-    assert loaded_cap["command"] == "session loaded"
-    assert caps["commands"]["session loaded"] == "session.thread.loaded.list"
+    assert loaded_cap["command"] == "app-server session loaded"
+    assert caps["commands"]["app-server session loaded"] == "session.thread.loaded.list"
 
     # Non-existent socket must fail cleanly and NEVER auto-start a daemon.
     missing_sock = sock_dir / "missing.sock"
     missing_res = run_cli(
-        ["codex", "session", "loaded", "--socket", str(missing_sock)],
+        ["codex", "app-server", "session", "loaded", "--socket", str(missing_sock)],
         env=env,
         cwd=proj,
     )
@@ -194,7 +194,7 @@ trust_level = "trusted"
     assert not missing_sock.exists() and not missing_sock.is_symlink()
 
     control_dir = codex_home / "app-server-control"
-    by_home = ["codex", "session", "loaded", "--codex-home", str(codex_home)]
+    by_home = ["codex", "app-server", "session", "loaded", "--codex-home", str(codex_home)]
     assert run_cli(by_home, env=env, cwd=proj).returncode != 0
     assert not control_dir.exists()
     control_dir.mkdir(mode=0o700)
@@ -222,7 +222,7 @@ trust_level = "trusted"
 
         # 1a. Empty loaded thread list on fresh isolated daemon.
         empty_res = run_cli(
-            ["codex", f"--trace={trace_file}", "session", "loaded", "--socket", str(sock_path)],
+            ["codex", f"--trace={trace_file}", "app-server", "session", "loaded", "--socket", str(sock_path)],
             env=env,
             cwd=proj,
         )
@@ -252,7 +252,7 @@ trust_level = "trusted"
             expected_ids = sorted([t1, t2])
 
             full_res = run_cli(
-                ["codex", f"--trace={trace_file}", "session", "loaded", "--socket", str(sock_path)],
+                ["codex", f"--trace={trace_file}", "app-server", "session", "loaded", "--socket", str(sock_path)],
                 env=env,
                 cwd=proj,
             )
@@ -263,7 +263,7 @@ trust_level = "trusted"
 
             # 1c. Verify cursor/limit pagination.
             page1_res = run_cli(
-                ["codex", "session", "loaded", "--socket", str(sock_path), "--limit", "1"],
+                ["codex", "app-server", "session", "loaded", "--socket", str(sock_path), "--limit", "1"],
                 env=env,
                 cwd=proj,
             )
@@ -275,6 +275,7 @@ trust_level = "trusted"
             page2_res = run_cli(
                 [
                     "codex",
+                    "app-server",
                     "session",
                     "loaded",
                     "--socket",
@@ -298,12 +299,12 @@ trust_level = "trusted"
         regular_file = root / "not_a_socket"
         regular_file.write_text("plain file")
         for bad in (
-            ["session", "loaded"],
-            ["session", "loaded", "--socket", str(regular_file)],
-            ["session", "loaded", "--socket", f"unix://{sock_path}"],
-            ["session", "loaded", "--socket", str(sock_path), "--limit", "0"],
-            ["session", "loaded", "--socket", str(sock_path), "--limit", "abc"],
-            ["session", "loaded", "--socket", str(sock_path), "--cursor", ""],
+            ["app-server", "session", "loaded"],
+            ["app-server", "session", "loaded", "--socket", str(regular_file)],
+            ["app-server", "session", "loaded", "--socket", f"unix://{sock_path}"],
+            ["app-server", "session", "loaded", "--socket", str(sock_path), "--limit", "0"],
+            ["app-server", "session", "loaded", "--socket", str(sock_path), "--limit", "abc"],
+            ["app-server", "session", "loaded", "--socket", str(sock_path), "--cursor", ""],
         ):
             bad_res = run_cli(["codex", *bad], env=env, cwd=proj)
             assert bad_res.returncode != 0 and not bad_res.stdout, (bad, bad_res.returncode, bad_res.stderr)
@@ -329,7 +330,7 @@ trust_level = "trusted"
 
     # After daemon shutdown, targeting the same socket path must fail and NOT auto-start.
     stopped_res = run_cli(
-        ["codex", "session", "loaded", "--socket", str(sock_path)],
+        ["codex", "app-server", "session", "loaded", "--socket", str(sock_path)],
         env=env,
         cwd=proj,
     )
@@ -344,11 +345,11 @@ with tempfile.TemporaryDirectory(prefix="harnctl-cxd-ver-") as tmp:
     fake.chmod(0o700)
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
     gated = run_cli(
-        ["codex", "session", "loaded", "--socket", str(work / "nonexistent.sock")],
+        ["codex", "app-server", "session", "loaded", "--socket", str(work / "nonexistent.sock")],
         env=env,
         cwd=work,
     )
     assert gated.returncode != 0 and not gated.stdout
-    assert "operation unavailable" in gated.stderr or "unsupported Codex revision" in gated.stderr, gated.stderr
+    assert "binding unavailable" in gated.stderr or "operation unavailable" in gated.stderr or "unsupported Codex revision" in gated.stderr, gated.stderr
 
 print("Codex isolated daemon running thread discovery passed.")

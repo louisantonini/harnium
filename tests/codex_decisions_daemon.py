@@ -399,6 +399,7 @@ trust_level = "trusted"
                     [
                         "codex",
                         f"--trace={trace_file}",
+                        "app-server",
                         "approval",
                         "pending",
                         "--socket",
@@ -424,6 +425,7 @@ trust_level = "trusted"
                 bad_sha = run_cli(
                     [
                         "codex",
+                        "app-server",
                         "approval",
                         "command",
                         "--socket",
@@ -448,6 +450,7 @@ trust_level = "trusted"
                     [
                         "codex",
                         f"--trace={trace_file}",
+                        "app-server",
                         "approval",
                         "command",
                         "--socket",
@@ -501,6 +504,7 @@ trust_level = "trusted"
                 pend2 = run_cli(
                     [
                         "codex",
+                        "app-server",
                         "approval",
                         "pending",
                         "--socket",
@@ -524,6 +528,7 @@ trust_level = "trusted"
                 wrong_kind = run_cli(
                     [
                         "codex",
+                        "app-server",
                         "approval",
                         "command",
                         "--socket",
@@ -549,6 +554,7 @@ trust_level = "trusted"
                     [
                         "codex",
                         f"--trace={trace_file}",
+                        "app-server",
                         "approval",
                         "file-change",
                         "--socket",

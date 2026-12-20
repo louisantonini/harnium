@@ -668,13 +668,13 @@ mod tests {
 
     fn parse_pending(args: &[&str]) -> Result<ArgMatches> {
         Ok(PENDING.contract.unwrap().parser().try_get_matches_from(
-            std::iter::once("approval pending").chain(args.iter().copied()),
+            std::iter::once("app-server approval pending").chain(args.iter().copied()),
         )?)
     }
 
     fn parse_command(args: &[&str]) -> Result<ArgMatches> {
         Ok(COMMAND.contract.unwrap().parser().try_get_matches_from(
-            std::iter::once("approval command").chain(args.iter().copied()),
+            std::iter::once("app-server approval command").chain(args.iter().copied()),
         )?)
     }
 
@@ -684,7 +684,7 @@ mod tests {
             .unwrap()
             .parser()
             .try_get_matches_from(
-                std::iter::once("approval file-change").chain(args.iter().copied()),
+                std::iter::once("app-server approval file-change").chain(args.iter().copied()),
             )?)
     }
 

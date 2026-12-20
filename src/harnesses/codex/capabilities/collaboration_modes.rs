@@ -44,7 +44,7 @@ pub const INVENTORY: &[Operation] = &[Operation::new(
     APP_SERVER_LIST,
 )
 .bind(Contract::read(
-    "collaboration-mode list",
+    "app-server collaboration-mode list",
     list_args,
     COLLABORATION_MODE_LIST_RESPONSE,
 ))];
@@ -217,7 +217,7 @@ mod tests {
         contract
             .parser()
             .try_get_matches_from(
-                std::iter::once("collaboration-mode list").chain(argv.iter().copied()),
+                std::iter::once("app-server collaboration-mode list").chain(argv.iter().copied()),
             )
             .expect("valid CLI args")
     }

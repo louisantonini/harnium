@@ -346,7 +346,7 @@ fn turn_events_stream_delivers_live_ndjson_before_terminal_and_filters_strictly(
     let mut child = spawn_harnctl_stream(
         dir.path(),
         &[
-            "codex", &trace_arg, "turn", "events", "stream", "--socket", &sock_str, "--thread",
+            "codex", &trace_arg, "app-server", "turn", "events", "stream", "--socket", &sock_str, "--thread",
             "thr-live", "--turn", "turn-1",
         ],
     );
@@ -456,6 +456,7 @@ fn turn_events_stream_drains_preread_and_preserves_attachment_order() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "events",
             "stream",
@@ -544,7 +545,7 @@ fn turn_events_stream_handles_error_failed_interrupted_and_status_idle_before_co
         let out = run_harnctl(
             dir.path(),
             &[
-                "codex", "turn", "events", "stream", "--socket", &sock_str, "--thread", "thr-term",
+                "codex", "app-server", "turn", "events", "stream", "--socket", &sock_str, "--thread", "thr-term",
                 "--turn", "turn-1",
             ],
         );
@@ -608,7 +609,7 @@ fn turn_events_stream_fails_closed_when_not_loaded_idle_wrong_turn_or_completed_
         let out = run_harnctl(
             dir.path(),
             &[
-                "codex", "turn", "events", "stream", "--socket", &sock_str, "--thread", "thr-cold",
+                "codex", "app-server", "turn", "events", "stream", "--socket", &sock_str, "--thread", "thr-cold",
                 "--turn", "turn-1",
             ],
         );
@@ -651,7 +652,7 @@ fn turn_events_stream_fails_closed_when_not_loaded_idle_wrong_turn_or_completed_
         let out = run_harnctl(
             dir.path(),
             &[
-                "codex", "turn", "events", "stream", "--socket", &sock_str, "--thread", "thr-idle",
+                "codex", "app-server", "turn", "events", "stream", "--socket", &sock_str, "--thread", "thr-idle",
                 "--turn", "turn-1",
             ],
         );
@@ -696,6 +697,7 @@ fn turn_events_stream_fails_closed_when_not_loaded_idle_wrong_turn_or_completed_
             dir.path(),
             &[
                 "codex",
+                "app-server",
                 "turn",
                 "events",
                 "stream",
@@ -747,7 +749,7 @@ fn turn_events_stream_fails_closed_when_not_loaded_idle_wrong_turn_or_completed_
         let out = run_harnctl(
             dir.path(),
             &[
-                "codex", "turn", "events", "stream", "--socket", &sock_str, "--thread", "thr-race",
+                "codex", "app-server", "turn", "events", "stream", "--socket", &sock_str, "--thread", "thr-race",
                 "--turn", "turn-1",
             ],
         );
@@ -785,7 +787,7 @@ fn turn_events_stream_fails_closed_on_disconnect_thread_closed_and_timeout() {
         let out = run_harnctl(
             dir.path(),
             &[
-                "codex", &trace_arg, "turn", "events", "stream", "--socket", &sock_str, "--thread",
+                "codex", &trace_arg, "app-server", "turn", "events", "stream", "--socket", &sock_str, "--thread",
                 "thr-disc", "--turn", "turn-1",
             ],
         );
@@ -827,6 +829,7 @@ fn turn_events_stream_fails_closed_on_disconnect_thread_closed_and_timeout() {
             dir.path(),
             &[
                 "codex",
+                "app-server",
                 "turn",
                 "events",
                 "stream",
@@ -860,6 +863,7 @@ fn turn_events_stream_fails_closed_on_disconnect_thread_closed_and_timeout() {
             dir.path(),
             &[
                 "codex",
+                "app-server",
                 "turn",
                 "events",
                 "stream",
@@ -915,6 +919,7 @@ fn turn_events_stream_aborts_passively_without_replying_to_server_request() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "events",
             "stream",
@@ -947,6 +952,7 @@ fn turn_events_stream_rejects_invalid_args_and_handles_stdout_disconnect() {
     for args in [
         vec![
             "codex",
+            "app-server",
             "turn",
             "events",
             "stream",
@@ -957,6 +963,7 @@ fn turn_events_stream_rejects_invalid_args_and_handles_stdout_disconnect() {
         ],
         vec![
             "codex",
+            "app-server",
             "turn",
             "events",
             "stream",
@@ -969,6 +976,7 @@ fn turn_events_stream_rejects_invalid_args_and_handles_stdout_disconnect() {
         ],
         vec![
             "codex",
+            "app-server",
             "turn",
             "events",
             "stream",
@@ -981,6 +989,7 @@ fn turn_events_stream_rejects_invalid_args_and_handles_stdout_disconnect() {
         ],
         vec![
             "codex",
+            "app-server",
             "turn",
             "events",
             "stream",
@@ -1029,7 +1038,7 @@ fn turn_events_stream_rejects_invalid_args_and_handles_stdout_disconnect() {
     let mut child = spawn_harnctl_stream(
         dir.path(),
         &[
-            "codex", "turn", "events", "stream", "--socket", &sock_str, "--thread", "thr-pipe",
+            "codex", "app-server", "turn", "events", "stream", "--socket", &sock_str, "--thread", "thr-pipe",
             "--turn", "turn-1",
         ],
     );

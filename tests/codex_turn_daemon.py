@@ -347,16 +347,16 @@ trust_level = "trusted"
     )
 
     # Help output exposes explicit --socket, --thread, --turn, and INPUT options.
-    steer_help = run_cli(["codex", "--trace", "turn", "steer", "--help"], env=env, cwd=proj)
+    steer_help = run_cli(["codex", "--trace", "app-server", "turn", "steer", "--help"], env=env, cwd=proj)
     assert steer_help.returncode == 0, steer_help.stderr
-    assert "Usage: turn steer" in steer_help.stdout
+    assert "Usage: app-server turn steer" in steer_help.stdout
     for flag in ("--socket <PATH>", "--thread <THREAD_ID>", "--turn <TURN_ID>", "<INPUT>"):
         assert flag in steer_help.stdout, (flag, steer_help.stdout)
     assert not steer_help.stderr
 
-    int_help = run_cli(["codex", "--trace", "turn", "interrupt", "--help"], env=env, cwd=proj)
+    int_help = run_cli(["codex", "--trace", "app-server", "turn", "interrupt", "--help"], env=env, cwd=proj)
     assert int_help.returncode == 0, int_help.stderr
-    assert "Usage: turn interrupt" in int_help.stdout
+    assert "Usage: app-server turn interrupt" in int_help.stdout
     for flag in ("--socket <PATH>", "--thread <THREAD_ID>", "--turn <TURN_ID>"):
         assert flag in int_help.stdout, (flag, int_help.stdout)
     assert not int_help.stderr
@@ -366,8 +366,8 @@ trust_level = "trusted"
     assert caps_res.returncode == 0, caps_res.stderr
     caps = json.loads(caps_res.stdout)["result"]
     for cap_id, cmd_path, effect in (
-        ("protocol.turn.steer", "turn steer", "submit"),
-        ("protocol.turn.interrupt", "turn interrupt", "stop"),
+        ("protocol.turn.steer", "app-server turn steer", "submit"),
+        ("protocol.turn.interrupt", "app-server turn interrupt", "stop"),
     ):
         entry = caps["reference"][cap_id]
         assert entry["implemented"] is True, entry
@@ -381,8 +381,8 @@ trust_level = "trusted"
     # Missing socket must fail cleanly and NEVER auto-start a daemon.
     missing_sock = sock_dir / "missing.sock"
     for cmd in (
-        ["codex", "turn", "steer", "--socket", str(missing_sock), "--thread", "t1", "--turn", "u1", "hi"],
-        ["codex", "turn", "interrupt", "--socket", str(missing_sock), "--thread", "t1", "--turn", "u1"],
+        ["codex", "app-server", "turn", "steer", "--socket", str(missing_sock), "--thread", "t1", "--turn", "u1", "hi"],
+        ["codex", "app-server", "turn", "interrupt", "--socket", str(missing_sock), "--thread", "t1", "--turn", "u1"],
     ):
         res = run_cli(cmd, env=env, cwd=proj)
         assert res.returncode != 0 and not res.stdout
@@ -418,7 +418,7 @@ trust_level = "trusted"
 
             # Idle thread: both steer and interrupt reject when no turn is active.
             idle_steer = run_cli(
-                ["codex", "turn", "steer", "--socket", str(sock_path), "--thread", thread_id, "--turn", "turn-missing", "nope"],
+                ["codex", "app-server", "turn", "steer", "--socket", str(sock_path), "--thread", thread_id, "--turn", "turn-missing", "nope"],
                 env=env,
                 cwd=proj,
             )
@@ -426,7 +426,7 @@ trust_level = "trusted"
             assert "no active turn" in idle_steer.stderr.lower(), idle_steer.stderr
 
             idle_int = run_cli(
-                ["codex", "turn", "interrupt", "--socket", str(sock_path), "--thread", thread_id, "--turn", "turn-missing"],
+                ["codex", "app-server", "turn", "interrupt", "--socket", str(sock_path), "--thread", thread_id, "--turn", "turn-missing"],
                 env=env,
                 cwd=proj,
             )
@@ -446,7 +446,7 @@ trust_level = "trusted"
 
             # Wrong turn ID rejected.
             wrong_turn = run_cli(
-                ["codex", "turn", "steer", "--socket", str(sock_path), "--thread", thread_id, "--turn", "wrong-turn-id", "rejected"],
+                ["codex", "app-server", "turn", "steer", "--socket", str(sock_path), "--thread", thread_id, "--turn", "wrong-turn-id", "rejected"],
                 env=env,
                 cwd=proj,
             )
@@ -455,7 +455,7 @@ trust_level = "trusted"
 
             # Wrong thread ID rejected.
             wrong_thread = run_cli(
-                ["codex", "turn", "steer", "--socket", str(sock_path), "--thread", "01950000-0000-7000-8000-000000000099", "--turn", turn1_id, "rejected"],
+                ["codex", "app-server", "turn", "steer", "--socket", str(sock_path), "--thread", "01950000-0000-7000-8000-000000000099", "--turn", turn1_id, "rejected"],
                 env=env,
                 cwd=proj,
             )
@@ -467,6 +467,7 @@ trust_level = "trusted"
                 [
                     "codex",
                     f"--trace={trace_file}",
+                    "app-server",
                     "turn",
                     "steer",
                     "--socket",
@@ -504,14 +505,14 @@ trust_level = "trusted"
 
             # Stale completed turn1_id is rejected by both steer and interrupt.
             stale_steer = run_cli(
-                ["codex", "turn", "steer", "--socket", str(sock_path), "--thread", thread_id, "--turn", turn1_id, "too late"],
+                ["codex", "app-server", "turn", "steer", "--socket", str(sock_path), "--thread", thread_id, "--turn", turn1_id, "too late"],
                 env=env,
                 cwd=proj,
             )
             assert stale_steer.returncode != 0 and not stale_steer.stdout
 
             stale_int = run_cli(
-                ["codex", "turn", "interrupt", "--socket", str(sock_path), "--thread", thread_id, "--turn", turn1_id],
+                ["codex", "app-server", "turn", "interrupt", "--socket", str(sock_path), "--thread", thread_id, "--turn", turn1_id],
                 env=env,
                 cwd=proj,
             )
@@ -531,7 +532,7 @@ trust_level = "trusted"
 
             # Stale previous turn1_id while turn2_id is active must be rejected.
             stale_active_int = run_cli(
-                ["codex", "turn", "interrupt", "--socket", str(sock_path), "--thread", thread_id, "--turn", turn1_id],
+                ["codex", "app-server", "turn", "interrupt", "--socket", str(sock_path), "--thread", thread_id, "--turn", turn1_id],
                 env=env,
                 cwd=proj,
             )
@@ -543,6 +544,7 @@ trust_level = "trusted"
                 [
                     "codex",
                     f"--trace={trace_file}",
+                    "app-server",
                     "turn",
                     "interrupt",
                     "--socket",
@@ -575,7 +577,7 @@ trust_level = "trusted"
 
             # Repeating interrupt with the now-interrupted turn2_id must fail as stale.
             repeat_int = run_cli(
-                ["codex", "turn", "interrupt", "--socket", str(sock_path), "--thread", thread_id, "--turn", turn2_id],
+                ["codex", "app-server", "turn", "interrupt", "--socket", str(sock_path), "--thread", thread_id, "--turn", turn2_id],
                 env=env,
                 cwd=proj,
             )
@@ -620,8 +622,8 @@ trust_level = "trusted"
 
     # After daemon shutdown, targeting the same socket path must fail and NOT auto-start.
     for cmd in (
-        ["codex", "turn", "steer", "--socket", str(sock_path), "--thread", "t1", "--turn", "u1", "hi"],
-        ["codex", "turn", "interrupt", "--socket", str(sock_path), "--thread", "t1", "--turn", "u1"],
+        ["codex", "app-server", "turn", "steer", "--socket", str(sock_path), "--thread", "t1", "--turn", "u1", "hi"],
+        ["codex", "app-server", "turn", "interrupt", "--socket", str(sock_path), "--thread", "t1", "--turn", "u1"],
     ):
         stopped = run_cli(cmd, env=env, cwd=proj)
         assert stopped.returncode != 0 and not stopped.stdout
@@ -635,11 +637,11 @@ with tempfile.TemporaryDirectory(prefix="harnctl-cxtd-ver-") as tmp:
     fake.chmod(0o700)
     env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
     for cmd in (
-        ["codex", "turn", "steer", "--socket", str(work / "missing.sock"), "--thread", "t1", "--turn", "u1", "hi"],
-        ["codex", "turn", "interrupt", "--socket", str(work / "missing.sock"), "--thread", "t1", "--turn", "u1"],
+        ["codex", "app-server", "turn", "steer", "--socket", str(work / "missing.sock"), "--thread", "t1", "--turn", "u1", "hi"],
+        ["codex", "app-server", "turn", "interrupt", "--socket", str(work / "missing.sock"), "--thread", "t1", "--turn", "u1"],
     ):
         gated = run_cli(cmd, env=env, cwd=work)
         assert gated.returncode != 0 and not gated.stdout
-        assert "operation unavailable" in gated.stderr or "unsupported Codex revision" in gated.stderr, gated.stderr
+        assert "binding unavailable" in gated.stderr or "operation unavailable" in gated.stderr or "unsupported Codex revision" in gated.stderr, gated.stderr
 
 print("Codex isolated daemon live turn steer and interrupt passed.")

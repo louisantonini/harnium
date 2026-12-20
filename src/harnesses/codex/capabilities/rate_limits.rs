@@ -103,7 +103,7 @@ pub const INVENTORY: &[Operation] = &[Operation::new(
     APP_SERVER_READ,
 )
 .bind(Contract::read(
-    "account rate-limits",
+    "app-server account rate-limits",
     read_args,
     ACCOUNT_RATE_LIMITS_RESPONSE,
 ))];
@@ -409,7 +409,7 @@ mod tests {
         contract
             .parser()
             .try_get_matches_from(
-                std::iter::once("account rate-limits").chain(argv.iter().copied()),
+                std::iter::once("app-server account rate-limits").chain(argv.iter().copied()),
             )
             .expect("valid CLI args")
     }

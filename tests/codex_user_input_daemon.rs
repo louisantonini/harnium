@@ -212,6 +212,7 @@ fn pending_and_reply_enforce_exact_payload_and_never_implicitly_reject_unselecte
         &[
             "codex",
             "--trace",
+            "app-server",
             "user-input",
             "pending",
             "--socket",
@@ -275,6 +276,7 @@ fn pending_and_reply_enforce_exact_payload_and_never_implicitly_reject_unselecte
         dir.path(),
         &[
             "codex",
+            "app-server",
             "user-input",
             "reply",
             "--socket",
@@ -353,6 +355,7 @@ fn pending_and_reply_enforce_exact_payload_and_never_implicitly_reject_unselecte
         &[
             "codex",
             "--trace",
+            "app-server",
             "user-input",
             "reply",
             "--socket",
@@ -414,6 +417,7 @@ fn guards_reject_missing_attach_and_non_waiting_threads_before_resume() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "user-input",
             "pending",
             "--socket",
@@ -458,6 +462,7 @@ fn guards_reject_missing_attach_and_non_waiting_threads_before_resume() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "user-input",
             "pending",
             "--socket",
@@ -513,6 +518,7 @@ fn ambiguous_or_overflowed_replay_is_never_actionable() {
             dir.path(),
             &[
                 "codex",
+                "app-server",
                 "user-input",
                 "pending",
                 "--socket",

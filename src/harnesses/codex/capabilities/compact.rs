@@ -58,7 +58,7 @@ pub const COMPACT_START: Operation = Operation::new(
     }.tested_on("0.179.0", "tests/codex_compact.py", "dispatch to an idle loaded thread on an isolated daemon, without completion confirmation")],
 )
 .bind(Contract {
-    path: "session compact",
+    path: "app-server session compact",
     args: arguments,
     effect: Effect::Submit,
     response: Response::Json(RESPONSE_SHAPE),
@@ -388,7 +388,7 @@ mod tests {
             .contract
             .unwrap()
             .parser()
-            .try_get_matches_from(std::iter::once("session compact").chain(args.iter().copied()))?)
+            .try_get_matches_from(std::iter::once("app-server session compact").chain(args.iter().copied()))?)
     }
 
     #[test]

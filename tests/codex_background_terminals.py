@@ -171,12 +171,12 @@ trust_level = "trusted"
 
     # 1. Command help exposes explicit --socket, --thread, --cursor, and --limit options.
     help_res = run_cli(
-        ["codex", "--trace", "session", "background-terminals", "list", "--help"],
+        ["codex", "--trace", "app-server", "session", "background-terminals", "list", "--help"],
         env=env,
         cwd=proj,
     )
     assert help_res.returncode == 0, help_res.stderr
-    assert "Usage: session background-terminals list" in help_res.stdout
+    assert "Usage: app-server session background-terminals list" in help_res.stdout
     assert "--socket <PATH>" in help_res.stdout
     assert "--thread <THREAD_ID>" in help_res.stdout
     assert "--cursor <CURSOR>" in help_res.stdout
@@ -191,9 +191,9 @@ trust_level = "trusted"
     assert bg_cap["implemented"] is True
     assert bg_cap["available"] is None
     assert bg_cap["requires_instance"] is True
-    assert bg_cap["command"] == "session background-terminals list"
+    assert bg_cap["command"] == "app-server session background-terminals list"
     assert (
-        caps["commands"]["session background-terminals list"]
+        caps["commands"]["app-server session background-terminals list"]
         == "session.thread.background_terminals.list"
     )
     assert caps["reference"]["session.thread.background_terminals.clean"]["implemented"] is False
@@ -207,6 +207,7 @@ trust_level = "trusted"
     missing_res = run_cli(
         [
             "codex",
+            "app-server",
             "session",
             "background-terminals",
             "list",
@@ -260,6 +261,7 @@ trust_level = "trusted"
             [
                 "codex",
                 f"--trace={trace_file}",
+                "app-server",
                 "session",
                 "background-terminals",
                 "list",
@@ -290,6 +292,7 @@ trust_level = "trusted"
         paged_res = run_cli(
             [
                 "codex",
+                "app-server",
                 "session",
                 "background-terminals",
                 "list",
@@ -315,6 +318,7 @@ trust_level = "trusted"
         bad_cursor = run_cli(
             [
                 "codex",
+                "app-server",
                 "session",
                 "background-terminals",
                 "list",
@@ -335,6 +339,7 @@ trust_level = "trusted"
         unloaded_res = run_cli(
             [
                 "codex",
+                "app-server",
                 "session",
                 "background-terminals",
                 "list",
@@ -353,6 +358,7 @@ trust_level = "trusted"
         bad_limit = run_cli(
             [
                 "codex",
+                "app-server",
                 "session",
                 "background-terminals",
                 "list",

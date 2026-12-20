@@ -159,14 +159,14 @@ timeout = 5
 
     # 1. Verify rejected inputs fail closed before touching config (including missing --codex-home).
     bad_cases = [
-        ["codex", "hooks", "session-start", "--command", "echo ok", "--project", str(project)],
-        ["codex", "hooks", "session-start", "--codex-home", str(root / "missing-home"), "--command", "echo ok", "--project", str(project)],
-        ["codex", "hooks", "session-start", "--codex-home", str(codex_home), "--command", "   ", "--project", str(project)],
-        ["codex", "hooks", "session-start", "--codex-home", str(codex_home), "--command", "echo ok", "--timeout", "0", "--project", str(project)],
-        ["codex", "hooks", "session-start", "--codex-home", str(codex_home), "--command", "echo ok", "--project", str(root / "missing")],
-        ["codex", "hooks", "user-prompt-submit", "--codex-home", str(codex_home), "--command", "", "--project", str(project)],
-        ["codex", "hooks", "user-prompt-submit", "--codex-home", str(codex_home), "--command", "echo ok", "--matcher", "^startup$", "--project", str(project)],
-        ["codex", "hooks", "session-start", "--codex-home", str(codex_home), "--command", "echo ok", "--expected-version", "stale-version-token", "--project", str(project)],
+        ["codex", "app-server", "hooks", "session-start", "--command", "echo ok", "--project", str(project)],
+        ["codex", "app-server", "hooks", "session-start", "--codex-home", str(root / "missing-home"), "--command", "echo ok", "--project", str(project)],
+        ["codex", "app-server", "hooks", "session-start", "--codex-home", str(codex_home), "--command", "   ", "--project", str(project)],
+        ["codex", "app-server", "hooks", "session-start", "--codex-home", str(codex_home), "--command", "echo ok", "--timeout", "0", "--project", str(project)],
+        ["codex", "app-server", "hooks", "session-start", "--codex-home", str(codex_home), "--command", "echo ok", "--project", str(root / "missing")],
+        ["codex", "app-server", "hooks", "user-prompt-submit", "--codex-home", str(codex_home), "--command", "", "--project", str(project)],
+        ["codex", "app-server", "hooks", "user-prompt-submit", "--codex-home", str(codex_home), "--command", "echo ok", "--matcher", "^startup$", "--project", str(project)],
+        ["codex", "app-server", "hooks", "session-start", "--codex-home", str(codex_home), "--command", "echo ok", "--expected-version", "stale-version-token", "--project", str(project)],
     ]
     for bad in bad_cases:
         res = run_cli(binary, bad, env=env, cwd=project)
@@ -184,6 +184,7 @@ timeout = 5
         [
             "codex",
             trace_flag,
+            "app-server",
             "hooks",
             "session-start",
             "--codex-home",
@@ -230,6 +231,7 @@ timeout = 5
         [
             "codex",
             trace_flag,
+            "app-server",
             "hooks",
             "user-prompt-submit",
             "--codex-home",
@@ -270,6 +272,7 @@ timeout = 5
         binary,
         [
             "codex",
+            "app-server",
             "hooks",
             "user-prompt-submit",
             "--codex-home",
@@ -292,6 +295,7 @@ timeout = 5
         binary,
         [
             "codex",
+            "app-server",
             "hooks",
             "user-prompt-submit",
             "--codex-home",

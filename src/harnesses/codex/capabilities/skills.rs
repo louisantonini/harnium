@@ -55,7 +55,7 @@ pub const INVENTORY: &[Operation] = &[Operation::new(
     "client->server skills/list · app-server-protocol/src/protocol/common.rs#ClientRequest::SkillsList",
     APP_SERVER_LIST,
 )
-.bind(Contract::read("skills list", list_args, SKILLS_LIST_RESPONSE))];
+.bind(Contract::read("app-server skills list", list_args, SKILLS_LIST_RESPONSE))];
 
 pub fn list(args: &ArgMatches) -> Result<Output> {
     let project = parse_project(args)?;
@@ -254,7 +254,7 @@ mod tests {
         fs::write(&file, "not a dir").unwrap();
 
         let matches = list_parser()
-            .try_get_matches_from(["skills list", "--project", link.to_str().unwrap()])
+            .try_get_matches_from(["app-server skills list", "--project", link.to_str().unwrap()])
             .unwrap();
         assert_eq!(
             parse_project(&matches).unwrap(),
@@ -262,29 +262,29 @@ mod tests {
         );
 
         let file_matches = list_parser()
-            .try_get_matches_from(["skills list", "--project", file.to_str().unwrap()])
+            .try_get_matches_from(["app-server skills list", "--project", file.to_str().unwrap()])
             .unwrap();
         assert!(parse_project(&file_matches).is_err());
 
         let missing = tmp.path().join("does-not-exist");
         let missing_matches = list_parser()
-            .try_get_matches_from(["skills list", "--project", missing.to_str().unwrap()])
+            .try_get_matches_from(["app-server skills list", "--project", missing.to_str().unwrap()])
             .unwrap();
         assert!(parse_project(&missing_matches).is_err());
 
         let empty_matches = list_parser()
-            .try_get_matches_from(["skills list", "--project", ""])
+            .try_get_matches_from(["app-server skills list", "--project", ""])
             .unwrap();
         assert!(parse_project(&empty_matches).is_err());
 
-        assert!(list_parser().try_get_matches_from(["skills list"]).is_err());
+        assert!(list_parser().try_get_matches_from(["app-server skills list"]).is_err());
     }
 
     #[test]
     fn builds_explicit_project_params_with_optional_force_reload() {
         let tmp = TempDir::new("params");
         let matches = list_parser()
-            .try_get_matches_from(["skills list", "--project", tmp.path().to_str().unwrap()])
+            .try_get_matches_from(["app-server skills list", "--project", tmp.path().to_str().unwrap()])
             .unwrap();
         let params = build_list_params(tmp.path(), &matches).unwrap();
         assert_eq!(
@@ -296,7 +296,7 @@ mod tests {
 
         let reload_matches = list_parser()
             .try_get_matches_from([
-                "skills list",
+                "app-server skills list",
                 "--project",
                 tmp.path().to_str().unwrap(),
                 "--force-reload",

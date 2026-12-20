@@ -378,7 +378,7 @@ trust_level = "trusted"
 
             # Missing --attach fails locally.
             no_attach = run_cli(
-                ["codex", "user-input", "pending", "--socket", str(sock_path), "--thread", thread_id],
+                ["codex", "app-server", "user-input", "pending", "--socket", str(sock_path), "--thread", thread_id],
                 env=env,
                 cwd=proj,
             )
@@ -386,7 +386,7 @@ trust_level = "trusted"
 
             # Idle thread fails pre-flight guard before attach.
             idle_err = run_cli(
-                ["codex", "user-input", "pending", "--socket", str(sock_path), "--thread", thread_id, "--attach"],
+                ["codex", "app-server", "user-input", "pending", "--socket", str(sock_path), "--thread", thread_id, "--attach"],
                 env=env,
                 cwd=proj,
             )
@@ -409,6 +409,7 @@ trust_level = "trusted"
                 [
                     "codex",
                     f"--trace={trace_file}",
+                    "app-server",
                     "user-input",
                     "pending",
                     "--socket",
@@ -439,6 +440,7 @@ trust_level = "trusted"
             wrong_sha = run_cli(
                 [
                     "codex",
+                    "app-server",
                     "user-input",
                     "reply",
                     "--socket",
@@ -464,6 +466,7 @@ trust_level = "trusted"
                 [
                     "codex",
                     f"--trace={trace_file}",
+                    "app-server",
                     "user-input",
                     "reply",
                     "--socket",
@@ -518,6 +521,7 @@ trust_level = "trusted"
         pend2 = run_cli(
             [
                 "codex",
+                "app-server",
                 "user-input",
                 "pending",
                 "--socket",
@@ -538,6 +542,7 @@ trust_level = "trusted"
         rep2 = run_cli(
             [
                 "codex",
+                "app-server",
                 "user-input",
                 "reply",
                 "--socket",

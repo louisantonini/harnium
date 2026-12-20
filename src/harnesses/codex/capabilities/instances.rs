@@ -111,7 +111,7 @@ pub const LIST: Operation = Operation::new(
         "isolated same-user Codex CLI and daemon process discovery with safe metadata and attachability checks",
     )],
 )
-.bind(Contract::read("instance list", arguments, RESPONSE_SHAPE));
+.bind(Contract::read("process instance list", arguments, RESPONSE_SHAPE));
 
 pub const OPERATIONS: &[Operation] = &[LIST];
 
@@ -692,7 +692,7 @@ mod tests {
             .contract
             .unwrap()
             .parser()
-            .try_get_matches_from(std::iter::once("instance list").chain(args.iter().copied()))?)
+            .try_get_matches_from(std::iter::once("process instance list").chain(args.iter().copied()))?)
     }
 
     #[test]

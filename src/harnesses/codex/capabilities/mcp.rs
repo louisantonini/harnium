@@ -83,7 +83,7 @@ pub const INVENTORY: &[Operation] = &[Operation::new(
     APP_SERVER_LIST,
 )
 .bind(Contract::read(
-    "mcp status",
+    "app-server mcp status",
     list_args,
     MCP_SERVER_STATUS_LIST_RESPONSE,
 ))];
@@ -634,7 +634,7 @@ mod tests {
         symlink(&real, &link).unwrap();
 
         let minimal = parser()
-            .try_get_matches_from(["mcp status", "--project", link.to_str().unwrap()])
+            .try_get_matches_from(["app-server mcp status", "--project", link.to_str().unwrap()])
             .unwrap();
         let q_min = ListQuery::from_matches(&minimal).unwrap();
         assert_eq!(q_min.project, real.canonicalize().unwrap());
@@ -642,7 +642,7 @@ mod tests {
 
         let full = parser()
             .try_get_matches_from([
-                "mcp status",
+                "app-server mcp status",
                 "--project",
                 real.to_str().unwrap(),
                 "--limit",
@@ -681,32 +681,32 @@ mod tests {
         let file_str = file.to_str().unwrap();
 
         // Missing required --project or invalid --detail rejected by clap.
-        assert!(parser().try_get_matches_from(["mcp status"]).is_err());
+        assert!(parser().try_get_matches_from(["app-server mcp status"]).is_err());
         assert!(
             parser()
-                .try_get_matches_from(["mcp status", "--project", proj_str, "--detail", "bogus"])
+                .try_get_matches_from(["app-server mcp status", "--project", proj_str, "--detail", "bogus"])
                 .is_err()
         );
 
         for bad in [
-            vec!["mcp status", "--project", ""],
-            vec!["mcp status", "--project", "/nonexistent/harnctl/mcp/dir"],
-            vec!["mcp status", "--project", file_str],
-            vec!["mcp status", "--project", proj_str, "--limit", "0"],
-            vec!["mcp status", "--project", proj_str, "--limit", "abc"],
-            vec!["mcp status", "--project", proj_str, "--cursor", ""],
+            vec!["app-server mcp status", "--project", ""],
+            vec!["app-server mcp status", "--project", "/nonexistent/harnctl/mcp/dir"],
+            vec!["app-server mcp status", "--project", file_str],
+            vec!["app-server mcp status", "--project", proj_str, "--limit", "0"],
+            vec!["app-server mcp status", "--project", proj_str, "--limit", "abc"],
+            vec!["app-server mcp status", "--project", proj_str, "--cursor", ""],
             vec![
-                "mcp status",
+                "app-server mcp status",
                 "--project",
                 proj_str,
                 "--cursor",
                 "bad\ncursor",
             ],
-            vec!["mcp status", "--project", proj_str, "--server", ""],
-            vec!["mcp status", "--project", proj_str, "--server", " padded "],
-            vec!["mcp status", "--project", proj_str, "--server", "bad\tname"],
-            vec!["mcp status", "--project", proj_str, "--connector", ""],
-            vec!["mcp status", "--project", proj_str, "--connector", " bad "],
+            vec!["app-server mcp status", "--project", proj_str, "--server", ""],
+            vec!["app-server mcp status", "--project", proj_str, "--server", " padded "],
+            vec!["app-server mcp status", "--project", proj_str, "--server", "bad\tname"],
+            vec!["app-server mcp status", "--project", proj_str, "--connector", ""],
+            vec!["app-server mcp status", "--project", proj_str, "--connector", " bad "],
         ] {
             let matches = parser().try_get_matches_from(&bad).unwrap();
             assert!(

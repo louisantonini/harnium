@@ -145,7 +145,7 @@ pub const TURN_EVENTS: Operation = Operation::new(
     )],
 )
 .bind(Contract {
-    path: "turn events",
+    path: "app-server turn events",
     args: arguments,
     effect: Effect::Observe,
     response: Response::Json(RESPONSE_SHAPE),
@@ -169,7 +169,7 @@ pub const TURN_EVENTS_STREAM: Operation = Operation::new(
     )],
 )
 .bind(Contract {
-    path: "turn events stream",
+    path: "app-server turn events stream",
     args: stream_arguments,
     effect: Effect::Observe,
     response: Response::Stream(EVENT_SHAPE),
@@ -1434,7 +1434,7 @@ mod tests {
         assert_eq!(TURN_EVENTS.name, "protocol.turn.events");
         assert!(TURN_EVENTS.implemented());
         let contract = TURN_EVENTS.contract.unwrap();
-        assert_eq!(contract.path, "turn events");
+        assert_eq!(contract.path, "app-server turn events");
         assert!(matches!(contract.effect, Effect::Observe));
         assert!(handles(SELECTOR));
         assert!(!handles("turn/status"));
@@ -1447,7 +1447,7 @@ mod tests {
         let ok = cmd
             .clone()
             .try_get_matches_from([
-                "turn events",
+                "app-server turn events",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",
@@ -1469,16 +1469,16 @@ mod tests {
         assert!(query.until_turn_end);
 
         for bad in [
-            vec!["turn events", "--socket", "/tmp/d.sock", "--thread", ""],
+            vec!["app-server turn events", "--socket", "/tmp/d.sock", "--thread", ""],
             vec![
-                "turn events",
+                "app-server turn events",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",
                 "thr 1",
             ],
             vec![
-                "turn events",
+                "app-server turn events",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",
@@ -1487,7 +1487,7 @@ mod tests {
                 "",
             ],
             vec![
-                "turn events",
+                "app-server turn events",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",
@@ -1496,7 +1496,7 @@ mod tests {
                 "0",
             ],
             vec![
-                "turn events",
+                "app-server turn events",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",
@@ -1505,7 +1505,7 @@ mod tests {
                 "501",
             ],
             vec![
-                "turn events",
+                "app-server turn events",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",
@@ -1514,7 +1514,7 @@ mod tests {
                 "5",
             ],
             vec![
-                "turn events",
+                "app-server turn events",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",
@@ -1602,7 +1602,7 @@ mod tests {
         assert_eq!(TURN_EVENTS_STREAM.name, "protocol.turn.events.stream");
         assert!(TURN_EVENTS_STREAM.implemented());
         let contract = TURN_EVENTS_STREAM.contract.unwrap();
-        assert_eq!(contract.path, "turn events stream");
+        assert_eq!(contract.path, "app-server turn events stream");
         assert!(matches!(contract.effect, Effect::Observe));
         assert!(matches!(contract.response, Response::Stream(_)));
         assert!(handles(STREAM_SELECTOR));
@@ -1611,7 +1611,7 @@ mod tests {
         assert!(
             cmd.clone()
                 .try_get_matches_from([
-                    "turn events stream",
+                    "app-server turn events stream",
                     "--socket",
                     "/tmp/d.sock",
                     "--thread",
@@ -1623,7 +1623,7 @@ mod tests {
         let ok = cmd
             .clone()
             .try_get_matches_from([
-                "turn events stream",
+                "app-server turn events stream",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",
@@ -1640,7 +1640,7 @@ mod tests {
         let ok_timed = cmd
             .clone()
             .try_get_matches_from([
-                "turn events stream",
+                "app-server turn events stream",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",
@@ -1658,7 +1658,7 @@ mod tests {
 
         for bad in [
             vec![
-                "turn events stream",
+                "app-server turn events stream",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",
@@ -1667,7 +1667,7 @@ mod tests {
                 "",
             ],
             vec![
-                "turn events stream",
+                "app-server turn events stream",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",
@@ -1676,7 +1676,7 @@ mod tests {
                 "turn 9",
             ],
             vec![
-                "turn events stream",
+                "app-server turn events stream",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",
@@ -1687,7 +1687,7 @@ mod tests {
                 "5",
             ],
             vec![
-                "turn events stream",
+                "app-server turn events stream",
                 "--socket",
                 "/tmp/d.sock",
                 "--thread",

@@ -387,9 +387,9 @@ trust_level = "trusted"
     )
 
     # 1. Help output exposes explicit flags.
-    help_res = run_cli(["codex", "subagents", "activity", "--help"], env=env, cwd=proj)
+    help_res = run_cli(["codex", "app-server", "subagents", "activity", "--help"], env=env, cwd=proj)
     assert help_res.returncode == 0, help_res.stderr
-    assert "Usage: subagents activity" in help_res.stdout
+    assert "Usage: app-server subagents activity" in help_res.stdout
     for opt in (
         "--socket <PATH>",
         "--thread <THREAD_ID>",
@@ -412,14 +412,14 @@ trust_level = "trusted"
     assert entry["verified"] is True, entry
     assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
-    assert entry["command"] == "subagents activity", entry
+    assert entry["command"] == "app-server subagents activity", entry
     assert entry["contract"]["effect"] == "observe", entry
-    assert caps["commands"]["subagents activity"] == "subagents.protocol.observe-activity"
+    assert caps["commands"]["app-server subagents activity"] == "subagents.protocol.observe-activity"
 
     # 3. Missing socket fails cleanly without auto-starting a daemon.
     missing_sock = sock_dir / "missing.sock"
     missing_res = run_cli(
-        ["codex", "subagents", "activity", "--socket", str(missing_sock), "--thread", "t1"],
+        ["codex", "app-server", "subagents", "activity", "--socket", str(missing_sock), "--thread", "t1"],
         env=env,
         cwd=proj,
     )
@@ -474,6 +474,7 @@ trust_level = "trusted"
                     binary,
                     "codex",
                     f"--trace={trace_file}",
+                    "app-server",
                     "subagents",
                     "activity",
                     "--socket",
@@ -536,6 +537,7 @@ trust_level = "trusted"
             idle_res = run_cli(
                 [
                     "codex",
+                    "app-server",
                     "subagents",
                     "activity",
                     "--socket",
@@ -560,6 +562,7 @@ trust_level = "trusted"
             unknown_res = run_cli(
                 [
                     "codex",
+                    "app-server",
                     "subagents",
                     "activity",
                     "--socket",

@@ -92,14 +92,14 @@ pub const INVENTORY: &[Operation] = &[
         "app-server client->server thread/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadList",
         APP_SERVER_LIST,
     )
-    .bind(Contract::read("session list", list_args, THREAD_LIST_RESPONSE)),
+    .bind(Contract::read("app-server session list", list_args, THREAD_LIST_RESPONSE)),
     Operation::new(
         "session.thread.read",
         "Read a persisted thread's metadata and optionally its turns by explicit project and exact thread ID",
         "app-server client->server thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead",
         APP_SERVER_READ,
     )
-    .bind(Contract::read("session read", read_args, THREAD_READ_RESPONSE)),
+    .bind(Contract::read("app-server session read", read_args, THREAD_READ_RESPONSE)),
 ];
 
 pub fn list(args: &ArgMatches) -> Result<Output> {
@@ -449,7 +449,7 @@ mod tests {
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["session list"])
+                .try_get_matches_from(["app-server session list"])
                 .is_err()
         );
 
@@ -458,7 +458,7 @@ mod tests {
 
         let minimal = parser
             .clone()
-            .try_get_matches_from(["session list", "--project", proj])
+            .try_get_matches_from(["app-server session list", "--project", proj])
             .unwrap();
         assert_eq!(
             build_list_params(dir.path(), &minimal).unwrap(),
@@ -468,7 +468,7 @@ mod tests {
         let full = parser
             .clone()
             .try_get_matches_from([
-                "session list",
+                "app-server session list",
                 "--project",
                 proj,
                 "--limit",
@@ -513,7 +513,7 @@ mod tests {
             vec!["--search", "   "],
             vec!["--search", "bad\0term"],
         ] {
-            let mut argv = vec!["session list", "--project", proj];
+            let mut argv = vec!["app-server session list", "--project", proj];
             argv.extend(bad);
             let matches = parser.clone().try_get_matches_from(argv).unwrap();
             assert!(build_list_params(dir.path(), &matches).is_err());
@@ -527,31 +527,31 @@ mod tests {
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["session read"])
+                .try_get_matches_from(["app-server session read"])
                 .is_err()
         );
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["session read", tid])
+                .try_get_matches_from(["app-server session read", tid])
                 .is_err()
         );
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["session read", "--project", "/tmp"])
+                .try_get_matches_from(["app-server session read", "--project", "/tmp"])
                 .is_err()
         );
         let matches = parser
             .clone()
-            .try_get_matches_from(["session read", "--project", "/tmp", tid, "--include-turns"])
+            .try_get_matches_from(["app-server session read", "--project", "/tmp", tid, "--include-turns"])
             .unwrap();
         assert_eq!(parse_thread_id(&matches).unwrap(), tid);
         assert!(matches.get_flag("include-turns"));
 
         let bad_id = parser
             .clone()
-            .try_get_matches_from(["session read", "--project", "/tmp", "not-a-uuid"])
+            .try_get_matches_from(["app-server session read", "--project", "/tmp", "not-a-uuid"])
             .unwrap();
         assert!(parse_thread_id(&bad_id).is_err());
     }
@@ -567,7 +567,7 @@ mod tests {
         for bad in ["", missing.to_str().unwrap(), file.to_str().unwrap()] {
             let matches = parser
                 .clone()
-                .try_get_matches_from(["session list", "--project", bad])
+                .try_get_matches_from(["app-server session list", "--project", bad])
                 .unwrap();
             assert!(parse_project(&matches).is_err());
         }

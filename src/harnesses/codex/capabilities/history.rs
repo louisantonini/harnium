@@ -140,7 +140,7 @@ pub const INVENTORY: &[Operation] = &[
         APP_SERVER_TURNS_LIST,
     )
     .bind(Contract::read(
-        "session turns",
+        "app-server session turns",
         turns_list_args,
         TURNS_LIST_RESPONSE,
     )),
@@ -151,7 +151,7 @@ pub const INVENTORY: &[Operation] = &[
         APP_SERVER_ITEMS_LIST,
     )
     .bind(Contract::read(
-        "session items",
+        "app-server session items",
         items_list_args,
         ITEMS_LIST_RESPONSE,
     )),
@@ -162,7 +162,7 @@ pub const INVENTORY: &[Operation] = &[
         APP_SERVER_ITEMS_READ,
     )
     .bind(Contract::read(
-        "session items read",
+        "app-server session items read",
         items_read_args,
         ITEMS_READ_RESPONSE,
     )),
@@ -320,7 +320,7 @@ fn read_items_with_command(
 ) -> Result<Value> {
     if !query.experimental_api {
         return Err(
-            "session items read uses experimental thread/items/read and requires --experimental"
+            "app-server session items read uses experimental thread/items/read and requires --experimental"
                 .into(),
         );
     }
@@ -538,7 +538,7 @@ fn build_items_read_query(args: &ArgMatches) -> Result<ItemsReadQuery> {
     let experimental_api = args.get_flag("experimental");
     if !experimental_api {
         return Err(
-            "session items read uses experimental thread/items/read and requires --experimental"
+            "app-server session items read uses experimental thread/items/read and requires --experimental"
                 .into(),
         );
     }
@@ -832,23 +832,23 @@ mod tests {
     #[test]
     fn turns_query_enforces_scope_pagination_and_experimental_gating() {
         let parser = parser_for("session.thread.turns.list");
-        assert!(parser.clone().try_get_matches_from(["session turns"]).is_err());
+        assert!(parser.clone().try_get_matches_from(["app-server session turns"]).is_err());
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["session turns", TID_A])
+                .try_get_matches_from(["app-server session turns", TID_A])
                 .is_err()
         );
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["session turns", "--project", "/tmp"])
+                .try_get_matches_from(["app-server session turns", "--project", "/tmp"])
                 .is_err()
         );
 
         let minimal = parser
             .clone()
-            .try_get_matches_from(["session turns", "--project", "/tmp", TID_A])
+            .try_get_matches_from(["app-server session turns", "--project", "/tmp", TID_A])
             .unwrap();
         let q = build_turns_query(&minimal).unwrap();
         assert!(!q.experimental_api);
@@ -857,7 +857,7 @@ mod tests {
         let full = parser
             .clone()
             .try_get_matches_from([
-                "session turns",
+                "app-server session turns",
                 "--project",
                 "/tmp",
                 TID_A,
@@ -891,7 +891,7 @@ mod tests {
         let un_gated = parser
             .clone()
             .try_get_matches_from([
-                "session turns",
+                "app-server session turns",
                 "--project",
                 "/tmp",
                 TID_A,
@@ -907,7 +907,7 @@ mod tests {
             vec!["--cursor", ""],
             vec!["--cursor", "bad\ncursor"],
         ] {
-            let mut argv = vec!["session turns", "--project", "/tmp", TID_A];
+            let mut argv = vec!["app-server session turns", "--project", "/tmp", TID_A];
             argv.extend(bad);
             let m = parser.clone().try_get_matches_from(argv).unwrap();
             assert!(build_turns_query(&m).is_err());
@@ -915,7 +915,7 @@ mod tests {
 
         let bad_tid = parser
             .clone()
-            .try_get_matches_from(["session turns", "--project", "/tmp", "NOT-A-UUID"])
+            .try_get_matches_from(["app-server session turns", "--project", "/tmp", "NOT-A-UUID"])
             .unwrap();
         assert!(build_turns_query(&bad_tid).is_err());
     }
@@ -926,7 +926,7 @@ mod tests {
 
         let minimal = parser
             .clone()
-            .try_get_matches_from(["session items", "--project", "/tmp", TID_A])
+            .try_get_matches_from(["app-server session items", "--project", "/tmp", TID_A])
             .unwrap();
         let q = build_items_list_query(&minimal).unwrap();
         assert!(!q.experimental_api);
@@ -937,7 +937,7 @@ mod tests {
         let anchored = parser
             .clone()
             .try_get_matches_from([
-                "session items",
+                "app-server session items",
                 "--project",
                 "/tmp",
                 TID_A,
@@ -995,7 +995,7 @@ mod tests {
             vec!["--cursor", "   "],
             vec!["--turn", "bad\nturn"],
         ] {
-            let mut argv = vec!["session items", "--project", "/tmp", TID_A];
+            let mut argv = vec!["app-server session items", "--project", "/tmp", TID_A];
             argv.extend(bad.iter().copied());
             let m = parser.clone().try_get_matches_from(argv).unwrap();
             assert!(
@@ -1011,7 +1011,7 @@ mod tests {
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["session items read", "--project", "/tmp", TID_A])
+                .try_get_matches_from(["app-server session items read", "--project", "/tmp", TID_A])
                 .is_err()
         );
 
@@ -1019,7 +1019,7 @@ mod tests {
         let without_exp = parser
             .clone()
             .try_get_matches_from([
-                "session items read",
+                "app-server session items read",
                 "--project",
                 "/tmp",
                 TID_A,
@@ -1036,7 +1036,7 @@ mod tests {
         let valid = parser
             .clone()
             .try_get_matches_from([
-                "session items read",
+                "app-server session items read",
                 "--project",
                 "/tmp",
                 TID_A,
@@ -1070,7 +1070,7 @@ mod tests {
 
         // Over 100 item IDs is rejected before spawn.
         let mut too_many = vec![
-            "session items read".to_string(),
+            "app-server session items read".to_string(),
             "--project".to_string(),
             "/tmp".to_string(),
             TID_A.to_string(),

@@ -354,6 +354,7 @@ fn subagents_activity_observes_lifecycle_and_drops_non_activity_items() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "subagents",
             "activity",
             "--socket",
@@ -505,6 +506,7 @@ fn subagents_activity_filters_by_agent_kind_turn_and_limit() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "subagents",
             "activity",
             "--socket",
@@ -580,6 +582,7 @@ fn subagents_activity_refuses_unloaded_thread_without_calling_resume() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "subagents",
             "activity",
             "--socket",
@@ -629,6 +632,7 @@ fn subagents_activity_aborts_passively_on_server_request() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "subagents",
             "activity",
             "--socket",
@@ -657,6 +661,7 @@ fn subagents_activity_rejects_invalid_args_before_connecting() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "subagents",
             "activity",
             "--socket",

@@ -144,9 +144,9 @@ with codex_fixture.CodexFixture() as fixture:
 
     # Help output for all three history commands emits no trace.
     for cmd_path, expected_flags in (
-        (["session", "turns"], ("--project <DIR>", "<THREAD_ID>", "--limit <COUNT>", "--cursor <CURSOR>", "--items-view <VIEW>", "--experimental")),
-        (["session", "items"], ("--project <DIR>", "<THREAD_ID>", "--turn <TURN_ID>", "--anchor-item <ITEM_ID>", "--experimental")),
-        (["session", "items", "read"], ("--project <DIR>", "<THREAD_ID>", "--turn <TURN_ID>", "--item <ITEM_ID>", "--experimental")),
+        (["app-server", "session", "turns"], ("--project <DIR>", "<THREAD_ID>", "--limit <COUNT>", "--cursor <CURSOR>", "--items-view <VIEW>", "--experimental")),
+        (["app-server", "session", "items"], ("--project <DIR>", "<THREAD_ID>", "--turn <TURN_ID>", "--anchor-item <ITEM_ID>", "--experimental")),
+        (["app-server", "session", "items", "read"], ("--project <DIR>", "<THREAD_ID>", "--turn <TURN_ID>", "--item <ITEM_ID>", "--experimental")),
     ):
         res = run_cli(["codex", "--trace", *cmd_path, "--help"], env=fixture.env, cwd=proj_a)
         assert res.returncode == 0, (cmd_path, res.stderr)
@@ -158,9 +158,9 @@ with codex_fixture.CodexFixture() as fixture:
     caps = run_cli(["codex", "capabilities"], env=fixture.env, cwd=proj_a)
     assert caps.returncode == 0, caps.stderr
     caps_res = json.loads(caps.stdout)["result"]
-    assert caps_res["commands"]["session turns"] == "session.thread.turns.list"
-    assert caps_res["commands"]["session items"] == "session.thread.items.list"
-    assert caps_res["commands"]["session items read"] == "session.thread.items.read"
+    assert caps_res["commands"]["app-server session turns"] == "session.thread.turns.list"
+    assert caps_res["commands"]["app-server session items"] == "session.thread.items.list"
+    assert caps_res["commands"]["app-server session items read"] == "session.thread.items.read"
     for op_name in (
         "session.thread.turns.list",
         "session.thread.items.list",
@@ -178,6 +178,7 @@ with codex_fixture.CodexFixture() as fixture:
         [
             "codex",
             f"--trace={trace_file}",
+            "app-server",
             "session",
             "turns",
             "--project",
@@ -214,6 +215,7 @@ with codex_fixture.CodexFixture() as fixture:
     turns_p2 = run_cli(
         [
             "codex",
+            "app-server",
             "session",
             "turns",
             "--project",
@@ -237,6 +239,7 @@ with codex_fixture.CodexFixture() as fixture:
     turns_asc = run_cli(
         [
             "codex",
+            "app-server",
             "session",
             "turns",
             "--project",
@@ -264,6 +267,7 @@ with codex_fixture.CodexFixture() as fixture:
         [
             "codex",
             f"--trace={trace_file}",
+            "app-server",
             "session",
             "items",
             "--project",
@@ -297,6 +301,7 @@ with codex_fixture.CodexFixture() as fixture:
     items_p2 = run_cli(
         [
             "codex",
+            "app-server",
             "session",
             "items",
             "--project",
@@ -322,6 +327,7 @@ with codex_fixture.CodexFixture() as fixture:
     t1_items_res = run_cli(
         [
             "codex",
+            "app-server",
             "session",
             "items",
             "--project",
@@ -344,6 +350,7 @@ with codex_fixture.CodexFixture() as fixture:
     anchored = run_cli(
         [
             "codex",
+            "app-server",
             "session",
             "items",
             "--project",
@@ -368,6 +375,7 @@ with codex_fixture.CodexFixture() as fixture:
     exp_items = run_cli(
         [
             "codex",
+            "app-server",
             "session",
             "items",
             "--project",
@@ -390,6 +398,7 @@ with codex_fixture.CodexFixture() as fixture:
         [
             "codex",
             f"--trace={trace_file}",
+            "app-server",
             "session",
             "items",
             "read",
@@ -429,10 +438,10 @@ with codex_fixture.CodexFixture() as fixture:
 
     # Negative: cross-project recovery MUST fail without leaking target project path or content.
     for cross_cmd in (
-        ["session", "turns", "--project", str(proj_a), tid_b],
-        ["session", "items", "--project", str(proj_a), tid_b],
+        ["app-server", "session", "turns", "--project", str(proj_a), tid_b],
+        ["app-server", "session", "items", "--project", str(proj_a), tid_b],
         [
-            "session",
+            "app-server","session",
             "items",
             "read",
             "--project",
@@ -456,24 +465,24 @@ with codex_fixture.CodexFixture() as fixture:
     missing_tid = "019a0000-0000-7000-8000-000000000000"
     for bad in (
         # Experimental gating
-        ["session", "turns", "--project", str(proj_a), tid_a, "--defer-images"],
-        ["session", "items", "--project", str(proj_a), tid_a, "--defer-images"],
-        ["session", "items", "--project", str(proj_a), tid_a, "--turn", turn_a1, "--defer-command-output"],
-        ["session", "items", "--project", str(proj_a), tid_a, "--turn", turn_a1, "--defer-mcp-output"],
-        ["session", "items", "--project", str(proj_a), tid_a, "--defer-command-output", "--experimental"],
-        ["session", "items", "read", "--project", str(proj_a), tid_a, "--turn", turn_a1, "--item", first_item_id],
+        ["app-server", "session", "turns", "--project", str(proj_a), tid_a, "--defer-images"],
+        ["app-server", "session", "items", "--project", str(proj_a), tid_a, "--defer-images"],
+        ["app-server", "session", "items", "--project", str(proj_a), tid_a, "--turn", turn_a1, "--defer-command-output"],
+        ["app-server", "session", "items", "--project", str(proj_a), tid_a, "--turn", turn_a1, "--defer-mcp-output"],
+        ["app-server", "session", "items", "--project", str(proj_a), tid_a, "--defer-command-output", "--experimental"],
+        ["app-server", "session", "items", "read", "--project", str(proj_a), tid_a, "--turn", turn_a1, "--item", first_item_id],
         # Anchor / cursor constraints
-        ["session", "items", "--project", str(proj_a), tid_a, "--anchor-item", first_item_id],
-        ["session", "items", "--project", str(proj_a), tid_a, "--turn", turn_a1, "--cursor", "c1", "--anchor-item", first_item_id],
+        ["app-server", "session", "items", "--project", str(proj_a), tid_a, "--anchor-item", first_item_id],
+        ["app-server", "session", "items", "--project", str(proj_a), tid_a, "--turn", turn_a1, "--cursor", "c1", "--anchor-item", first_item_id],
         # Invalid scope & pagination inputs
-        ["session", "turns", "--project", str(proj_a), tid_a[:8]],
-        ["session", "turns", "--project", str(proj_a), tid_a.upper()],
-        ["session", "turns", "--project", str(fixture.root / "missing-dir"), tid_a],
-        ["session", "turns", "--project", str(regular_file), tid_a],
-        ["session", "turns", "--project", str(proj_a), tid_a, "--limit", "0"],
-        ["session", "turns", "--project", str(proj_a), tid_a, "--cursor", ""],
-        ["session", "turns", "--project", str(proj_a), missing_tid],
-        ["session", "items", "--project", str(proj_a), missing_tid],
+        ["app-server", "session", "turns", "--project", str(proj_a), tid_a[:8]],
+        ["app-server", "session", "turns", "--project", str(proj_a), tid_a.upper()],
+        ["app-server", "session", "turns", "--project", str(fixture.root / "missing-dir"), tid_a],
+        ["app-server", "session", "turns", "--project", str(regular_file), tid_a],
+        ["app-server", "session", "turns", "--project", str(proj_a), tid_a, "--limit", "0"],
+        ["app-server", "session", "turns", "--project", str(proj_a), tid_a, "--cursor", ""],
+        ["app-server", "session", "turns", "--project", str(proj_a), missing_tid],
+        ["app-server", "session", "items", "--project", str(proj_a), missing_tid],
     ):
         res = run_cli(["codex", *bad], env=fixture.env, cwd=proj_a)
         assert res.returncode != 0 and not res.stdout, (bad, res.returncode, res.stdout, res.stderr)
@@ -508,9 +517,9 @@ sys.exit(99)
     tid = "019a1234-5678-7abc-8def-0123456789ab"
 
     for gated_cmd in (
-        ["session", "turns", "--project", str(proj), tid],
-        ["session", "items", "--project", str(proj), tid],
-        ["session", "items", "read", "--project", str(proj), tid, "--turn", "t1", "--item", "i1", "--experimental"],
+        ["app-server", "session", "turns", "--project", str(proj), tid],
+        ["app-server", "session", "items", "--project", str(proj), tid],
+        ["app-server", "session", "items", "read", "--project", str(proj), tid, "--turn", "t1", "--item", "i1", "--experimental"],
     ):
         res = run_cli(["codex", *gated_cmd], env=env, cwd=proj)
         assert res.returncode != 0 and not res.stdout, (gated_cmd, res.stdout, res.stderr)

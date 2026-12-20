@@ -62,7 +62,7 @@ pub const INVENTORY: &[Operation] = &[Operation::new(
     "client->server model/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ModelList",
     APP_SERVER_LIST,
 )
-.bind(Contract::read("model list", list_args, MODEL_LIST_RESPONSE))];
+.bind(Contract::read("app-server model list", list_args, MODEL_LIST_RESPONSE))];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ListQuery {
@@ -328,7 +328,7 @@ mod tests {
         let contract = INVENTORY[0].contract.expect("model list contract");
         contract
             .parser()
-            .try_get_matches_from(std::iter::once("model list").chain(argv.iter().copied()))
+            .try_get_matches_from(std::iter::once("app-server model list").chain(argv.iter().copied()))
             .expect("valid CLI args")
     }
 

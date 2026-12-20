@@ -594,17 +594,17 @@ mod tests {
         let parent = "019a1234-5678-7abc-8def-012345678900";
         assert!(
             cmd.clone()
-                .try_get_matches_from(["subagents list"])
+                .try_get_matches_from(["app-server subagents list"])
                 .is_err()
         );
         assert!(
             cmd.clone()
-                .try_get_matches_from(["subagents list", parent])
+                .try_get_matches_from(["app-server subagents list", parent])
                 .is_err()
         );
         assert!(
             cmd.clone()
-                .try_get_matches_from(["subagents list", "--project", "/tmp"])
+                .try_get_matches_from(["app-server subagents list", "--project", "/tmp"])
                 .is_err()
         );
 
@@ -613,7 +613,7 @@ mod tests {
 
         let direct = cmd
             .clone()
-            .try_get_matches_from(["subagents list", "--project", proj, parent])
+            .try_get_matches_from(["app-server subagents list", "--project", proj, parent])
             .unwrap();
         let plan = build_list_plan(dir.path(), parent, &direct).unwrap();
         assert!(!plan.descendants);
@@ -628,7 +628,7 @@ mod tests {
         let desc = cmd
             .clone()
             .try_get_matches_from([
-                "subagents list",
+                "app-server subagents list",
                 "--project",
                 proj,
                 parent,
@@ -671,7 +671,7 @@ mod tests {
         assert!(
             cmd.clone()
                 .try_get_matches_from([
-                    "subagents list",
+                    "app-server subagents list",
                     "--project",
                     proj,
                     parent,
@@ -689,7 +689,7 @@ mod tests {
         ] {
             let m = cmd
                 .clone()
-                .try_get_matches_from(["subagents list", "--project", proj, bad_parent])
+                .try_get_matches_from(["app-server subagents list", "--project", proj, bad_parent])
                 .unwrap();
             assert!(parse_parent_thread_id(&m).is_err());
         }
@@ -701,7 +701,7 @@ mod tests {
             vec!["--search", "   "],
             vec!["--search", "bad\0term"],
         ] {
-            let mut argv = vec!["subagents list", "--project", proj, parent];
+            let mut argv = vec!["app-server subagents list", "--project", proj, parent];
             argv.extend(bad_opt);
             let m = cmd.clone().try_get_matches_from(argv).unwrap();
             assert!(build_list_plan(dir.path(), parent, &m).is_err());

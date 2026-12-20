@@ -78,7 +78,7 @@ pub const LAUNCH: Operation = Operation::new(
     ],
 )
 .bind(Contract {
-    path: "launch",
+    path: "cli launch",
     args: arguments,
     effect: Effect::Launch,
     response: Response::Native("Codex streams and exit status"),
@@ -98,7 +98,7 @@ pub const CONTROLS: &[Operation] = &[
                 ),
         ],
     )
-    .parameter("launch", "model"),
+    .parameter("cli launch", "model"),
     Operation::new(
         "launch.control.effort",
         "Select initial reasoning effort via `-c model_reasoning_effort=<LEVEL>`",
@@ -112,7 +112,7 @@ pub const CONTROLS: &[Operation] = &[
                 ),
         ],
     )
-    .parameter("launch", "effort"),
+    .parameter("cli launch", "effort"),
     Operation::new(
         "launch.control.resume",
         "Resume a saved interactive session by explicit UUID via `codex resume <SESSION_ID>`",
@@ -126,7 +126,7 @@ pub const CONTROLS: &[Operation] = &[
                 ),
         ],
     )
-    .parameter("launch", "resume"),
+    .parameter("cli launch", "resume"),
     Operation::new(
         "launch.control.fork",
         "Fork a saved interactive session by explicit UUID via `codex fork <SESSION_ID>`",
@@ -140,7 +140,7 @@ pub const CONTROLS: &[Operation] = &[
                 ),
         ],
     )
-    .parameter("launch", "fork"),
+    .parameter("cli launch", "fork"),
     Operation::new(
         "launch.control.sandbox",
         "Select the shell command sandbox policy (`read-only`, `workspace-write`, `danger-full-access`) via `-s`/`--sandbox` (incompatible with `--cloud`, `--approve-for-me`, and bypass)",
@@ -154,7 +154,7 @@ pub const CONTROLS: &[Operation] = &[
                 ),
         ],
     )
-    .parameter("launch", "sandbox"),
+    .parameter("cli launch", "sandbox"),
     Operation::new(
         "launch.control.approval_policy",
         "Configure when human approval is required (`on-request`, `never`) via `-a`/`--ask-for-approval` (interactive TUI only; conflicts with `--cloud`, `--approve-for-me`, and bypass)",
@@ -168,7 +168,7 @@ pub const CONTROLS: &[Operation] = &[
                 ),
         ],
     )
-    .parameter("launch", "approval-policy"),
+    .parameter("cli launch", "approval-policy"),
 ];
 
 fn parse(args: &[String]) -> Result<clap::ArgMatches> {
@@ -176,7 +176,7 @@ fn parse(args: &[String]) -> Result<clap::ArgMatches> {
         .contract
         .unwrap()
         .parser()
-        .try_get_matches_from(std::iter::once("launch").chain(args.iter().map(String::as_str)))?)
+        .try_get_matches_from(std::iter::once("cli launch").chain(args.iter().map(String::as_str)))?)
 }
 
 pub fn annotate(receipt: &mut Value, args: &[String]) -> Result<()> {

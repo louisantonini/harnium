@@ -87,7 +87,7 @@ pub const THREAD_TOKEN_USAGE_UPDATED: Operation = Operation::new(
     )],
 )
 .bind(Contract {
-    path: "session token-usage",
+    path: "app-server session token-usage",
     args: arguments,
     effect: Effect::Observe,
     response: Response::Json(RESPONSE_SHAPE),
@@ -348,7 +348,7 @@ mod tests {
         );
         assert!(THREAD_TOKEN_USAGE_UPDATED.implemented());
         let contract = THREAD_TOKEN_USAGE_UPDATED.contract.unwrap();
-        assert_eq!(contract.path, "session token-usage");
+        assert_eq!(contract.path, "app-server session token-usage");
         assert!(matches!(contract.effect, Effect::Observe));
         assert!(handles(SELECTOR));
         assert!(!handles("turn/events"));

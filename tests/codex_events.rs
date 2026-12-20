@@ -256,6 +256,7 @@ fn turn_events_observes_loaded_thread_filters_other_threads_and_unsubscribes() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "events",
             "--socket",
@@ -353,6 +354,7 @@ fn turn_events_refuses_not_loaded_thread_without_calling_resume() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "events",
             "--socket",
@@ -402,6 +404,7 @@ fn turn_events_enforces_turn_filter_and_limit_bound() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "events",
             "--socket",
@@ -461,6 +464,7 @@ fn turn_events_enforces_timeout_ms_bound_and_unsubscribes() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "events",
             "--socket",
@@ -527,6 +531,7 @@ fn turn_events_aborts_passively_without_replying_to_server_request_during_observ
         dir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "events",
             "--socket",
@@ -583,6 +588,7 @@ fn turn_events_never_replies_to_server_request_during_preflight_read() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "events",
             "--socket",
@@ -645,6 +651,7 @@ fn turn_events_never_replies_to_server_request_during_resume() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "events",
             "--socket",
@@ -703,6 +710,7 @@ fn turn_events_never_replies_to_server_request_during_unsubscribe() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "events",
             "--socket",
@@ -738,12 +746,12 @@ fn turn_events_rejects_invalid_args_before_touching_socket() {
     let sock_str = missing_sock.to_str().unwrap();
 
     for args in [
-        vec!["codex", "turn", "events", "--socket", sock_str, "--thread", ""],
+        vec!["codex", "app-server", "turn", "events", "--socket", sock_str, "--thread", ""],
         vec![
-            "codex", "turn", "events", "--socket", sock_str, "--thread", "thr-1", "--limit", "0",
+            "codex", "app-server", "turn", "events", "--socket", sock_str, "--thread", "thr-1", "--limit", "0",
         ],
         vec![
-            "codex", "turn", "events", "--socket", sock_str, "--thread", "thr-1", "--timeout-ms", "5",
+            "codex", "app-server", "turn", "events", "--socket", sock_str, "--thread", "thr-1", "--timeout-ms", "5",
         ],
     ] {
         let out = run_harnctl(dir.path(), &args);

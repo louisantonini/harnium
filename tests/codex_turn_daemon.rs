@@ -144,6 +144,7 @@ fn turn_steer_sends_exact_wire_payload_and_returns_dispatched_outcome() {
         &[
             "codex",
             "--trace",
+            "app-server",
             "turn",
             "steer",
             "--socket",
@@ -199,6 +200,7 @@ fn turn_steer_rejects_mismatched_turn_id_and_rpc_errors() {
         &[
             "codex",
             "--trace",
+            "app-server",
             "turn",
             "steer",
             "--socket",
@@ -238,6 +240,7 @@ fn turn_steer_rejects_mismatched_turn_id_and_rpc_errors() {
         dir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "steer",
             "--socket",
@@ -292,6 +295,7 @@ fn turn_interrupt_validates_empty_object_and_extracts_buffered_terminal_status()
         &[
             "codex",
             "--trace",
+            "app-server",
             "turn",
             "interrupt",
             "--socket",
@@ -371,6 +375,7 @@ fn turn_interrupt_validates_empty_object_and_extracts_buffered_terminal_status()
         &[
             "codex",
             "--trace",
+            "app-server",
             "turn",
             "interrupt",
             "--socket",
@@ -399,6 +404,7 @@ fn turn_interrupt_validates_empty_object_and_extracts_buffered_terminal_status()
         dir.path(),
         &[
             "codex",
+            "app-server",
             "turn",
             "interrupt",
             "--socket",
@@ -443,6 +449,7 @@ fn turn_interrupt_reports_unknown_when_interruption_is_not_confirmed_for_exact_t
         &[
             "codex",
             "--trace",
+            "app-server",
             "turn",
             "interrupt",
             "--socket",
@@ -492,6 +499,7 @@ fn turn_interrupt_reports_unknown_when_interruption_is_not_confirmed_for_exact_t
         &[
             "codex",
             "--trace",
+            "app-server",
             "turn",
             "interrupt",
             "--socket",
@@ -536,6 +544,7 @@ fn turn_interrupt_reports_unknown_when_interruption_is_not_confirmed_for_exact_t
         &[
             "codex",
             "--trace",
+            "app-server",
             "turn",
             "interrupt",
             "--socket",
@@ -579,6 +588,7 @@ fn turn_interrupt_reports_unknown_when_interruption_is_not_confirmed_for_exact_t
         &[
             "codex",
             "--trace",
+            "app-server",
             "turn",
             "interrupt",
             "--socket",
@@ -609,11 +619,11 @@ fn invalid_turn_arguments_fail_before_connecting_to_daemon() {
     let sock_str = sock.to_str().unwrap();
 
     for bad in [
-        vec!["codex", "turn", "steer", "--socket", sock_str, "--thread", "", "--turn", "t1", "hi"],
-        vec!["codex", "turn", "steer", "--socket", sock_str, "--thread", "th1", "--turn", "", "hi"],
-        vec!["codex", "turn", "steer", "--socket", sock_str, "--thread", "th1", "--turn", "t1", "   "],
-        vec!["codex", "turn", "interrupt", "--socket", sock_str, "--thread", "", "--turn", "t1"],
-        vec!["codex", "turn", "interrupt", "--socket", sock_str, "--thread", "th1", "--turn", ""],
+        vec!["codex", "app-server", "turn", "steer", "--socket", sock_str, "--thread", "", "--turn", "t1", "hi"],
+        vec!["codex", "app-server", "turn", "steer", "--socket", sock_str, "--thread", "th1", "--turn", "", "hi"],
+        vec!["codex", "app-server", "turn", "steer", "--socket", sock_str, "--thread", "th1", "--turn", "t1", "   "],
+        vec!["codex", "app-server", "turn", "interrupt", "--socket", sock_str, "--thread", "", "--turn", "t1"],
+        vec!["codex", "app-server", "turn", "interrupt", "--socket", sock_str, "--thread", "th1", "--turn", ""],
     ] {
         let out = run_harnctl(dir.path(), &bad);
         assert!(!out.status.success(), "{bad:?}");
