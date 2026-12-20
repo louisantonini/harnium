@@ -111,19 +111,7 @@ pub fn run() -> Result<()> {
     if rest.is_empty() || rest[0] == "--help" {
         return harness_help(adapter, &[]);
     }
-    if let [prefix @ .., flag] = rest
-        && flag == "--help"
-        && !(adapter.operations)()
-            .filter_map(|op| op.contract)
-            .any(|spec| {
-                spec.path
-                    .split_whitespace()
-                    .eq(prefix.iter().map(String::as_str))
-            })
-    {
-        return harness_help(adapter, prefix);
-    }
-    let (op, spec) = (adapter.operations)()
+    let Some((op, spec)) = (adapter.operations)()
         .filter_map(|op| Some((op, op.contract?)))
         .filter(|(_, spec)| {
             rest.iter()
@@ -132,7 +120,14 @@ pub fn run() -> Result<()> {
                 .eq(spec.path.split_whitespace())
         })
         .max_by_key(|(_, spec)| spec.path.len())
-        .ok_or_else(|| format!("unknown command, see harnctl {} --help", adapter.name))?;
+    else {
+        if let [prefix @ .., flag] = rest
+            && flag == "--help"
+        {
+            return harness_help(adapter, prefix);
+        }
+        return Err(format!("unknown command, see harnctl {} --help", adapter.name).into());
+    };
     let params = &rest[spec.path.split_whitespace().count()..];
     let mut parser = spec.parser().about(
         op.usage
