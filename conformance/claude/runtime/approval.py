@@ -357,12 +357,17 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         os.write(master, b"\x1b")
         wait_idle()
 
-        # 2. Write permission prompt: reject wrong ID & persistent decision, then deny explicitly
+        # 2. Write permission prompt: inspect exposes all options + permissionResult, reject wrong ID & persistent decision, then deny explicitly
         submit("probe-write-deny")
         pending = wait_pending("toolu_write_deny")
         assert pending["tool"] == "Write", pending
         assert pending["input"] == {"file_path": str(denied_file), "content": "deny-body"}, pending
         assert pending["decisions"] == ["allow", "deny"], pending
+        assert [o["single_shot_decision"] for o in pending["options"] if o["single_shot_decision"]] == ["allow", "deny"], pending
+        assert any(o["option_type"] == "accept-session" and o["label_omitted"] is True for o in pending["options"]), pending
+        assert pending["permission_result"]["behavior"] == "ask", pending
+        assert pending["payload_extra"]["operationType"] == "write", pending
+        assert pending["selector"]["decline_value"] == "no", pending
         assert pending["ready"] is True
         assert not denied_file.exists()
 
@@ -424,21 +429,28 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         wait_idle()
         assert not allowed_file_2.exists()
 
-        # 4. Bash permission prompt lacks explicit single-shot option metadata -> fails closed without running command
+        # 4. Bash permission prompt lacks explicit single-shot option metadata -> inspect still exposes full options & permissionResult, while resolve fails closed without running command
         before_bash = len(requests)
         submit("probe-bash-allow")
-        deadline = time.monotonic() + 10
-        rejected_bash = None
-        while time.monotonic() < deadline:
-            drain(0.05)
-            if len(requests) > before_bash:
-                r = invoke("runtime", "inspect", "approval", *target)
-                if r.returncode != 0 and "no supported single-shot permission options" in r.stderr:
-                    rejected_bash = r
-                    break
-        assert rejected_bash is not None, "Bash prompt without explicit option metadata should fail closed"
+        bash_pending = wait_pending("toolu_bash_allow")
+        assert bash_pending["tool"] == "Bash", bash_pending
+        assert bash_pending["decisions"] == [], bash_pending
+        assert [o["value"] for o in bash_pending["options"]] == [
+            "yes",
+            "yes-apply-suggestions",
+            "yes-enable-auto-mode",
+            "no",
+        ], bash_pending["options"]
+        assert bash_pending["options"][1]["label"] is None and bash_pending["options"][1]["label_omitted"] is True
+        assert bash_pending["permission_result"]["behavior"] == "ask", bash_pending
+        assert isinstance(bash_pending["permission_result"].get("suggestions"), list), bash_pending
+        assert bash_pending["payload_extra"]["command"] == f"touch {bash_file}", bash_pending
         assert (
             invoke("runtime", "approval", "resolve", *target, "--id", "toolu_bash_allow", "--decision", "allow").returncode
+            != 0
+        )
+        assert (
+            invoke("runtime", "approval", "resolve", *target, "--id", "toolu_bash_allow", "--decision", "deny").returncode
             != 0
         )
         os.write(master, b"\x1b")

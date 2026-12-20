@@ -18,6 +18,23 @@ fn target() -> Vec<Arg> {
     ]
 }
 
+const OPTION_SHAPE: Shape = Shape::Object(&[
+    ("value", Shape::Nullable(&Shape::String)),
+    ("label", Shape::Nullable(&Shape::String)),
+    ("label_omitted", Shape::Boolean),
+    ("description", Shape::Nullable(&Shape::String)),
+    ("disabled", Shape::Boolean),
+    ("option_type", Shape::Nullable(&Shape::String)),
+    ("option", Shape::Nullable(&Shape::Any)),
+    ("single_shot_decision", Shape::Nullable(&Shape::String)),
+]);
+
+const SELECTOR_SHAPE: Shape = Shape::Object(&[
+    ("disabled", Shape::Boolean),
+    ("in_text_input", Shape::Boolean),
+    ("decline_value", Shape::Nullable(&Shape::String)),
+]);
+
 const PENDING_SHAPE: Shape = Shape::Object(&[
     ("id", Shape::String),
     ("tool", Shape::String),
@@ -27,8 +44,15 @@ const PENDING_SHAPE: Shape = Shape::Object(&[
     ("description", Shape::Nullable(&Shape::String)),
     ("message", Shape::Nullable(&Shape::String)),
     ("decisions", Shape::Array(&Shape::String)),
+    ("options", Shape::Array(&OPTION_SHAPE)),
+    ("selector", SELECTOR_SHAPE),
+    ("permission_result", Shape::Nullable(&Shape::Object(&[]))),
+    ("payload_extra", Shape::Object(&[])),
+    ("omitted_fields", Shape::Array(&Shape::String)),
     ("ready", Shape::Boolean),
 ]);
+
+const INSPECT_SHAPE: Shape = Shape::Object(&[("pending", Shape::Nullable(&PENDING_SHAPE))]);
 
 pub const INSPECT: Binding = Binding::new(
     "approval",
@@ -39,7 +63,7 @@ pub const INSPECT: Binding = Binding::new(
 .bind(Contract::read(
     "runtime inspect approval",
     target,
-    Shape::Object(&[("pending", Shape::Nullable(&PENDING_SHAPE))]),
+    INSPECT_SHAPE,
 ));
 
 pub const RESOLVE: Binding = Binding::new(
@@ -85,6 +109,14 @@ fn checked(value: Value) -> Result<Value> {
     Ok(value)
 }
 
+fn checked_inspect(value: Value) -> Result<Value> {
+    let value = checked(value)?;
+    if !INSPECT_SHAPE.accepts(&value) {
+        return Err("unexpected live approval payload".into());
+    }
+    Ok(value)
+}
+
 fn invoke(conn: &mut Inspector, script: &str, input: Value) -> Result<Value> {
     let renderer = conn.renderer()?;
     let result = conn.call(
@@ -106,7 +138,9 @@ pub fn execute(
     options: &ArgMatches,
 ) -> Result<Output> {
     if op.name == INSPECT.name {
-        return invoke(conn, script, json!({"kind": "inspect"})).map(Output::Json);
+        return invoke(conn, script, json!({"kind": "inspect"}))
+            .and_then(checked_inspect)
+            .map(Output::Json);
     }
     if op.name != RESOLVE.name {
         return Err("unsupported approval operation".into());
@@ -182,7 +216,16 @@ mod tests {
                 ])
                 .is_ok()
         );
-        for rejected in ["allow-session", "always", "auto", "yes", "no", ""] {
+        for rejected in [
+            "allow-session",
+            "always",
+            "auto",
+            "yes",
+            "no",
+            "",
+            "yes-apply-suggestions",
+            "yes-enable-auto-mode",
+        ] {
             assert!(
                 parser
                     .clone()
@@ -214,9 +257,72 @@ mod tests {
     }
 
     #[test]
-    fn checked_rejects_errors_and_non_objects() {
-        assert!(checked(json!({"error": "stale"})).is_err());
-        assert!(checked(Value::Null).is_err());
-        assert!(checked(json!({"pending": null})).is_ok());
+    fn checked_inspect_validates_empty_and_rich_pending_payloads() {
+        assert!(checked_inspect(json!({"error": "stale"})).is_err());
+        assert!(checked_inspect(Value::Null).is_err());
+        assert!(checked_inspect(json!({"pending": null})).is_ok());
+
+        let bash_pending = json!({
+            "pending": {
+                "id": "toolu_bash_1",
+                "tool": "Bash",
+                "input": {"command": "touch /tmp/nope"},
+                "title": null,
+                "subtitle": null,
+                "description": "Run shell command",
+                "message": "Needs approval",
+                "decisions": [],
+                "options": [
+                    {
+                        "value": "yes",
+                        "label": "Yes",
+                        "label_omitted": false,
+                        "description": null,
+                        "disabled": false,
+                        "option_type": null,
+                        "option": null,
+                        "single_shot_decision": null
+                    },
+                    {
+                        "value": "yes-apply-suggestions",
+                        "label": null,
+                        "label_omitted": true,
+                        "description": null,
+                        "disabled": false,
+                        "option_type": null,
+                        "option": null,
+                        "single_shot_decision": null
+                    },
+                    {
+                        "value": "no",
+                        "label": "No",
+                        "label_omitted": false,
+                        "description": null,
+                        "disabled": false,
+                        "option_type": null,
+                        "option": null,
+                        "single_shot_decision": null
+                    }
+                ],
+                "selector": {
+                    "disabled": false,
+                    "in_text_input": false,
+                    "decline_value": "no"
+                },
+                "permission_result": {
+                    "behavior": "ask",
+                    "message": "Needs approval",
+                    "blockedPath": "/tmp/nope",
+                    "suggestions": [{"type": "setMode", "mode": "acceptEdits", "destination": "session"}]
+                },
+                "payload_extra": {
+                    "command": "touch /tmp/nope",
+                    "showAlwaysAllow": true
+                },
+                "omitted_fields": ["options[1].label"],
+                "ready": true
+            }
+        });
+        assert!(checked_inspect(bash_pending).is_ok());
     }
 }

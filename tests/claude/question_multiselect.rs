@@ -652,6 +652,84 @@ function makeSubmitRenderer({ requestId, prompt = "Which features?", answers, se
     });
     assert.deepStrictEqual(res, { error: "partial AskUserQuestion prepare mutation failed, inspect before retrying" });
 }
+
+// 8. Inspect succeeds during submitView, preserves all questions[] and answers, and handles disabled/__other__/__chat__/preview while actions still refuse them
+{
+    const subRenderer = makeSubmitRenderer({
+        requestId: "toolu_sub",
+        answers: { "Which features?": "Metrics, Logging" },
+        selectedValue: ["Metrics", "Logging"],
+        onFinalResponse: () => {},
+    });
+    const inspSub = questionControl.call(subRenderer, { kind: "inspect" });
+    assert.strictEqual(inspSub.pending, true);
+    assert.strictEqual(inspSub.question.phase, "submit");
+    assert.strictEqual(inspSub.question.prompt, null);
+    assert.strictEqual(inspSub.question.all_questions_answered, true);
+    assert.deepStrictEqual(inspSub.question.answers, { "Which features?": "Metrics, Logging" });
+    assert.strictEqual(inspSub.question.questions.length, 1);
+
+    const turn = makeTurnNode();
+    const host = {
+        memoizedProps: {
+            payload: { toolName: "AskUserQuestion", requestId: "toolu_rich" },
+            asked: ["Q1", "Q2"],
+            answer: () => {},
+            wouldTakeAnswer: () => true,
+            state: { isInTextInput: false, questionStates: { Q1: { selectedValue: "A" } } },
+        },
+    };
+    const q1 = {
+        key: "Q1",
+        displayHeader: "H1",
+        multiSelect: false,
+        options: [
+            { value: "A", displayLabel: "Alpha", displayDescription: "desc", preview: "code()" },
+            { value: "B", displayLabel: "Beta", displayDescription: "", disabled: true },
+            { value: "__other__", displayLabel: "Other", displayDescription: "Type custom" },
+            { value: "__chat__", displayLabel: "Chat", displayDescription: "Ask in chat" },
+        ],
+    };
+    const q2 = {
+        key: "Q2",
+        displayHeader: "H2",
+        multiSelect: true,
+        options: [{ value: "X", displayLabel: "X", displayDescription: "" }],
+    };
+    const view = {
+        memoizedProps: {
+            question: q1,
+            questions: [q1, q2],
+            currentQuestionIndex: 0,
+            onAnswer: () => {},
+            wouldTakeAnswer: () => true,
+            answers: { Q1: "Alpha" },
+            questionStates: { Q1: { selectedValue: "A" } },
+            hideSubmitTab: false,
+            hideOtherRow: false,
+        },
+    };
+    const richRenderer = linkTree([turn, host, view]);
+    const inspRich = questionControl.call(richRenderer, { kind: "inspect" });
+    assert.strictEqual(inspRich.pending, true);
+    assert.strictEqual(inspRich.question.phase, "question");
+    assert.strictEqual(inspRich.question.questions.length, 2);
+    assert.deepStrictEqual(inspRich.question.answers, { Q1: "Alpha" });
+    assert.strictEqual(inspRich.question.choices.length, 4);
+    assert.strictEqual(inspRich.question.choices[0].preview, "code()");
+    assert.strictEqual(inspRich.question.choices[1].disabled, true);
+    assert.strictEqual(inspRich.question.choices[1].selectable, false);
+    assert.strictEqual(inspRich.question.choices[2].kind, "other");
+    assert.strictEqual(inspRich.question.choices[3].kind, "chat");
+
+    const ansErr = questionControl.call(richRenderer, {
+        kind: "answer",
+        request_id: "toolu_rich",
+        expected: "Q1",
+        choice: "A",
+    });
+    assert.strictEqual(typeof ansErr.error, "string");
+}
 "#;
     let js_path = dir.join("question.js");
     fs::write(&js_path, script).unwrap();

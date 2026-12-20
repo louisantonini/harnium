@@ -465,24 +465,69 @@ def run_test(home: Path, port: int) -> None:
         q = wait_pending("toolu_q_single")
         assert q == {
             "request_id": "toolu_q_single",
+            "phase": "question",
             "prompt": "Which storage backend should we use?",
             "header": "Storage",
             "multi_select": False,
             "question_index": 0,
             "question_count": 1,
             "ready": True,
+            "in_text_input": False,
+            "selector_disabled": False,
+            "all_questions_answered": False,
             "choices": [
                 {
                     "value": "SQLite",
                     "label": "SQLite",
                     "description": "Embedded single-file store",
+                    "disabled": False,
+                    "kind": "declared",
+                    "selectable": True,
+                    "preview": None,
                 },
                 {
                     "value": "Postgres",
                     "label": "Postgres",
                     "description": "Client-server relational DB",
+                    "disabled": False,
+                    "kind": "declared",
+                    "selectable": True,
+                    "preview": None,
                 },
             ],
+            "questions": [
+                {
+                    "prompt": "Which storage backend should we use?",
+                    "header": "Storage",
+                    "multi_select": False,
+                    "choices": [
+                        {
+                            "value": "SQLite",
+                            "label": "SQLite",
+                            "description": "Embedded single-file store",
+                            "disabled": False,
+                            "kind": "declared",
+                            "selectable": True,
+                            "preview": None,
+                        },
+                        {
+                            "value": "Postgres",
+                            "label": "Postgres",
+                            "description": "Client-server relational DB",
+                            "disabled": False,
+                            "kind": "declared",
+                            "selectable": True,
+                            "preview": None,
+                        },
+                    ],
+                }
+            ],
+            "answers": {},
+            "question_states": {},
+            "asked": q["asked"],
+            "hide_submit_tab": q["hide_submit_tab"],
+            "hide_other_row": q["hide_other_row"],
+            "pasted_contents_count": 0,
         }, q
 
         # Fail-closed checks while pending (including missing and stale --request-id)
@@ -599,10 +644,15 @@ def run_test(home: Path, port: int) -> None:
         os.write(master, b"\x1b")
         wait_idle()
 
-        # 4. Multi-question AskUserQuestion: inspectable, but answering fails closed
+        # 4. Multi-question AskUserQuestion: inspectable with full questions[] list, but answering fails closed
         submit_prompt("trigger-two-questions")
         q_two = wait_pending("toolu_q_two")
         assert q_two["question_count"] == 2 and q_two["question_index"] == 0
+        assert [item["prompt"] for item in q_two["questions"]] == [
+            "Which environment?",
+            "Which region?",
+        ], q_two
+        assert [c["value"] for c in q_two["questions"][1]["choices"]] == ["US", "EU"], q_two
         assert (
             invoke(
                 "runtime",

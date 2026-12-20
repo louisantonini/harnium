@@ -444,15 +444,17 @@ def verify_fresh_and_repeat(crt: Path, proxy: FakeAnthropicTlsProxy, trace_file:
                         "outcome": "observed",
                     }, body["meta"]
                     if mode == "noplan":
-                        assert body["result"] == {
-                            "subscription_type": None,
-                            "rate_limits_available": False,
-                            "rate_limits": None,
-                        }, body["result"]
+                        assert body["result"]["subscription_type"] is None, body["result"]
+                        assert body["result"]["rate_limits_available"] is False, body["result"]
+                        assert body["result"]["rate_limits"] is None, body["result"]
+                        assert body["result"]["behaviors"] is None, body["result"]
+                        assert body["result"]["behaviors_skipped"] is True, body["result"]
+                        assert isinstance(body["result"]["session"], dict), body["result"]
                     else:
                         assert body["result"]["subscription_type"] == "max", body["result"]
                         assert body["result"]["rate_limits_available"] is True, body["result"]
-                        assert body["result"]["rate_limits"]["five_hour"]["utilization_percent"] == 43, body["result"]
+                        assert body["result"]["rate_limits"]["five_hour"]["utilization"] == 42.5, body["result"]
+                        assert body["result"]["behaviors_skipped"] is True, body["result"]
 
                     # Repeat run (using cwd instead of --project on repeat for coverage).
                     r2 = run_bounded(
@@ -472,7 +474,17 @@ def verify_fresh_and_repeat(crt: Path, proxy: FakeAnthropicTlsProxy, trace_file:
                         timeout=20,
                     )
                     assert r2.returncode == 0, (mode, "repeat", r2.stderr)
-                    assert json.loads(r2.stdout)["result"] == body["result"]
+                    rep = json.loads(r2.stdout)["result"]
+                    for k in (
+                        "subscription_type",
+                        "rate_limits_available",
+                        "rate_limits",
+                        "behaviors",
+                        "behaviors_skipped",
+                        "extra",
+                    ):
+                        assert rep[k] == body["result"][k], (k, rep[k], body["result"][k])
+                    assert rep["session"]["model_usage"] == body["result"]["session"]["model_usage"]
                 else:
                     r2 = subprocess.run(
                         native_cmd,

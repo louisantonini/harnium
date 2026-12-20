@@ -150,18 +150,24 @@ fn inspect_account_usage_observes_valid_payload_over_mock_inspector() {
     let server = spawn_mock_inspector(&sock, "2.1.332", 4242, |_| {
         json!({
             "allowance_status": "observed",
+            "details_observed": true,
             "status": "allowed_warning",
+            "status_known": true,
             "rate_limit_type": "five_hour",
-            "utilization_percent": 82,
+            "rate_limit_type_known": true,
+            "utilization": 0.825,
             "resets_at": 1900000000,
             "is_using_overage": false,
             "fallback_available": false,
             "overage_status": "allowed",
+            "overage_status_known": true,
             "overage_resets_at": 1901000000,
             "overage_disabled_reason": null,
             "overage_scope": null,
             "daily_cap_paused": false,
             "grace_active": false,
+            "extra": {"hint": "ok"},
+            "omitted_fields": [],
             "turn_active": false,
         })
     });
@@ -181,10 +187,13 @@ fn inspect_account_usage_observes_valid_payload_over_mock_inspector() {
     assert_eq!(body["meta"]["implementation"], "inspector");
     assert_eq!(body["meta"]["outcome"], "observed");
     assert_eq!(body["result"]["allowance_status"], "observed");
+    assert_eq!(body["result"]["details_observed"], true);
     assert_eq!(body["result"]["status"], "allowed_warning");
+    assert_eq!(body["result"]["status_known"], true);
     assert_eq!(body["result"]["rate_limit_type"], "five_hour");
-    assert_eq!(body["result"]["utilization_percent"], 82);
+    assert_eq!(body["result"]["utilization"], 0.825);
     assert_eq!(body["result"]["overage_status"], "allowed");
+    assert_eq!(body["result"]["extra"]["hint"], "ok");
 
     let decls = server.join().unwrap();
     assert_eq!(decls.len(), 1);
@@ -235,23 +244,29 @@ fn inspect_account_usage_fails_closed_on_errors_and_bad_revision() {
     );
     let _ = server.join();
 
-    // Inconsistent unavailable payload rejected by Rust validator
+    // Inconsistent default payload rejected by Rust validator
     let bad_sock = dir.join("bad.sock");
     let server2 = spawn_mock_inspector(&bad_sock, "2.1.332", 4244, |_| {
         json!({
-            "allowance_status": "unavailable",
-            "status": "allowed",
+            "allowance_status": "default",
+            "details_observed": false,
+            "status": "rejected",
+            "status_known": true,
             "rate_limit_type": null,
-            "utilization_percent": null,
+            "rate_limit_type_known": null,
+            "utilization": null,
             "resets_at": null,
             "is_using_overage": false,
             "fallback_available": false,
             "overage_status": null,
+            "overage_status_known": null,
             "overage_resets_at": null,
             "overage_disabled_reason": null,
             "overage_scope": null,
             "daily_cap_paused": false,
             "grace_active": false,
+            "extra": {},
+            "omitted_fields": [],
             "turn_active": false,
         })
     });
@@ -284,5 +299,164 @@ fn inspect_account_usage_fails_closed_on_errors_and_bad_revision() {
     assert!(!out.status.success());
     let _ = server3.join();
 
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn js_inspectors_preserve_usage_precision_zeroes_and_approval_options() {
+    let dir = temp_dir("harnctl-cl-js-fidelity");
+    let usage_js = include_str!("../../src/harnesses/claude/bindings/conversation/account_usage.js");
+    let approval_js = include_str!("../../src/harnesses/claude/bindings/approval/approval.js");
+    let harness = r#"
+const assert = require("assert");
+const fs = require("fs");
+const readUsage = new Function(`return (${fs.readFileSync(process.argv[1], "utf8")}).call(this);`);
+const runApproval = new Function("input", `return (${fs.readFileSync(process.argv[2], "utf8")}).call(this, input);`);
+
+function makeUsageRenderer(limitsState) {
+    const turnNode = {
+        memoizedProps: {
+            session: {},
+            messageQueue: {},
+            store: { getState: () => ({}) },
+            turn: { getSnapshot: () => ({ isQueryActive: false, isLoading: false }) },
+            promptMounted: true,
+        },
+        memoizedState: {
+            queue: { dispatch: () => {} },
+            memoizedState: limitsState,
+            next: null,
+        },
+        child: null,
+        sibling: null,
+    };
+    return { container: { current: turnNode } };
+}
+
+// 1. Default allowed state keeps status="allowed" and details_observed=false
+{
+    const out = readUsage.call(makeUsageRenderer({
+        status: "allowed",
+        isUsingOverage: false,
+        unifiedRateLimitFallbackAvailable: false,
+    }));
+    assert.strictEqual(out.allowance_status, "default");
+    assert.strictEqual(out.details_observed, false);
+    assert.strictEqual(out.status, "allowed");
+    assert.strictEqual(out.status_known, true);
+}
+
+// 2. Zero utilization & reset=0 & unknown status/rateLimitType & extra keys preserved
+{
+    const out = readUsage.call(makeUsageRenderer({
+        status: "allowed",
+        rateLimitType: "custom_window",
+        utilization: 0,
+        resetsAt: 0,
+        isUsingOverage: false,
+        unifiedRateLimitFallbackAvailable: false,
+        overageStatus: "future_overage",
+        serverFlag: "kept",
+    }));
+    assert.strictEqual(out.allowance_status, "observed");
+    assert.strictEqual(out.details_observed, true);
+    assert.strictEqual(out.utilization, 0);
+    assert.strictEqual(out.resets_at, 0);
+    assert.strictEqual(out.rate_limit_type, "custom_window");
+    assert.strictEqual(out.rate_limit_type_known, false);
+    assert.strictEqual(out.overage_status_known, false);
+    assert.deepStrictEqual(out.extra, { serverFlag: "kept" });
+}
+
+// 3. Fractional utilization preserved without rounding
+{
+    const out = readUsage.call(makeUsageRenderer({
+        status: "allowed_warning",
+        rateLimitType: "five_hour",
+        utilization: 0.425,
+        resetsAt: 1900000000,
+        isUsingOverage: false,
+        unifiedRateLimitFallbackAvailable: false,
+    }));
+    assert.strictEqual(out.utilization, 0.425);
+}
+
+// 4. Approval inspect preserves non-single-shot options and permissionResult without allowing resolve
+{
+    let onChangeCalled = 0;
+    const selectNode = {
+        memoizedProps: {
+            declineValue: "no",
+            onChange: () => { onChangeCalled++; return true; },
+            options: [
+                { value: "yes", label: "Yes" },
+                { value: "yes-apply-suggestions", label: { $$typeof: Symbol("react") } },
+                { value: "no", label: "No" },
+            ],
+        },
+        child: null,
+        sibling: null,
+    };
+    const dialogNode = {
+        memoizedProps: {
+            turn: { getSnapshot: () => ({ isQueryActive: true, isLoading: false }) },
+            promptMounted: true,
+            answer: () => {},
+            wouldTakeAnswer: () => true,
+            payload: {
+                requestId: "tu_bash",
+                toolName: "Bash",
+                input: { command: "touch /tmp/x" },
+                description: "Run shell command",
+                permissionResult: {
+                    behavior: "ask",
+                    message: "Needs approval",
+                    blockedPath: "/tmp/x",
+                    decisionReason: "outside workspace",
+                    suggestions: [{ type: "setMode", mode: "acceptEdits", destination: "session" }],
+                },
+                command: "touch /tmp/x",
+            },
+        },
+        child: selectNode,
+        sibling: null,
+    };
+    const renderer = { container: { current: dialogNode } };
+    const insp = runApproval.call(renderer, { kind: "inspect" });
+    assert.deepStrictEqual(insp.pending.decisions, []);
+    assert.strictEqual(insp.pending.options.length, 3);
+    assert.strictEqual(insp.pending.options[1].label, null);
+    assert.strictEqual(insp.pending.options[1].label_omitted, true);
+    assert.strictEqual(insp.pending.permission_result.blockedPath, "/tmp/x");
+    assert.strictEqual(insp.pending.permission_result.decisionReason, "outside workspace");
+    assert.strictEqual(insp.pending.payload_extra.command, "touch /tmp/x");
+
+    const res = runApproval.call(renderer, { kind: "resolve", id: "tu_bash", decision: "allow" });
+    assert.strictEqual(res.error, "no supported single-shot permission options");
+    assert.strictEqual(onChangeCalled, 0);
+}
+"#;
+    let u_path = dir.join("usage.js");
+    let a_path = dir.join("approval.js");
+    fs::write(&u_path, usage_js).unwrap();
+    fs::write(&a_path, approval_js).unwrap();
+    let out = Command::new("node")
+        .arg("-e")
+        .arg(harness)
+        .arg(&u_path)
+        .arg(&a_path)
+        .current_dir(&dir)
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("HOME", &dir)
+        .env("TMPDIR", &dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "node failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
     let _ = fs::remove_dir_all(&dir);
 }

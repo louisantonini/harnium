@@ -9,6 +9,19 @@ function readPermissionMode() {
         "dontAsk",
         "bypassPermissions",
     ]);
+    const KNOWN_CONTEXT_KEYS = new Set([
+        "mode",
+        "prePlanMode",
+        "isBypassPermissionsModeAvailable",
+        "isAutoModeAvailable",
+        "canAutoClassifierRun",
+        "isRemoteMode",
+        "alwaysAllowRules",
+        "alwaysDenyRules",
+        "alwaysAskRules",
+        "additionalWorkingDirectories",
+        "mcpPermissionModeOverrides",
+    ]);
 
     function isPlainObject(value) {
         return value !== null && typeof value === "object" && !Array.isArray(value) &&
@@ -29,22 +42,109 @@ function readPermissionMode() {
         return {ok: false, value: null};
     }
 
-    function countRuleTable(table) {
-        if (table === null || table === undefined) return {ok: true, count: 0};
-        if (!isPlainObject(table)) return {ok: false, count: 0};
-        let total = 0;
-        for (const entries of Object.values(table)) {
-            if (!Array.isArray(entries)) return {ok: false, count: 0};
-            total += entries.length;
+    function cloneSafeJson(value, depth = 0) {
+        if (depth > 8) return {ok: false};
+        if (value === null || typeof value === "boolean" || typeof value === "string") {
+            return {ok: true, value};
         }
-        return {ok: true, count: total};
+        if (typeof value === "number") {
+            return Number.isFinite(value) ? {ok: true, value} : {ok: false};
+        }
+        if (Array.isArray(value)) {
+            const arr = [];
+            for (const item of value) {
+                const cloned = cloneSafeJson(item, depth + 1);
+                if (!cloned.ok) return {ok: false};
+                arr.push(cloned.value);
+            }
+            return {ok: true, value: arr};
+        }
+        if (value instanceof Set) {
+            const arr = [];
+            for (const item of value.values()) {
+                const cloned = cloneSafeJson(item, depth + 1);
+                if (!cloned.ok) return {ok: false};
+                arr.push(cloned.value);
+            }
+            return {ok: true, value: arr};
+        }
+        if (value instanceof Map) {
+            const obj = {};
+            for (const [k, v] of value.entries()) {
+                if (typeof k !== "string" || v === undefined) return {ok: false};
+                const cloned = cloneSafeJson(v, depth + 1);
+                if (!cloned.ok) return {ok: false};
+                obj[k] = cloned.value;
+            }
+            return {ok: true, value: obj};
+        }
+        if (value && typeof value === "object") {
+            if (value.$$typeof) return {ok: false};
+            const obj = {};
+            for (const [k, v] of Object.entries(value)) {
+                if (v === undefined) continue;
+                const cloned = cloneSafeJson(v, depth + 1);
+                if (!cloned.ok) return {ok: false};
+                obj[k] = cloned.value;
+            }
+            return {ok: true, value: obj};
+        }
+        return {ok: false};
     }
 
-    function countMapOrObject(value) {
-        if (value === null || value === undefined) return {ok: true, count: 0};
-        if (value instanceof Map) return {ok: true, count: value.size};
-        if (isPlainObject(value)) return {ok: true, count: Object.keys(value).length};
-        return {ok: false, count: 0};
+    function readRuleTable(table) {
+        if (table === null || table === undefined) return {ok: true, count: 0, rules: {}};
+        if (!isPlainObject(table)) return {ok: false, count: 0, rules: {}};
+        let total = 0;
+        const rules = {};
+        for (const [source, entries] of Object.entries(table)) {
+            if (!Array.isArray(entries)) return {ok: false, count: 0, rules: {}};
+            const clonedEntries = [];
+            for (const entry of entries) {
+                const cloned = cloneSafeJson(entry);
+                if (!cloned.ok) return {ok: false, count: 0, rules: {}};
+                clonedEntries.push(cloned.value);
+            }
+            rules[source] = clonedEntries;
+            total += entries.length;
+        }
+        return {ok: true, count: total, rules};
+    }
+
+    function readMapOrObject(value, fieldLabel, omittedFields) {
+        if (value === null || value === undefined) return {ok: true, count: 0, entries: {}};
+        if (value instanceof Map) {
+            const entries = {};
+            let count = 0;
+            for (const [k, v] of value.entries()) {
+                if (typeof k !== "string") return {ok: false, count: 0, entries: {}};
+                count++;
+                const cloned = cloneSafeJson(v === undefined ? null : v);
+                if (cloned.ok) {
+                    entries[k] = cloned.value;
+                } else {
+                    entries[k] = null;
+                    omittedFields.push(`${fieldLabel}.${k}`);
+                }
+            }
+            return {ok: true, count, entries};
+        }
+        if (isPlainObject(value)) {
+            const entries = {};
+            let count = 0;
+            for (const [k, v] of Object.entries(value)) {
+                count++;
+                const cloned = cloneSafeJson(v === undefined ? null : v);
+                if (cloned.ok) {
+                    entries[k] = cloned.value;
+                } else {
+                    entries[k] = null;
+                    omittedFields.push(`${fieldLabel}.${k}`);
+                }
+            }
+            return {ok: true, count, entries};
+        }
+        return {ok: false, count: 0, entries: {}};
     }
 
     function findUi() {
@@ -142,21 +242,53 @@ function readPermissionMode() {
         return {error: "invalid permission capability flag"};
     }
 
-    const allowRules = countRuleTable(ctx.alwaysAllowRules);
-    const denyRules = countRuleTable(ctx.alwaysDenyRules);
-    const askRules = countRuleTable(ctx.alwaysAskRules);
+    const omittedFields = [];
+
+    const allowRules = readRuleTable(ctx.alwaysAllowRules);
+    const denyRules = readRuleTable(ctx.alwaysDenyRules);
+    const askRules = readRuleTable(ctx.alwaysAskRules);
     if (!allowRules.ok || !denyRules.ok || !askRules.ok) {
         return {error: "invalid permission rule table"};
     }
 
-    const additionalDirs = countMapOrObject(ctx.additionalWorkingDirectories);
+    const additionalDirs = readMapOrObject(
+        ctx.additionalWorkingDirectories,
+        "additionalWorkingDirectories",
+        omittedFields,
+    );
     if (!additionalDirs.ok) {
         return {error: "invalid additional working directories state"};
     }
 
-    const mcpOverrides = countMapOrObject(ctx.mcpPermissionModeOverrides);
+    const mcpOverrides = readMapOrObject(
+        ctx.mcpPermissionModeOverrides,
+        "mcpPermissionModeOverrides",
+        omittedFields,
+    );
     if (!mcpOverrides.ok) {
         return {error: "invalid mcp permission overrides state"};
+    }
+
+    let sandboxRequest = null;
+    if (state.pendingSandboxRequest !== null && state.pendingSandboxRequest !== undefined) {
+        const clonedSandbox = cloneSafeJson(state.pendingSandboxRequest);
+        if (clonedSandbox.ok) {
+            sandboxRequest = clonedSandbox.value;
+        } else {
+            sandboxRequest = {};
+            omittedFields.push("pendingSandboxRequest");
+        }
+    }
+
+    const extraContext = {};
+    for (const [k, v] of Object.entries(ctx)) {
+        if (KNOWN_CONTEXT_KEYS.has(k) || v === undefined) continue;
+        const cloned = cloneSafeJson(v);
+        if (cloned.ok) {
+            extraContext[k] = cloned.value;
+        } else {
+            omittedFields.push(`toolPermissionContext.${k}`);
+        }
     }
 
     let overlayActive = false;
@@ -190,8 +322,18 @@ function readPermissionMode() {
             additional_working_directories: additionalDirs.count,
             mcp_overrides: mcpOverrides.count,
         },
+        rules: {
+            allow: allowRules.rules,
+            deny: denyRules.rules,
+            ask: askRules.rules,
+        },
+        additional_working_directories: additionalDirs.entries,
+        mcp_overrides: mcpOverrides.entries,
         pending_approval_prompt: ui.approvalPayloads.length === 1,
         pending_sandbox_request: state.pendingSandboxRequest !== null && state.pendingSandboxRequest !== undefined,
+        sandbox_request: sandboxRequest,
+        extra_context: extraContext,
+        omitted_fields: omittedFields,
         turn_active: turnSnap.isQueryActive || turnSnap.isLoading,
         overlay_active: overlayActive,
     };

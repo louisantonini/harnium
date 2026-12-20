@@ -76,20 +76,31 @@ class QuotaMessages(BaseHTTPRequestHandler):
             self.wfile.flush()
             return
 
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream")
-        self.send_header("anthropic-ratelimit-unified-status", "allowed_warning")
-        self.send_header("anthropic-ratelimit-unified-reset", "1900000000")
-        self.send_header("anthropic-ratelimit-unified-representative-claim", "five_hour")
-        self.send_header("anthropic-ratelimit-unified-5h-status", "allowed_warning")
-        self.send_header("anthropic-ratelimit-unified-5h-utilization", "0.82")
-        self.send_header("anthropic-ratelimit-unified-5h-reset", "1900000000")
-        self.send_header("anthropic-ratelimit-unified-7d-status", "allowed")
-        self.send_header("anthropic-ratelimit-unified-7d-utilization", "0.35")
-        self.send_header("anthropic-ratelimit-unified-7d-reset", "1900500000")
-        self.send_header("anthropic-ratelimit-unified-overage-status", "allowed")
-        self.send_header("anthropic-ratelimit-unified-overage-reset", "1901000000")
-        self.end_headers()
+        if response_mode["kind"] == "zero":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("anthropic-ratelimit-unified-status", "allowed")
+            self.send_header("anthropic-ratelimit-unified-reset", "1900000000")
+            self.send_header("anthropic-ratelimit-unified-representative-claim", "five_hour")
+            self.send_header("anthropic-ratelimit-unified-5h-status", "allowed")
+            self.send_header("anthropic-ratelimit-unified-5h-utilization", "0")
+            self.send_header("anthropic-ratelimit-unified-5h-reset", "1900000000")
+            self.end_headers()
+        else:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("anthropic-ratelimit-unified-status", "allowed_warning")
+            self.send_header("anthropic-ratelimit-unified-reset", "1900000000")
+            self.send_header("anthropic-ratelimit-unified-representative-claim", "five_hour")
+            self.send_header("anthropic-ratelimit-unified-5h-status", "allowed_warning")
+            self.send_header("anthropic-ratelimit-unified-5h-utilization", "0.425")
+            self.send_header("anthropic-ratelimit-unified-5h-reset", "1900000000")
+            self.send_header("anthropic-ratelimit-unified-7d-status", "allowed")
+            self.send_header("anthropic-ratelimit-unified-7d-utilization", "0.35")
+            self.send_header("anthropic-ratelimit-unified-7d-reset", "1900500000")
+            self.send_header("anthropic-ratelimit-unified-overage-status", "allowed")
+            self.send_header("anthropic-ratelimit-unified-overage-reset", "1901000000")
+            self.end_headers()
 
         def event(kind, **fields):
             data = json.dumps(dict(type=kind, **fields))
@@ -264,7 +275,7 @@ def run_gateway_quota_lifecycle(port: int) -> None:
                 != 0
             )
 
-            # 1. Initial state before any turn: unavailable, no fabricated allowance.
+            # 1. Initial state before any turn: default state preserves native status="allowed" without conflating details.
             before_reqs = len(requests)
             r0 = invoke("runtime", "inspect", "account.usage", "--socket", str(sock))
             assert r0.returncode == 0, (r0.returncode, r0.stderr)
@@ -276,23 +287,29 @@ def run_gateway_quota_lifecycle(port: int) -> None:
                 outcome="observed",
             )
             u0 = payload0["result"]
-            assert u0["allowance_status"] == "unavailable", u0
-            assert u0["status"] is None, u0
+            assert u0["allowance_status"] == "default", u0
+            assert u0["details_observed"] is False, u0
+            assert u0["status"] == "allowed", u0
+            assert u0["status_known"] is True, u0
             assert u0["rate_limit_type"] is None, u0
-            assert u0["utilization_percent"] is None, u0
+            assert u0["rate_limit_type_known"] is None, u0
+            assert u0["utilization"] is None, u0
             assert u0["resets_at"] is None, u0
             assert u0["is_using_overage"] is False, u0
             assert u0["fallback_available"] is False, u0
             assert u0["overage_status"] is None, u0
+            assert u0["overage_status_known"] is None, u0
             assert u0["overage_resets_at"] is None, u0
             assert u0["overage_disabled_reason"] is None, u0
             assert u0["overage_scope"] is None, u0
             assert u0["daily_cap_paused"] is False, u0
             assert u0["grace_active"] is False, u0
+            assert u0["extra"] == {}, u0
+            assert u0["omitted_fields"] == [], u0
             assert u0["turn_active"] is False, u0
             assert len(requests) == before_reqs, "read-only inspect must not trigger API requests"
 
-            # 2. After turn 1 with unified rate-limit headers: observed allowance status.
+            # 2. After turn 1 with unified rate-limit headers: observed allowance status with unrounded float utilization.
             sent1 = invoke("runtime", "send", "--socket", str(sock), "--text", "quota probe turn 1")
             assert sent1.returncode == 0, (sent1.returncode, sent1.stderr)
             wait_idle(1)
@@ -302,27 +319,49 @@ def run_gateway_quota_lifecycle(port: int) -> None:
             assert r1.returncode == 0, (r1.returncode, r1.stderr)
             u1 = json.loads(r1.stdout)["result"]
             assert u1["allowance_status"] == "observed", u1
+            assert u1["details_observed"] is True, u1
             assert u1["status"] == "allowed_warning", u1
+            assert u1["status_known"] is True, u1
             assert u1["rate_limit_type"] in ("five_hour", "seven_day"), u1
-            assert isinstance(u1["utilization_percent"], int) and u1["utilization_percent"] > 0, u1
+            assert u1["rate_limit_type_known"] is True, u1
+            expected_util = 0.425 if u1["rate_limit_type"] == "five_hour" else 0.35
+            assert u1["utilization"] == expected_util, u1
             assert isinstance(u1["resets_at"], int) and u1["resets_at"] >= 1900000000, u1
             assert u1["overage_status"] == "allowed", u1
+            assert u1["overage_status_known"] is True, u1
             assert u1["overage_resets_at"] == 1901000000, u1
             assert u1["is_using_overage"] is False, u1
             assert u1["turn_active"] is False, u1
             assert len(requests) == before_reqs, "read-only inspect must not trigger API requests"
 
-            # 3. After turn 2 with 429 rejected headers: rejected allowance + overage disabled reason.
+            # 2b. Zero utilization with status="allowed" stays observed (not default/unavailable).
+            response_mode["kind"] = "zero"
+            sent1b = invoke("runtime", "send", "--socket", str(sock), "--text", "quota probe turn zero")
+            assert sent1b.returncode == 0, (sent1b.returncode, sent1b.stderr)
+            wait_idle(2)
+
+            r1b = invoke("runtime", "inspect", "account.usage", "--socket", str(sock))
+            assert r1b.returncode == 0, (r1b.returncode, r1b.stderr)
+            u1b = json.loads(r1b.stdout)["result"]
+            assert u1b["allowance_status"] == "observed", u1b
+            assert u1b["details_observed"] is True, u1b
+            assert u1b["status"] == "allowed", u1b
+            assert u1b["rate_limit_type"] == "five_hour", u1b
+            assert u1b["utilization"] in (None, 0), u1b
+            assert u1b["resets_at"] == 1900000000, u1b
+
+            # 3. After turn 3 with 429 rejected headers: rejected allowance + overage disabled reason.
             response_mode["kind"] = "rejected"
             sent2 = invoke("runtime", "send", "--socket", str(sock), "--text", "quota probe turn 2")
             assert sent2.returncode == 0, (sent2.returncode, sent2.stderr)
-            wait_idle(2)
+            wait_idle(3)
 
             before_reqs = len(requests)
             r2 = invoke("runtime", "inspect", "account.usage", "--socket", str(sock))
             assert r2.returncode == 0, (r2.returncode, r2.stderr)
             u2 = json.loads(r2.stdout)["result"]
             assert u2["allowance_status"] == "observed", u2
+            assert u2["details_observed"] is True, u2
             assert u2["status"] == "rejected", u2
             assert u2["rate_limit_type"] == "five_hour", u2
             assert u2["resets_at"] == 1900000000, u2
@@ -355,8 +394,10 @@ def run_non_gateway_unavailable_check(port: int) -> None:
             r = invoke("runtime", "inspect", "account.usage", "--socket", str(sock))
             assert r.returncode == 0, (r.returncode, r.stderr)
             u = json.loads(r.stdout)["result"]
-            assert u["allowance_status"] == "unavailable", u
-            assert u["status"] is None, u
+            assert u["allowance_status"] == "default", u
+            assert u["details_observed"] is False, u
+            assert u["status"] == "allowed", u
+            assert u["status_known"] is True, u
         finally:
             close()
 

@@ -28,6 +28,12 @@ const RULE_COUNTS_SHAPE: Shape = Shape::Object(&[
     ("mcp_overrides", Shape::Integer),
 ]);
 
+const RULES_SHAPE: Shape = Shape::Object(&[
+    ("allow", Shape::Object(&[])),
+    ("deny", Shape::Object(&[])),
+    ("ask", Shape::Object(&[])),
+]);
+
 pub const SHAPE: Shape = Shape::Object(&[
     ("mode", Shape::String),
     ("mode_known", Shape::Boolean),
@@ -42,8 +48,14 @@ pub const SHAPE: Shape = Shape::Object(&[
     ),
     ("remote_mode", Shape::Nullable(&Shape::Boolean)),
     ("rule_counts", RULE_COUNTS_SHAPE),
+    ("rules", RULES_SHAPE),
+    ("additional_working_directories", Shape::Object(&[])),
+    ("mcp_overrides", Shape::Object(&[])),
     ("pending_approval_prompt", Shape::Boolean),
     ("pending_sandbox_request", Shape::Boolean),
+    ("sandbox_request", Shape::Nullable(&Shape::Any)),
+    ("extra_context", Shape::Object(&[])),
+    ("omitted_fields", Shape::Array(&Shape::String)),
     ("turn_active", Shape::Boolean),
     ("overlay_active", Shape::Boolean),
 ]);
@@ -73,6 +85,22 @@ fn is_non_empty_trimmed(s: &str) -> bool {
 
 pub fn is_known_mode(mode: &str) -> bool {
     KNOWN_MODES.contains(&mode)
+}
+
+fn sum_rule_table(table: &Value, field: &str) -> Result<u64> {
+    let obj = table
+        .as_object()
+        .ok_or_else(|| format!("invalid rules.{field}"))?;
+    let mut total = 0u64;
+    for entries in obj.values() {
+        let arr = entries
+            .as_array()
+            .ok_or_else(|| format!("invalid rules.{field} entry array"))?;
+        total = total
+            .checked_add(arr.len() as u64)
+            .ok_or("rule count overflow")?;
+    }
+    Ok(total)
 }
 
 fn validate(value: Value) -> Result<Value> {
@@ -120,6 +148,34 @@ fn validate(value: Value) -> Result<Value> {
         }
     }
 
+    for field in ["allow", "deny", "ask"] {
+        let actual = sum_rule_table(&value["rules"][field], field)?;
+        if counts[field].as_u64() != Some(actual) {
+            return Err(format!("rule count mismatch for {field}").into());
+        }
+    }
+
+    let dirs_len = value["additional_working_directories"]
+        .as_object()
+        .map(|o| o.len() as u64)
+        .ok_or("invalid additional_working_directories")?;
+    if counts["additional_working_directories"].as_u64() != Some(dirs_len) {
+        return Err("rule count mismatch for additional_working_directories".into());
+    }
+
+    let overrides_len = value["mcp_overrides"]
+        .as_object()
+        .map(|o| o.len() as u64)
+        .ok_or("invalid mcp_overrides")?;
+    if counts["mcp_overrides"].as_u64() != Some(overrides_len) {
+        return Err("rule count mismatch for mcp_overrides".into());
+    }
+
+    let pending_sandbox = value["pending_sandbox_request"].as_bool().unwrap_or(false);
+    if pending_sandbox != !value["sandbox_request"].is_null() {
+        return Err("inconsistent pending sandbox request state".into());
+    }
+
     Ok(value)
 }
 
@@ -158,8 +214,18 @@ mod tests {
                 "additional_working_directories": 0,
                 "mcp_overrides": 0,
             },
+            "rules": {
+                "allow": {},
+                "deny": {},
+                "ask": {},
+            },
+            "additional_working_directories": {},
+            "mcp_overrides": {},
             "pending_approval_prompt": false,
             "pending_sandbox_request": false,
+            "sandbox_request": null,
+            "extra_context": {},
+            "omitted_fields": [],
             "turn_active": false,
             "overlay_active": false,
         })
@@ -198,14 +264,22 @@ mod tests {
     }
 
     #[test]
-    fn validates_known_and_unknown_permission_modes() {
+    fn validates_known_unknown_rules_dirs_overrides_and_sandbox_request() {
         for mode in KNOWN_MODES {
             assert!(validate(sample(mode, true)).is_ok(), "{mode}");
         }
         let mut plan = sample("plan", true);
         plan["pre_plan_mode"] = json!("default");
         plan["rule_counts"]["allow"] = json!(2);
+        plan["rules"]["allow"] = json!({"userSettings": ["Read", "Bash(git status:*)"]});
+        plan["rule_counts"]["additional_working_directories"] = json!(1);
+        plan["additional_working_directories"] = json!({"/tmp/extra": {"path": "/tmp/extra", "source": "cliArg"}});
+        plan["rule_counts"]["mcp_overrides"] = json!(1);
+        plan["mcp_overrides"] = json!({"srv": "default"});
         plan["pending_approval_prompt"] = json!(true);
+        plan["pending_sandbox_request"] = json!(true);
+        plan["sandbox_request"] = json!({"host": "example.invalid"});
+        plan["extra_context"] = json!({"chromeHostToolAsksEnabled": true});
         assert!(validate(plan).is_ok());
 
         let unknown = sample("experimentalFutureMode", false);
@@ -250,9 +324,14 @@ mod tests {
         bad["pre_plan_mode"] = json!("");
         assert!(validate(bad).is_err());
 
-        // Negative rule count
+        // Mismatched rule count vs rules array
         let mut bad = sample("default", true);
-        bad["rule_counts"]["allow"] = json!(-1);
+        bad["rule_counts"]["allow"] = json!(1);
+        assert!(validate(bad).is_err());
+
+        // Mismatched pending_sandbox_request vs sandbox_request
+        let mut bad = sample("default", true);
+        bad["pending_sandbox_request"] = json!(true);
         assert!(validate(bad).is_err());
     }
 }

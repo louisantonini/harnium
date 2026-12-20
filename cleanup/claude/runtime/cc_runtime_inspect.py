@@ -431,8 +431,9 @@ def assert_inspect_result(binding: str, doc: dict) -> None:
     assert isinstance(res, dict), (binding, res)
 
     if binding == "account.usage":
-        assert res["allowance_status"] == "unavailable", res
-        assert res["status"] is None and res["turn_active"] is False, res
+        assert res["allowance_status"] == "default", res
+        assert res["details_observed"] is False, res
+        assert res["status"] == "allowed" and res["status_known"] is True and res["turn_active"] is False, res
     elif binding == "actions":
         acts = res["actions"]
         assert isinstance(acts, list) and len(acts) > 0, res
@@ -475,6 +476,12 @@ def assert_inspect_result(binding: str, doc: dict) -> None:
             "additional_working_directories",
             "mcp_overrides",
         }, res
+        assert set(res["rules"]) == {"allow", "deny", "ask"}, res
+        assert isinstance(res["additional_working_directories"], dict), res
+        assert isinstance(res["mcp_overrides"], dict), res
+        assert res["sandbox_request"] is None, res
+        assert isinstance(res["extra_context"], dict), res
+        assert res["omitted_fields"] == [], res
     elif binding == "question":
         assert res == {"pending": False, "question": None}, res
     elif binding == "queue":

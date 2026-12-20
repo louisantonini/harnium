@@ -58,21 +58,25 @@ class FakeAnthropicTlsProxy:
                                 "five_hour": {
                                     "utilization": 42.5,
                                     "resets_at": "2030-01-01T00:00:00Z",
+                                    "window_extra": "kept",
                                 },
                                 "seven_day": {
-                                    "utilization": 20,
+                                    "utilization": 0,
                                     "resets_at": "2030-01-01T00:00:00Z",
                                 },
                                 "seven_day_sonnet": {
-                                    "utilization": 12,
+                                    "utilization": 12.25,
                                     "resets_at": "2030-01-02T00:00:00Z",
+                                },
+                                "future_bucket": {
+                                    "utilization": 7.5,
                                 },
                                 "extra_usage": {
                                     "is_enabled": True,
                                     "monthly_limit": 50000,
-                                    "used_credits": 27140,
-                                    "utilization": 54,
-                                    "currency": "USD",
+                                    "used_credits": 27140.5,
+                                    "utilization": 54.28,
+                                    "currency": "usd",
                                 },
                             }
                         ).encode("utf-8")
@@ -204,28 +208,79 @@ def verify_real_cli(root: Path) -> None:
             "implementation": "stream-json",
             "outcome": "observed",
         }, plan_body
-        assert plan_body["result"] == {
-            "subscription_type": "max",
-            "rate_limits_available": True,
-            "rate_limits": {
-                "five_hour": {"utilization_percent": 43, "resets_at": "2030-01-01T00:00:00Z"},
-                "seven_day": {"utilization_percent": 20, "resets_at": "2030-01-01T00:00:00Z"},
-                "seven_day_oauth_apps": None,
-                "seven_day_opus": None,
-                "seven_day_sonnet": {
-                    "utilization_percent": 12,
-                    "resets_at": "2030-01-02T00:00:00Z",
-                },
-                "model_scoped": [],
-                "extra_usage": {
-                    "is_enabled": True,
-                    "monthly_limit_cents": 50000,
-                    "used_credits_cents": 27140,
-                    "utilization_percent": 54,
-                    "currency": "USD",
-                },
+        assert plan_body["result"]["subscription_type"] == "max", plan_body
+        assert plan_body["result"]["rate_limits_available"] is True, plan_body
+        assert plan_body["result"]["behaviors_skipped"] is True, plan_body
+        assert plan_body["result"]["behaviors"] is None, plan_body
+        assert isinstance(plan_body["result"]["session"], dict), plan_body
+        assert plan_body["result"]["session"]["total_cost_usd"] == 0, plan_body
+        assert plan_body["result"]["rate_limits"] == {
+            "five_hour": {
+                "utilization": 42.5,
+                "resets_at": "2030-01-01T00:00:00Z",
+                "window_extra": "kept",
+            },
+            "seven_day": {
+                "utilization": 0,
+                "resets_at": "2030-01-01T00:00:00Z",
+            },
+            "seven_day_sonnet": {
+                "utilization": 12.25,
+                "resets_at": "2030-01-02T00:00:00Z",
+            },
+            "future_bucket": {
+                "utilization": 7.5,
+            },
+            "extra_usage": {
+                "is_enabled": True,
+                "monthly_limit": 50000,
+                "used_credits": 27140.5,
+                "utilization": 54.28,
+                "currency": "usd",
             },
         }, plan_body
+        assert "model_scoped" not in plan_body["result"]["rate_limits"], plan_body
+
+        # Compare against direct native claude get_usage oracle (both skip_behaviors=true and false).
+        native_req = (
+            json.dumps({"type": "control_request", "request_id": "init-0", "request": {"subtype": "initialize"}})
+            + "\n"
+            + json.dumps({"type": "control_request", "request_id": "usage-1", "request": {"subtype": "get_usage", "skip_behaviors": False}})
+            + "\n"
+        )
+        native_proc = subprocess.run(
+            [
+                "sandbox-exec", "-p", SANDBOX_PROFILE, "claude", "-p",
+                "--input-format", "stream-json", "--output-format", "stream-json",
+                "--verbose", "--no-session-persistence", "--strict-mcp-config",
+                "--setting-sources", "", "--settings", "{}", "--tools", "",
+            ],
+            cwd=project,
+            env=plan_env,
+            input=native_req,
+            capture_output=True,
+            text=True,
+            timeout=20.0,
+        )
+        assert native_proc.returncode == 0, native_proc.stderr
+        native_usage = next(
+            json.loads(line)["response"]["response"]
+            for line in native_proc.stdout.splitlines()
+            if line.strip() and json.loads(line).get("type") == "control_response"
+            and json.loads(line)["response"].get("request_id") == "usage-1"
+        )
+        incl_res = run_sandboxed(
+            ["stream-json", "account", "usage", "--project", str(project), "--include-behaviors"],
+            cwd=root,
+            env=plan_env,
+        )
+        assert incl_res.returncode == 0, (incl_res.returncode, incl_res.stderr)
+        incl_body = json.loads(incl_res.stdout)["result"]
+        assert incl_body["behaviors_skipped"] is False, incl_body
+        assert incl_body["rate_limits"] == native_usage["rate_limits"], (incl_body, native_usage)
+        assert incl_body["behaviors"] == native_usage["behaviors"], (incl_body, native_usage)
+        assert incl_body["subscription_type"] == native_usage["subscription_type"], (incl_body, native_usage)
+        assert incl_body["session"]["model_usage"] == native_usage["session"]["model_usage"]
 
         # 2. Real isolated no-plan read: ANTHROPIC_API_KEY, rate_limits_available=False, zero API traffic.
         no_plan_env = {
@@ -248,16 +303,22 @@ def verify_real_cli(root: Path) -> None:
             "implementation": "stream-json",
             "outcome": "observed",
         }, no_plan_body
-        assert no_plan_body["result"] == {
-            "subscription_type": None,
-            "rate_limits_available": False,
-            "rate_limits": None,
-        }, no_plan_body
+        assert no_plan_body["result"]["subscription_type"] is None, no_plan_body
+        assert no_plan_body["result"]["rate_limits_available"] is False, no_plan_body
+        assert no_plan_body["result"]["rate_limits"] is None, no_plan_body
+        assert no_plan_body["result"]["behaviors"] is None, no_plan_body
+        assert no_plan_body["result"]["behaviors_skipped"] is True, no_plan_body
+        assert no_plan_body["result"]["extra"] == {}, no_plan_body
+        assert isinstance(no_plan_body["result"]["session"], dict), no_plan_body
 
         # Also verify without --project and confirm no session transcripts persisted.
         cwd_res = run_sandboxed(["stream-json", "account", "usage"], cwd=project, env=no_plan_env)
         assert cwd_res.returncode == 0, (cwd_res.returncode, cwd_res.stderr)
-        assert json.loads(cwd_res.stdout)["result"] == no_plan_body["result"]
+        cwd_result = json.loads(cwd_res.stdout)["result"]
+        assert cwd_result["subscription_type"] is None
+        assert cwd_result["rate_limits_available"] is False
+        assert cwd_result["rate_limits"] is None
+        assert cwd_result["behaviors_skipped"] is True
         assert not (config / "projects").exists() or list((config / "projects").rglob("*.jsonl")) == []
 
         # 3. Capabilities discovery reports usage implemented and available.

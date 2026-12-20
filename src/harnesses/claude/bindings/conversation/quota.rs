@@ -1,7 +1,7 @@
 use crate::core::contract::*;
 use crate::core::{Binding, Implementation, Output, Result, Target};
 use clap::Arg;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -9,41 +9,15 @@ const INIT_REQUEST_ID: &str = "init-0";
 const USAGE_REQUEST_ID: &str = "usage-1";
 const TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_STDOUT_BYTES: usize = 1024 * 1024;
-const MAX_MODEL_SCOPED_ROWS: usize = 64;
-
-const WINDOW_SHAPE: Shape = Shape::Object(&[
-    ("utilization_percent", Shape::Nullable(&Shape::Integer)),
-    ("resets_at", Shape::Nullable(&Shape::String)),
-]);
-
-const MODEL_SCOPED_WINDOW_SHAPE: Shape = Shape::Object(&[
-    ("display_name", Shape::String),
-    ("utilization_percent", Shape::Nullable(&Shape::Integer)),
-    ("resets_at", Shape::Nullable(&Shape::String)),
-]);
-
-const EXTRA_USAGE_SHAPE: Shape = Shape::Object(&[
-    ("is_enabled", Shape::Boolean),
-    ("monthly_limit_cents", Shape::Nullable(&Shape::Integer)),
-    ("used_credits_cents", Shape::Nullable(&Shape::Integer)),
-    ("utilization_percent", Shape::Nullable(&Shape::Integer)),
-    ("currency", Shape::Nullable(&Shape::String)),
-]);
-
-const RATE_LIMITS_SHAPE: Shape = Shape::Object(&[
-    ("five_hour", Shape::Nullable(&WINDOW_SHAPE)),
-    ("seven_day", Shape::Nullable(&WINDOW_SHAPE)),
-    ("seven_day_oauth_apps", Shape::Nullable(&WINDOW_SHAPE)),
-    ("seven_day_opus", Shape::Nullable(&WINDOW_SHAPE)),
-    ("seven_day_sonnet", Shape::Nullable(&WINDOW_SHAPE)),
-    ("model_scoped", Shape::Array(&MODEL_SCOPED_WINDOW_SHAPE)),
-    ("extra_usage", Shape::Nullable(&EXTRA_USAGE_SHAPE)),
-]);
 
 pub const SHAPE: Shape = Shape::Object(&[
+    ("session", Shape::Object(&[])),
     ("subscription_type", Shape::Nullable(&Shape::String)),
     ("rate_limits_available", Shape::Boolean),
-    ("rate_limits", Shape::Nullable(&RATE_LIMITS_SHAPE)),
+    ("rate_limits", Shape::Nullable(&Shape::Object(&[]))),
+    ("behaviors", Shape::Nullable(&Shape::Object(&[]))),
+    ("behaviors_skipped", Shape::Boolean),
+    ("extra", Shape::Object(&[])),
 ]);
 
 const IMPLEMENTATION: &Implementation = &Implementation {
@@ -54,19 +28,30 @@ const IMPLEMENTATION: &Implementation = &Implementation {
 };
 
 fn quota_args() -> Vec<Arg> {
-    vec![option("project", "DIR").help("Working directory for the read-only control process")]
+    vec![
+        option("project", "DIR").help("Working directory for the read-only control process"),
+        flag("include-behaviors")
+            .help("Include 7-day local transcript behaviors analysis instead of skipping it"),
+    ]
 }
 
 pub const BINDING: Binding = Binding::new(
     "usage",
-    "[--project DIR]  Read account plan quota and rate-limit utilization via non-UI get_usage control request without running a model turn",
+    "[--project DIR] [--include-behaviors]  Read account plan quota, session totals, and rate-limit utilization via non-UI get_usage control request without running a model turn",
     "claude -p --input-format stream-json --output-format stream-json (get_usage)",
     IMPLEMENTATION,
 )
 .bind(Contract::read("stream-json account usage", quota_args, SHAPE));
 
-fn parse_args(args: &[String]) -> Result<Option<PathBuf>> {
+#[derive(Debug, PartialEq, Eq)]
+struct ParsedArgs {
+    project: Option<PathBuf>,
+    include_behaviors: bool,
+}
+
+fn parse_args(args: &[String]) -> Result<ParsedArgs> {
     let mut project: Option<String> = None;
+    let mut include_behaviors = false;
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
@@ -82,6 +67,11 @@ fn parse_args(args: &[String]) -> Result<Option<PathBuf>> {
                 return Err("duplicate --project option".into());
             }
             project = Some(value.to_owned());
+        } else if arg == "--include-behaviors" {
+            if include_behaviors {
+                return Err("duplicate --include-behaviors option".into());
+            }
+            include_behaviors = true;
         } else if arg.starts_with('-') {
             return Err(format!("unexpected option {arg:?}").into());
         } else {
@@ -90,10 +80,14 @@ fn parse_args(args: &[String]) -> Result<Option<PathBuf>> {
         i += 1;
     }
 
-    match project {
-        None => Ok(None),
-        Some(raw) => validate_project_dir(&raw).map(Some),
-    }
+    let project = match project {
+        None => None,
+        Some(raw) => Some(validate_project_dir(&raw)?),
+    };
+    Ok(ParsedArgs {
+        project,
+        include_behaviors,
+    })
 }
 
 fn validate_project_dir(raw: &str) -> Result<PathBuf> {
@@ -127,14 +121,15 @@ const NATIVE_ARGS: &[&str] = &[
 ];
 
 pub fn handle(args: &[String]) -> Result<Output> {
-    let project = parse_args(args)?;
-    let raw_lines = run_get_usage(project.as_deref(), TIMEOUT)?;
+    let parsed = parse_args(args)?;
+    let skip_behaviors = !parsed.include_behaviors;
+    let raw_lines = run_get_usage(parsed.project.as_deref(), skip_behaviors, TIMEOUT)?;
     let response = extract_usage_response(&raw_lines)?;
-    let normalized = validate_and_project(response)?;
-    Ok(Output::Json(normalized))
+    let validated = validate_and_preserve(response, skip_behaviors)?;
+    Ok(Output::Json(validated))
 }
 
-fn control_payload() -> String {
+fn control_payload(skip_behaviors: bool) -> String {
     let init = json!({
         "type": "control_request",
         "request_id": INIT_REQUEST_ID,
@@ -143,14 +138,18 @@ fn control_payload() -> String {
     let usage = json!({
         "type": "control_request",
         "request_id": USAGE_REQUEST_ID,
-        "request": { "subtype": "get_usage", "skip_behaviors": true }
+        "request": { "subtype": "get_usage", "skip_behaviors": skip_behaviors }
     });
     format!("{init}\n{usage}\n")
 }
 
-fn run_get_usage(project: Option<&Path>, timeout: Duration) -> Result<Vec<String>> {
+fn run_get_usage(
+    project: Option<&Path>,
+    skip_behaviors: bool,
+    timeout: Duration,
+) -> Result<Vec<String>> {
     let native_args: Vec<String> = NATIVE_ARGS.iter().map(|s| (*s).to_owned()).collect();
-    let payload = control_payload();
+    let payload = control_payload(skip_behaviors);
     let mut stdout_buf = Vec::new();
     let opts = crate::core::supervisor::SupervisorOptions {
         current_dir: project,
@@ -271,9 +270,9 @@ fn validate_optional_safe_label(
     }
 }
 
-fn validate_optional_timestamp(value: Option<&Value>, field: &str) -> Result<Option<String>> {
+fn validate_optional_timestamp(value: Option<&Value>, field: &str) -> Result<()> {
     match value {
-        None | Some(Value::Null) => Ok(None),
+        None | Some(Value::Null) => Ok(()),
         Some(Value::String(s)) => {
             if s.is_empty()
                 || s.len() > 64
@@ -283,149 +282,158 @@ fn validate_optional_timestamp(value: Option<&Value>, field: &str) -> Result<Opt
             {
                 return Err(format!("invalid {field} timestamp").into());
             }
-            Ok(Some(s.clone()))
+            Ok(())
         }
         Some(_) => Err(format!("invalid {field} timestamp type").into()),
     }
 }
 
-fn validate_optional_percent(value: Option<&Value>, field: &str, max: f64) -> Result<Option<i64>> {
+fn validate_optional_number(value: Option<&Value>, field: &str, max: Option<f64>) -> Result<()> {
     match value {
-        None | Some(Value::Null) => Ok(None),
+        None | Some(Value::Null) => Ok(()),
         Some(v) => {
             let Some(n) = v.as_f64() else {
                 return Err(format!("invalid {field} type").into());
             };
-            if !n.is_finite() || n < 0.0 || n > max {
+            if !n.is_finite() || n < 0.0 || max.is_some_and(|m| n > m) {
                 return Err(format!("invalid {field} range").into());
             }
-            Ok(Some(n.round() as i64))
+            Ok(())
         }
     }
 }
 
-fn validate_optional_cents(value: Option<&Value>, field: &str) -> Result<Option<i64>> {
-    match value {
-        None | Some(Value::Null) => Ok(None),
-        Some(v) => {
-            let Some(n) = v.as_f64() else {
-                return Err(format!("invalid {field} type").into());
-            };
-            if !n.is_finite() || n < 0.0 || n > (i64::MAX as f64) {
-                return Err(format!("invalid {field} value").into());
-            }
-            Ok(Some(n.round() as i64))
-        }
+fn validate_window(value: &Value, name: &str) -> Result<()> {
+    if value.is_null() {
+        return Ok(());
     }
-}
-
-fn project_window(value: Option<&Value>, name: &str) -> Result<Value> {
-    let Some(val) = value else {
-        return Ok(Value::Null);
-    };
-    if val.is_null() {
-        return Ok(Value::Null);
-    }
-    let obj = val
+    let obj = value
         .as_object()
         .ok_or_else(|| format!("invalid {name} window object"))?;
-    let utilization = validate_optional_percent(
+    validate_optional_number(
         obj.get("utilization"),
         &format!("{name}.utilization"),
-        100.0,
+        Some(100.0),
     )?;
-    let resets_at =
-        validate_optional_timestamp(obj.get("resets_at"), &format!("{name}.resets_at"))?;
-    Ok(json!({
-        "utilization_percent": utilization,
-        "resets_at": resets_at,
-    }))
+    validate_optional_timestamp(obj.get("resets_at"), &format!("{name}.resets_at"))?;
+    Ok(())
 }
 
-fn project_model_scoped(value: Option<&Value>) -> Result<Value> {
-    let Some(val) = value else {
-        return Ok(Value::Array(Vec::new()));
-    };
-    if val.is_null() {
-        return Ok(Value::Array(Vec::new()));
+fn validate_model_scoped(value: &Value) -> Result<()> {
+    if value.is_null() {
+        return Ok(());
     }
-    let arr = val.as_array().ok_or("invalid model_scoped array")?;
-    if arr.len() > MAX_MODEL_SCOPED_ROWS {
-        return Err("too many model_scoped rows".into());
-    }
-    let mut rows = Vec::with_capacity(arr.len());
+    let arr = value.as_array().ok_or("invalid model_scoped array")?;
     for (idx, item) in arr.iter().enumerate() {
         let obj = item
             .as_object()
             .ok_or_else(|| format!("invalid model_scoped[{idx}] object"))?;
-        let display_name = validate_optional_safe_label(
+        validate_optional_safe_label(
             obj.get("display_name"),
             &format!("model_scoped[{idx}].display_name"),
             128,
         )?
         .ok_or_else(|| format!("missing model_scoped[{idx}].display_name"))?;
-        let utilization = validate_optional_percent(
+        validate_optional_number(
             obj.get("utilization"),
             &format!("model_scoped[{idx}].utilization"),
-            100.0,
+            Some(100.0),
         )?;
-        let resets_at = validate_optional_timestamp(
+        validate_optional_timestamp(
             obj.get("resets_at"),
             &format!("model_scoped[{idx}].resets_at"),
         )?;
-        rows.push(json!({
-            "display_name": display_name,
-            "utilization_percent": utilization,
-            "resets_at": resets_at,
-        }));
     }
-    Ok(Value::Array(rows))
+    Ok(())
 }
 
-fn project_extra_usage(value: Option<&Value>) -> Result<Value> {
-    let Some(val) = value else {
-        return Ok(Value::Null);
-    };
-    if val.is_null() {
-        return Ok(Value::Null);
+fn validate_extra_usage(value: &Value) -> Result<()> {
+    if value.is_null() {
+        return Ok(());
     }
-    let obj = val.as_object().ok_or("invalid extra_usage object")?;
-    let is_enabled = obj
-        .get("is_enabled")
+    let obj = value.as_object().ok_or("invalid extra_usage object")?;
+    obj.get("is_enabled")
         .and_then(Value::as_bool)
         .ok_or("extra_usage missing boolean is_enabled")?;
-    let monthly_limit_cents =
-        validate_optional_cents(obj.get("monthly_limit"), "extra_usage.monthly_limit")?;
-    let used_credits_cents =
-        validate_optional_cents(obj.get("used_credits"), "extra_usage.used_credits")?;
-    let utilization_percent =
-        validate_optional_percent(obj.get("utilization"), "extra_usage.utilization", 10_000.0)?;
-    let currency = match obj.get("currency") {
-        None | Some(Value::Null) => None,
+    validate_optional_number(obj.get("monthly_limit"), "extra_usage.monthly_limit", None)?;
+    validate_optional_number(obj.get("used_credits"), "extra_usage.used_credits", None)?;
+    validate_optional_number(
+        obj.get("utilization"),
+        "extra_usage.utilization",
+        Some(10_000.0),
+    )?;
+    match obj.get("currency") {
+        None | Some(Value::Null) => {}
         Some(Value::String(s)) => {
             if s.len() != 3 || !s.bytes().all(|b| b.is_ascii_alphabetic()) {
                 return Err("invalid extra_usage.currency".into());
             }
-            Some(s.to_ascii_uppercase())
         }
         Some(_) => return Err("invalid extra_usage.currency type".into()),
-    };
-    Ok(json!({
-        "is_enabled": is_enabled,
-        "monthly_limit_cents": monthly_limit_cents,
-        "used_credits_cents": used_credits_cents,
-        "utilization_percent": utilization_percent,
-        "currency": currency,
-    }))
+    }
+    Ok(())
 }
 
-fn validate_and_project(raw: Value) -> Result<Value> {
+fn validate_session(value: &Value) -> Result<()> {
+    let obj = value
+        .as_object()
+        .ok_or("get_usage response missing session object")?;
+    for field in [
+        "total_cost_usd",
+        "total_api_duration_ms",
+        "total_duration_ms",
+        "total_lines_added",
+        "total_lines_removed",
+    ] {
+        validate_optional_number(obj.get(field), &format!("session.{field}"), None)?;
+    }
+    if let Some(mu) = obj.get("model_usage")
+        && !mu.is_object()
+    {
+        return Err("invalid session.model_usage type".into());
+    }
+    Ok(())
+}
+
+fn validate_rate_limits(raw_limits: &Value, rate_limits_available: bool) -> Result<()> {
+    if raw_limits.is_null() {
+        return Ok(());
+    }
+    if !rate_limits_available {
+        return Err("inconsistent get_usage payload: rate_limits present when unavailable".into());
+    }
+    let limits_obj = raw_limits
+        .as_object()
+        .ok_or("get_usage rate_limits is not an object or null")?;
+    for window in [
+        "five_hour",
+        "seven_day",
+        "seven_day_oauth_apps",
+        "seven_day_opus",
+        "seven_day_sonnet",
+    ] {
+        if let Some(val) = limits_obj.get(window) {
+            validate_window(val, window)?;
+        }
+    }
+    if let Some(ms) = limits_obj.get("model_scoped") {
+        validate_model_scoped(ms)?;
+    }
+    if let Some(eu) = limits_obj.get("extra_usage") {
+        validate_extra_usage(eu)?;
+    }
+    Ok(())
+}
+
+fn validate_and_preserve(raw: Value, skip_behaviors: bool) -> Result<Value> {
     let obj = raw
         .as_object()
         .ok_or("get_usage response is not an object")?;
-    if !obj.get("session").is_some_and(Value::is_object) {
-        return Err("get_usage response missing session object".into());
-    }
+    let session = obj
+        .get("session")
+        .ok_or("get_usage response missing session object")?;
+    validate_session(session)?;
+
     let subscription_type =
         validate_optional_safe_label(obj.get("subscription_type"), "subscription_type", 64)?;
     if let Some(ref sub) = subscription_type
@@ -441,38 +449,43 @@ fn validate_and_project(raw: Value) -> Result<Value> {
     let raw_limits = obj
         .get("rate_limits")
         .ok_or("get_usage response missing rate_limits field")?;
+    validate_rate_limits(raw_limits, rate_limits_available)?;
 
-    let rate_limits = if raw_limits.is_null() {
-        Value::Null
-    } else {
-        if !rate_limits_available {
-            return Err(
-                "inconsistent get_usage payload: rate_limits present when unavailable".into(),
-            );
+    let behaviors = match obj.get("behaviors") {
+        None | Some(Value::Null) => Value::Null,
+        Some(v) if v.is_object() => {
+            if skip_behaviors {
+                Value::Null
+            } else {
+                v.clone()
+            }
         }
-        let limits_obj = raw_limits
-            .as_object()
-            .ok_or("get_usage rate_limits is not an object or null")?;
-        json!({
-            "five_hour": project_window(limits_obj.get("five_hour"), "five_hour")?,
-            "seven_day": project_window(limits_obj.get("seven_day"), "seven_day")?,
-            "seven_day_oauth_apps": project_window(limits_obj.get("seven_day_oauth_apps"), "seven_day_oauth_apps")?,
-            "seven_day_opus": project_window(limits_obj.get("seven_day_opus"), "seven_day_opus")?,
-            "seven_day_sonnet": project_window(limits_obj.get("seven_day_sonnet"), "seven_day_sonnet")?,
-            "model_scoped": project_model_scoped(limits_obj.get("model_scoped"))?,
-            "extra_usage": project_extra_usage(limits_obj.get("extra_usage"))?,
-        })
+        Some(_) => return Err("invalid get_usage behaviors type".into()),
     };
 
-    let projected = json!({
+    let mut extra = Map::new();
+    for (k, v) in obj {
+        if !matches!(
+            k.as_str(),
+            "session" | "subscription_type" | "rate_limits_available" | "rate_limits" | "behaviors"
+        ) {
+            extra.insert(k.clone(), v.clone());
+        }
+    }
+
+    let preserved = json!({
+        "session": session.clone(),
         "subscription_type": subscription_type,
         "rate_limits_available": rate_limits_available,
-        "rate_limits": rate_limits,
+        "rate_limits": raw_limits.clone(),
+        "behaviors": behaviors,
+        "behaviors_skipped": skip_behaviors,
+        "extra": Value::Object(extra),
     });
-    if !SHAPE.accepts(&projected) {
-        return Err("projected quota payload failed contract shape".into());
+    if !SHAPE.accepts(&preserved) {
+        return Err("quota payload failed contract shape".into());
     }
-    Ok(projected)
+    Ok(preserved)
 }
 
 #[cfg(test)]
@@ -481,17 +494,23 @@ mod tests {
 
     fn sample_session() -> Value {
         json!({
-            "total_cost_usd": 0,
+            "total_cost_usd": 0.125,
             "total_api_duration_ms": 0,
             "total_duration_ms": 131,
             "total_lines_added": 0,
             "total_lines_removed": 0,
-            "model_usage": {}
+            "model_usage": {
+                "claude-haiku-5-5": {
+                    "inputTokens": 10,
+                    "outputTokens": 5,
+                    "costUSD": 0.125
+                }
+            }
         })
     }
 
     #[test]
-    fn contract_allows_optional_project_and_rejects_invalid_args() {
+    fn contract_allows_optional_project_and_include_behaviors_and_rejects_invalid_args() {
         let parser = BINDING.contract.unwrap().parser();
         assert!(
             parser
@@ -502,7 +521,12 @@ mod tests {
         assert!(
             parser
                 .clone()
-                .try_get_matches_from(["stream-json account usage", "--project", "/tmp"])
+                .try_get_matches_from([
+                    "stream-json account usage",
+                    "--project",
+                    "/tmp",
+                    "--include-behaviors",
+                ])
                 .is_ok()
         );
         assert!(
@@ -511,10 +535,26 @@ mod tests {
                 .is_err()
         );
 
-        assert!(parse_args(&[]).unwrap().is_none());
+        assert_eq!(
+            parse_args(&[]).unwrap(),
+            ParsedArgs {
+                project: None,
+                include_behaviors: false,
+            }
+        );
+        assert_eq!(
+            parse_args(&["--include-behaviors".into()]).unwrap(),
+            ParsedArgs {
+                project: None,
+                include_behaviors: true,
+            }
+        );
         assert!(parse_args(&["--unknown".into()]).is_err());
         assert!(parse_args(&["extra".into()]).is_err());
         assert!(parse_args(&["--project".into()]).is_err());
+        assert!(
+            parse_args(&["--include-behaviors".into(), "--include-behaviors".into()]).is_err()
+        );
         assert!(
             parse_args(&[
                 "--project".into(),
@@ -530,7 +570,7 @@ mod tests {
     }
 
     #[test]
-    fn projects_no_plan_and_plan_positive_payloads() {
+    fn preserves_no_plan_and_plan_positive_payloads_without_rounding_or_dropping_fields() {
         let no_plan = json!({
             "session": sample_session(),
             "subscription_type": null,
@@ -538,91 +578,130 @@ mod tests {
             "rate_limits": null,
             "behaviors": null
         });
-        let out = validate_and_project(no_plan).unwrap();
+        let out = validate_and_preserve(no_plan, true).unwrap();
         assert_eq!(
             out,
             json!({
+                "session": sample_session(),
                 "subscription_type": null,
                 "rate_limits_available": false,
                 "rate_limits": null,
+                "behaviors": null,
+                "behaviors_skipped": true,
+                "extra": {},
             })
         );
+
+        let mut model_rows = Vec::new();
+        for idx in 0..70 {
+            model_rows.push(json!({
+                "display_name": format!("Model-{idx}"),
+                "utilization": if idx == 0 { json!(0) } else { json!(idx as f64 + 0.25) },
+                "resets_at": "2026-12-25T00:00:00.000Z"
+            }));
+        }
 
         let plan_positive = json!({
             "session": sample_session(),
             "subscription_type": "max",
             "rate_limits_available": true,
             "rate_limits": {
-                "five_hour": { "utilization": 42.4, "resets_at": "2026-12-20T03:00:00.000Z" },
-                "seven_day": { "utilization": 19, "resets_at": "2026-12-25T00:00:00.000Z" },
-                "seven_day_sonnet": { "utilization": 8, "resets_at": "2026-12-25T00:00:00.000Z" },
-                "model_scoped": [
-                    { "display_name": "Fable", "utilization": 12, "resets_at": "2026-12-25T00:00:00.000Z" }
-                ],
+                "five_hour": { "utilization": 42.5, "resets_at": "2026-12-20T03:00:00.000Z", "window_extra": "kept" },
+                "seven_day": { "utilization": 0, "resets_at": null },
+                "seven_day_sonnet": { "utilization": 8.75, "resets_at": "2026-12-25T00:00:00.000Z" },
+                "model_scoped": model_rows,
                 "extra_usage": {
                     "is_enabled": true,
                     "monthly_limit": 50000,
-                    "used_credits": 12340,
-                    "utilization": 25,
-                    "currency": "usd"
-                }
+                    "used_credits": 12340.5,
+                    "utilization": 24.68,
+                    "currency": "usd",
+                    "tier": "custom"
+                },
+                "future_bucket": { "utilization": 3.5 }
             },
-            "behaviors": null
+            "behaviors": { "day": { "request_count": 1, "session_count": 1 } },
+            "future_top": "value"
         });
-        let out = validate_and_project(plan_positive).unwrap();
+        let out = validate_and_preserve(plan_positive, false).unwrap();
         assert_eq!(out["subscription_type"], "max");
         assert_eq!(out["rate_limits_available"], true);
-        assert_eq!(out["rate_limits"]["five_hour"]["utilization_percent"], 42);
-        assert_eq!(out["rate_limits"]["seven_day"]["utilization_percent"], 19);
-        assert_eq!(out["rate_limits"]["seven_day_opus"], Value::Null);
-        assert_eq!(
-            out["rate_limits"]["model_scoped"][0]["display_name"],
-            "Fable"
-        );
-        assert_eq!(out["rate_limits"]["extra_usage"]["currency"], "USD");
-        assert_eq!(
-            out["rate_limits"]["extra_usage"]["monthly_limit_cents"],
-            50000
-        );
+        assert_eq!(out["behaviors_skipped"], false);
+        assert_eq!(out["behaviors"]["day"]["request_count"], 1);
+        assert_eq!(out["session"]["total_cost_usd"], 0.125);
+        assert_eq!(out["rate_limits"]["five_hour"]["utilization"], 42.5);
+        assert_eq!(out["rate_limits"]["five_hour"]["window_extra"], "kept");
+        assert_eq!(out["rate_limits"]["seven_day"]["utilization"], 0);
+        assert!(out["rate_limits"].get("seven_day_opus").is_none());
+        assert_eq!(out["rate_limits"]["model_scoped"].as_array().unwrap().len(), 70);
+        assert_eq!(out["rate_limits"]["model_scoped"][0]["utilization"], 0);
+        assert_eq!(out["rate_limits"]["model_scoped"][1]["utilization"], 1.25);
+        assert_eq!(out["rate_limits"]["extra_usage"]["currency"], "usd");
+        assert_eq!(out["rate_limits"]["extra_usage"]["used_credits"], 12340.5);
+        assert_eq!(out["rate_limits"]["extra_usage"]["utilization"], 24.68);
+        assert_eq!(out["rate_limits"]["extra_usage"]["tier"], "custom");
+        assert_eq!(out["rate_limits"]["future_bucket"]["utilization"], 3.5);
+        assert_eq!(out["extra"]["future_top"], "value");
+    }
+
+    #[test]
+    fn distinguishes_absent_vs_empty_model_scoped_and_preserves_control_payload() {
+        assert!(control_payload(true).contains("\"skip_behaviors\":true"));
+        assert!(control_payload(false).contains("\"skip_behaviors\":false"));
+
+        let absent_ms = json!({
+            "session": sample_session(),
+            "subscription_type": "max",
+            "rate_limits_available": true,
+            "rate_limits": { "five_hour": { "utilization": 0, "resets_at": null } },
+            "behaviors": null
+        });
+        let out_absent = validate_and_preserve(absent_ms, true).unwrap();
+        assert!(out_absent["rate_limits"].get("model_scoped").is_none());
+
+        let empty_ms = json!({
+            "session": sample_session(),
+            "subscription_type": "max",
+            "rate_limits_available": true,
+            "rate_limits": { "five_hour": { "utilization": 0, "resets_at": null }, "model_scoped": [] },
+            "behaviors": null
+        });
+        let out_empty = validate_and_preserve(empty_ms, true).unwrap();
+        assert_eq!(out_empty["rate_limits"]["model_scoped"], json!([]));
     }
 
     #[test]
     fn fails_closed_on_inconsistent_or_malformed_responses() {
-        // rate_limits present when rate_limits_available is false
         let inconsistent = json!({
             "session": sample_session(),
             "subscription_type": null,
             "rate_limits_available": false,
             "rate_limits": { "five_hour": { "utilization": 10, "resets_at": "2026-12-20T03:00:00.000Z" } }
         });
-        assert!(validate_and_project(inconsistent).is_err());
+        assert!(validate_and_preserve(inconsistent, true).is_err());
 
-        // Negative utilization
         let negative_util = json!({
             "session": sample_session(),
             "subscription_type": "pro",
             "rate_limits_available": true,
             "rate_limits": { "five_hour": { "utilization": -1, "resets_at": "2026-12-20T03:00:00.000Z" } }
         });
-        assert!(validate_and_project(negative_util).is_err());
+        assert!(validate_and_preserve(negative_util, true).is_err());
 
-        // Invalid timestamp
         let bad_ts = json!({
             "session": sample_session(),
             "subscription_type": "pro",
             "rate_limits_available": true,
             "rate_limits": { "five_hour": { "utilization": 10, "resets_at": "not a timestamp" } }
         });
-        assert!(validate_and_project(bad_ts).is_err());
+        assert!(validate_and_preserve(bad_ts, true).is_err());
 
-        // Error control response
         let err_lines = vec![
             json!({"type":"control_response","response":{"subtype":"success","request_id":INIT_REQUEST_ID,"response":{}}}).to_string(),
             json!({"type":"control_response","response":{"subtype":"error","request_id":USAGE_REQUEST_ID,"error":"get_usage is not supported"}}).to_string(),
         ];
         assert!(extract_usage_response(&err_lines).is_err());
 
-        // Missing usage response
         let missing_lines = vec![json!({"type":"system","subtype":"init"}).to_string()];
         assert!(extract_usage_response(&missing_lines).is_err());
     }

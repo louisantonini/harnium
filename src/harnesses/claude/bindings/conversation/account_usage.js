@@ -9,6 +9,20 @@ function readAccountUsage() {
         "seven_day_overage_included",
         "overage",
     ]);
+    const KNOWN_LIMIT_KEYS = new Set([
+        "status",
+        "rateLimitType",
+        "utilization",
+        "resetsAt",
+        "isUsingOverage",
+        "unifiedRateLimitFallbackAvailable",
+        "overageStatus",
+        "overageResetsAt",
+        "overageDisabledReason",
+        "overageScope",
+        "dailyCapPaused",
+        "rateLimitGraceActive",
+    ]);
 
     function isPlainObject(value) {
         return value !== null && typeof value === "object" && !Array.isArray(value) &&
@@ -23,9 +37,9 @@ function readAccountUsage() {
         return {ok: false, value: null};
     }
 
-    function optionalPosInt(value) {
+    function optionalNonNegInt(value) {
         if (value === null || value === undefined) return {ok: true, value: null};
-        if (Number.isInteger(value) && value > 0) return {ok: true, value};
+        if (Number.isInteger(value) && value >= 0) return {ok: true, value};
         return {ok: false, value: null};
     }
 
@@ -35,12 +49,43 @@ function readAccountUsage() {
         return {ok: false, value: false};
     }
 
-    function optionalUtilizationPercent(value) {
+    function optionalUtilization(value) {
         if (value === null || value === undefined) return {ok: true, value: null};
         if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
-            return {ok: true, value: Math.round(value * 100)};
+            return {ok: true, value};
         }
         return {ok: false, value: null};
+    }
+
+    function cloneSafeJson(value, depth = 0) {
+        if (depth > 8) return {ok: false};
+        if (value === null || typeof value === "boolean" || typeof value === "string") {
+            return {ok: true, value};
+        }
+        if (typeof value === "number") {
+            return Number.isFinite(value) ? {ok: true, value} : {ok: false};
+        }
+        if (Array.isArray(value)) {
+            const arr = [];
+            for (const item of value) {
+                const cloned = cloneSafeJson(item, depth + 1);
+                if (!cloned.ok) return {ok: false};
+                arr.push(cloned.value);
+            }
+            return {ok: true, value: arr};
+        }
+        if (value && typeof value === "object") {
+            if (value.$$typeof || value instanceof Map || value instanceof Set) return {ok: false};
+            const obj = {};
+            for (const [k, v] of Object.entries(value)) {
+                if (v === undefined) continue;
+                const cloned = cloneSafeJson(v, depth + 1);
+                if (!cloned.ok) return {ok: false};
+                obj[k] = cloned.value;
+            }
+            return {ok: true, value: obj};
+        }
+        return {ok: false};
     }
 
     function isLimitsObject(value) {
@@ -86,33 +131,32 @@ function readAccountUsage() {
     }
 
     function parseLimits(limits) {
-        if (!KNOWN_STATUSES.has(limits.status)) {
-            return {error: "unknown account usage allowance status"};
+        const status = optionalNonEmptyString(limits.status);
+        if (!status.ok || status.value === null) {
+            return {error: "invalid account usage allowance status"};
         }
 
         const rateLimitType = optionalNonEmptyString(limits.rateLimitType);
-        if (!rateLimitType.ok ||
-            (rateLimitType.value !== null && !KNOWN_RATE_LIMIT_TYPES.has(rateLimitType.value))) {
+        if (!rateLimitType.ok) {
             return {error: "invalid account usage rate limit type"};
         }
 
-        const utilizationPercent = optionalUtilizationPercent(limits.utilization);
-        if (!utilizationPercent.ok) {
+        const utilization = optionalUtilization(limits.utilization);
+        if (!utilization.ok) {
             return {error: "invalid account usage utilization"};
         }
 
-        const resetsAt = optionalPosInt(limits.resetsAt);
+        const resetsAt = optionalNonNegInt(limits.resetsAt);
         if (!resetsAt.ok) {
             return {error: "invalid account usage reset timestamp"};
         }
 
         const overageStatus = optionalNonEmptyString(limits.overageStatus);
-        if (!overageStatus.ok ||
-            (overageStatus.value !== null && !KNOWN_STATUSES.has(overageStatus.value))) {
+        if (!overageStatus.ok) {
             return {error: "invalid account usage overage status"};
         }
 
-        const overageResetsAt = optionalPosInt(limits.overageResetsAt);
+        const overageResetsAt = optionalNonNegInt(limits.overageResetsAt);
         if (!overageResetsAt.ok) {
             return {error: "invalid account usage overage reset timestamp"};
         }
@@ -137,13 +181,25 @@ function readAccountUsage() {
             return {error: "invalid account usage grace state"};
         }
 
+        const extra = {};
+        const omittedFields = [];
+        for (const [k, v] of Object.entries(limits)) {
+            if (KNOWN_LIMIT_KEYS.has(k) || v === undefined) continue;
+            const cloned = cloneSafeJson(v);
+            if (cloned.ok) {
+                extra[k] = cloned.value;
+            } else {
+                omittedFields.push(k);
+            }
+        }
+
         const isUsingOverage = limits.isUsingOverage;
         const fallbackAvailable = limits.unifiedRateLimitFallbackAvailable;
 
-        const observed =
-            limits.status !== "allowed" ||
+        const detailsObserved =
+            status.value !== "allowed" ||
             rateLimitType.value !== null ||
-            utilizationPercent.value !== null ||
+            utilization.value !== null ||
             resetsAt.value !== null ||
             isUsingOverage ||
             fallbackAvailable ||
@@ -152,24 +208,36 @@ function readAccountUsage() {
             overageDisabledReason.value !== null ||
             overageScope.value !== null ||
             dailyCapPaused.value ||
-            graceActive.value;
+            graceActive.value ||
+            Object.keys(extra).length > 0 ||
+            omittedFields.length > 0;
 
         return {
             ok: true,
             value: {
-                allowance_status: observed ? "observed" : "unavailable",
-                status: observed ? limits.status : null,
+                allowance_status: detailsObserved ? "observed" : "default",
+                details_observed: detailsObserved,
+                status: status.value,
+                status_known: KNOWN_STATUSES.has(status.value),
                 rate_limit_type: rateLimitType.value,
-                utilization_percent: utilizationPercent.value,
+                rate_limit_type_known: rateLimitType.value === null
+                    ? null
+                    : KNOWN_RATE_LIMIT_TYPES.has(rateLimitType.value),
+                utilization: utilization.value,
                 resets_at: resetsAt.value,
                 is_using_overage: isUsingOverage,
                 fallback_available: fallbackAvailable,
                 overage_status: overageStatus.value,
+                overage_status_known: overageStatus.value === null
+                    ? null
+                    : KNOWN_STATUSES.has(overageStatus.value),
                 overage_resets_at: overageResetsAt.value,
                 overage_disabled_reason: overageDisabledReason.value,
                 overage_scope: overageScope.value,
                 daily_cap_paused: dailyCapPaused.value,
                 grace_active: graceActive.value,
+                extra,
+                omitted_fields: omittedFields,
             },
         };
     }

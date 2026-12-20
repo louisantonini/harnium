@@ -63,7 +63,98 @@ function questionControl(input) {
         return targets;
     }
 
-    function extractChoices(options) {
+    function cloneSafeJson(value, depth = 0) {
+        if (depth > 8) return {ok: false};
+        if (value === null || typeof value === "boolean" || typeof value === "string") {
+            return {ok: true, value};
+        }
+        if (typeof value === "number") {
+            return Number.isFinite(value) ? {ok: true, value} : {ok: false};
+        }
+        if (Array.isArray(value)) {
+            const arr = [];
+            for (const item of value) {
+                const cloned = cloneSafeJson(item, depth + 1);
+                if (!cloned.ok) return {ok: false};
+                arr.push(cloned.value);
+            }
+            return {ok: true, value: arr};
+        }
+        if (value && typeof value === "object") {
+            if (value.$$typeof || value instanceof Map || value instanceof Set) return {ok: false};
+            const obj = {};
+            for (const [k, v] of Object.entries(value)) {
+                if (v === undefined) continue;
+                const cloned = cloneSafeJson(v, depth + 1);
+                if (!cloned.ok) return {ok: false};
+                obj[k] = cloned.value;
+            }
+            return {ok: true, value: obj};
+        }
+        return {ok: false};
+    }
+
+    function extractInspectChoices(options) {
+        if (!Array.isArray(options)) return [];
+        const choices = [];
+        for (const opt of options) {
+            if (!opt || typeof opt !== "object" || typeof opt.value !== "string" || !opt.value.length) {
+                continue;
+            }
+            const kind = opt.value === "__other__"
+                ? "other"
+                : opt.value === "__chat__"
+                    ? "chat"
+                    : "declared";
+            const disabled = opt.disabled === true || opt.isDisabled === true;
+            const label = typeof opt.displayLabel === "string"
+                ? opt.displayLabel
+                : typeof opt.label === "string"
+                    ? opt.label
+                    : opt.value;
+            const description = typeof opt.displayDescription === "string"
+                ? opt.displayDescription
+                : typeof opt.description === "string"
+                    ? opt.description
+                    : "";
+            const preview = typeof opt.preview === "string" ? opt.preview : null;
+            choices.push({
+                value: opt.value,
+                label,
+                description,
+                disabled,
+                kind,
+                selectable: !disabled && kind === "declared",
+                preview,
+            });
+        }
+        return choices;
+    }
+
+    function extractInspectQuestions(questions) {
+        if (!Array.isArray(questions)) return null;
+        const out = [];
+        for (const item of questions) {
+            if (
+                !item ||
+                typeof item !== "object" ||
+                typeof item.key !== "string" ||
+                !item.key.length ||
+                typeof item.multiSelect !== "boolean"
+            ) {
+                return null;
+            }
+            out.push({
+                prompt: item.key,
+                header: typeof item.displayHeader === "string" ? item.displayHeader : "",
+                multi_select: item.multiSelect,
+                choices: extractInspectChoices(item.options),
+            });
+        }
+        return out;
+    }
+
+    function extractActionChoices(options) {
         if (!Array.isArray(options) || options.length === 0) return null;
         const choices = [];
         const seen = new Set();
@@ -237,6 +328,64 @@ function questionControl(input) {
         };
     }
 
+    if (input.kind === "inspect" && ui.host && ui.submitView && !ui.view) {
+        if (!isDescendant(ui.submitViewNode, ui.hostNode)) {
+            return {error: "mismatched AskUserQuestion submit dialog state"};
+        }
+        if (
+            ui.outer &&
+            (!isDescendant(ui.hostNode, ui.outerNode) ||
+                ui.outer.payload.requestId !== ui.host.payload.requestId)
+        ) {
+            return {error: "mismatched AskUserQuestion dialog state"};
+        }
+        const requestId = ui.host.payload.requestId;
+        if (typeof requestId !== "string" || !requestId.length) {
+            return {error: "unrecognized AskUserQuestion state"};
+        }
+        const questions = extractInspectQuestions(ui.submitView.questions);
+        if (!questions || ui.submitView.currentQuestionIndex < 0) {
+            return {error: "unrecognized AskUserQuestion state"};
+        }
+        const inTextInput = ui.host.state?.isInTextInput === true;
+        let ready;
+        try {
+            ready = ui.host.wouldTakeAnswer() === true && !inTextInput;
+        } catch {
+            return {error: "unable to verify AskUserQuestion readiness"};
+        }
+        const answersClone = cloneSafeJson(ui.submitView.answers);
+        const statesClone = cloneSafeJson(ui.host.state?.questionStates ?? {});
+        const askedClone = Array.isArray(ui.host.asked) ? cloneSafeJson(ui.host.asked) : {ok: true, value: null};
+        if (!answersClone.ok || !statesClone.ok || !askedClone.ok) {
+            return {error: "unserializable AskUserQuestion state"};
+        }
+        return {
+            pending: true,
+            question: {
+                request_id: requestId,
+                phase: "submit",
+                prompt: null,
+                header: null,
+                multi_select: null,
+                question_index: ui.submitView.currentQuestionIndex,
+                question_count: ui.submitView.questions.length,
+                ready,
+                in_text_input: inTextInput,
+                selector_disabled: false,
+                all_questions_answered: ui.submitView.allQuestionsAnswered,
+                choices: [],
+                questions,
+                answers: answersClone.value,
+                question_states: statesClone.value,
+                asked: askedClone.value,
+                hide_submit_tab: null,
+                hide_other_row: null,
+                pasted_contents_count: 0,
+            },
+        };
+    }
+
     if (ui.submitView) {
         return {error: "incomplete or transitioning AskUserQuestion dialog"};
     }
@@ -268,11 +417,6 @@ function questionControl(input) {
         return {error: "unrecognized AskUserQuestion state"};
     }
 
-    const choices = extractChoices(q.options);
-    if (!choices) {
-        return {error: "invalid or ambiguous AskUserQuestion choices"};
-    }
-
     const selectorDisabled = ui.view.isDisabled === true || ui.view.disabled === true;
     const inTextInput = ui.host.state?.isInTextInput === true;
 
@@ -286,19 +430,54 @@ function questionControl(input) {
         return {error: "unable to verify AskUserQuestion readiness"};
     }
 
-    const snapshot = {
-        request_id: requestId,
-        prompt: q.key,
-        header: typeof q.displayHeader === "string" ? q.displayHeader : "",
-        multi_select: q.multiSelect,
-        question_index: ui.view.currentQuestionIndex,
-        question_count: ui.view.questions.length,
-        ready,
-        choices,
-    };
-
     if (input.kind === "inspect") {
-        return {pending: true, question: snapshot};
+        const questions = extractInspectQuestions(ui.view.questions);
+        if (!questions) {
+            return {error: "unrecognized AskUserQuestion state"};
+        }
+        const answersClone = cloneSafeJson(ui.view.answers);
+        const statesClone = cloneSafeJson(ui.view.questionStates ?? ui.host.state?.questionStates ?? {});
+        const askedClone = Array.isArray(ui.host.asked) ? cloneSafeJson(ui.host.asked) : {ok: true, value: null};
+        if (!answersClone.ok || !statesClone.ok || !askedClone.ok) {
+            return {error: "unserializable AskUserQuestion state"};
+        }
+        const choices = extractInspectChoices(q.options);
+        const pastedCount =
+            ui.view.pastedContents && typeof ui.view.pastedContents === "object"
+                ? Object.keys(ui.view.pastedContents).length
+                : 0;
+        return {
+            pending: true,
+            question: {
+                request_id: requestId,
+                phase: "question",
+                prompt: q.key,
+                header: typeof q.displayHeader === "string" ? q.displayHeader : "",
+                multi_select: q.multiSelect,
+                question_index: ui.view.currentQuestionIndex,
+                question_count: ui.view.questions.length,
+                ready,
+                in_text_input: inTextInput,
+                selector_disabled: selectorDisabled,
+                all_questions_answered:
+                    Object.keys(ui.view.answers).length >= ui.view.questions.length,
+                choices,
+                questions,
+                answers: answersClone.value,
+                question_states: statesClone.value,
+                asked: askedClone.value,
+                hide_submit_tab:
+                    typeof ui.view.hideSubmitTab === "boolean" ? ui.view.hideSubmitTab : null,
+                hide_other_row:
+                    typeof ui.view.hideOtherRow === "boolean" ? ui.view.hideOtherRow : null,
+                pasted_contents_count: pastedCount,
+            },
+        };
+    }
+
+    const choices = extractActionChoices(q.options);
+    if (!choices) {
+        return {error: "invalid or ambiguous AskUserQuestion choices"};
     }
 
     if (input.kind !== "answer" && input.kind !== "answer_multi_prepare") {

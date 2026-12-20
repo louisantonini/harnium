@@ -141,8 +141,18 @@ fn sample_payload(mode: &str, known: bool) -> Value {
             "additional_working_directories": 0,
             "mcp_overrides": 0,
         },
+        "rules": {
+            "allow": {"userSettings": ["Read"]},
+            "deny": {},
+            "ask": {},
+        },
+        "additional_working_directories": {},
+        "mcp_overrides": {},
         "pending_approval_prompt": false,
         "pending_sandbox_request": false,
+        "sandbox_request": null,
+        "extra_context": {},
+        "omitted_fields": [],
         "turn_active": false,
         "overlay_active": false,
     })
@@ -205,6 +215,10 @@ fn inspects_known_permission_mode_and_is_strictly_read_only() {
     assert_eq!(doc["result"]["mode_status"], "known");
     assert_eq!(doc["result"]["pre_plan_mode"], "default");
     assert_eq!(doc["result"]["rule_counts"]["allow"], 1);
+    assert_eq!(doc["result"]["rules"]["allow"], json!({"userSettings": ["Read"]}));
+    assert_eq!(doc["result"]["additional_working_directories"], json!({}));
+    assert_eq!(doc["result"]["mcp_overrides"], json!({}));
+    assert_eq!(doc["result"]["sandbox_request"], Value::Null);
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -499,5 +513,85 @@ fn typed_permission_mode_launch_forwards_and_fails_closed_before_exec() {
         );
     }
 
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn permission_mode_js_preserves_rules_dirs_overrides_and_sandbox_request() {
+    let dir = temp_dir("cl-perm-js");
+    let script = include_str!("../../src/harnesses/claude/bindings/conversation/permission_mode.js");
+    let harness = r#"
+const assert = require("assert");
+const fs = require("fs");
+const readPerm = new Function(`return (${fs.readFileSync(process.argv[1], "utf8")}).call(this);`);
+const node = {
+    memoizedProps: {
+        session: {},
+        messageQueue: {},
+        promptMounted: true,
+        turn: { getSnapshot: () => ({ isQueryActive: false, isLoading: false }) },
+        store: {
+            getState: () => ({
+                toolPermissionContext: {
+                    mode: "default",
+                    alwaysAllowRules: { userSettings: ["Read"], cliArg: ["Glob"] },
+                    alwaysDenyRules: { projectSettings: ["Bash(rm:*)"] },
+                    alwaysAskRules: { userSettings: ["Write"] },
+                    additionalWorkingDirectories: new Map([["/tmp/extra", { path: "/tmp/extra", source: "cliArg" }]]),
+                    mcpPermissionModeOverrides: { myMcp: "auto" },
+                    isBypassPermissionsModeAvailable: false,
+                    isAutoModeAvailable: true,
+                    canAutoClassifierRun: true,
+                    isRemoteMode: false,
+                    chromeHostToolAsksEnabled: true,
+                },
+                pendingSandboxRequest: { host: "example.invalid", port: 443 },
+                activeOverlays: new Set(),
+            }),
+        },
+    },
+    child: null,
+    sibling: null,
+};
+const out = readPerm.call({ container: { current: node } });
+assert.deepStrictEqual(out.rules, {
+    allow: { userSettings: ["Read"], cliArg: ["Glob"] },
+    deny: { projectSettings: ["Bash(rm:*)"] },
+    ask: { userSettings: ["Write"] },
+});
+assert.deepStrictEqual(out.rule_counts, {
+    allow: 2,
+    deny: 1,
+    ask: 1,
+    additional_working_directories: 1,
+    mcp_overrides: 1,
+});
+assert.deepStrictEqual(out.additional_working_directories, {
+    "/tmp/extra": { path: "/tmp/extra", source: "cliArg" },
+});
+assert.deepStrictEqual(out.mcp_overrides, { myMcp: "auto" });
+assert.strictEqual(out.pending_sandbox_request, true);
+assert.deepStrictEqual(out.sandbox_request, { host: "example.invalid", port: 443 });
+assert.deepStrictEqual(out.extra_context, { chromeHostToolAsksEnabled: true });
+"#;
+    let p_path = dir.join("permission_mode.js");
+    fs::write(&p_path, script).unwrap();
+    let out = Command::new("node")
+        .arg("-e")
+        .arg(harness)
+        .arg(&p_path)
+        .current_dir(&dir)
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("HOME", &dir)
+        .env("TMPDIR", &dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "node failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
     let _ = fs::remove_dir_all(&dir);
 }

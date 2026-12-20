@@ -22,18 +22,24 @@ const KNOWN_RATE_LIMIT_TYPES: [&str; 6] = [
 
 pub const SHAPE: Shape = Shape::Object(&[
     ("allowance_status", Shape::String),
-    ("status", Shape::Nullable(&Shape::String)),
+    ("details_observed", Shape::Boolean),
+    ("status", Shape::String),
+    ("status_known", Shape::Boolean),
     ("rate_limit_type", Shape::Nullable(&Shape::String)),
-    ("utilization_percent", Shape::Nullable(&Shape::Integer)),
+    ("rate_limit_type_known", Shape::Nullable(&Shape::Boolean)),
+    ("utilization", Shape::Nullable(&Shape::Any)),
     ("resets_at", Shape::Nullable(&Shape::Integer)),
     ("is_using_overage", Shape::Boolean),
     ("fallback_available", Shape::Boolean),
     ("overage_status", Shape::Nullable(&Shape::String)),
+    ("overage_status_known", Shape::Nullable(&Shape::Boolean)),
     ("overage_resets_at", Shape::Nullable(&Shape::Integer)),
     ("overage_disabled_reason", Shape::Nullable(&Shape::String)),
     ("overage_scope", Shape::Nullable(&Shape::String)),
     ("daily_cap_paused", Shape::Boolean),
     ("grace_active", Shape::Boolean),
+    ("extra", Shape::Object(&[])),
+    ("omitted_fields", Shape::Array(&Shape::String)),
     ("turn_active", Shape::Boolean),
 ]);
 
@@ -65,46 +71,62 @@ fn validate(value: Value) -> Result<Value> {
     }
 
     let allowance_status = value["allowance_status"].as_str().unwrap_or("");
-    let status = value["status"].as_str();
+    let details_observed = value["details_observed"].as_bool().unwrap_or(false);
+    let status = value["status"].as_str().unwrap_or("");
+    let status_known = value["status_known"].as_bool().unwrap_or(false);
     let rate_limit_type = value["rate_limit_type"].as_str();
-    let utilization_percent = value["utilization_percent"].as_i64();
+    let rate_limit_type_known = value["rate_limit_type_known"].as_bool();
+    let utilization = &value["utilization"];
     let resets_at = value["resets_at"].as_i64();
     let is_using_overage = value["is_using_overage"].as_bool().unwrap_or(false);
     let fallback_available = value["fallback_available"].as_bool().unwrap_or(false);
     let overage_status = value["overage_status"].as_str();
+    let overage_status_known = value["overage_status_known"].as_bool();
     let overage_resets_at = value["overage_resets_at"].as_i64();
     let overage_disabled_reason = value["overage_disabled_reason"].as_str();
     let overage_scope = value["overage_scope"].as_str();
     let daily_cap_paused = value["daily_cap_paused"].as_bool().unwrap_or(false);
     let grace_active = value["grace_active"].as_bool().unwrap_or(false);
+    let extra_non_empty = value["extra"].as_object().is_some_and(|o| !o.is_empty());
+    let omitted_non_empty = value["omitted_fields"]
+        .as_array()
+        .is_some_and(|a| !a.is_empty());
 
-    if let Some(s) = status
-        && !KNOWN_STATUSES.contains(&s)
-    {
-        return Err("unknown account usage allowance status".into());
+    if status.is_empty() || status.trim() != status {
+        return Err("invalid account usage allowance status".into());
     }
-    if let Some(rlt) = rate_limit_type
-        && !KNOWN_RATE_LIMIT_TYPES.contains(&rlt)
-    {
-        return Err("unknown account usage rate limit type".into());
+    if status_known != KNOWN_STATUSES.contains(&status) {
+        return Err("inconsistent account usage status classification".into());
     }
-    if let Some(u) = utilization_percent
-        && u < 0
-    {
-        return Err("negative account usage utilization".into());
+    match (rate_limit_type, rate_limit_type_known) {
+        (None, None) => {}
+        (Some(rlt), Some(known))
+            if !rlt.is_empty()
+                && rlt.trim() == rlt
+                && known == KNOWN_RATE_LIMIT_TYPES.contains(&rlt) => {}
+        _ => return Err("inconsistent account usage rate limit type classification".into()),
+    }
+    if !utilization.is_null() {
+        let Some(u) = utilization.as_f64() else {
+            return Err("invalid account usage utilization type".into());
+        };
+        if !u.is_finite() || u < 0.0 {
+            return Err("negative or non-finite account usage utilization".into());
+        }
     }
     if let Some(ts) = resets_at
-        && ts <= 0
+        && ts < 0
     {
         return Err("invalid account usage reset timestamp".into());
     }
-    if let Some(os) = overage_status
-        && !KNOWN_STATUSES.contains(&os)
-    {
-        return Err("unknown account usage overage status".into());
+    match (overage_status, overage_status_known) {
+        (None, None) => {}
+        (Some(os), Some(known))
+            if !os.is_empty() && os.trim() == os && known == KNOWN_STATUSES.contains(&os) => {}
+        _ => return Err("inconsistent account usage overage status classification".into()),
     }
     if let Some(ots) = overage_resets_at
-        && ots <= 0
+        && ots < 0
     {
         return Err("invalid account usage overage reset timestamp".into());
     }
@@ -115,16 +137,12 @@ fn validate(value: Value) -> Result<Value> {
         return Err("invalid account usage overage scope".into());
     }
 
-    match allowance_status {
-        "observed" => {
-            if status.is_none() {
-                return Err("observed account usage missing status".into());
-            }
-        }
-        "unavailable" => {
-            if status.is_some()
+    match (allowance_status, details_observed) {
+        ("observed", true) => {}
+        ("default", false) => {
+            if status != "allowed"
                 || rate_limit_type.is_some()
-                || utilization_percent.is_some()
+                || !utilization.is_null()
                 || resets_at.is_some()
                 || is_using_overage
                 || fallback_available
@@ -134,11 +152,13 @@ fn validate(value: Value) -> Result<Value> {
                 || overage_scope.is_some()
                 || daily_cap_paused
                 || grace_active
+                || extra_non_empty
+                || omitted_non_empty
             {
-                return Err("inconsistent unavailable account usage payload".into());
+                return Err("inconsistent default account usage payload".into());
             }
         }
-        _ => return Err("unknown account usage allowance_status".into()),
+        _ => return Err("invalid account usage allowance_status".into()),
     }
 
     Ok(value)
@@ -161,21 +181,27 @@ pub fn execute(conn: &mut Inspector, script: &str) -> Result<Output> {
 mod tests {
     use super::*;
 
-    fn base_unavailable() -> Value {
+    fn base_default() -> Value {
         json!({
-            "allowance_status": "unavailable",
-            "status": null,
+            "allowance_status": "default",
+            "details_observed": false,
+            "status": "allowed",
+            "status_known": true,
             "rate_limit_type": null,
-            "utilization_percent": null,
+            "rate_limit_type_known": null,
+            "utilization": null,
             "resets_at": null,
             "is_using_overage": false,
             "fallback_available": false,
             "overage_status": null,
+            "overage_status_known": null,
             "overage_resets_at": null,
             "overage_disabled_reason": null,
             "overage_scope": null,
             "daily_cap_paused": false,
             "grace_active": false,
+            "extra": {},
+            "omitted_fields": [],
             "turn_active": false,
         })
     }
@@ -209,44 +235,80 @@ mod tests {
     }
 
     #[test]
-    fn validates_unavailable_and_observed_payloads() {
-        assert!(validate(base_unavailable()).is_ok());
+    fn validates_default_observed_zero_fractional_and_unknown_payloads() {
+        assert!(validate(base_default()).is_ok());
+
+        let zero_allowed = json!({
+            "allowance_status": "observed",
+            "details_observed": true,
+            "status": "allowed",
+            "status_known": true,
+            "rate_limit_type": "five_hour",
+            "rate_limit_type_known": true,
+            "utilization": 0,
+            "resets_at": 0,
+            "is_using_overage": false,
+            "fallback_available": false,
+            "overage_status": null,
+            "overage_status_known": null,
+            "overage_resets_at": null,
+            "overage_disabled_reason": null,
+            "overage_scope": null,
+            "daily_cap_paused": false,
+            "grace_active": false,
+            "extra": {},
+            "omitted_fields": [],
+            "turn_active": false,
+        });
+        assert!(validate(zero_allowed).is_ok());
 
         let observed_warning = json!({
             "allowance_status": "observed",
+            "details_observed": true,
             "status": "allowed_warning",
+            "status_known": true,
             "rate_limit_type": "seven_day",
-            "utilization_percent": 35,
+            "rate_limit_type_known": true,
+            "utilization": 0.425,
             "resets_at": 1900500000,
             "is_using_overage": false,
             "fallback_available": false,
             "overage_status": "allowed",
+            "overage_status_known": true,
             "overage_resets_at": 1901000000,
             "overage_disabled_reason": null,
             "overage_scope": null,
             "daily_cap_paused": false,
             "grace_active": false,
+            "extra": { "newServerHint": "ok" },
+            "omitted_fields": [],
             "turn_active": false,
         });
         assert!(validate(observed_warning).is_ok());
 
-        let observed_rejected = json!({
+        let observed_unknown = json!({
             "allowance_status": "observed",
-            "status": "rejected",
-            "rate_limit_type": "five_hour",
-            "utilization_percent": 100,
+            "details_observed": true,
+            "status": "throttled",
+            "status_known": false,
+            "rate_limit_type": "yearly",
+            "rate_limit_type_known": false,
+            "utilization": 1.0,
             "resets_at": 1900000000,
             "is_using_overage": false,
             "fallback_available": false,
-            "overage_status": "rejected",
+            "overage_status": "future_overage",
+            "overage_status_known": false,
             "overage_resets_at": null,
             "overage_disabled_reason": "out_of_credits",
             "overage_scope": "org",
             "daily_cap_paused": false,
             "grace_active": false,
+            "extra": {},
+            "omitted_fields": ["internalCallback"],
             "turn_active": true,
         });
-        assert!(validate(observed_rejected).is_ok());
+        assert!(validate(observed_unknown).is_ok());
     }
 
     #[test]
@@ -259,39 +321,42 @@ mod tests {
         );
         assert!(validate(Value::Null).is_err());
 
-        // Unavailable with non-null status
-        let mut bad = base_unavailable();
-        bad["status"] = json!("allowed");
+        // Default with non-allowed status
+        let mut bad = base_default();
+        bad["status"] = json!("rejected");
         assert!(validate(bad).is_err());
 
-        // Unavailable with utilization
-        let mut bad = base_unavailable();
-        bad["utilization_percent"] = json!(50);
+        // Default with utilization
+        let mut bad = base_default();
+        bad["utilization"] = json!(0.5);
         assert!(validate(bad).is_err());
 
-        // Observed without status
-        let mut bad = base_unavailable();
+        // Mismatched details_observed
+        let mut bad = base_default();
+        bad["details_observed"] = json!(true);
+        assert!(validate(bad).is_err());
+
+        // Inconsistent status_known
+        let mut bad = base_default();
         bad["allowance_status"] = json!("observed");
-        assert!(validate(bad).is_err());
-
-        // Unknown status
-        let mut bad = base_unavailable();
-        bad["allowance_status"] = json!("observed");
+        bad["details_observed"] = json!(true);
         bad["status"] = json!("bogus");
+        bad["status_known"] = json!(true);
         assert!(validate(bad).is_err());
 
-        // Unknown rate limit type
-        let mut bad = base_unavailable();
+        // Inconsistent rate_limit_type_known
+        let mut bad = base_default();
         bad["allowance_status"] = json!("observed");
-        bad["status"] = json!("allowed");
+        bad["details_observed"] = json!(true);
         bad["rate_limit_type"] = json!("yearly");
+        bad["rate_limit_type_known"] = json!(true);
         assert!(validate(bad).is_err());
 
         // Negative utilization
-        let mut bad = base_unavailable();
+        let mut bad = base_default();
         bad["allowance_status"] = json!("observed");
-        bad["status"] = json!("allowed");
-        bad["utilization_percent"] = json!(-1);
+        bad["details_observed"] = json!(true);
+        bad["utilization"] = json!(-0.1);
         assert!(validate(bad).is_err());
     }
 }

@@ -16,17 +16,39 @@ const CHOICE_SHAPE: Shape = Shape::Object(&[
     ("value", Shape::String),
     ("label", Shape::String),
     ("description", Shape::String),
+    ("disabled", Shape::Boolean),
+    ("kind", Shape::String),
+    ("selectable", Shape::Boolean),
+    ("preview", Shape::Nullable(&Shape::String)),
+]);
+
+const QUESTION_ENTRY_SHAPE: Shape = Shape::Object(&[
+    ("prompt", Shape::String),
+    ("header", Shape::String),
+    ("multi_select", Shape::Boolean),
+    ("choices", Shape::Array(&CHOICE_SHAPE)),
 ]);
 
 const QUESTION_SHAPE: Shape = Shape::Object(&[
     ("request_id", Shape::String),
-    ("prompt", Shape::String),
-    ("header", Shape::String),
-    ("multi_select", Shape::Boolean),
+    ("phase", Shape::String),
+    ("prompt", Shape::Nullable(&Shape::String)),
+    ("header", Shape::Nullable(&Shape::String)),
+    ("multi_select", Shape::Nullable(&Shape::Boolean)),
     ("question_index", Shape::Integer),
     ("question_count", Shape::Integer),
     ("ready", Shape::Boolean),
+    ("in_text_input", Shape::Boolean),
+    ("selector_disabled", Shape::Boolean),
+    ("all_questions_answered", Shape::Boolean),
     ("choices", Shape::Array(&CHOICE_SHAPE)),
+    ("questions", Shape::Array(&QUESTION_ENTRY_SHAPE)),
+    ("answers", Shape::Object(&[])),
+    ("question_states", Shape::Object(&[])),
+    ("asked", Shape::Nullable(&Shape::Array(&Shape::Any))),
+    ("hide_submit_tab", Shape::Nullable(&Shape::Boolean)),
+    ("hide_other_row", Shape::Nullable(&Shape::Boolean)),
+    ("pasted_contents_count", Shape::Integer),
 ]);
 
 const INSPECT_SHAPE: Shape = Shape::Object(&[
@@ -161,6 +183,14 @@ fn checked(value: Value) -> Result<Value> {
     }
     if !value.is_object() {
         return Err("unknown live question outcome".into());
+    }
+    Ok(value)
+}
+
+fn checked_inspect(value: Value) -> Result<Value> {
+    let value = checked(value)?;
+    if !INSPECT_SHAPE.accepts(&value) {
+        return Err("unexpected live question payload".into());
     }
     Ok(value)
 }
@@ -302,7 +332,7 @@ pub fn execute(
     options: &ArgMatches,
 ) -> Result<Output> {
     if op.name == INSPECT.name {
-        let value = invoke(conn, script, json!({"kind": "inspect"}))?;
+        let value = invoke(conn, script, json!({"kind": "inspect"})).and_then(checked_inspect)?;
         return Ok(Output::Json(value));
     }
     if op.name == ANSWER_MULTI.name {
@@ -473,21 +503,77 @@ mod tests {
     }
 
     #[test]
-    fn response_shapes_accept_expected_payloads() {
+    fn response_shapes_accept_question_and_submit_payloads() {
         assert!(INSPECT_SHAPE.accepts(&json!({"pending": false, "question": null})));
+        let choice = json!({
+            "value": "Red",
+            "label": "Red",
+            "description": "Warm",
+            "disabled": false,
+            "kind": "declared",
+            "selectable": true,
+            "preview": null
+        });
         assert!(INSPECT_SHAPE.accepts(&json!({
             "pending": true,
             "question": {
                 "request_id": "toolu_1",
+                "phase": "question",
                 "prompt": "Which color?",
                 "header": "Color",
                 "multi_select": false,
                 "question_index": 0,
                 "question_count": 1,
                 "ready": true,
-                "choices": [
-                    {"value": "Red", "label": "Red", "description": "Warm"}
-                ]
+                "in_text_input": false,
+                "selector_disabled": false,
+                "all_questions_answered": false,
+                "choices": [choice],
+                "questions": [
+                    {
+                        "prompt": "Which color?",
+                        "header": "Color",
+                        "multi_select": false,
+                        "choices": [choice]
+                    }
+                ],
+                "answers": {},
+                "question_states": {},
+                "asked": ["Which color?"],
+                "hide_submit_tab": false,
+                "hide_other_row": false,
+                "pasted_contents_count": 0
+            }
+        })));
+        assert!(INSPECT_SHAPE.accepts(&json!({
+            "pending": true,
+            "question": {
+                "request_id": "toolu_2",
+                "phase": "submit",
+                "prompt": null,
+                "header": null,
+                "multi_select": null,
+                "question_index": 1,
+                "question_count": 1,
+                "ready": true,
+                "in_text_input": false,
+                "selector_disabled": false,
+                "all_questions_answered": true,
+                "choices": [],
+                "questions": [
+                    {
+                        "prompt": "Which features?",
+                        "header": "Features",
+                        "multi_select": true,
+                        "choices": []
+                    }
+                ],
+                "answers": {"Which features?": "Metrics"},
+                "question_states": {"Which features?": {"selectedValue": ["Metrics"]}},
+                "asked": ["Which features?"],
+                "hide_submit_tab": null,
+                "hide_other_row": null,
+                "pasted_contents_count": 0
             }
         })));
         assert!(!INSPECT_SHAPE.accepts(&json!({"pending": true})));
