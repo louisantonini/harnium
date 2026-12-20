@@ -8,8 +8,8 @@ const QUERY: Binding = Binding::new(
     "session.query",
     concat!(
         "Run one SDK Query using Claude from PATH. EOF finishes input. ",
-        "Send NDJSON user messages or control requests with subtype reload_skills, apply_flag_settings or supported_commands. ",
-        "Wait for control_response before sending the next prompt. Startup controls use IDs initial-settings, initial-skills, and initial-commands."
+        "Send NDJSON user messages or control_request records with request_id and request.subtype listed under each control. ",
+        "Wait for control_response before sending the next prompt. Initial responses in order: initial-startup, initial-settings, initial-plugins, initial-skills, initial-commands, initial-reinitialize, initial-context."
     ),
     "@anthropic-ai/claude-agent-sdk · query",
     &sdk_impl(super::super::interfaces::sdk::query),
@@ -18,6 +18,10 @@ const QUERY: Binding = Binding::new(
     args: || {
         let mut args = sdk_inputs();
         args.extend([
+            flag("startup").help("Pre-warm this Query and acknowledge readiness before consuming stdin"),
+            flag("reload-plugins").help("Reload plugin contributions before consuming stdin"),
+            flag("reinitialize").help("Repeat initialization before consuming stdin"),
+            option("context", "DETAIL").value_parser(["summary", "full"]).help("Inspect context before consuming stdin (summary estimates or full token counts)"),
             flag("project-settings").help("Load project settings and skills for this Query"),
             option("apply-flag-settings", "JSON").help("Apply a settings object before consuming stdin"),
             flag("reload-skills").help("Reload skills after initial settings and before consuming stdin"),
@@ -31,6 +35,30 @@ const QUERY: Binding = Binding::new(
 
 pub const SDK: &[Binding] = &[
     QUERY,
+    QUERY.input(
+        "session.startup",
+        "startup",
+        "Warm the subprocess with this Query's project options before accepting input.",
+        "@anthropic-ai/claude-agent-sdk · startup",
+    ),
+    QUERY.input(
+        "plugins.reload",
+        "reload-plugins",
+        "Reload plugins for this Query. Repeat via reload_plugins on stdin with optional SDK options.",
+        "@anthropic-ai/claude-agent-sdk · Query.reloadPlugins",
+    ),
+    QUERY.input(
+        "session.reinitialize",
+        "reinitialize",
+        "Repeat the initialization handshake. Repeat via reinitialize on stdin. May interrupt pending hooks.",
+        "@anthropic-ai/claude-agent-sdk · Query.reinitialize",
+    ),
+    QUERY.input(
+        "context",
+        "context",
+        "Read context usage. Repeat via get_context_usage on stdin with detail summary or full (default, may call the token-count API).",
+        "@anthropic-ai/claude-agent-sdk · Query.getContextUsage",
+    ),
     QUERY.input(
         "skills.reload",
         "reload-skills",
@@ -147,6 +175,26 @@ mod tests {
         assert!(apply(&["".into(), "{}".into()]).is_err());
         assert!(reload(&[]).is_err());
         assert!(apply(&["key".into()]).is_err());
+    }
+
+    #[test]
+    fn context_detail_must_be_explicit_and_supported() {
+        let parser = QUERY.contract.unwrap().parser();
+        for detail in ["full", "summary", "unknown", ""] {
+            let args = [
+                "query",
+                "--sdk",
+                "/sdk",
+                "--project",
+                "/project",
+                "--context",
+                detail,
+            ];
+            assert_eq!(
+                parser.clone().try_get_matches_from(args).is_ok(),
+                matches!(detail, "full" | "summary")
+            );
+        }
     }
 
     #[test]

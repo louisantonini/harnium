@@ -11,7 +11,7 @@ try {
     if (manifest.name !== "@anthropic-ai/claude-agent-sdk" || manifest.version !== revision ||
         digest !== sha256)
         throw new Error("unsupported package");
-    const {query, listSessions, getSessionInfo, getSessionMessages, listSubagents, getSubagentMessages} =
+    const {query, startup, listSessions, getSessionInfo, getSessionMessages, listSubagents, getSubagentMessages} =
         await import(pathToFileURL(entry).href);
     if (typeof listSessions !== "function" || typeof getSessionInfo !== "function" ||
         typeof getSessionMessages !== "function" || typeof listSubagents !== "function" ||
@@ -24,7 +24,7 @@ try {
     if (request.id && !(await local()).some(row => row.sessionId === request.id)) {
         result = null;
     } else switch (action) {
-        case "query": await runQuery(query, request); break;
+        case "query": await runQuery(query, startup, request); break;
         case "probe": result = true; break;
         case "list": {
             const opts = {dir: request.dir, includeWorktrees: request.includeWorktrees === true};

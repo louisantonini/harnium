@@ -48,7 +48,8 @@ class Client:
         return json.dumps(body["messages"])
 
 
-def exercise(sdk=None):
+@contextmanager
+def clients(sdk):
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Messages) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         home = Path(tmp).resolve()
@@ -58,24 +59,32 @@ def exercise(sdk=None):
                    CLAUDE_CONFIG_DIR=str(home / ".claude"), ANTHROPIC_AUTH_TOKEN="local-test",
                    ANTHROPIC_BASE_URL=f"http://127.0.0.1:{server.server_port}",
                    DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
-        marker = secrets.token_hex(12)
-        settings = {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": f"echo {marker}"}]}]}}
-
         @contextmanager
-        def launch(*args):
+        def launch(*args, expected_exit=0):
             cmd = ([*harnctl, "sdk", "query", "--sdk", sdk, "--project", project, "--project-settings", *args] if sdk else
                    ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"])
             proc = subprocess.Popen(cmd, cwd=project, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
             try:
                 yield Client(proc)
                 proc.stdin.close()
-                assert proc.wait(timeout=12) == 0
+                assert proc.wait(timeout=12) == expected_exit
             finally:
                 if proc.poll() is None:
                     proc.kill()
                     proc.wait()
                 proc.stdin.close()
                 proc.stdout.close()
+
+        try:
+            yield project, launch, env
+        finally:
+            server.shutdown()
+
+
+def exercise(sdk=None):
+    with clients(sdk) as (project, launch, env):
+        marker = secrets.token_hex(12)
+        settings = {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": f"echo {marker}"}]}]}}
 
         def control(client, key, value=None):
             subtype = "reload_skills" if value is None else "apply_flag_settings"
@@ -91,31 +100,28 @@ def exercise(sdk=None):
                 subprocess.run(cmd, stdout=client.proc.stdin, env=env, cwd=project, check=True, timeout=10)
             return client.wait("control_response", key)
 
-        try:
-            flags = ["--reload-skills", "--apply-flag-settings", json.dumps(settings)] if sdk else []
-            with launch() as sibling:
-                with launch(*flags) as target:
-                    if sdk:
-                        target.wait("control_response", "initial-settings")
-                        target.wait("control_response", "initial-skills")
-                    else:
-                        control(target, "install", settings)
-                    assert target.turn("first").count(marker) == 1
-                    assert marker not in sibling.turn("other")
-                    skill = project / ".claude/skills/sample/SKILL.md"
-                    skill.parent.mkdir(parents=True)
-                    description = secrets.token_hex(10)
-                    skill.write_text(f"---\nname: sample\ndescription: {description}\n---\nBody\n")
-                    assert description in json.dumps(control(target, "reload"))
-                    control(target, "clear", {"hooks": {"UserPromptSubmit": []}})
-                    after = target.turn("second")
-                    assert description in after and after.count(marker) == 1, "expected only historical hook output"
-                    assert description not in sibling.turn("sibling")
-                    skill.unlink()
-                    assert description not in json.dumps(control(target, "remove"))
-                assert marker not in sibling.turn("surviving client")
-            with launch() as fresh:
-                body = fresh.turn("new client")
-                assert marker not in body and description not in body
-        finally:
-            server.shutdown()
+        flags = ["--reload-skills", "--apply-flag-settings", json.dumps(settings)] if sdk else []
+        with launch() as sibling:
+            with launch(*flags) as target:
+                if sdk:
+                    target.wait("control_response", "initial-settings")
+                    target.wait("control_response", "initial-skills")
+                else:
+                    control(target, "install", settings)
+                assert target.turn("first").count(marker) == 1
+                assert marker not in sibling.turn("other")
+                skill = project / ".claude/skills/sample/SKILL.md"
+                skill.parent.mkdir(parents=True)
+                description = secrets.token_hex(10)
+                skill.write_text(f"---\nname: sample\ndescription: {description}\n---\nBody\n")
+                assert description in json.dumps(control(target, "reload"))
+                control(target, "clear", {"hooks": {"UserPromptSubmit": []}})
+                after = target.turn("second")
+                assert description in after and after.count(marker) == 1, "expected only historical hook output"
+                assert description not in sibling.turn("sibling")
+                skill.unlink()
+                assert description not in json.dumps(control(target, "remove"))
+            assert marker not in sibling.turn("surviving client")
+        with launch() as fresh:
+            body = fresh.turn("new client")
+            assert marker not in body and description not in body

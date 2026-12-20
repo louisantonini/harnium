@@ -32,6 +32,10 @@ pub fn query(args: &clap::ArgMatches) -> Result<Output> {
         .transpose()?;
     let request = json!({
         "dir":dir,
+        "warm":args.get_flag("startup"),
+        "reloadPlugins":args.get_flag("reload-plugins"),
+        "reinitialize":args.get_flag("reinitialize"),
+        "context":args.get_one::<String>("context"),
         "projectSettings":args.get_flag("project-settings"),
         "settings":settings,
         "reload":args.get_flag("reload-skills"),
