@@ -1,3 +1,8 @@
+use super::acp::acp_child::{
+    ChildTarget, find_parents_of, resolve_authoritative_profile, verify_child_ancestry,
+    verify_project_and_neutral,
+};
+use super::acp::verify_root_session_in_project;
 use super::subagents::{
     STEP, brain_dir, directory, id, local, parse_limit, parse_step, read_last_steps_with_total,
     reader, records,
@@ -5,6 +10,7 @@ use super::subagents::{
 use crate::core::{Binding, Output, Result, contract::*};
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
+use std::io::ErrorKind;
 
 fn session_args() -> Vec<Arg> {
     vec![
@@ -21,6 +27,17 @@ fn activity_args() -> Vec<Arg> {
     let mut args = session_args();
     args.push(option("limit", "COUNT").help("Latest steps, 1 to 256 (default 20)"));
     args
+}
+
+fn resolve_args() -> Vec<Arg> {
+    vec![
+        option("project", "DIR")
+            .required(true)
+            .help("Canonical non-symlink project directory"),
+        option("session", "UUID")
+            .required(true)
+            .help("Root or child conversation UUID"),
+    ]
 }
 
 pub const BINDINGS: &[Binding] = &[
@@ -58,6 +75,23 @@ pub const BINDINGS: &[Binding] = &[
             ("step_count", Shape::Integer),
             ("last_step", Shape::Nullable(&STEP)),
             ("model", Shape::Nullable(&Shape::String)),
+        ]),
+    )),
+    Binding::new(
+        "session.resolve",
+        "Resolve a scoped root or child conversation ID to its direct parent, root, and canonical project from authoritative HOME and ACP session/list without loading transcripts or inferring liveness",
+        "AGY 1.5.31 · <parent>/.system_generated/subagents/<child>.json · agy acp session/list",
+        &local(resolve),
+    )
+    .derived()
+    .bind(Contract::read(
+        "conversation resolve",
+        resolve_args,
+        Shape::Object(&[
+            ("session_id", Shape::String),
+            ("parent_id", Shape::Nullable(&Shape::String)),
+            ("root_id", Shape::String),
+            ("project", Shape::String),
         ]),
     )),
     super::subagents::ROOT_TRANSCRIPT,
@@ -103,5 +137,51 @@ fn metadata(m: &ArgMatches) -> Result<Output> {
         "step_count": step_count,
         "last_step": last_step,
         "model": latest_model,
+    })))
+}
+
+/// Resolve a scoped root or child conversation ID under authoritative `$HOME` and `--project`.
+fn resolve(m: &ArgMatches) -> Result<Output> {
+    let session = id(m, "session")?;
+    let raw_project = m
+        .get_one::<String>("project")
+        .ok_or("missing --project directory")?;
+    let (project, ws, neutral) = verify_project_and_neutral(raw_project)?;
+    let (home, brain) = resolve_authoritative_profile()?;
+    match brain.join(session).symlink_metadata() {
+        Ok(meta) if !meta.is_dir() => {
+            return Err("expected AGY directory without symbolic links".into());
+        }
+        Ok(_) => {}
+        Err(err) if err.kind() == ErrorKind::NotFound => {}
+        Err(err) => return Err(err.into()),
+    }
+    let parents = find_parents_of(&brain, session)?;
+    let (parent_id, root_id) = match parents.len() {
+        0 => {
+            verify_root_session_in_project(&project, &home, session)?;
+            (None, session.to_owned())
+        }
+        1 => {
+            let parent = parents[0].as_str();
+            if parent == session {
+                return Err("cycle in subagent parent chain".into());
+            }
+            let target = ChildTarget {
+                parent,
+                home: home.clone(),
+                brain: brain.clone(),
+            };
+            let verified = verify_child_ancestry(&ws, session, &target, &neutral)?;
+            verify_root_session_in_project(&project, &home, &verified.root)?;
+            (Some(parent.to_owned()), verified.root)
+        }
+        _ => return Err("ambiguous parent for child session".into()),
+    };
+    Ok(Output::Json(json!({
+        "session_id": session,
+        "parent_id": parent_id,
+        "root_id": root_id,
+        "project": project,
     })))
 }

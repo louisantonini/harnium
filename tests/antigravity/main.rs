@@ -16,6 +16,7 @@ mod acp_transport;
 mod acp_turn;
 mod agents;
 mod conversation;
+mod conversation_resolve;
 mod conversations;
 mod launch;
 mod permission_prompt;
