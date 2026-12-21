@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "cleanup"))
 sys.path.insert(0, str(ROOT / "cleanup" / "antigravity"))
 sys.path.insert(0, str(ROOT / "tools"))
 
-from inventory import load, report
+from catalog import load, report
 from loopback_fixture import UUID_RE, init_dummy_auth, isolated_env
 from suite import check_trace
 

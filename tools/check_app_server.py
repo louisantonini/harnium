@@ -1,4 +1,4 @@
-"""Check the installed Codex App Server method inventory against its generated schemas."""
+"""Check the installed Codex App Server method catalog against its generated schemas."""
 import argparse
 import json
 import re
@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from inventory import load
+from catalog import load
 
 
 def methods(directory):
@@ -29,10 +29,10 @@ def missing(members, directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
-    target, interfaces = load("codex")
+    target, interfaces, _ = load("codex")
     version = subprocess.check_output(["codex", "--version"], text=True).split()[-1]
     if version != target["revision"]:
-        parser.error("installed Codex revision differs from the inventory")
+        parser.error("installed Codex revision differs from the catalog")
     with tempfile.TemporaryDirectory() as work:
         subprocess.run(["codex", "app-server", "generate-json-schema", "--experimental", "--out", work],
                        cwd=work, check=True, timeout=30)

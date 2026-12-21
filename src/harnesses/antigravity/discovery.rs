@@ -12,7 +12,6 @@ pub const DISCOVERY: Binding = Binding::new(
     "agy --version and harness registry",
     &Implementation::discovery(Target::Global(|_| Ok(Output::Json(report(&installed()?))))),
 )
-.derived()
 .bind(Contract::read("bindings", Vec::new, Shape::Object(&[])));
 
 fn report(version: &str) -> Value {

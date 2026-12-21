@@ -122,15 +122,13 @@ pub const CONTROLS: &[Binding] = &[
         "on",
         "Attach a temporary SessionStart or UserPromptSubmit command hook for this session only via sessionFlags (repeatable)",
         "harnctl derived recipe over -c hooks.<Event>",
-    )
-    .derived(),
+    ),
     LAUNCH.input(
         "launch.control.trust_hooks",
         "trust-hooks",
         "Resolve real currentHash via disposable dry app-server and supply session-only hooks.state for requested --on hooks",
         "harnctl derived recipe over dry hooks/list and -c hooks.state",
-    )
-    .derived(),
+    ),
 ];
 
 fn parse(args: &[String]) -> Result<clap::ArgMatches> {

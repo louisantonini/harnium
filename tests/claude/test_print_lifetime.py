@@ -19,7 +19,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = Path(os.environ.get("HARNCTL_BIN", ROOT / "target/debug/harnctl")).resolve(strict=True)
-REVISION = json.loads((ROOT / "inventory/claude/target.json").read_text())["revision"]
+REVISION = json.loads((ROOT / "catalog/claude/target.json").read_text())["revision"]
 
 MOCK_CLAUDE = f"""#!{sys.executable}
 import json, os, signal, sys, time

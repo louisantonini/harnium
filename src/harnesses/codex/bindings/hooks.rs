@@ -88,7 +88,6 @@ pub const BINDINGS: &[Binding] = &[
         "hooks/src/events/session_start.rs#run; hooks/src/engine/mcp_runner.rs#run_mcp_tool",
         APP_SERVER_SESSION_START,
     )
-    .derived()
     .bind(Contract {
         path: "app-server hooks session-start",
         args: matcher_hook_args,
@@ -102,7 +101,6 @@ pub const BINDINGS: &[Binding] = &[
         "hooks/src/events/user_prompt_submit.rs#parse_completed; core/src/hook_runtime.rs#inspect_pending_input",
         APP_SERVER_USER_PROMPT_SUBMIT,
     )
-    .derived()
     .bind(Contract {
         path: "app-server hooks user-prompt-submit",
         args: user_prompt_submit_args,

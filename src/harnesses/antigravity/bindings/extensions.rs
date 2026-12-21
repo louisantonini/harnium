@@ -113,7 +113,7 @@ mod tests {
         BINDINGS
             .iter()
             .find(|op| op.name == name)
-            .expect("operation in inventory")
+            .expect("operation in catalog")
     }
 
     #[test]

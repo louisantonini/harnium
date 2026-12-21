@@ -15,7 +15,7 @@
 - Prefer provider interfaces.
 - Limit custom instrumentation to gaps, with an explicit target and lifetime and no permanent setup.
 - Compile bindings and their implementations into the executable.
-- Keep inventory and verification tools outside the executable.
+- Keep native catalog data and verification tools outside the executable, with no runtime catalog files.
 
 ## Interfaces, bindings and receipts
 
@@ -23,21 +23,24 @@
 - `discovery` is harnctl’s own interface containing the `bindings` command.
 - The `process` interface exposes host process inspection and control.
 - A binding exposes an operation or command parameter.
-- A binding’s ID is local to the harness and interface.
-- Parameters inherit the parent command’s implementation.
+- A binding’s identity is scoped by harness, interface and binding ID, including parameter bindings.
+- Parameter bindings inherit the parent command’s implementation and declare their own catalog classification.
 - Execution receipts identify the harness, interface and binding.
 - In discovery, `implementation.mechanism` identifies how harnctl reaches the target.
+- In discovery, `implementation.custom` records custom instrumentation independently of native or derived classification.
 
-## Inventory
+## Catalog
 
-- [Inventory](inventory) records known operations, parameters, events and responses at each target revision, including members without bindings.
+- [Catalog](catalog) stores `target.json`, native contracts in `native/<interface>.json` and derived binding ID arrays in `derived.json` for each harness.
 - **If harnctl disappeared, would this contract still be identifiable in the harness at the pinned revision?**
-- Only harness-defined contracts belong in inventory, including internal state and file formats.
-- Cite authoritative sources.
-- Distinguish separate invocations.
-- A native binding identifies its inventory entry in `native_member`.
-- A derived binding sets `native_member` to null.
+- Only harness-defined contracts passing that native-entry test belong in `native/<interface>.json`, including internal state and file formats.
+- Native entries record known operations, parameters, events and responses at each target revision, including unbound entries.
+- Cite authoritative sources and distinguish separate invocations in native entries.
+- `derived.json` maps interface names to arrays of derived binding ID strings with no extra metadata.
 - A derived binding supplies an operation with no direct harness equivalent or a deliberate caller convenience when the native operation is independently available.
+- Every implemented binding has one declaration in either `native/<interface>.json` or `derived.json` for its `(harness, interface, id)` scope.
+- A native binding sets `native_member` to its native catalog entry ID, and a derived binding sets `native_member` to `null`.
+- Rust carries no separate classification flags or fallback source, generating derived classification solely from `derived.json` at build time.
 
 ## Fidelity
 
@@ -62,10 +65,12 @@
 
 ## Verification
 
-- The [coverage report](tools/surface.py) compares bindings with the known native inventory by harness and interface.
+- The [coverage report](tools/surface.py) compares native bindings with the non-TUI native catalog by harness and interface.
 - Derived bindings count toward neither side of native coverage.
-- [Software tests](tests) verify harnctl’s behavior, including [derived bindings](tests/bindings).
-- [Conformance](conformance) checks [fidelity](#fidelity) to the real harness at its pinned revision.
+- [Catalog validation](tools/catalog.py) enforces `(harness, interface, id)` uniqueness and rejects unknown, duplicate, shadowed or malformed declarations.
+- Native catalog entries may remain unbound, while every `derived.json` declaration must be implemented and verified under [tests/bindings](tests/bindings).
+- [Software tests](tests) verify harnctl’s behavior.
+- [Conformance](conformance) checks [fidelity](#fidelity) of native bindings to the real harness at its pinned revision.
 - Conformance checks must verify native information and semantic equivalence, reversible transforms, and distinct overlapping sources against native harness output.
 - Conformance checks must verify explicit caller-selected filtering, necessary resource bounds, sensitive-data exclusions, and disclosed unavoidable loss.
 - Dependencies may use fixtures.

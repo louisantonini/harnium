@@ -32,7 +32,6 @@ pub const PRE_COMPACT_VETO: Binding = Binding::new(
     "hooks/src/events/compact.rs#run_pre; core/src/compact.rs#run_pre_compact_hooks",
     APP_SERVER_PRE_COMPACT,
 )
-.derived()
 .bind(Contract {
     path: "app-server hooks pre-compact",
     args: pre_compact_args,

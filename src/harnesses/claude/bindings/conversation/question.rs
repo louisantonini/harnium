@@ -116,7 +116,6 @@ pub const ANSWER_MULTI: Binding = Binding::new(
     "Claude TUI · AskUserQuestion onUpdateQuestionState, onAnswer, onSubmit and onFinalResponse",
     IMPLEMENTATION,
 )
-.derived()
 .bind(Contract {
     path: "runtime question answer-multi",
     args: || {

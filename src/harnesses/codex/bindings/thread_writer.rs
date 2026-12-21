@@ -36,7 +36,6 @@ pub const OWNER: Binding = Binding::new(
         target: Target::Library(inspect_writer),
     },
 )
-.derived()
 .bind(Contract::read("process thread writer", arguments, RESPONSE_SHAPE));
 
 pub const BINDINGS: &[Binding] = &[OWNER];

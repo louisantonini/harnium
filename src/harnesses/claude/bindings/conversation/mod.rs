@@ -90,8 +90,7 @@ pub const BINDINGS: &[Binding] = &[
         "Claude TUI · keyHandlerRegistry and hasHandler",
         "actions.js",
         Shape::Object(&[("actions", Shape::Array(&Shape::String))]),
-    )
-    .derived(),
+    ),
     live!(
         "subagents",
         "Inspect active subagents",

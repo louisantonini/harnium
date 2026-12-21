@@ -66,7 +66,6 @@ pub const BINDINGS: &[Binding] = &[
         "AGY 1.5.31 · <session>/.system_generated/logs/transcript.jsonl",
         &local(metadata),
     )
-    .derived()
     .bind(Contract::read(
         "conversation metadata",
         session_args,
@@ -83,7 +82,6 @@ pub const BINDINGS: &[Binding] = &[
         "AGY 1.5.31 · <parent>/.system_generated/subagents/<child>.json · agy acp session/list",
         &local(resolve),
     )
-    .derived()
     .bind(Contract::read(
         "conversation resolve",
         resolve_args,

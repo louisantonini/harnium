@@ -22,7 +22,7 @@ pub const TERMINATE: Binding = Binding::new(
  "Request exit by project, conversation, PID, tty and completed step. The caller must verify live inactivity.",
  "POSIX SIGTERM · AGY terminal presence and recorded conversation step",
  &Implementation { id:"process-signal",mechanism:crate::core::Mechanism::ProcessSignal,custom:true,target:Target::Library(terminate) },
-).derived().bind(Contract{
+).bind(Contract{
  path:"process instance terminate",
  args:||{let mut args=signal::arguments();args.push(option("terminal","TTY").required(true));args.push(option("brain","DIR").required(true));args.push(option("expect-step","INDEX").required(true));args},
  effect:Effect::Stop,
@@ -71,7 +71,6 @@ pub const DISCOVER: Binding = Binding::new(
         target: Target::Library(discover),
     },
 )
-.derived()
 .bind(Contract::read(
     "process instance list",
     || vec![option("project", "DIR").required(true)],

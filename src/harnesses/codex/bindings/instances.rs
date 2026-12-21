@@ -106,7 +106,6 @@ pub const LIST: Binding = Binding::new(
         target: Target::Library(discover),
     },
 )
-.derived()
 .bind(Contract::read("process instance list", arguments, RESPONSE_SHAPE));
 
 pub const BINDINGS: &[Binding] = &[LIST];

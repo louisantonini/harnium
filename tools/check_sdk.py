@@ -1,11 +1,11 @@
-"""Check Claude Code inventory against a local @anthropic-ai/claude-agent-sdk .tgz."""
+"""Check Claude Code native catalog against a local @anthropic-ai/claude-agent-sdk .tgz."""
 import hashlib
 import json
 import re
 import sys
 import tarfile
 
-from inventory import load
+from catalog import load
 
 
 EXCLUDED_FUNCTIONS = {
@@ -156,7 +156,7 @@ def main():
     if len(sys.argv) != 2 or sys.argv[1] in ("-h", "--help"):
         raise SystemExit(f"usage: {sys.argv[0]} <sdk.tgz>")
 
-    target, interfaces = load("claude")
+    target, interfaces, _ = load("claude")
     with tarfile.open(sys.argv[1], "r:*") as tar:
         package = json.loads(read_member(tar, "package/package.json"))
         digest = hashlib.sha256(read_member(tar, "package/sdk.mjs")).hexdigest()

@@ -156,15 +156,13 @@ pub const CONTROLS: &[Binding] = &[
         "on",
         "Attach a temporary SessionStart or UserPromptSubmit command hook for this invocation only via sessionFlags (repeatable)",
         "harnctl derived recipe over -c hooks.<Event>",
-    )
-    .derived(),
+    ),
     EXEC.input(
         "launch.exec.trust_hooks",
         "trust-hooks",
         "Resolve real currentHash via disposable dry app-server and supply session-only hooks.state for requested --on hooks",
         "harnctl derived recipe over dry hooks/list and -c hooks.state",
-    )
-    .derived(),
+    ),
 ];
 
 #[cfg(test)]

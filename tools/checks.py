@@ -10,15 +10,15 @@ import tempfile
 
 from suite import ROOT, coverage, discover, execute, exit_status
 sys.path.insert(0, str(ROOT))
-from inventory import INVENTORY, load, partition, report, validate
+from catalog import CATALOG, load, partition, report, validate
 
 
 def main(*, suite):
     cleanup = suite == "cleanup"
-    derived = suite == "bindings"
+    derived_suite = suite == "bindings"
     parser = argparse.ArgumentParser(description="Check binding cleanup independently of conformance." if cleanup else
-                                     "Check harnctl-defined bindings." if derived else __doc__)
-    parser.add_argument("harness", choices=sorted(p.name for p in INVENTORY.iterdir() if p.is_dir()))
+                                     "Check harnctl-defined bindings." if derived_suite else __doc__)
+    parser.add_argument("harness", choices=sorted(p.name for p in CATALOG.iterdir() if p.is_dir()))
     parser.add_argument("interface", nargs="?")
     parser.add_argument("--binary", type=Path, default=ROOT.parent / "target/debug/harnctl")
     parser.add_argument("--run", action="store_true")
@@ -33,18 +33,17 @@ def main(*, suite):
         parser.error("--agy-child requires --agy-account")
     harness = args.harness
     binary = args.binary.resolve(strict=True)
-    target, interfaces = load(harness)
+    target, native_catalog, derived_catalog = load(harness)
     caps = report(binary, harness)
-    validate(target, interfaces, caps)
+    validate(target, native_catalog, derived_catalog, caps)
     all_bindings = caps["interfaces"]
-    native, additional = partition(all_bindings)
+    native_bindings, derived_bindings = partition(all_bindings)
     if cleanup:
-        root, bindings = ROOT.parent / "cleanup", all_bindings
-    elif derived:
-        root, bindings = ROOT.parent / "tests" / "bindings", additional
+        root, bindings, members = ROOT.parent / "cleanup", all_bindings, all_bindings
+    elif derived_suite:
+        root, bindings, members = ROOT.parent / "tests" / "bindings", derived_bindings, derived_catalog
     else:
-        root, bindings = ROOT, native
-    members = bindings if cleanup or derived else interfaces
+        root, bindings, members = ROOT, native_bindings, native_catalog
     cases = discover(harness, members, root, bindings=bindings)
     if args.interface and args.interface not in members:
         parser.error(f"unknown {suite} interface")
@@ -91,13 +90,13 @@ def main(*, suite):
         rows, gaps, counts = cleanup_report(scope, bindings, cases, results)
     else:
         rows, gaps, counts = coverage(scope, bindings, selected, results)
-        if derived:
+        if derived_suite:
             counts = dict(derived=counts["implemented"], with_checks=counts["bindings_with_checks"],
                           passed=counts["bindings_passed"])
     if args.json:
         print(json.dumps(dict(suite=suite, harness=harness, target=target, installed=caps["installed_version"],
                               counts=counts, missing_checks=gaps, cases=results, interfaces=rows), indent=2))
-    elif derived:
+    elif derived_suite:
         print(f"{harness} {target['revision']} derived bindings (installed {caps['installed_version']})")
         for namespace, entries in rows.items():
             for key, row in entries.items():
@@ -115,14 +114,16 @@ def main(*, suite):
             for key, row in entries.items():
                 if row["kind"] != "unbound" or args.interface:
                     print(f"{namespace:12} {key:55} {row['kind']:8} {row['result']}")
-        print("Inventory members {known}  Bindings {implemented}  With checks {bindings_with_checks}  "
+        print("Native catalog members {known}  Bindings {implemented}  With checks {bindings_with_checks}  "
               "Passed {bindings_passed}".format(**counts))
         print("Native events with checks {events_with_checks}  Passed {events_passed}".format(**counts))
         if not args.run:
             print("Listing only. No checks executed.")
         if not target["complete"]:
-            print("Inventory incomplete.")
+            print("Catalog incomplete.")
     if cleanup and args.strict and counts["unverified"]:
+        return 1
+    if derived_suite and gaps and not args.case:
         return 1
     return exit_status(results, gaps, run=args.run, strict=args.strict, explicit=bool(args.case))
 

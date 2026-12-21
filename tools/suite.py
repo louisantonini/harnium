@@ -63,11 +63,11 @@ def discover(harness, interfaces, root=ROOT, *, bindings=None):
     cases = []
     for path in sorted((root / harness).glob("*/*.py")):
         case = declarations(path)
-        unknown = set(case.members) - interfaces.get(case.namespace, {}).keys()
+        unknown = set(case.members) - set(interfaces.get(case.namespace, ()))
         if unknown:
-            raise ValueError(f"{path}: unknown inventory members {sorted(unknown)}")
+            raise ValueError(f"{path}: unknown catalog members {sorted(unknown)}")
         if bindings is not None:
-            bound = bindings.get(case.namespace, {}).keys()
+            bound = set(bindings.get(case.namespace, ()))
             invalid = set(case.members) & bound if case.events else set(case.members) - bound
             if invalid:
                 raise ValueError(f"{path}: expected {'native events' if case.events else 'bindings'} for {sorted(invalid)}")

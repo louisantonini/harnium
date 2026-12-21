@@ -33,7 +33,6 @@ pub const SUBAGENT_START_OBSERVE: Binding = Binding::new(
     "hooks/src/events/session_start.rs#run; core/src/hook_runtime.rs#run_pending_session_start_hooks; hooks/src/schema.rs#SubagentStartCommandInput",
     APP_SERVER_SUBAGENT_START,
 )
-.derived()
 .bind(Contract {
     path: "app-server hooks subagent-start",
     args: matcher_hook_args,
@@ -47,7 +46,6 @@ pub const SUBAGENT_STOP_OBSERVE: Binding = Binding::new(
     "hooks/src/events/stop.rs#run; core/src/hook_runtime.rs#run_stop_hooks; hooks/src/schema.rs#SubagentStopCommandInput",
     APP_SERVER_SUBAGENT_STOP,
 )
-.derived()
 .bind(Contract {
     path: "app-server hooks subagent-stop",
     args: matcher_hook_args,

@@ -2,7 +2,7 @@
   <title id="title">How harnctl lists Codex skills</title>
   <desc id="description">
     A script sends a command to harnctl. The CLI selects a binding and its implementation sends skills/list to a separate Codex App Server.
-    harnctl checks the response and returns JSON to the script. Build inputs and tests are separate from this exchange.
+    harnctl checks the response and returns JSON to the script. Catalog inputs and verification tests are separate from this exchange.
   </desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, Arial, sans-serif; font-size: 16px; fill: #384e66 }
@@ -46,13 +46,13 @@
   <path d="M20 244H940" stroke="#c6d3e1"/>
   <text class="label" x="24" y="274">Build and verification</text>
   <g transform="translate(24 305)">
-    <text class="label">Inventory</text>
-    <text y="25">Contracts and versions</text>
-    <text class="label" x="222">Software tests</text>
-    <text x="222" y="25">harnctl behavior</text>
-    <text class="label" x="460">Conformance</text>
-    <text x="460" y="25">Fidelity to the harness</text>
-    <text class="label" x="702">Cleanup</text>
-    <text x="702" y="25">Unintended residue</text>
+    <text class="label">Catalog</text>
+    <text y="25">Targets, native, derived</text>
+    <text class="label" x="232">Software tests</text>
+    <text x="232" y="25">harnctl behavior</text>
+    <text class="label" x="468">Conformance</text>
+    <text x="468" y="25">Fidelity to the harness</text>
+    <text class="label" x="706">Cleanup</text>
+    <text x="706" y="25">Unintended residue</text>
   </g>
 </svg>

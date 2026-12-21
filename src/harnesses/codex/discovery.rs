@@ -13,7 +13,6 @@ pub const DISCOVERY: Binding = Binding::new(
         Ok(Output::Json(report(&installed)))
     })),
 )
-.derived()
 .bind(Contract::read("bindings", Vec::new, Shape::Object(&[])));
 
 pub(crate) fn report(installed: &str) -> Value {

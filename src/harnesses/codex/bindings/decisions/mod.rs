@@ -19,7 +19,6 @@ pub const PENDING: Binding = Binding::new(
         target: Target::Socket(daemon::PENDING_SELECTOR),
     },
 )
-.derived()
 .bind(Contract::read(
     "app-server approval pending",
     daemon::pending_args,
@@ -69,7 +68,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn decisions_inventory_binds_pending_command_and_file_change_to_daemon_contracts() {
+    fn decisions_catalog_binds_pending_command_and_file_change_to_daemon_contracts() {
         let names: Vec<&str> = BINDINGS.iter().map(|op| op.name).collect();
         assert_eq!(
             names,

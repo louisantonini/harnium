@@ -1,6 +1,18 @@
 use super::{Binding, Implementation, Interface, Revision, Target, contract::Effect};
 use serde_json::{Value, json};
 
+include!(concat!(env!("OUT_DIR"), "/derived.rs"));
+
+pub fn is_derived(harness: &str, interface: &str, id: &str) -> bool {
+    DERIVED_BINDINGS
+        .binary_search(&(harness, interface, id))
+        .is_ok()
+}
+
+pub fn native_member<'a>(harness: &str, interface: &str, id: &'a str) -> Option<&'a str> {
+    (!is_derived(harness, interface, id)).then_some(id)
+}
+
 pub struct Availability {
     pub available: Option<bool>,
     pub reason: Option<&'static str>,
@@ -29,8 +41,9 @@ pub fn report(
             Revision::Package(revision) => json!({"check":"package","revision":revision}),
         };
         for op in interface.bindings() {
+            let member = native_member(harness, interface.name, op.name);
             count += 1;
-            native += usize::from(op.native_member.is_some());
+            native += usize::from(member.is_some());
             if let Some(contract) = op.contract {
                 report["commands"][contract.path] = json!(op.name);
             }
@@ -57,7 +70,7 @@ pub fn report(
             });
             let namespace = interface.name;
             report["interfaces"][namespace][op.name] = json!({
-                "namespace": namespace, "native_member": op.native_member,
+                "namespace": namespace, "native_member": member,
                 "source": op.source, "usage": op.usage,
                 "contract": op.contract.map(|s| s.describe()), "parameter": op.parameter,
                 "command": op.command(),
@@ -143,5 +156,44 @@ mod tests {
                 format!("{} list", interface.name)
             );
         }
+    }
+
+    #[test]
+    fn derived_lookup_is_strictly_scoped_by_harness_interface_and_id() {
+        assert!(is_derived("claude", "discovery", "bindings"));
+        assert!(!is_derived("claude", "cli", "bindings"));
+        assert!(!is_derived("unknown", "discovery", "bindings"));
+
+        assert!(is_derived("claude", "registry", "session.discover"));
+        assert!(!is_derived("claude", "cli", "session.discover"));
+        assert!(!is_derived("codex", "registry", "session.discover"));
+
+        assert!(is_derived("codex", "cli", "launch.control.on"));
+        assert!(!is_derived("codex", "cli", "launch.control"));
+        assert!(!is_derived("codex", "app-server", "launch.control.on"));
+
+        assert_eq!(native_member("claude", "sdk", "session.messages"), Some("session.messages"));
+        assert_eq!(
+            native_member("claude", "transcript", "session.messages"),
+            Some("session.messages")
+        );
+        assert_eq!(native_member("claude", "discovery", "bindings"), None);
+
+        const IMPL: Implementation = Implementation::cli(Target::Global(|_| unreachable!()));
+        const DISCOVERY_BINDING: Binding = Binding::new("bindings", "Discovery", "fixture", &IMPL)
+            .bind(Contract::read("bindings", Vec::new, Shape::Any));
+        const CLI_BINDING: Binding = Binding::new("bindings", "Other", "fixture", &IMPL)
+            .bind(Contract::read("cli bindings", Vec::new, Shape::Any));
+        const INTERFACES: &[Interface] = &[
+            Interface::new("discovery", Revision::Unchecked, &[&[DISCOVERY_BINDING]]),
+            Interface::new("cli", Revision::Unchecked, &[&[CLI_BINDING]]),
+        ];
+        let result = report("codex", "1", "1", INTERFACES, |_, _| Availability {
+            available: Some(true),
+            reason: None,
+        });
+        assert_eq!(result["counts"], json!({"commands": 2, "implemented": 2, "native": 1, "derived": 1}));
+        assert_eq!(result["interfaces"]["discovery"]["bindings"]["native_member"], Value::Null);
+        assert_eq!(result["interfaces"]["cli"]["bindings"]["native_member"], "bindings");
     }
 }

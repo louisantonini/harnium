@@ -256,7 +256,7 @@ mod tests {
         let params: Vec<_> = BINDINGS
             .iter()
             .skip(1)
-            .map(|b| (b.name, b.parameter, b.parent, b.native_member))
+            .map(|b| (b.name, b.parameter, b.parent))
             .collect();
         assert_eq!(
             params,
@@ -265,13 +265,11 @@ mod tests {
                     "launch.print.output-format",
                     Some("output-format"),
                     Some("cli print"),
-                    Some("launch.print.output-format"),
                 ),
                 (
                     "launch.print.timeout",
                     Some("timeout"),
                     Some("cli print"),
-                    Some("launch.print.timeout"),
                 ),
             ]
         );

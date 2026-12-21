@@ -8,20 +8,20 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import surface
-from inventory import INVENTORY, ROOT, load, validate_interface
+from catalog import CATALOG, ROOT, load, validate_interface
 from surface import interface_rows, parameter_advisories, select
 
 
 class Surface(unittest.TestCase):
-    def test_roadmap_versions_match_inventory(self):
+    def test_roadmap_versions_match_catalog(self):
         roadmap = (ROOT / "ROADMAP.md").read_text()
         rows = [line for line in roadmap.splitlines() if line.startswith("| ") and "/target.json)" in line]
         expected = []
-        for folder in INVENTORY.iterdir():
+        for folder in CATALOG.iterdir():
             if folder.is_dir():
-                target, _ = load(folder.name)
+                target, _, _ = load(folder.name)
                 sdk = target.get("sdk", {}).get("revision", "—")
-                expected.append(f"inventory/{folder.name}/target.json) | {target['revision']} | {sdk} | {target['platform']} |")
+                expected.append(f"catalog/{folder.name}/target.json) | {target['revision']} | {sdk} | {target['platform']} |")
         self.assertCountEqual([row.split("](", 1)[1] for row in rows], expected)
 
     def test_interface_coverage_counts_only_native_members(self):
@@ -84,6 +84,24 @@ class Surface(unittest.TestCase):
         shadowing = dict(bindings, **{"cli.exec.ephemeral": self._param("cli", "cli exec", "ephemeral", None)})
         with self.assertRaisesRegex(ValueError, "derived binding shadows native member"):
             validate_interface("cli", members, shadowing)
+
+        with self.assertRaisesRegex(ValueError, "undeclared derived binding"):
+            validate_interface("cli", members, dict(bindings, **{"cli.exec.on": self._param("cli", "cli exec", "ephemeral", None)}))
+
+        with_derived_param = dict(bindings, **{"cli.exec.on": self._param("cli", "cli exec", "ephemeral", None)})
+        self.assertEqual(validate_interface("cli", members, with_derived_param, ("cli.exec.on",)), {"cli exec": "cli.exec"})
+
+        with self.assertRaisesRegex(ValueError, "unimplemented derived declarations"):
+            validate_interface("cli", members, bindings, ("cli.exec.on",))
+
+        with self.assertRaisesRegex(ValueError, "native binding conflicts with derived declaration"):
+            validate_interface("cli", members, dict(bindings, **{"cli.exec.on": self._param("cli", "cli exec", "ephemeral", "cli.exec.on")}), ("cli.exec.on",))
+
+        with self.assertRaisesRegex(ValueError, "ambiguous catalog declaration"):
+            validate_interface("cli", members, bindings, ("cli.exec",))
+
+        with self.assertRaisesRegex(ValueError, "duplicate derived declarations"):
+            validate_interface("cli", members, bindings, ("cli.exec.on", "cli.exec.on"))
 
         bad_input = dict(bindings, **{"cli.exec.ephemeral": self._param("cli", "cli exec", "unknown", "cli.exec.ephemeral")})
         with self.assertRaisesRegex(ValueError, "invalid parameter"):
@@ -203,7 +221,7 @@ class Surface(unittest.TestCase):
                 }
             },
         }
-        with patch.object(surface, "load", return_value=(target, interfaces)), \
+        with patch.object(surface, "load", return_value=(target, interfaces, {})), \
              patch.object(surface, "report", return_value=caps):
             json_out = io.StringIO()
             with patch.object(sys, "argv", ["surface.py", "--harness", "codex", "--json"]), redirect_stdout(json_out):
@@ -219,6 +237,20 @@ class Surface(unittest.TestCase):
             rendered = text_out.getvalue()
             self.assertIn("non-exhaustive", rendered)
             self.assertIn("cli: cli.exec.ephemeral (cli exec input ephemeral)", rendered)
+
+    def test_surface_totals_match_catalog_and_binary(self):
+        binary = ROOT / "target/debug/harnctl"
+        totals = dict(known=0, implemented=0, derived=0)
+        for folder in sorted(CATALOG.iterdir()):
+            if not folder.is_dir():
+                continue
+            target, native, derived = load(folder.name)
+            caps = surface.report(binary, folder.name)
+            surface.validate(target, native, derived, caps)
+            counts = select(native, caps["interfaces"])["counts"]
+            for key in totals:
+                totals[key] += counts[key]
+        self.assertEqual(totals, dict(known=941, implemented=209, derived=46))
 
 
 if __name__ == "__main__":

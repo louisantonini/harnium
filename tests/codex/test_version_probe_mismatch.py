@@ -25,7 +25,7 @@ from version_probe_fixture import (  # noqa: E402
 )
 
 BINARY = Path(os.environ.get("HARNCTL_BIN", ROOT / "target/debug/harnctl")).resolve(strict=True)
-REVISION = json.loads((ROOT / "inventory/codex/target.json").read_text(encoding="utf-8"))["revision"]
+REVISION = json.loads((ROOT / "catalog/codex/target.json").read_text(encoding="utf-8"))["revision"]
 
 
 def write_mismatch_codex(bin_dir: Path, log_file: Path, version_output: str) -> Path:

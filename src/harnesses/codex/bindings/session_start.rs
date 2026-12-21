@@ -76,16 +76,14 @@ pub const BINDINGS: &[Binding] = &[
             "on",
             "Attach a temporary SessionStart or UserPromptSubmit command hook scoped exclusively to this thread via thread/start config (repeatable)",
             "harnctl derived recipe over ThreadStartParams.config and hooks/list",
-        )
-        .derived(),
+        ),
     SESSION_START
         .input(
             "session.thread.start.trust_hooks",
             "trust-hooks",
             "Resolve real currentHash via disposable dry app-server and supply session-only hooks.state in thread/start config (requires --on)",
             "harnctl derived recipe over dry hooks/list and ThreadStartParams.config.hooks.state",
-        )
-        .derived(),
+        ),
 ];
 
 pub fn handles(selector: &str) -> bool {

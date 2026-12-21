@@ -19,7 +19,6 @@ pub const PENDING: Binding = Binding::new(
         target: Target::Socket(daemon::PENDING_SELECTOR),
     },
 )
-.derived()
 .bind(Contract::read(
     "app-server user-input pending",
     daemon::pending_args,
@@ -51,7 +50,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn user_input_inventory_binds_pending_and_reply_to_daemon_socket_contracts() {
+    fn user_input_catalog_binds_pending_and_reply_to_daemon_socket_contracts() {
         let names: Vec<&str> = BINDINGS.iter().map(|op| op.name).collect();
         assert_eq!(
             names,

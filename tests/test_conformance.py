@@ -1,13 +1,26 @@
+from contextlib import redirect_stdout
+import io
 import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "conformance")]
-from inventory import INVENTORY, load, partition, report, validate
+from catalog import CATALOG, load, partition, report, validate
+import checks
 from suite import OUTCOMES, Case, check_trace, coverage, discover, execute, exit_status
+
+
+def _write_catalog(root, *, revision="1", platform="test", complete=False, native=None, derived=None):
+    (root / "target.json").write_text(json.dumps(dict(revision=revision, platform=platform, complete=complete)))
+    native_dir = root / "native"
+    native_dir.mkdir(exist_ok=True)
+    for ns, entries in (native or {"cli": {"list": {"source": "native", "description": "List"}}}).items():
+        (native_dir / f"{ns}.json").write_text(json.dumps(entries))
+    (root / "derived.json").write_text(json.dumps(derived if derived is not None else {}))
 
 
 class Correspondence(unittest.TestCase):
@@ -15,16 +28,21 @@ class Correspondence(unittest.TestCase):
         target = dict(revision="1", sdk={"revision": "2"})
         caps = dict(reference_version="1", interfaces={"sdk": {}}, commands={},
                     compatibility={"sdk": {"check": "package", "revision": "2"}})
-        validate(target, {"sdk": {}}, caps)
+        validate(target, {"sdk": {}}, {}, caps)
         caps["compatibility"]["sdk"]["revision"] = "1"
         with self.assertRaisesRegex(ValueError, "revision requirement"):
-            validate(target, {"sdk": {}}, caps)
+            validate(target, {"sdk": {}}, {}, caps)
 
     def test_all_declarations_are_addressable(self):
-        for folder in INVENTORY.iterdir():
+        binary = ROOT / "target/debug/harnctl"
+        for folder in CATALOG.iterdir():
             if folder.is_dir():
-                _, members = load(folder.name)
-                self.assertTrue(discover(folder.name, members))
+                target, native, derived = load(folder.name)
+                self.assertTrue(discover(folder.name, native))
+                bindings_cases = discover(folder.name, derived, ROOT / "tests" / "bindings", bindings=derived)
+                _, gaps, _ = coverage(derived, derived, bindings_cases, {c.name: "not-run" for c in bindings_cases})
+                self.assertEqual(gaps, [])
+                validate(target, native, derived, report(binary, folder.name))
 
     def test_discovery_does_not_execute_cases_and_rejects_stale_members(self):
         with tempfile.TemporaryDirectory() as work:
@@ -37,52 +55,73 @@ class Correspondence(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     discover("example", members, root)
 
-    def test_host_and_discovery_interfaces_cannot_enter_inventory(self):
+    def test_host_and_discovery_interfaces_cannot_enter_native_catalog(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
-            (root / "target.json").write_text('{"revision":"1","platform":"test","complete":false}')
-            for name in ("discovery", "process"):
-                path = root / f"{name}.json"
+            _write_catalog(root)
+            for name in ("discovery", "process", "target"):
+                path = root / "native" / f"{name}.json"
                 path.write_text('{}')
                 with self.assertRaisesRegex(ValueError, "non-harness"):
                     load(".", root)
                 path.unlink()
 
-    def test_duplicate_inventory_key_is_an_error(self):
+    def test_duplicate_catalog_key_is_an_error(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
-            (root / "target.json").write_text('{"revision":"1","platform":"test","complete":false}')
-            (root / "cli.json").write_text('{"launch": {}, "launch": {}}')
+            _write_catalog(root)
+            (root / "native" / "cli.json").write_text('{"launch": {}, "launch": {}}')
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                load(".", root)
+            _write_catalog(root)
+            (root / "derived.json").write_text('{"cli": ["a"], "cli": ["b"]}')
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                load(".", root)
+            (root / "derived.json").write_text('{"cli": ["a", "a"]}')
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 load(".", root)
 
-    def test_missing_bindings_are_allowed_but_unknown_bindings_are_not(self):
+    def test_missing_bindings_are_allowed_but_unknown_bindings_and_stale_derived_are_not(self):
         caps = dict(reference_version="1", compatibility={"cli": {"check": "none"}},
                     interfaces={"cli": {}}, commands={})
         target = dict(revision="1")
-        validate(target, {"new": {}}, caps)
+        validate(target, {"new": {"unbound": {}}}, {}, caps)
         with self.assertRaises(ValueError):
-            validate(dict(revision="2"), {}, caps)
+            validate(dict(revision="2"), {}, {}, caps)
+        with self.assertRaisesRegex(ValueError, "unimplemented derived"):
+            validate(target, {}, {"cli": ("stale",)}, caps)
+        with self.assertRaisesRegex(ValueError, "unimplemented derived"):
+            validate(target, {}, {"other": ("stale",)}, caps)
         caps["interfaces"]["cli"]["stale"] = {"namespace": "cli"}
         with self.assertRaisesRegex(ValueError, "undeclared"):
-            validate(target, {}, caps)
+            validate(target, {}, {}, caps)
+        caps["interfaces"]["cli"]["stale"] = {
+            "namespace": "cli",
+            "native_member": None,
+            "command": "cli stale",
+            "parameter": None,
+            "implementation": {"id": "cli", "mechanism": "command"},
+            "contract": {"command": "cli stale"},
+        }
+        with self.assertRaisesRegex(ValueError, "undeclared derived"):
+            validate(target, {}, {}, caps)
 
     def test_dropped_binding_cannot_become_a_native_event(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             path = root / "example" / "hooks" / "stop.py"
             path.parent.mkdir(parents=True)
-            inventory = {"hooks": {"stop": {}}}
+            native = {"hooks": {"stop": {}}}
             path.write_text("MEMBERS = ['stop']")
             with self.assertRaisesRegex(ValueError, "expected bindings"):
-                discover("example", inventory, root, bindings={})
+                discover("example", native, root, bindings={})
             path.write_text("EVENTS = ['stop']")
-            self.assertTrue(discover("example", inventory, root, bindings={})[0].events)
+            self.assertTrue(discover("example", native, root, bindings={})[0].events)
             with self.assertRaisesRegex(ValueError, "expected native events"):
-                discover("example", inventory, root, bindings=inventory)
+                discover("example", native, root, bindings=native)
             path.write_text("EVENTS = ['stop']\nMEMBERS = ['stop']")
             with self.assertRaisesRegex(ValueError, "either"):
-                discover("example", inventory, root)
+                discover("example", native, root)
 
     def test_coverage_separates_registration_events_and_current_execution(self):
         scope = {"cli": {"send", "missing", "unknown"}, "hooks": {"send"}}
@@ -138,42 +177,67 @@ class Correspondence(unittest.TestCase):
         members = {"rpc": {"send": {}, "send.text": {}}}
         caps = dict(reference_version="1", commands={"rpc send": "send"}, compatibility={"rpc": {"check": "none"}},
                     interfaces={"rpc": {"send": command, "send.text": text}})
-        validate(target, members, caps)
+        validate(target, members, {}, caps)
         text["native_member"] = None
         with self.assertRaisesRegex(ValueError, "shadows"):
-            validate(target, members, caps)
+            validate(target, members, {}, caps)
         del members["rpc"]["send.text"]
-        validate(target, members, caps)
+        with self.assertRaisesRegex(ValueError, "undeclared derived"):
+            validate(target, members, {}, caps)
+        derived_decls = {"rpc": ("send.text",)}
+        validate(target, members, derived_decls, caps)
         native, derived = partition(caps["interfaces"])
         self.assertEqual(native, {"rpc": {"send": command}})
         self.assertEqual(derived, {"rpc": {"send.text": text}})
         text["native_member"] = "send"
-        with self.assertRaisesRegex(ValueError, "undeclared"):
-            validate(target, members, caps)
+        with self.assertRaisesRegex(ValueError, "conflicts with derived"):
+            validate(target, members, derived_decls, caps)
         text["native_member"] = None
         text["implementation"] = dict(route, available=None, reason="requires runtime access")
-        validate(target, members, caps)
+        validate(target, members, derived_decls, caps)
+        # implementation.custom is independent of native vs derived classification.
+        command["implementation"] = dict(route, custom=True)
+        text["implementation"] = dict(route, custom=True)
+        validate(target, members, derived_decls, caps)
+        text["implementation"] = dict(route, custom=False)
+        with self.assertRaisesRegex(ValueError, "invalid parameter"):
+            validate(target, members, derived_decls, caps)
+        command["implementation"] = dict(route, custom=False)
+        validate(target, members, derived_decls, caps)
         for invalid in [dict(id="local"), dict(route, interface="RPC over stdio"), dict(route, mechanism="unix-socket")]:
             text["implementation"] = invalid
             with self.assertRaises(ValueError):
-                validate(target, members, caps)
+                validate(target, members, derived_decls, caps)
 
     def test_equal_ids_across_interfaces_stay_independent(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
-            (root / "target.json").write_text('{"revision":"1","platform":"test","complete":false}')
-            for ns in ("sdk", "cli"):
-                (root / f"{ns}.json").write_text('{"list":{"source":"native","description":"List sessions"}}')
-            target, interfaces = load(".", root)
-            self.assertEqual(set(interfaces), {"sdk", "cli"})
+            _write_catalog(
+                root,
+                native={
+                    "sdk": {"list": {"source": "native", "description": "List sessions"}},
+                    "cli": {"list": {"source": "native", "description": "List sessions"}},
+                },
+                derived={"hooks": ["list"]},
+            )
+            target, native, derived = load(".", root)
+            self.assertEqual(set(native), {"sdk", "cli"})
+            self.assertEqual(derived, {"hooks": ("list",)})
             entry = dict(native_member="list", namespace="cli", command="cli list",
                          contract={"command": "cli list", "effect": "read", "output": {"mode": "json"}},
                          parameter=None, implementation={"id": "shared", "mechanism": "command"})
-            caps = dict(reference_version="1", compatibility={"cli": {"check": "none"}},
-                        interfaces={"cli": {"list": entry}}, commands={"cli list": "list"})
-            validate(target, interfaces, caps)
+            hooks_derived = dict(native_member=None, namespace="hooks", command="hooks list",
+                                 contract={"command": "hooks list", "effect": "read", "output": {"mode": "json"}},
+                                 parameter=None, implementation={"id": "hooks", "mechanism": "command"})
+            caps = dict(reference_version="1",
+                        compatibility={"cli": {"check": "none"}, "hooks": {"check": "none"}},
+                        interfaces={"cli": {"list": entry}, "hooks": {"list": hooks_derived}},
+                        commands={"cli list": "list", "hooks list": "list"})
+            validate(target, native, derived, caps)
             with self.assertRaises(ValueError):
-                validate(target, {"sdk": interfaces["sdk"]}, caps)
+                validate(target, {"sdk": native["sdk"]}, derived, caps)
+            with self.assertRaisesRegex(ValueError, "unimplemented derived"):
+                validate(target, native, {"sdk": ("list",), "hooks": ("list",)}, caps)
             cli = dict(harness="example", namespace="cli", binding="list", implementation="shared", outcome="observed")
             sdk = dict(cli, namespace="sdk")
             ref = {"list": dict(entry, namespace="sdk", command="sdk list",
@@ -413,6 +477,99 @@ class Correspondence(unittest.TestCase):
         with self.assertRaises(ValueError):
             self._run_execute_trace([binding_row, event_row], "antigravity", "hooks",
                                     ["subagents.events"], agy_hooks, events=False)
+
+    def test_catalog_layout_and_malformed_declarations_rejected(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            _write_catalog(root)
+            # Legacy flat interface JSON in harness root is rejected.
+            (root / "cli.json").write_text("{}")
+            with self.assertRaisesRegex(ValueError, "unexpected root catalog files"):
+                load(".", root)
+            (root / "cli.json").unlink()
+
+            # Shadowing native member in derived.json is rejected.
+            (root / "derived.json").write_text('{"cli": ["list"]}')
+            with self.assertRaisesRegex(ValueError, "shadows native member"):
+                load(".", root)
+
+            # Malformed derived.json shapes and metadata entries are rejected.
+            for payload in (
+                '[]',
+                '{"cli": {}}',
+                '{"cli": "list"}',
+                '{"cli": [{"id": "x"}]}',
+                '{"cli": [123]}',
+                '{"cli": [""]}',
+                '{"cli": [" bad"]}',
+                '{"": ["x"]}',
+            ):
+                (root / "derived.json").write_text(payload)
+                with self.assertRaises(ValueError):
+                    load(".", root)
+
+            # Missing derived.json, empty native/, or invalid target are rejected.
+            (root / "derived.json").unlink()
+            with self.assertRaisesRegex(ValueError, "missing derived"):
+                load(".", root)
+            (root / "derived.json").write_text("{}")
+            (root / "native" / "cli.json").unlink()
+            with self.assertRaisesRegex(ValueError, "empty native"):
+                load(".", root)
+
+    def test_bindings_suite_validation_enforces_complete_derived_coverage(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            derived = {"discovery": ("bindings",), "cli": ("extra",)}
+            bindings = {
+                "discovery": {
+                    "bindings": {
+                        "namespace": "discovery",
+                        "native_member": None,
+                        "command": "bindings",
+                        "parameter": None,
+                        "implementation": {"id": "discovery", "mechanism": "builtin"},
+                        "contract": {"command": "bindings"},
+                    }
+                },
+                "cli": {
+                    "extra": {
+                        "namespace": "cli",
+                        "native_member": None,
+                        "command": "cli extra",
+                        "parameter": None,
+                        "implementation": {"id": "cli", "mechanism": "command"},
+                        "contract": {"command": "cli extra"},
+                    }
+                },
+            }
+            caps = {
+                "reference_version": "1",
+                "installed_version": "1",
+                "compatibility": {"discovery": {"check": "none"}, "cli": {"check": "none"}},
+                "commands": {"bindings": "bindings", "cli extra": "extra"},
+                "interfaces": bindings,
+            }
+            target = {"revision": "1", "platform": "test", "complete": True}
+            fake_tools = root / "tools"
+            fake_tools.mkdir()
+            bindings_dir = root / "tests" / "bindings" / "claude"
+            (bindings_dir / "discovery").mkdir(parents=True)
+            (bindings_dir / "discovery" / "bindings.py").write_text("MEMBERS = ['bindings']\n")
+            (root / "harnctl").write_text("")
+            with patch.object(checks, "ROOT", fake_tools), \
+                 patch.object(checks, "load", return_value=(target, {}, derived)), \
+                 patch.object(checks, "report", return_value=caps), \
+                 patch.object(sys, "argv", ["tests/bindings", "claude", "--binary", str(root / "harnctl"), "--json"]):
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(checks.main(suite="bindings"), 1)
+                (bindings_dir / "cli").mkdir(parents=True)
+                (bindings_dir / "cli" / "extra.py").write_text("MEMBERS = ['extra']\n")
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(checks.main(suite="bindings"), 0)
+                (bindings_dir / "cli" / "extra.py").write_text("EVENTS = ['extra']\n")
+                with self.assertRaisesRegex(ValueError, "expected native events"):
+                    checks.main(suite="bindings")
 
 
 if __name__ == "__main__":

@@ -1,9 +1,9 @@
-"""List non-TUI inventory members and corresponding runtime bindings."""
+"""List non-TUI native catalog members and corresponding runtime bindings."""
 import argparse
 import json
 from pathlib import Path
 
-from inventory import INVENTORY, ROOT, load, partition, report, validate
+from catalog import CATALOG, ROOT, load, partition, report, validate
 
 
 def _match_unmapped_parameter(command_key, param, members, bindings):
@@ -88,18 +88,18 @@ def interface_rows(interfaces):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    harnesses = sorted(p.name for p in INVENTORY.iterdir() if p.is_dir())
+    harnesses = sorted(p.name for p in CATALOG.iterdir() if p.is_dir())
     parser.add_argument("binary", nargs="?", type=Path, default=ROOT / "target/debug/harnctl")
     parser.add_argument("--harness", choices=harnesses, action="append")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     results = {}
     for name in args.harness or harnesses:
-        target, interfaces = load(name)
+        target, native, derived = load(name)
         caps = report(args.binary.resolve(), name)
-        validate(target, interfaces, caps)
+        validate(target, native, derived, caps)
         results[name] = dict(target=target, installed=caps["installed_version"],
-                             **select(interfaces, caps["interfaces"]))
+                             **select(native, caps["interfaces"]))
     if args.json:
         print(json.dumps(results, indent=2))
         return
@@ -118,7 +118,7 @@ def main():
             for item in result["advisories"]:
                 print(f"  {item['interface']}: {item['member']} ({item['command']} input {item['input']})")
     if any(not entry["target"]["complete"] for entry in results.values()):
-        print("Provisional inventory.")
+        print("Provisional catalog.")
 
 
 if __name__ == "__main__":

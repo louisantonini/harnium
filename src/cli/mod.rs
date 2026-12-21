@@ -218,4 +218,22 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn every_declared_derived_binding_is_implemented() {
+        let mut implemented = std::collections::BTreeSet::new();
+        for harness in HARNESSES {
+            for interface in harness.interfaces {
+                for binding in interface.bindings() {
+                    implemented.insert((harness.name, interface.name, binding.name));
+                }
+            }
+        }
+        for &(harness, interface, id) in crate::core::discovery::DERIVED_BINDINGS {
+            assert!(
+                implemented.contains(&(harness, interface, id)),
+                "derived binding ({harness}, {interface}, {id}) is not implemented"
+            );
+        }
+    }
 }

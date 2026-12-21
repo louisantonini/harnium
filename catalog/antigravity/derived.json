@@ -1,0 +1,20 @@
+{
+  "acp": [
+    "acp.turn.model"
+  ],
+  "conversation": [
+    "session.metadata",
+    "session.resolve",
+    "subagents.activity"
+  ],
+  "discovery": [
+    "bindings"
+  ],
+  "hooks": [
+    "subagents.events"
+  ],
+  "process": [
+    "instance.terminal.list",
+    "instance.terminate"
+  ]
+}

@@ -6,9 +6,9 @@ Aim for complete coverage of every independently accessible native harness inter
 
 | Harness | CLI | Agent SDK | Platform |
 |---|---|---|---|
-| [Antigravity](inventory/antigravity/target.json) | 1.5.31 | — | darwin-arm64 |
-| [Claude Code](inventory/claude/target.json) | 2.1.332 | 0.3.332 | darwin-arm64 |
-| [Codex](inventory/codex/target.json) | 0.179.0 | — | darwin-arm64 |
+| [Antigravity](catalog/antigravity/target.json) | 1.5.31 | — | darwin-arm64 |
+| [Claude Code](catalog/claude/target.json) | 2.1.332 | 0.3.332 | darwin-arm64 |
+| [Codex](catalog/codex/target.json) | 0.179.0 | — | darwin-arm64 |
 
 ## Priorities
 
@@ -32,9 +32,9 @@ Aim for complete coverage of every independently accessible native harness inter
 
 ## Boundaries
 
-Keep terminal-only interactions in the [inventory](inventory). Exclude simulated terminal input and screen scraping from active targets.
+Keep terminal-only interactions in the [catalog](catalog). Exclude simulated terminal input and screen scraping from active targets.
 An operation available through a terminal remains in scope through any independently callable interface.
 
 Model-exclusive operations enter scope when the harness exposes them to external callers.
 
-The [coverage report](tools/surface.py) measures native bindings against the known non-TUI inventory by harness and interface.
+The [coverage report](tools/surface.py) measures native bindings against the non-TUI [native catalog](catalog) by harness and interface.

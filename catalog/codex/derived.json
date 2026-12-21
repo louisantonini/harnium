@@ -1,0 +1,31 @@
+{
+  "app-server": [
+    "hooks.pre_compact.veto",
+    "hooks.pre_tool_use.veto",
+    "hooks.session_end.observe",
+    "hooks.session_start.inject_context",
+    "hooks.subagent_start.observe",
+    "hooks.subagent_stop.observe",
+    "hooks.user_prompt_submit.inject_context",
+    "protocol.approval.pending",
+    "protocol.tool.request_user_input.pending",
+    "protocol.turn.events",
+    "protocol.turn.events.stream",
+    "protocol.turn.status",
+    "session.thread.start.on",
+    "session.thread.start.trust_hooks"
+  ],
+  "cli": [
+    "launch.control.on",
+    "launch.control.trust_hooks",
+    "launch.exec.on",
+    "launch.exec.trust_hooks"
+  ],
+  "discovery": [
+    "bindings"
+  ],
+  "process": [
+    "instance.process.list",
+    "thread.writer.owner"
+  ]
+}

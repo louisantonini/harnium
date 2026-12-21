@@ -139,8 +139,6 @@ impl Interface {
 }
 
 pub struct Binding {
-    /// Native members share the binding's harness, interface and ID.
-    pub native_member: Option<&'static str>,
     pub name: &'static str,
     pub usage: &'static str,
     pub source: &'static str,
@@ -162,7 +160,6 @@ impl Binding {
             name,
             usage,
             source,
-            native_member: Some(name),
             contract: None,
             parameter: None,
             parent: None,
@@ -174,11 +171,6 @@ impl Binding {
             "bindings" => "discovery",
             path => path.split_once(' ').expect("missing interface prefix").0,
         }
-    }
-
-    pub const fn derived(mut self) -> Self {
-        self.native_member = None;
-        self
     }
 
     pub const fn bind(mut self, contract: Contract) -> Self {
@@ -203,7 +195,6 @@ impl Binding {
                     .path,
             ),
             parameter: Some(parameter),
-            native_member: Some(name),
             contract: None,
         }
     }

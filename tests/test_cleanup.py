@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 from checks import cleanup_report
-from inventory import load, report
+from catalog import load, report
 from suite import Case, discover, execute
 
 
@@ -37,7 +37,7 @@ class Cleanup(unittest.TestCase):
     def test_lifetime_checks_are_separate(self):
         for harness, case in [("claude", "sdk/lifetime"), ("codex", "app-server/skill_lifetime"),
                               ("antigravity", "cli/acp_lifetime")]:
-            _, interfaces = load(harness)
+            _, interfaces, _ = load(harness)
             bindings = report(ROOT / "target/debug/harnctl", harness)["interfaces"]
             checks = discover(harness, bindings, ROOT / "cleanup", bindings=bindings)
             self.assertIn(case, [c.name for c in checks])

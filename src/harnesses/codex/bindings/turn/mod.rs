@@ -51,7 +51,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn turn_inventory_binds_steer_and_interrupt_to_daemon_socket_contracts() {
+    fn turn_catalog_binds_steer_and_interrupt_to_daemon_socket_contracts() {
         let names: Vec<&str> = BINDINGS.iter().map(|op| op.name).collect();
         assert_eq!(
             names,

@@ -21,7 +21,6 @@ pub const REPLY: Binding = Binding::new(
         target: Target::Socket(include_str!("reply.js")),
     },
 )
-.derived()
 .bind(Contract::read(
     "runtime inspect reply",
     || {
