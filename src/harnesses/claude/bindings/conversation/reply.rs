@@ -23,12 +23,7 @@ pub const REPLY: Binding = Binding::new(
 )
 .bind(Contract::read(
     "runtime inspect reply",
-    || {
-        vec![
-            option("socket", "PATH").required(true),
-            option("instance", "ID"),
-        ]
-    },
+    crate::harnesses::claude::bindings::inspector_target,
     SHAPE,
 ));
 

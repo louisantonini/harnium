@@ -1,19 +1,19 @@
 use super::{NAME, TARGET};
 use crate::core::contract::*;
-use crate::core::discovery;
-use crate::core::{Binding, Implementation, Output, Target};
+use crate::core::{Binding, Implementation, Output, Target, discovery, scope};
 use serde_json::{Value, json};
 
 pub const DISCOVERY: Binding = Binding::new(
     "bindings",
     "Report version, implemented bindings and session availability as JSON",
     "codex --version and harness registry",
-    &Implementation::discovery(Target::Global(|_args| {
+    &Implementation::discovery(Target::Global(|args| {
+        let query = scope::parse(DISCOVERY.contract.expect("bindings contract"), args)?;
         let installed = super::installed()?;
-        Ok(Output::Json(report(&installed)))
+        Ok(Output::Json(scope::apply(report(&installed), &query)?))
     })),
 )
-.bind(Contract::read("bindings", Vec::new, Shape::Object(&[])));
+.bind(Contract::read("bindings", scope::args, Shape::Object(&[])));
 
 pub(crate) fn report(installed: &str) -> Value {
     let mut result = discovery::report(NAME, installed, TARGET, super::INTERFACES, |_, route| {
@@ -125,5 +125,65 @@ mod tests {
         assert!(parse_version("garbage").is_err());
         assert!(parse_version("codex-cli 0.179.0 extra").is_err());
         assert!(parse_version("unexpected output string").is_err());
+    }
+
+    #[test]
+    fn scope_filters_parent_command_recounts_totals_and_summarizes() {
+        let contract = DISCOVERY.contract.expect("bindings contract");
+        let parser = contract.parser();
+        for id in ["summary", "path"] {
+            let arg = parser
+                .get_arguments()
+                .find(|a| a.get_id() == id)
+                .unwrap_or_else(|| panic!("missing bindings arg {id}"));
+            assert!(
+                arg.get_help().is_some_and(|h| !h.to_string().trim().is_empty()),
+                "missing help text for {id}"
+            );
+        }
+
+        let full = report(TARGET);
+        let scoped = scope::apply(
+            full.clone(),
+            &scope::Query {
+                summary: false,
+                path: vec!["app-server".into(), "turn".into(), "events".into()],
+            },
+        )
+        .unwrap();
+        assert_eq!(scoped["counts"]["commands"], 2);
+        assert!(scoped["commands"].get("app-server turn events").is_some());
+        assert!(scoped["commands"].get("app-server turn events stream").is_some());
+        assert_eq!(
+            scoped["compatibility"],
+            json!({"app-server": {"check": "cli", "revision": TARGET}})
+        );
+        assert!(scoped.get("limits").is_none());
+
+        let summary = scope::apply(
+            full.clone(),
+            &scope::Query {
+                summary: true,
+                path: Vec::new(),
+            },
+        )
+        .unwrap();
+        assert_eq!(summary["counts"]["commands"], full["counts"]["commands"]);
+        for entry in summary["commands"].as_array().unwrap() {
+            assert!(entry["path"].is_string());
+            assert!(entry["description"].is_string());
+            assert!(entry["effect"].is_string());
+            assert!(entry.get("contract").is_none());
+            assert!(entry.get("inputs").is_none());
+        }
+
+        assert!(scope::apply(
+            full,
+            &scope::Query {
+                summary: false,
+                path: vec!["app-server".into(), "turn".into(), "stee".into()],
+            },
+        )
+        .is_err());
     }
 }

@@ -74,10 +74,15 @@ impl std::error::Error for ExecFailure {}
 
 fn arguments() -> Vec<Arg> {
     vec![
-        option("model", "MODEL"),
-        option("sandbox", "MODE").value_parser(SANDBOX_MODES),
-        option("cd", "DIR"),
-        option("output-schema", "FILE"),
+        option("model", "MODEL")
+            .help("Select the model for this non-interactive run via `--model`"),
+        option("sandbox", "MODE")
+            .value_parser(SANDBOX_MODES)
+            .help("Select the shell command sandbox policy (`read-only`, `workspace-write`, `danger-full-access`)"),
+        option("cd", "DIR")
+            .help("Working directory for `codex exec` via `--cd`"),
+        option("output-schema", "FILE")
+            .help("Constrain the final `codex exec` response to a JSON Schema file via `--output-schema`"),
         option("instructions", "TEXT")
             .conflicts_with("instructions-file")
             .help("Set base instructions unless model_instructions_file is configured. Use --instructions-file to override that file."),
@@ -86,14 +91,18 @@ fn arguments() -> Vec<Arg> {
             .help(
                 "Replace base system instructions from a file via `-c model_instructions_file=...`",
             ),
-        flag("ephemeral"),
+        flag("ephemeral")
+            .help("Run `codex exec` without persisting session files to disk via `--ephemeral`"),
         option("resume", "SESSION_ID")
             .help("Resume an existing session by explicit UUID"),
-        flag("skip-git-repo-check"),
-        flag("strict-config"),
+        flag("skip-git-repo-check")
+            .help("Allow running `codex exec` outside a Git repository via `--skip-git-repo-check`"),
+        flag("strict-config")
+            .help("Reject unknown configuration fields via `codex exec --strict-config`"),
         on_argument(),
         trust_hooks_argument(),
-        positional("PROMPT"),
+        positional("PROMPT")
+            .help("Prompt text passed to `codex exec` (non-empty; stdin sentinel `-` is not supported)"),
     ]
 }
 

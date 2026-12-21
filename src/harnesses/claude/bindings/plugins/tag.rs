@@ -12,10 +12,17 @@ pub(super) const BINDING: Binding = Binding::new(
     "cli plugin tag preview",
     || {
         vec![
-            positional("PATH").required(false),
-            flag("force").short('f'),
-            option("message", "MSG").short('m'),
-            option("remote", "REMOTE"),
+            positional("PATH")
+                .required(false)
+                .help("Plugin directory path to preview release tag for (defaults to current directory)"),
+            flag("force")
+                .short('f')
+                .help("Preview ignoring dirty-working-tree and tag-already-exists checks"),
+            option("message", "MSG")
+                .short('m')
+                .help("Tag annotation message (%s expands to version)"),
+            option("remote", "REMOTE")
+                .help("Git remote name to target in the preview (default: origin)"),
         ]
     },
     Shape::Object(&[("output", Shape::String)]),

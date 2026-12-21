@@ -89,20 +89,22 @@ pub fn handles(selector: &str) -> bool {
 
 pub fn pending_args() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
-        option("thread", "THREAD_ID").required(true),
-        flag("attach"),
+        super::super::socket_arg(),
+        super::super::thread_arg(),
+        super::super::attach_arg(),
     ]
 }
 
 pub fn reply_args() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
-        option("thread", "THREAD_ID").required(true),
-        flag("attach"),
-        option("request-id", "ID").required(true),
-        option("payload-sha256", "SHA256").required(true),
-        option("answers-json", "JSON").required(true),
+        super::super::socket_arg(),
+        super::super::thread_arg(),
+        super::super::attach_arg(),
+        pending::request_id_arg(),
+        pending::payload_sha256_arg(true),
+        option("answers-json", "JSON")
+            .required(true)
+            .help("JSON object mapping question_id to `{\"choice\":\"...\",\"note\":\"...\"}` or `{\"free_text\":\"...\"}`"),
     ]
 }
 

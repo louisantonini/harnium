@@ -38,8 +38,11 @@ const APP_SERVER_LIST: &Implementation = &Implementation {
 
 fn list_args() -> Vec<Arg> {
     vec![
-        option("project", "DIR").required(true),
-        flag("force-reload"),
+        option("project", "DIR")
+            .required(true)
+            .help("Project directory whose skills to list via App Server"),
+        flag("force-reload")
+            .help("Force the disposable App Server to re-scan skill files from disk"),
     ]
 }
 

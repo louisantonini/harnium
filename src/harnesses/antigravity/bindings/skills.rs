@@ -10,7 +10,13 @@ pub const DISCOVER: Binding = Binding::new(
 )
 .bind(Contract {
     path: "extensions skill discover",
-    args: || vec![option("project", "DIR").required(true)],
+    args: || {
+        vec![
+            option("project", "DIR")
+                .required(true)
+                .help("Project directory to inspect for discovered Antigravity skills (runs `agy --print /skills`; requires auth)"),
+        ]
+    },
     effect: Effect::Read,
     response: Response::Json(Shape::Object(&[
         ("project", Shape::String),

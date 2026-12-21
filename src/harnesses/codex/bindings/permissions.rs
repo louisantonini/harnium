@@ -75,14 +75,20 @@ pub fn handles(selector: &str) -> bool {
 
 pub fn reply_args() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
-        option("thread", "THREAD_ID").required(true),
-        flag("attach"),
-        option("request-id", "ID").required(true),
-        option("turn", "TURN_ID").required(true),
-        option("item", "ITEM_ID").required(true),
-        option("decision", "grant|decline").required(true),
-        option("payload-sha256", "SHA256"),
+        super::socket_arg(),
+        super::thread_arg(),
+        super::attach_arg(),
+        pending::request_id_arg(),
+        option("turn", "TURN_ID")
+            .required(true)
+            .help("Exact turn ID from the pending permissions approval request"),
+        option("item", "ITEM_ID")
+            .required(true)
+            .help("Exact item ID from the pending permissions approval request"),
+        option("decision", "grant|decline")
+            .required(true)
+            .help("One-time turn-scoped reply (`grant` or `decline`; persistent grants rejected)"),
+        pending::payload_sha256_arg(false),
     ]
 }
 

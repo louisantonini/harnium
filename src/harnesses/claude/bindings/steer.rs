@@ -5,10 +5,7 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 fn target() -> Vec<Arg> {
-    vec![
-        option("socket", "PATH").required(true),
-        option("instance", "ID"),
-    ]
+    super::inspector_target()
 }
 
 pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
@@ -37,8 +34,11 @@ pub const STEER: Binding = Binding::new(
     args: || {
         let mut args = target();
         args.extend([
-            option("generation", "GENERATION"),
-            option("text", "TEXT").required(true),
+            option("generation", "GENERATION")
+                .help("Optional positive integer active turn generation guard (from `runtime inspect turn.active`)"),
+            option("text", "TEXT")
+                .required(true)
+                .help("Non-empty plain prompt text to steer the next model step (must not start with / or !)"),
         ]);
         args
     },

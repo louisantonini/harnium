@@ -42,9 +42,12 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
 
 pub fn arguments() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
-        option("project", "DIR").required(true),
-        option("model", "MODEL"),
+        super::socket_arg(),
+        option("project", "DIR")
+            .required(true)
+            .help("Project directory (`cwd`) for the new ephemeral thread"),
+        option("model", "MODEL")
+            .help("Optional initial model for the new ephemeral thread"),
         on_argument(),
         trust_hooks_argument(),
     ]

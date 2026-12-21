@@ -21,6 +21,7 @@ use super::super::{
     interfaces::acp::Config,
 };
 use super::{
+    acp::{optional_session_arg, project_args, prompt_text_arg, turn_option_args},
     acp_permission::{
         PermissionDecision, PermissionOutcome, PermissionRequest, RequestId as PermissionRequestId,
     },
@@ -76,15 +77,16 @@ pub const BINDINGS: &[Binding] = &[Binding::new(
 })];
 
 fn permission_prompt_args() -> Vec<Arg> {
-    vec![
-        option("project", "DIR").required(true),
-        option("session", "ID"),
-        option("text", "TEXT").required(true),
-        option("timeout-ms", "MILLISECONDS").required(true),
-        option("model", "FAMILY"),
-        option("effort", "LEVEL"),
-        option("mode", "MODE"),
-    ]
+    let mut args = project_args();
+    args.extend([
+        optional_session_arg(),
+        prompt_text_arg(),
+        option("timeout-ms", "MILLISECONDS")
+            .required(true)
+            .help("Positive integer milliseconds (1 to 600000) to wait on stdin for one once-only JSON decision after emitting `permission_request` (fails closed on timeout or persistent choices)"),
+    ]);
+    args.extend(turn_option_args());
+    args
 }
 
 fn required_arg<'a>(matches: &'a ArgMatches, key: &str) -> Result<&'a str> {

@@ -11,7 +11,10 @@ pub(super) const BINDING: Binding = Binding::new(
 )
 .bind(Contract::read(
     "cli auto-mode defaults",
-    || vec![option("label", "PREFIX")],
+    || {
+        vec![option("label", "PREFIX")
+            .help("Filter to rules whose label starts with this non-empty prefix (case-insensitive)")]
+    },
     Shape::Any,
 ));
 

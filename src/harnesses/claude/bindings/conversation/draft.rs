@@ -8,6 +8,19 @@ use std::time::{Duration, Instant};
 const DRAFT_SHAPE: Shape =
     Shape::Object(&[("text", Shape::String), ("cursor_offset", Shape::Integer)]);
 
+fn expect_draft_arg() -> clap::Arg {
+    option("expect", "CURRENT")
+        .required(true)
+        .help("Expected current composer draft text (guards against concurrent edits)")
+}
+
+fn expect_cursor_arg() -> clap::Arg {
+    option("expect-cursor", "UTF16_OFFSET")
+        .required(true)
+        .value_parser(clap::value_parser!(usize))
+        .help("Expected current cursor position as a UTF-16 code unit offset")
+}
+
 pub const CURSOR: Binding = Binding::new(
     "draft.cursor",
     "Move the cursor within a matching draft without submitting",
@@ -21,11 +34,10 @@ pub const CURSOR: Binding = Binding::new(
         args.extend([
             option("offset", "UTF16_OFFSET")
                 .required(true)
-                .value_parser(clap::value_parser!(usize)),
-            option("expect", "CURRENT").required(true),
-            option("expect-cursor", "UTF16_OFFSET")
-                .required(true)
-                .value_parser(clap::value_parser!(usize)),
+                .value_parser(clap::value_parser!(usize))
+                .help("Target cursor position as a UTF-16 code unit offset in the composer text"),
+            expect_draft_arg(),
+            expect_cursor_arg(),
         ]);
         args
     },
@@ -44,11 +56,11 @@ pub const INSERT: Binding = Binding::new(
     args: || {
         let mut args = target();
         args.extend([
-            option("text", "TEXT").required(true),
-            option("expect", "CURRENT").required(true),
-            option("expect-cursor", "UTF16_OFFSET")
+            option("text", "TEXT")
                 .required(true)
-                .value_parser(clap::value_parser!(usize)),
+                .help("Text to insert at the current cursor offset (does not submit)"),
+            expect_draft_arg(),
+            expect_cursor_arg(),
         ]);
         args
     },

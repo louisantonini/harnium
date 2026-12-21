@@ -341,7 +341,7 @@ trust_level = "trusted"
     # Help output exposes explicit --socket, --thread, --turn, --limit, --timeout-ms, --until-turn-end.
     help_res = run_cli(["codex", "app-server", "turn", "events", "--help"], env=env, cwd=proj)
     assert help_res.returncode == 0, help_res.stderr
-    assert "Usage: app-server turn events" in help_res.stdout
+    assert "Usage: harnctl codex app-server turn events" in help_res.stdout
     for opt in ("--socket <PATH>", "--thread <THREAD_ID>", "--turn <TURN_ID>", "--limit <COUNT>", "--timeout-ms <MS>", "--until-turn-end"):
         assert opt in help_res.stdout, f"missing {opt} in {help_res.stdout}"
     assert not help_res.stderr

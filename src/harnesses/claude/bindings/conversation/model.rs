@@ -34,10 +34,7 @@ const SET_SHAPE: Shape = Shape::Object(&[
 ]);
 
 fn target() -> Vec<Arg> {
-    vec![
-        option("socket", "PATH").required(true),
-        option("instance", "ID"),
-    ]
+    crate::harnesses::claude::bindings::inspector_target()
 }
 
 pub const INSPECT: Binding = Binding::new(
@@ -61,16 +58,20 @@ pub const SET: Binding = Binding::new(
         args.extend([
             option("model", "MODEL")
                 .conflicts_with("clear")
-                .required_unless_present("clear"),
+                .required_unless_arg("clear")
+                .help("Target model alias or name to set as in-session override (cannot combine with --clear)"),
             flag("clear")
                 .conflicts_with("model")
-                .required_unless_present("model"),
+                .required_unless_arg("model")
+                .help("Clear the in-session model override back to configured default (cannot combine with --model)"),
             option("expect", "CURRENT")
                 .conflicts_with("expect-default")
-                .required_unless_present("expect-default"),
+                .required_unless_arg("expect-default")
+                .help("Expected current active model name before applying change (cannot combine with --expect-default)"),
             flag("expect-default")
                 .conflicts_with("expect")
-                .required_unless_present("expect"),
+                .required_unless_arg("expect")
+                .help("Expect no active model override currently set (cannot combine with --expect)"),
         ]);
         args
     },

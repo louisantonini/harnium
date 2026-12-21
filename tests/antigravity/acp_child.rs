@@ -777,11 +777,13 @@ fn running_child_allows_snapshot_load_and_fork_without_mutation_and_rejects_turn
         let help = env.run(&["antigravity", "acp", "session", sub, "--help"]);
         assert!(help.status.success());
         let text = String::from_utf8_lossy(&help.stdout);
-        assert!(text.contains("partial snapshots of running children"), "{sub} help: {text}");
+        let normalized: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(normalized.contains("partial snapshots of running children"), "{sub} help: {text}");
     }
     let turn_help = env.run(&["antigravity", "acp", "turn", "start", "--help"]);
     assert!(turn_help.status.success());
     let turn_text = String::from_utf8_lossy(&turn_help.stdout);
-    assert!(turn_text.contains("when targeting a completed child"), "turn help: {turn_text}");
-    assert!(!turn_text.contains("partial snapshots"), "turn help: {turn_text}");
+    let normalized_turn: String = turn_text.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(normalized_turn.contains("when targeting a completed child"), "turn help: {turn_text}");
+    assert!(!normalized_turn.contains("partial snapshots"), "turn help: {turn_text}");
 }

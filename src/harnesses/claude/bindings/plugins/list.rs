@@ -9,7 +9,11 @@ pub(super) const BINDING: Binding = Binding::new(
 )
 .bind(Contract::read(
     "cli plugin list",
-    || vec![option("data-size", "PLUGIN").num_args(0..=1)],
+    || {
+        vec![option("data-size", "PLUGIN")
+            .num_args(0..=1)
+            .help("Measure saved data directory size for all installed plugins, or only PLUGIN")]
+    },
     Shape::Any,
 ));
 

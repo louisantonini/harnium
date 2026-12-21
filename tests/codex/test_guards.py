@@ -557,23 +557,24 @@ sys.exit(0)
             assert "claude" in root_help.stdout and "codex" in root_help.stdout
             assert not root_help.stderr
 
-            # Harness help lists bindings and interface-prefixed commands, and emits no trace.
+            # Harness help lists bindings, interface groups, and harness guidance, and emits no trace.
             codex_help = run_cli(["codex", "--trace", "--help"], env=env, cwd=proj)
             assert codex_help.returncode == 0, codex_help.stderr
             assert "harnctl codex" in codex_help.stdout
             assert "bindings" in codex_help.stdout
-            assert "cli launch" in codex_help.stdout
-            assert "cli exec" in codex_help.stdout
-            assert "process instance list" in codex_help.stdout
-            assert "app-server session list" in codex_help.stdout
-            assert "Use cli launch for an interactive session or cli exec for a non-interactive request. Use process instance list to find local processes." in codex_help.stdout
+            assert "cli" in codex_help.stdout and "exec" in codex_help.stdout and "launch" in codex_help.stdout
+            assert "process" in codex_help.stdout and "instance" in codex_help.stdout
+            assert "app-server" in codex_help.stdout and "session" in codex_help.stdout
+            assert "rollout" in codex_help.stdout
+            normalized_help = " ".join(codex_help.stdout.split())
+            assert "Use cli launch for an interactive session or cli exec for a non-interactive request. Use process instance list to find local processes." in normalized_help
             assert not codex_help.stderr
 
             # Interface-scoped help filters commands by interface prefix and emits no trace.
             for iface, expected_cmd, excluded_cmd in (
-                ("cli", "cli launch", "app-server session list"),
-                ("process", "process instance list", "cli launch"),
-                ("app-server", "app-server session list", "cli launch"),
+                ("cli", "  launch ", "  instance "),
+                ("process", "  instance ", "  launch "),
+                ("app-server", "  session ", "  launch "),
             ):
                 iface_help = run_cli(["codex", "--trace", iface, "--help"], env=env, cwd=proj)
                 assert iface_help.returncode == 0, (iface, iface_help.stderr)
@@ -585,12 +586,12 @@ sys.exit(0)
             # Command help prints clap usage and emits no trace.
             cap_help = run_cli(["codex", "--trace", "bindings", "--help"], env=env, cwd=proj)
             assert cap_help.returncode == 0, cap_help.stderr
-            assert "Usage: bindings" in cap_help.stdout
+            assert "Usage: harnctl codex bindings" in cap_help.stdout
             assert not cap_help.stderr
 
             launch_help = run_cli(["codex", "--trace", "cli", "launch", "--help"], env=env, cwd=proj)
             assert launch_help.returncode == 0, launch_help.stderr
-            assert "Usage: cli launch" in launch_help.stdout
+            assert "Usage: harnctl codex cli launch" in launch_help.stdout
             assert "--model <MODEL>" in launch_help.stdout
             assert "[CODEX_ARGS]..." in launch_help.stdout
             assert not launch_help.stderr
@@ -1133,11 +1134,12 @@ sys.exit(99)
                 help_res = run_cli(["codex", "--trace", "app-server", "hooks", subcmd, "--help"], env=env, cwd=proj)
                 self.assertEqual(help_res.returncode, 0, help_res.stderr)
                 self.assertEqual(help_res.stderr, "")
-                self.assertIn(f"Usage: app-server hooks {subcmd}", help_res.stdout)
-                self.assertIn("user-wide", help_res.stdout)
-                self.assertIn("<CODEX_HOME>/config.toml", help_res.stdout)
-                self.assertIn("does NOT scope the hook to this project", help_res.stdout)
-                self.assertIn("without --trust, hook is registered untrusted", help_res.stdout)
+                self.assertIn(f"Usage: harnctl codex app-server hooks {subcmd}", help_res.stdout)
+                normalized_help = " ".join(help_res.stdout.split())
+                self.assertIn("user-wide", normalized_help)
+                self.assertIn("<CODEX_HOME>/config.toml", normalized_help)
+                self.assertIn("does NOT scope the hook to this project", normalized_help)
+                self.assertIn("without --trust, hook is registered untrusted", normalized_help)
                 for flag in ("--codex-home", "--command", "--timeout", "--project", "--expected-version", "--trust"):
                     self.assertIn(flag, help_res.stdout)
                 if has_matcher:

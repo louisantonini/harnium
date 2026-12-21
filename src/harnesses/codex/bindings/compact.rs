@@ -40,8 +40,9 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
 
 pub fn arguments() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
-        option("thread", "THREAD_ID").required(true),
+        super::socket_arg(),
+        super::thread_arg()
+            .help("Target idle loaded thread ID to compact (find loaded IDs via `harnctl codex app-server session loaded`)"),
     ]
 }
 

@@ -107,6 +107,26 @@ const SUBAGENT_METADATA_SHAPE: Shape = Shape::Object(&[
     ("subagents", Shape::Array(&SUBAGENT_METADATA_ENTRY_SHAPE)),
 ]);
 
+fn file_arg() -> clap::Arg {
+    option("file", "PATH")
+        .required(true)
+        .help("Path to an owned, non-symlinked session JSONL transcript file (<= 64 MiB)")
+}
+
+fn project_arg() -> clap::Arg {
+    option("project", "DIR")
+        .required(true)
+        .help("Existing project directory scoping the persisted transcript store")
+}
+
+fn agent_arg(help: &'static str) -> clap::Arg {
+    option("agent", "AGENT_ID").help(help)
+}
+
+fn session_id_arg() -> clap::Arg {
+    positional("SESSION_ID").help("Persisted session UUID")
+}
+
 pub const MESSAGE_LINEAGE: Binding = Binding::new(
     "session.message.lineage",
     "--file PATH  Read recorded message ancestry, including siblings sharing a parent",
@@ -120,7 +140,7 @@ pub const MESSAGE_LINEAGE: Binding = Binding::new(
 )
 .bind(Contract::read(
     "transcript message lineage",
-    || vec![option("file", "PATH").required(true)],
+    || vec![file_arg()],
     LINEAGE_SHAPE,
 ));
 
@@ -137,7 +157,7 @@ pub const TURN_SETTINGS: Binding = Binding::new(
 )
 .bind(Contract::read(
     "transcript turn settings",
-    || vec![option("file", "PATH").required(true)],
+    || vec![file_arg()],
     TURN_SETTINGS_SHAPE,
 ));
 
@@ -154,7 +174,7 @@ pub const MESSAGE_ORIGIN: Binding = Binding::new(
 )
 .bind(Contract::read(
     "transcript message origin",
-    || vec![option("file", "PATH").required(true)],
+    || vec![file_arg()],
     ORIGIN_SHAPE,
 ));
 
@@ -173,12 +193,15 @@ pub const SESSION_MESSAGES: Binding = Binding::new(
     "transcript session messages",
     || {
         vec![
-            option("project", "DIR").required(true),
-            option("agent", "AGENT_ID"),
-            option("limit", "COUNT"),
-            option("offset", "COUNT"),
-            option("type", "RECORD_TYPE").action(clap::ArgAction::Append),
-            positional("SESSION_ID"),
+            project_arg(),
+            agent_arg("Optional subagent ID to read instead of the root session transcript"),
+            option("limit", "COUNT").help("Maximum records to return (1..=2000; default: 500)"),
+            option("offset", "COUNT")
+                .help("Non-negative number of matching records to skip for pagination"),
+            option("type", "RECORD_TYPE")
+                .action(clap::ArgAction::Append)
+                .help("Filter to exact transcript record type strings; repeat to include multiple"),
+            session_id_arg(),
         ]
     },
     SESSION_MESSAGES_SHAPE,
@@ -199,9 +222,11 @@ pub const SUBAGENT_METADATA: Binding = Binding::new(
     "transcript subagent metadata",
     || {
         vec![
-            option("project", "DIR").required(true),
-            option("agent", "AGENT_ID"),
-            positional("SESSION_ID"),
+            project_arg(),
+            agent_arg(
+                "Optional subagent ID to inspect (defaults to all subagents in the session)",
+            ),
+            session_id_arg(),
         ]
     },
     SUBAGENT_METADATA_SHAPE,

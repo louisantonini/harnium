@@ -23,11 +23,14 @@ const RESPONSE_SHAPE: Shape = Shape::Object(&[
 fn arguments() -> Vec<Arg> {
     vec![
         option("socket", "PATH")
-            .required_unless_present("codex-home")
-            .conflicts_with("codex-home"),
-        option("codex-home", "DIR").required_unless_present("socket"),
-        option("cursor", "CURSOR"),
-        option("limit", "LIMIT"),
+            .required_unless_arg("codex-home")
+            .conflicts_with("codex-home")
+            .help("Local App Server daemon Unix socket path (find via `harnctl codex process instance list`; required unless --codex-home; conflicts with --codex-home)"),
+        option("codex-home", "DIR")
+            .required_unless_arg("socket")
+            .help("CODEX_HOME directory containing app-server-control/app-server-control.sock (required unless --socket)"),
+        super::cursor_arg(),
+        super::limit_arg("LIMIT"),
     ]
 }
 
@@ -85,7 +88,7 @@ const QUEUE_LIST: Binding = Binding::new(
     "app-server session queue list",
     || {
         let mut args = arguments();
-        args.push(option("thread", "THREAD_ID").required(true));
+        args.push(super::thread_arg());
         args
     },
     Shape::Object(&[

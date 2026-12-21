@@ -28,7 +28,10 @@ const APP_SERVER_LIST: &Implementation = &Implementation {
 };
 
 fn list_args() -> Vec<Arg> {
-    vec![option("project", "DIR")]
+    vec![
+        option("project", "DIR")
+            .help("Optional project directory used as the App Server working directory (defaults to an isolated temp dir)"),
+    ]
 }
 
 pub const BINDINGS: &[Binding] = &[Binding::new(

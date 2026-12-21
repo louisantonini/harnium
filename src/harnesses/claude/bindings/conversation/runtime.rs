@@ -60,10 +60,7 @@ pub const EFFORT_SHAPE: Shape = Shape::Object(&[
 ]);
 
 fn target() -> Vec<Arg> {
-    vec![
-        option("socket", "PATH").required(true),
-        option("instance", "ID"),
-    ]
+    crate::harnesses::claude::bindings::inspector_target()
 }
 
 pub const MODEL_CHOICES: Binding = Binding::new(

@@ -5,10 +5,7 @@ use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 fn target() -> Vec<Arg> {
-    vec![
-        option("socket", "PATH").required(true),
-        option("instance", "ID"),
-    ]
+    crate::harnesses::claude::bindings::inspector_target()
 }
 
 pub const ACTIVE: Binding = Binding::new(
@@ -49,7 +46,11 @@ pub const CANCEL: Binding = Binding::new(
     path: "runtime turn cancel",
     args: || {
         let mut args = target();
-        args.push(option("generation", "GENERATION").required(true));
+        args.push(
+            option("generation", "GENERATION")
+                .required(true)
+                .help("Positive integer active turn generation (from `runtime inspect turn.active`) to cancel"),
+        );
         args
     },
     effect: Effect::Stop,

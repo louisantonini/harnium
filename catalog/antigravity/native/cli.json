@@ -12,7 +12,7 @@
     "description": "Sign out and clear saved CLI credentials"
   },
   "account.usage": {
-    "source": "agy usage",
+    "source": "agy usage --help",
     "description": "Read account quota windows and reset times"
   },
   "acp.launch.app-data-dir": {
@@ -196,7 +196,7 @@
     "description": "Short CLI alias (-p) for --print"
   },
   "launch.print.slash-commands": {
-    "source": "third_party/jetski/cli/printmode/printmode.go#runCommand",
+    "source": "agy --help · --print · third_party/jetski/cli/printmode/printmode.go#runCommand",
     "description": "Execute supported slash commands headlessly via agy --print \"/<cmd>\" with text, json, or stream-json output"
   },
   "launch.print.timeout": {
@@ -216,7 +216,7 @@
     "description": "Apply ephemeral session-only settings from inline JSON or a file path"
   },
   "models.list": {
-    "source": "agy models",
+    "source": "agy models --help",
     "description": "List available models"
   },
   "session.continue": {

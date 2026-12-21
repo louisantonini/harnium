@@ -61,12 +61,18 @@ const APP_SERVER_LIST: &Implementation = &Implementation {
 
 fn list_args() -> Vec<Arg> {
     vec![
-        option("project", "DIR").required(true),
-        option("limit", "COUNT"),
-        option("cursor", "CURSOR"),
-        option("detail", "DETAIL").value_parser(DETAIL_VALUES),
-        option("server", "NAME"),
-        option("connector", "ID"),
+        option("project", "DIR")
+            .required(true)
+            .help("Project directory used as the App Server working directory (scopes project MCP config)"),
+        super::limit_arg("COUNT"),
+        super::cursor_arg(),
+        option("detail", "DETAIL")
+            .value_parser(DETAIL_VALUES)
+            .help("Response detail level (`full` or `toolsAndAuthOnly`)"),
+        option("server", "NAME")
+            .help("Filter status results to a single MCP server name"),
+        option("connector", "ID")
+            .help("Filter status results to a single connector ID"),
     ]
 }
 

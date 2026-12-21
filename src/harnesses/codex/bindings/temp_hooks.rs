@@ -8,7 +8,7 @@
 //! (`hooks/list`) and applied via native inline session-only `hooks.state`.
 
 use crate::core::Result;
-use crate::core::contract::flag;
+use crate::core::contract::{ArgContractExt, flag};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config as AppServerConfig, codex_stdio_command,
 };
@@ -111,7 +111,7 @@ pub fn on_argument() -> Arg {
 
 pub fn trust_hooks_argument() -> Arg {
     flag("trust-hooks")
-        .requires("on")
+        .requires_arg("on")
         .help("Explicitly resolve and apply session-only trusted_hash for requested --on hooks via inline hooks.state")
 }
 

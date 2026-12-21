@@ -92,19 +92,25 @@ pub fn handles(selector: &str) -> bool {
 
 pub fn steer_args() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
-        option("thread", "THREAD_ID").required(true),
-        option("turn", "TURN_ID").required(true),
-        option("client-message-id", "ID"),
-        positional("INPUT"),
+        super::super::socket_arg(),
+        super::super::thread_arg(),
+        option("turn", "TURN_ID")
+            .required(true)
+            .help("Active turn ID to steer (find via `harnctl codex app-server turn status`)"),
+        option("client-message-id", "ID")
+            .help("Optional caller-supplied clientUserMessageId for correlation"),
+        positional("INPUT")
+            .help("Non-empty steering text to append to the in-flight turn"),
     ]
 }
 
 pub fn interrupt_args() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
-        option("thread", "THREAD_ID").required(true),
-        option("turn", "TURN_ID").required(true),
+        super::super::socket_arg(),
+        super::super::thread_arg(),
+        option("turn", "TURN_ID")
+            .required(true)
+            .help("Active turn ID to interrupt (find via `harnctl codex app-server turn status`)"),
     ]
 }
 

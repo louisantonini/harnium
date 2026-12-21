@@ -16,13 +16,13 @@ const MAX_ELICITATIONS_PER_TURN: usize = 64;
 pub(super) fn args() -> Vec<Arg> {
     let mut args = project_args();
     args.extend([
-        option("session", "ID"),
-        option("text", "TEXT").required(true),
-        option("timeout-ms", "MS").required(true),
-        option("model", "FAMILY"),
-        option("effort", "LEVEL"),
-        option("mode", "MODE"),
+        optional_session_arg(),
+        prompt_text_arg(),
+        option("timeout-ms", "MS")
+            .required(true)
+            .help("Positive integer milliseconds (1 to 600000) to wait on stdin for one bound JSON elicitation reply after emitting `question`"),
     ]);
+    args.extend(turn_option_args());
     args
 }
 

@@ -1,8 +1,8 @@
 use super::{NAME, TARGET, installed};
-use crate::core::discovery;
 use crate::core::{
     Binding, Implementation, Output, Target,
     contract::{Contract, Shape},
+    discovery, scope,
 };
 use serde_json::{Value, json};
 
@@ -10,9 +10,13 @@ pub const DISCOVERY: Binding = Binding::new(
     "bindings",
     "Report installed revision, commands and availability",
     "agy --version and harness registry",
-    &Implementation::discovery(Target::Global(|_| Ok(Output::Json(report(&installed()?))))),
+    &Implementation::discovery(Target::Global(|args| {
+        let query = scope::parse(DISCOVERY.contract.expect("bindings contract"), args)?;
+        let full = report(&installed()?);
+        Ok(Output::Json(scope::apply(full, &query)?))
+    })),
 )
-.bind(Contract::read("bindings", Vec::new, Shape::Object(&[])));
+.bind(Contract::read("bindings", scope::args, Shape::Object(&[])));
 
 fn report(version: &str) -> Value {
     let mut result = discovery::report(NAME, version, TARGET, super::INTERFACES, |op, route| {
@@ -150,5 +154,64 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn scope_filters_interfaces_recounts_and_summarizes() {
+        let contract = DISCOVERY.contract.expect("bindings contract");
+        let parser = contract.parser();
+        for id in ["summary", "path"] {
+            let arg = parser
+                .get_arguments()
+                .find(|a| a.get_id() == id)
+                .unwrap_or_else(|| panic!("missing bindings arg {id}"));
+            assert!(
+                arg.get_help().is_some_and(|h| !h.to_string().trim().is_empty()),
+                "missing help text for {id}"
+            );
+        }
+
+        let full = report(TARGET);
+        let scoped = scope::apply(
+            full.clone(),
+            &scope::Query {
+                summary: false,
+                path: vec!["acp".into(), "turn".into()],
+            },
+        )
+        .unwrap();
+        let impl_count = scoped["counts"]["implemented"].as_u64().unwrap();
+        let native = scoped["counts"]["native"].as_u64().unwrap();
+        let derived = scoped["counts"]["derived"].as_u64().unwrap();
+        assert_eq!(impl_count, native + derived);
+        assert!(scoped["counts"]["commands"].as_u64().unwrap() >= 1);
+        assert_eq!(
+            scoped["compatibility"],
+            json!({"acp": {"check": "cli", "revision": TARGET}})
+        );
+        assert!(scoped.get("limits").is_none());
+
+        let summary = scope::apply(
+            full.clone(),
+            &scope::Query {
+                summary: true,
+                path: vec!["cli".into()],
+            },
+        )
+        .unwrap();
+        assert!(!summary["commands"].as_array().unwrap().is_empty());
+        for entry in summary["commands"].as_array().unwrap() {
+            assert!(entry["path"].as_str().unwrap().starts_with("cli "));
+            assert!(entry.get("contract").is_none());
+        }
+
+        assert!(scope::apply(
+            full,
+            &scope::Query {
+                summary: true,
+                path: vec!["unknown".into()],
+            },
+        )
+        .is_err());
     }
 }

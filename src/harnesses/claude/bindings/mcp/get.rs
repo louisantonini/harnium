@@ -37,9 +37,12 @@ pub(super) const BINDING: Binding = Binding::new(
     "config mcp get",
     || {
         vec![
-            positional("NAME"),
-            option("project", "DIR"),
-            option("scope", "SCOPE").value_parser(["local", "project", "user"]),
+            positional("NAME").help("Configured MCP server name"),
+            option("project", "DIR")
+                .help("Project directory for project/local MCP config lookup (defaults to current directory)"),
+            option("scope", "SCOPE")
+                .value_parser(["local", "project", "user"])
+                .help("Restrict lookup to one configuration scope"),
         ]
     },
     MCP_GET_SHAPE,

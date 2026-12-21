@@ -86,12 +86,19 @@ const RESPONSE_SHAPE: Shape = Shape::Object(&[("instances", Shape::Array(&INSTAN
 
 fn arguments() -> Vec<Arg> {
     vec![
-        option("project", "DIR").required_unless_present_any(["codex-home", "socket", "pid"]),
+        option("project", "DIR")
+            .required_unless_any_args(["codex-home", "socket", "pid"])
+            .help("Filter to Codex CLI or daemon instances whose cwd matches this project directory (at least one selector required)"),
         option("codex-home", "DIR")
-            .required_unless_present_any(["project", "socket", "pid"])
-            .conflicts_with("socket"),
-        option("socket", "PATH").required_unless_present_any(["project", "codex-home", "pid"]),
-        option("pid", "PID").required_unless_present_any(["project", "codex-home", "socket"]),
+            .required_unless_any_args(["project", "socket", "pid"])
+            .conflicts_with("socket")
+            .help("Filter to instances using this CODEX_HOME directory (conflicts with --socket; at least one selector required)"),
+        option("socket", "PATH")
+            .required_unless_any_args(["project", "codex-home", "pid"])
+            .help("Filter to daemon instances listening on this Unix socket path (at least one selector required)"),
+        option("pid", "PID")
+            .required_unless_any_args(["project", "codex-home", "socket"])
+            .help("Inspect a single Codex process by numeric OS PID (at least one selector required)"),
     ]
 }
 

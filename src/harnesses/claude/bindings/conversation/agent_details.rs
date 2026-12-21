@@ -62,12 +62,16 @@ const INSPECT_SHAPE: Shape = Shape::Object(&[
 ]);
 
 fn inputs() -> Vec<Arg> {
-    vec![
-        option("socket", "PATH").required(true),
-        option("instance", "ID"),
-        option("id", "AGENT_ID"),
-        option("status", "STATUS").value_parser(STATUS_CHOICES),
-    ]
+    let mut args = crate::harnesses::claude::bindings::inspector_target();
+    args.extend([
+        option("id", "AGENT_ID").help(
+            "Filter to a single subagent by ID (up to 128 chars: ASCII alphanumeric, _, -, :, .)",
+        ),
+        option("status", "STATUS")
+            .value_parser(STATUS_CHOICES)
+            .help("Filter subagents by lifecycle status"),
+    ]);
+    args
 }
 
 pub const INSPECT: Binding = Binding::new(

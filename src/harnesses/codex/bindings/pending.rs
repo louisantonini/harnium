@@ -141,6 +141,18 @@ fn app_to_daemon_request_id(id: &AppRequestId) -> DaemonRequestId {
     }
 }
 
+pub(super) fn request_id_arg() -> clap::Arg {
+    crate::core::contract::option("request-id", "ID")
+        .required(true)
+        .help("Exact JSON-RPC request ID from pending output (integer, string, or quoted JSON string)")
+}
+
+pub(super) fn payload_sha256_arg(required: bool) -> clap::Arg {
+    crate::core::contract::option("payload-sha256", "SHA256")
+        .required(required)
+        .help("64-char lowercase hex SHA-256 digest of the canonical request payload to guard against ID reuse")
+}
+
 pub(super) fn best_effort_unsubscribe(client: &mut DaemonClient, thread_id: &str) {
     let _ = client.request_raw("thread/unsubscribe", Some(json!({ "threadId": thread_id })));
 }

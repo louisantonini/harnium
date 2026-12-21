@@ -89,12 +89,17 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
 
 pub fn arguments() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
-        option("thread", "THREAD_ID").required(true),
-        option("project", "DIR"),
-        option("model", "MODEL"),
-        flag("ephemeral"),
-        flag("exclude-turns"),
+        super::socket_arg(),
+        super::thread_arg()
+            .help("Persisted source thread UUID (lowercase, including subagents; must not be ephemeral)"),
+        option("project", "DIR")
+            .help("Optional project directory; verifies the source thread belongs to this project before forking"),
+        option("model", "MODEL")
+            .help("Optional model override for the newly forked thread"),
+        flag("ephemeral")
+            .help("Create the forked thread as ephemeral (automatically sets excludeTurns=true)"),
+        flag("exclude-turns")
+            .help("Fork without copying prior turns into the new thread"),
     ]
 }
 

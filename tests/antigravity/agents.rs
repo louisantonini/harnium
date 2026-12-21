@@ -265,10 +265,11 @@ fn extra_arguments_and_legacy_paths_are_rejected_without_invoking_agy() {
 #[test]
 fn help_prints_usage_without_invoking_agy() {
     for (args, expected_snippet) in [
-        (&["--help"][..], "cli agent list"),
-        (&["--help"][..], "cli model list"),
-        (&["cli", "--help"][..], "cli agent list"),
-        (&["cli", "--help"][..], "cli model list"),
+        (&["--help"][..], "cli"),
+        (&["cli", "--help"][..], "agent"),
+        (&["cli", "--help"][..], "model"),
+        (&["cli", "agent", "--help"][..], "List available agents"),
+        (&["cli", "model", "--help"][..], "List available models"),
         (&["cli", "agent", "list", "--help"][..], "List available agents"),
         (&["cli", "model", "list", "--help"][..], "List available models"),
     ] {

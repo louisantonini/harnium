@@ -35,9 +35,14 @@ pub const BINDINGS: &[Binding] = &[
 
 fn arguments() -> Vec<Arg> {
     vec![
-        option("text", "TEXT").required(true),
-        option("output-format", "FORMAT").value_parser(OUTPUT_FORMATS),
-        option("timeout", "DURATION"),
+        option("text", "TEXT")
+            .required(true)
+            .help("Non-empty prompt text to run non-interactively via `agy --print` (no NUL bytes)"),
+        option("output-format", "FORMAT")
+            .value_parser(OUTPUT_FORMATS)
+            .help("Select the output format for print mode (text, json, or stream-json)"),
+        option("timeout", "DURATION")
+            .help("Set print mode timeout as a positive Go duration, e.g. 30s or 1m30s (passed as --print-timeout)"),
     ]
 }
 

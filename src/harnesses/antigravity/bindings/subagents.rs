@@ -60,8 +60,10 @@ fn parent_args() -> Vec<Arg> {
     vec![
         option("brain", "DIR")
             .required(true)
-            .help("AGY brain directory containing conversation directories"),
-        option("parent", "ID").required(true),
+            .help("Absolute non-symlink AGY brain directory containing conversation directories"),
+        option("parent", "ID")
+            .required(true)
+            .help("Parent conversation UUID (see `cli conversations list` or `acp session list`)"),
     ]
 }
 
@@ -77,7 +79,9 @@ pub(super) const fn local(handler: fn(&ArgMatches) -> Result<Output>) -> Impleme
 fn activity_args() -> Vec<Arg> {
     let mut args = parent_args();
     args.extend([
-        option("child", "ID").required(true),
+        option("child", "ID")
+            .required(true)
+            .help("Registered child conversation UUID (see `conversation subagent list`)"),
         option("limit", "COUNT").help("Latest steps, 1 to 256 (default 20)"),
     ]);
     args
@@ -134,7 +138,13 @@ pub const HOOKS: &[Binding] = &[Binding::new(
 )
 .bind(Contract {
     path: "hooks subagent events",
-    args: || vec![option("root", "ID").required(true)],
+    args: || {
+        vec![
+            option("root", "ID")
+                .required(true)
+                .help("Root conversation UUID to filter descendant AGY hook payloads read from stdin"),
+        ]
+    },
     effect: Effect::Observe,
     response: Response::Stream(EVENT),
 })];

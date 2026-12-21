@@ -195,14 +195,18 @@ fn discovery_exposes_read_only_model_choices_and_effort_operations() {
         assert_eq!(instance["required"], false, "{name}");
     }
 
-    // Harness help exposes explicit interface prefixes and rejects legacy unprefixed help.
+    // Harness help exposes explicit interface prefixes progressively and rejects legacy unprefixed help.
     for (args, expected) in [
-        (&["--help"][..], "cli launch"),
-        (&["cli", "--help"][..], "cli auth status"),
-        (&["runtime", "--help"][..], "runtime inspect effort"),
-        (&["registry", "--help"][..], "registry session discover"),
-        (&["config", "--help"][..], "config mcp get"),
-        (&["sdk", "--help"][..], "sdk listSessions"),
+        (&["--help"][..], "runtime"),
+        (&["cli", "--help"][..], "launch"),
+        (&["cli", "auth", "--help"][..], "status"),
+        (&["runtime", "--help"][..], "inspect"),
+        (&["runtime", "inspect", "--help"][..], "effort"),
+        (&["registry", "--help"][..], "session"),
+        (&["registry", "session", "--help"][..], "discover"),
+        (&["config", "--help"][..], "mcp"),
+        (&["config", "mcp", "--help"][..], "get"),
+        (&["sdk", "--help"][..], "listSessions"),
         (&["cli", "launch", "--help"][..], "--permission-mode"),
     ] {
         let help = run_harnctl(&dir, args);

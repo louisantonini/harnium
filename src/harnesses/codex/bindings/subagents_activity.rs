@@ -74,8 +74,14 @@ pub const DAEMON_ACTIVITY: &Implementation = &Implementation {
 
 pub fn args() -> Vec<Arg> {
     let mut args = events::base_arguments();
-    args.push(option("agent", "AGENT_THREAD_ID"));
-    args.push(option("kind", "KIND"));
+    args.push(
+        option("agent", "AGENT_THREAD_ID")
+            .help("Filter activities to a specific subagent thread ID"),
+    );
+    args.push(
+        option("kind", "KIND")
+            .help("Filter activities by lifecycle kind (`started`, `interacted`, `interrupted`, or `completed`)"),
+    );
     args
 }
 

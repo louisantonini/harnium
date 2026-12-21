@@ -103,6 +103,7 @@ impl Revision {
 pub struct Interface {
     pub revision: Revision,
     pub name: &'static str,
+    pub summary: &'static str,
     entries: &'static [&'static [Binding]],
 }
 
@@ -115,8 +116,14 @@ impl Interface {
         Self {
             name,
             revision,
+            summary: "",
             entries,
         }
+    }
+
+    pub const fn about(mut self, summary: &'static str) -> Self {
+        self.summary = summary;
+        self
     }
 
     pub fn bindings(&self) -> impl Iterator<Item = &'static Binding> {

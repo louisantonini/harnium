@@ -504,7 +504,7 @@
     "description": "Append instructions to the default system prompt"
   },
   "cli.system-prompt.append.file": {
-    "source": "claude --help · --append-system-prompt-file",
+    "source": "claude --help · --bare (--append-system-prompt[-file]) · claude binary (--append-system-prompt-file <file>, hideHelp)",
     "description": "Supply --append-system-prompt from a file"
   },
   "cli.system-prompt.dynamic": {
@@ -512,7 +512,7 @@
     "description": "Move dynamic instructions into the first user message"
   },
   "cli.system-prompt.file": {
-    "source": "claude --help · --system-prompt-file",
+    "source": "claude --help · --bare (--system-prompt[-file]) · claude binary (--system-prompt-file <file>, hideHelp)",
     "description": "Supply --system-prompt from a file"
   },
   "cli.system-prompt.snapshot": {

@@ -58,7 +58,10 @@ const INTERNAL_ARG1_FLAGS: &[&str] = &[
 ];
 
 fn arguments() -> Vec<Arg> {
-    let mut args = vec![option("model", "MODEL"), effort::argument()];
+    let mut args = vec![
+        option("model", "MODEL").help("Select the model for the interactive session via `-m`/`--model`"),
+        effort::argument(),
+    ];
     args.extend(resume::arguments());
     args.extend(policy::arguments());
     args.push(on_argument());
@@ -68,7 +71,8 @@ fn arguments() -> Vec<Arg> {
             .last(true)
             .num_args(0..)
             .allow_hyphen_values(true)
-            .value_name("CODEX_ARGS"),
+            .value_name("CODEX_ARGS")
+            .help("Native `codex` CLI arguments forwarded verbatim after `--` (subcommands and conflicting overrides rejected)"),
     );
     args
 }

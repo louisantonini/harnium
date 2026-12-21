@@ -81,50 +81,87 @@ const APP_SERVER_TURNS_LIST: &Implementation = &app_server_impl(list_turns);
 const APP_SERVER_ITEMS_LIST: &Implementation = &app_server_impl(list_items);
 const APP_SERVER_ITEMS_READ: &Implementation = &app_server_impl(read_items);
 
+fn thread_id_arg() -> Arg {
+    positional("THREAD_ID")
+        .help("Target lowercase thread UUID (find via `harnctl codex app-server session list --project <DIR>`)")
+}
+
+fn sort_direction_arg() -> Arg {
+    option("sort-direction", "DIR")
+        .value_parser(SORT_DIRECTIONS)
+        .help("Sort order for returned entries (`asc` or `desc`)")
+}
+
+fn defer_images_arg() -> Arg {
+    flag("defer-images")
+        .help("Omit inline image payloads from returned items (requires --experimental)")
+}
+
+fn defer_command_output_arg() -> Arg {
+    flag("defer-command-output")
+        .help("Omit command execution output payloads from items (requires --experimental and --turn)")
+}
+
+fn defer_mcp_output_arg() -> Arg {
+    flag("defer-mcp-output")
+        .help("Omit MCP tool call output payloads from items (requires --experimental and --turn)")
+}
+
+fn experimental_arg() -> Arg {
+    flag("experimental").help("Enable App Server experimentalApi capability for this call")
+}
+
 fn turns_list_args() -> Vec<Arg> {
     vec![
-        option("project", "DIR").required(true),
+        super::project_arg(),
         super::frame_limit_arg(),
-        positional("THREAD_ID"),
-        option("limit", "COUNT"),
-        option("cursor", "CURSOR"),
-        option("sort-direction", "DIR").value_parser(SORT_DIRECTIONS),
-        option("items-view", "VIEW").value_parser(ITEMS_VIEWS),
-        flag("defer-images"),
-        flag("experimental"),
+        thread_id_arg(),
+        super::limit_arg("COUNT"),
+        super::cursor_arg(),
+        sort_direction_arg(),
+        option("items-view", "VIEW")
+            .value_parser(ITEMS_VIEWS)
+            .help("Detail level for turn items (`notLoaded`, `summary`, or `full`)"),
+        defer_images_arg(),
+        experimental_arg(),
     ]
 }
 
 fn items_list_args() -> Vec<Arg> {
     vec![
-        option("project", "DIR").required(true),
+        super::project_arg(),
         super::frame_limit_arg(),
-        positional("THREAD_ID"),
-        option("turn", "TURN_ID"),
-        option("limit", "COUNT"),
-        option("cursor", "CURSOR"),
-        option("anchor-item", "ITEM_ID"),
-        option("sort-direction", "DIR").value_parser(SORT_DIRECTIONS),
-        flag("defer-images"),
-        flag("defer-command-output"),
-        flag("defer-mcp-output"),
-        flag("experimental"),
+        thread_id_arg(),
+        option("turn", "TURN_ID")
+            .help("Optional turn ID to scope item listing (required with --anchor-item or --defer-*-output)"),
+        super::limit_arg("COUNT"),
+        super::cursor_arg(),
+        option("anchor-item", "ITEM_ID")
+            .help("Item ID to start listing from (requires --turn; cannot combine with --cursor)"),
+        sort_direction_arg(),
+        defer_images_arg(),
+        defer_command_output_arg(),
+        defer_mcp_output_arg(),
+        experimental_arg(),
     ]
 }
 
 fn items_read_args() -> Vec<Arg> {
     vec![
-        option("project", "DIR").required(true),
+        super::project_arg(),
         super::frame_limit_arg(),
-        positional("THREAD_ID"),
-        option("turn", "TURN_ID").required(true),
+        thread_id_arg(),
+        option("turn", "TURN_ID")
+            .required(true)
+            .help("Turn ID containing the items to read (find via `harnctl codex app-server session turns`)"),
         option("item", "ITEM_ID")
             .required(true)
-            .action(ArgAction::Append),
-        flag("defer-images"),
-        flag("defer-command-output"),
-        flag("defer-mcp-output"),
-        flag("experimental"),
+            .action(ArgAction::Append)
+            .help("Item ID to read (repeatable, 1 to 100 items; requires --experimental)"),
+        defer_images_arg(),
+        defer_command_output_arg(),
+        defer_mcp_output_arg(),
+        experimental_arg(),
     ]
 }
 

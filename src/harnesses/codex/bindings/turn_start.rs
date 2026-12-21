@@ -47,16 +47,18 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
 
 pub fn arguments() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
-        option("thread", "THREAD_ID").required(true),
-        option("client-message-id", "ID"),
+        super::socket_arg(),
+        super::thread_arg(),
+        option("client-message-id", "ID")
+            .help("Optional caller-supplied clientUserMessageId for correlation"),
         Arg::new("skill")
             .long("skill")
             .num_args(2)
             .value_names(["NAME", "PATH"])
             .action(clap::ArgAction::Append)
             .help("Request a skill by name and absolute SKILL.md path (repeatable)"),
-        positional("INPUT"),
+        positional("INPUT")
+            .help("Non-empty prompt text to start the new turn"),
     ]
 }
 

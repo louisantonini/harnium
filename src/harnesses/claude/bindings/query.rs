@@ -104,26 +104,43 @@ const fn control(
     })
 }
 
+fn request_id_arg() -> clap::Arg {
+    positional("REQUEST_ID")
+        .help("Non-empty caller request ID to correlate the control_response on stdout")
+}
+
 pub const STREAM: &[Binding] = &[
     control(
         "reload_skills",
         "Write a reload_skills request to stdout. Pipe to the running client's stdin and match its control_response by ID.",
         "stream-json reload-skills",
-        || vec![positional("REQUEST_ID")],
+        || vec![request_id_arg()],
         &route(reload),
     ),
     control(
         "apply_flag_settings",
         "Write an apply_flag_settings request to stdout. Pipe to the running client's stdin and match its control_response by ID.",
         "stream-json apply-flag-settings",
-        || vec![positional("REQUEST_ID"), positional("JSON")],
+        || {
+            vec![
+                request_id_arg(),
+                positional("JSON").help("JSON settings object string to merge via apply_flag_settings"),
+            ]
+        },
         &route(apply),
     ),
     control(
         "stop_task",
         "Write a stop_task request to stdout. Pipe to the caller's owned stream-json client stdin for a live task on that connection and verify task_updated/task_notification plus control_response by ID.",
         "stream-json stop-task",
-        || vec![positional("REQUEST_ID"), positional("TASK_ID")],
+        || {
+            vec![
+                request_id_arg(),
+                positional("TASK_ID").help(
+                    "Live task ID on the stream-json connection (up to 128 chars: ASCII alphanumeric, _, -, :, .)",
+                ),
+            ]
+        },
         &route(stop_task),
     ),
 ];

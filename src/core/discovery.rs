@@ -72,7 +72,7 @@ pub fn report(
             report["interfaces"][namespace][op.name] = json!({
                 "namespace": namespace, "native_member": member,
                 "source": op.source, "usage": op.usage,
-                "contract": op.contract.map(|s| s.describe()), "parameter": op.parameter,
+                "contract": op.contract.map(|s| s.describe_for(interface)), "parameter": op.parameter,
                 "command": op.command(),
                 "implemented": true,
                 "available": availability.available,

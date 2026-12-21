@@ -37,7 +37,8 @@ pub const INTERFACES: &[Interface] = &[
             bindings::settings::BINDINGS,
             bindings::administration::BINDINGS,
         ],
-    ),
+    )
+    .about("Launch sessions, run prompts, manage plugins and settings"),
     Interface::new(
         "stream-json",
         Revision::ExactCli(TARGET),
@@ -45,7 +46,8 @@ pub const INTERFACES: &[Interface] = &[
             &[bindings::conversation::quota::BINDING],
             bindings::query::STREAM,
         ],
-    ),
+    )
+    .about("Emit stream-json control requests and read quota usage"),
     Interface::new(
         "runtime",
         RUNTIME_REVISION,
@@ -54,7 +56,8 @@ pub const INTERFACES: &[Interface] = &[
             bindings::approval::BINDINGS,
             bindings::steer::BINDINGS,
         ],
-    ),
+    )
+    .about("Inspect and steer live sessions, approvals and turns"),
     Interface::new(
         "registry",
         Revision::Unchecked,
@@ -62,23 +65,28 @@ pub const INTERFACES: &[Interface] = &[
             bindings::discover::DISCOVER,
             bindings::discover::PEER_FEATURES,
         ]],
-    ),
+    )
+    .about("Discover registered sessions and advertised peer features"),
     Interface::new(
         "process",
         Revision::ExactCli(TARGET),
         &[&[bindings::discover::TERMINATE]],
-    ),
-    Interface::new("config", Revision::Unchecked, &[bindings::mcp::BINDINGS]),
+    )
+    .about("Terminate idle interactive Claude processes"),
+    Interface::new("config", Revision::Unchecked, &[bindings::mcp::BINDINGS])
+        .about("Read redacted local MCP server configuration"),
     Interface::new(
         "sdk",
         Revision::Package(interfaces::sdk::REVISION),
         &[session::BINDINGS, bindings::query::SDK],
-    ),
+    )
+    .about("Run SDK queries and read persisted session transcripts"),
     Interface::new(
         "transcript",
         Revision::ExactCli(TARGET),
         &[bindings::transcript::BINDINGS],
-    ),
+    )
+    .about("Read persisted message lineage, transcripts and turn settings"),
 ];
 
 pub fn installed() -> Result<String> {
@@ -202,7 +210,6 @@ pub fn execute(
             }
             handle(options)
         }
-        Target::Global(handle) if interface.name == "discovery" => handle(target_args),
         Target::Global(handle) => handle(args),
         Target::Socket(selector) => {
             let (target, path) = resolve(target_args)?;

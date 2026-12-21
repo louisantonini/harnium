@@ -124,7 +124,7 @@
     "description": "Halt turn completion on Stop via synchronous continue: false with optional stopReason, suppressing legacy AfterAgent notify hooks."
   },
   "hooks.subagent_start.inject_context": {
-    "source": "hooks/src/events/session_start.rs#parse_completed; core/src/hook_runtime.rs#run_pending_session_start_hooks",
+    "source": "hooks/src/events/session_start.rs#parse_completed; core/src/hook_runtime.rs#run_pending_session_start_hooks; hooks/src/schema.rs#SubagentStartCommandInput",
     "description": "Inject additionalContext (JSON or plain stdout) into a newly spawned or forked subagent on SubagentStart matched against agent_type (context-injection-only; continue: false is ignored; internal/system subagents skipped)."
   },
   "hooks.subagent_start.observe": {

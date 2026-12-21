@@ -3,9 +3,9 @@ use super::super::acp_session::{
 };
 use super::{
     Connection, SESSION_CONFIG_OPTIONS_SHAPE, SESSION_MODES_SHAPE, SESSION_MODELS_SHAPE, arg,
-    project_args, stdio,
+    optional_session_arg, project_args, stdio,
 };
-use crate::core::contract::{Contract, Effect, Response, Shape, option};
+use crate::core::contract::{Contract, Effect, Response, Shape};
 use crate::core::{Binding, Output, Result};
 use clap::{Arg, ArgMatches};
 use serde_json::{Map, Value, json};
@@ -13,7 +13,7 @@ use std::time::Duration;
 
 fn command_args() -> Vec<Arg> {
     let mut a = project_args();
-    a.push(option("session", "ID"));
+    a.push(optional_session_arg());
     a
 }
 

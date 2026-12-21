@@ -27,32 +27,38 @@ pub const EXTRA_ROOTS_SET_RESPONSE_SHAPE: Shape = Shape::Object(&[
 
 fn config_write_args() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
+        super::socket_arg(),
         option("path", "PATH")
-            .required_unless_present("name")
-            .conflicts_with("name"),
+            .required_unless_arg("name")
+            .conflicts_with("name")
+            .help("Absolute path to the skill file to enable or disable (required unless --name; conflicts with --name)"),
         option("name", "NAME")
-            .required_unless_present("path")
-            .conflicts_with("path"),
+            .required_unless_arg("path")
+            .conflicts_with("path")
+            .help("Skill name to enable or disable (required unless --path; conflicts with --path)"),
         flag("enable")
-            .required_unless_present("disable")
-            .conflicts_with("disable"),
+            .required_unless_arg("disable")
+            .conflicts_with("disable")
+            .help("Enable the selected skill in the daemon (required unless --disable; conflicts with --disable)"),
         flag("disable")
-            .required_unless_present("enable")
-            .conflicts_with("enable"),
+            .required_unless_arg("enable")
+            .conflicts_with("enable")
+            .help("Disable the selected skill in the daemon (required unless --enable; conflicts with --enable)"),
     ]
 }
 
 fn extra_roots_set_args() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
+        super::socket_arg(),
         option("root", "DIR")
             .action(ArgAction::Append)
-            .required_unless_present("clear")
-            .conflicts_with("clear"),
+            .required_unless_arg("clear")
+            .conflicts_with("clear")
+            .help("Absolute directory path to add as a daemon-wide skill root (repeatable; required unless --clear; conflicts with --clear)"),
         flag("clear")
-            .required_unless_present("root")
-            .conflicts_with("root"),
+            .required_unless_arg("root")
+            .conflicts_with("root")
+            .help("Clear daemon-wide extra skill roots (required unless --root; conflicts with --root)"),
     ]
 }
 

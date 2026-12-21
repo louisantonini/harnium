@@ -7,7 +7,21 @@ pub(super) const BINDING: Binding = Binding::new(
     "PATH [--strict] [--profile NAME]  Validate manifests or a directory of plugin components as JSON",
     "claude plugin validate --help",
     &Implementation::cli(Target::Global(handle)),
-).bind(Contract{path:"cli plugin validate",args:||vec![positional("PATH"),flag("strict"),option("profile","NAME")],effect:Effect::Read,response:Response::Native("JSON and validation exit status")});
+)
+.bind(Contract {
+    path: "cli plugin validate",
+    args: || {
+        vec![
+            positional("PATH").help(
+                "Path to a plugin/marketplace manifest or directory of skills, agents, and commands",
+            ),
+            flag("strict").help("Treat validation warnings as errors (exit non-zero)"),
+            option("profile", "NAME").help("Validation profile to enforce (e.g. directory)"),
+        ]
+    },
+    effect: Effect::Read,
+    response: Response::Native("JSON and validation exit status"),
+});
 
 fn handle(args: &[String]) -> Result<Output> {
     let native_args = build_args(args)?;

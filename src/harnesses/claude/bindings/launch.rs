@@ -17,13 +17,18 @@ pub(super) const PERMISSION_MODES: [&str; 6] = [
 fn arguments() -> Vec<Arg> {
     vec![
         option("prompt", "TEXT").help("Start the interactive session with an initial prompt"),
-        option("model", "MODEL"),
-        option("effort", "LEVEL").value_parser(["low", "medium", "high", "xhigh", "max"]),
-        option("resume", "SESSION_ID"),
-        flag("fork-session").requires("resume"),
+        option("model", "MODEL").help("Initial model alias (e.g. sonnet, opus) or full model ID"),
+        option("effort", "LEVEL")
+            .value_parser(["low", "medium", "high", "xhigh", "max"])
+            .help("Initial reasoning effort level"),
+        option("resume", "SESSION_ID")
+            .help("Resume an existing session by UUID; independent clients can diverge in the same transcript"),
+        flag("fork-session")
+            .requires_arg("resume")
+            .help("Fork the resumed session under a new session UUID (requires --resume)"),
         option("session-id", "UUID")
-            .requires("fork-session")
-            .help("Set a distinct ID for the fork"),
+            .requires_arg("fork-session")
+            .help("Distinct session UUID for the forked session (requires --fork-session)"),
         option("system-prompt", "TEXT")
             .conflicts_with_all([
                 "system-prompt-file",
@@ -52,18 +57,21 @@ fn arguments() -> Vec<Arg> {
                 "append-system-prompt",
             ])
             .help("Append instructions from a file to the default system prompt"),
-        option("tools", "TOOLS"),
-        option("disallowed-tools", "RULES"),
+        option("tools", "TOOLS")
+            .help("Built-in tools to expose (\"\", \"default\", or comma-separated names)"),
+        option("disallowed-tools", "RULES")
+            .help("Comma-separated tool deny rules (e.g. Bash or Bash(rm*))"),
         option("permission-mode", "MODE")
             .value_parser(PERMISSION_MODES)
             .help("Set the initial permission mode without bypass"),
         option("setting-sources", "SOURCES")
             .help("Comma-separated setting sources to load (user, project, local; empty for none)"),
-        option("settings", "FILE").help("Load additional session settings from a JSON file"),
+        option("settings", "FILE")
+            .help("Load additional session settings from a JSON object file (cannot combine with --on)"),
         option("inspect-socket", "PATH")
-            .help("Expose the Bun debugger on an unused private socket"),
+            .help("Expose the Bun inspector on an unused private Unix socket (grants full debugger access)"),
         option("on", "EVENT")
-            .help("Register an executable for a native hook")
+            .help("Register an executable hook for a Claude hook event (receives hook JSON on stdin; cannot combine with --settings)")
             .num_args(2)
             .value_names(["EVENT", "EXECUTABLE"])
             .action(ArgAction::Append),
@@ -71,7 +79,8 @@ fn arguments() -> Vec<Arg> {
             .last(true)
             .num_args(0..)
             .allow_hyphen_values(true)
-            .value_name("CLAUDE_ARGS"),
+            .value_name("CLAUDE_ARGS")
+            .help("Native claude CLI arguments passed through verbatim after -- (cannot override harnctl controls)"),
     ]
 }
 

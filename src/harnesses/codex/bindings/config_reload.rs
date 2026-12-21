@@ -23,7 +23,7 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
 ]);
 
 pub fn arguments() -> Vec<Arg> {
-    vec![option("socket", "PATH").required(true)]
+    vec![super::socket_arg()]
 }
 
 pub const CONFIG_RELOAD: Binding = Binding::new(

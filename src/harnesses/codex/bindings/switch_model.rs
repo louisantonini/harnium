@@ -49,10 +49,13 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
 
 pub fn arguments() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
-        option("thread", "THREAD_ID").required(true),
-        option("model", "MODEL").required(true),
-        option("expect", "CURRENT_MODEL"),
+        super::socket_arg(),
+        super::thread_arg(),
+        option("model", "MODEL")
+            .required(true)
+            .help("Target model identifier for subsequent turns on this thread (find via `harnctl codex app-server model list`)"),
+        option("expect", "CURRENT_MODEL")
+            .help("Optional expected current model; fails pre-flight check before mutating if thread.model differs"),
     ]
 }
 

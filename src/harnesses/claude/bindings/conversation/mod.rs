@@ -30,12 +30,7 @@ macro_rules! live {
         )
         .bind(Contract::read(
             concat!("runtime inspect ", $id),
-            || {
-                vec![
-                    option("socket", "PATH").required(true),
-                    option("instance", "ID"),
-                ]
-            },
+            crate::harnesses::claude::bindings::inspector_target,
             $shape,
         ))
     };

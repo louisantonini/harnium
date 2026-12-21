@@ -13,10 +13,12 @@ pub(super) const IMPLEMENTATION: &Implementation = &Implementation {
 };
 
 pub(super) fn target() -> Vec<Arg> {
-    vec![
-        option("socket", "PATH").required(true),
-        option("instance", "ID"),
-    ]
+    crate::harnesses::claude::bindings::inspector_target()
+}
+
+fn observe_limit_arg() -> Arg {
+    option("limit", "RECORDS")
+        .help("Maximum positive number of NDJSON events to emit before exiting (default: unlimited)")
 }
 
 pub const EDIT: Binding = Binding::new(
@@ -30,8 +32,11 @@ pub const EDIT: Binding = Binding::new(
     args: || {
         let mut args = target();
         args.extend([
-            option("text", "TEXT").required(true),
-            option("expect", "CURRENT"),
+            option("text", "TEXT")
+                .required(true)
+                .help("Replacement composer draft text (does not submit)"),
+            option("expect", "CURRENT")
+                .help("Expected current composer draft text (defaults to \"\", expecting an empty draft)"),
         ]);
         args
     },
@@ -52,7 +57,11 @@ pub const SEND: Binding = Binding::new(
     path: "runtime send",
     args: || {
         let mut args = target();
-        args.push(option("text", "TEXT").required(true));
+        args.push(
+            option("text", "TEXT")
+                .required(true)
+                .help("Non-empty plain prompt text to submit to an idle, empty composer (must not start with / or !)"),
+        );
         args
     },
     effect: Effect::Submit,
@@ -115,7 +124,7 @@ pub const OBSERVE: Binding = Binding::new(
     path: "runtime observe turn",
     args: || {
         let mut args = target();
-        args.push(option("limit", "RECORDS"));
+        args.push(observe_limit_arg());
         args
     },
     effect: Effect::Observe,
@@ -160,7 +169,7 @@ pub const QUEUE_OBSERVE: Binding = Binding::new(
     path: "runtime observe queue",
     args: || {
         let mut args = target();
-        args.push(option("limit", "RECORDS"));
+        args.push(observe_limit_arg());
         args
     },
     effect: Effect::Observe,
@@ -187,7 +196,7 @@ pub const SUBAGENTS_OBSERVE: Binding = Binding::new(
     path: "runtime observe subagents",
     args: || {
         let mut args = target();
-        args.push(option("limit", "RECORDS"));
+        args.push(observe_limit_arg());
         args
     },
     effect: Effect::Observe,
@@ -208,9 +217,15 @@ pub const HOLD: Binding = Binding::new(
     args: || {
         let mut args = target();
         args.extend([
-            option("expect", "CURRENT").required(true),
-            option("timeout-ms", "MILLISECONDS").required(true),
-            option("modifier", "MODIFIER").value_parser(["none", "shift", "meta"]),
+            option("expect", "CURRENT")
+                .required(true)
+                .help("Exact current composer draft text required to arm the Enter key intercept"),
+            option("timeout-ms", "MILLISECONDS")
+                .required(true)
+                .help("Maximum intercept hold duration in milliseconds (1..=10000)"),
+            option("modifier", "MODIFIER")
+                .value_parser(["none", "shift", "meta"])
+                .help("Modifier key required with Enter (default: none)"),
         ]);
         args
     },
@@ -229,8 +244,12 @@ pub const HOLD_BACKSPACE: Binding = Binding::new(
     args: || {
         let mut args = target();
         args.extend([
-            option("expect", "CURRENT").required(true),
-            option("timeout-ms", "MILLISECONDS").required(true),
+            option("expect", "CURRENT")
+                .required(true)
+                .help("Exact current composer draft text required to arm the Backspace key intercept"),
+            option("timeout-ms", "MILLISECONDS")
+                .required(true)
+                .help("Maximum intercept hold duration in milliseconds (1..=10000)"),
         ]);
         args
     },

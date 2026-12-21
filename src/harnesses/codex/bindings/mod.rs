@@ -158,6 +158,39 @@ pub(super) fn redact_url_userinfo(raw: &str) -> Option<String> {
     ))
 }
 
+pub(super) fn socket_arg() -> clap::Arg {
+    crate::core::contract::option("socket", "PATH")
+        .required(true)
+        .help("Local App Server daemon Unix socket path (find via `harnctl codex process instance list`)")
+}
+
+pub(super) fn thread_arg() -> clap::Arg {
+    crate::core::contract::option("thread", "THREAD_ID")
+        .required(true)
+        .help("Target thread ID (find loaded IDs via `harnctl codex app-server session loaded`)")
+}
+
+pub(super) fn project_arg() -> clap::Arg {
+    crate::core::contract::option("project", "DIR")
+        .required(true)
+        .help("Project directory used to scope queries and verify thread ownership")
+}
+
+pub(super) fn attach_arg() -> clap::Arg {
+    crate::core::contract::flag("attach")
+        .help("Required opt-in to subscribe to the live thread via thread/resume to inspect or answer pending requests")
+}
+
+pub(super) fn cursor_arg() -> clap::Arg {
+    crate::core::contract::option("cursor", "CURSOR")
+        .help("Opaque pagination cursor from a previous response")
+}
+
+pub(super) fn limit_arg(value_name: &'static str) -> clap::Arg {
+    crate::core::contract::option("limit", value_name)
+        .help("Maximum number of entries to return per page (positive integer)")
+}
+
 fn frame_limit_arg() -> clap::Arg {
     crate::core::contract::option("max-frame-bytes", "BYTES")
         .help("Maximum bytes per App Server response line (default 4 MiB)")
@@ -174,4 +207,32 @@ fn with_frame_limit(
             .get();
     }
     Ok(config)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::INTERFACES;
+
+    #[test]
+    fn every_codex_input_has_non_empty_description() {
+        for interface in INTERFACES {
+            for binding in interface.bindings() {
+                let Some(spec) = binding.contract else {
+                    continue;
+                };
+                let desc = spec.describe_for(interface);
+                let inputs = desc["inputs"].as_array().unwrap();
+                for input in inputs {
+                    let name = input["name"].as_str().unwrap();
+                    let text = input["description"].as_str().unwrap_or("");
+                    assert!(
+                        !text.trim().is_empty(),
+                        "{} ({}) input `{name}` is missing a description",
+                        binding.name,
+                        spec.path
+                    );
+                }
+            }
+        }
+    }
 }

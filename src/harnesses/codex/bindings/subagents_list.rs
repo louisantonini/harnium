@@ -49,19 +49,28 @@ pub(super) const APP_SERVER_LIST: &Implementation = &Implementation {
 
 pub(super) fn args() -> Vec<Arg> {
     vec![
-        option("project", "DIR").required(true),
+        super::super::project_arg(),
         super::super::frame_limit_arg(),
-        positional("PARENT_THREAD_ID"),
-        flag("descendants"),
-        option("limit", "COUNT"),
-        option("cursor", "CURSOR"),
-        option("sort-key", "KEY").value_parser(SORT_KEYS),
-        option("sort-direction", "DIR").value_parser(SORT_DIRECTIONS),
+        positional("PARENT_THREAD_ID")
+            .help("Lowercase UUID of the parent thread whose subagents to list (find via `harnctl codex app-server session list --project <DIR>`)"),
+        flag("descendants")
+            .help("List the full descendant subagent tree via ancestorThreadId instead of direct children only"),
+        super::super::limit_arg("COUNT"),
+        super::super::cursor_arg(),
+        option("sort-key", "KEY")
+            .value_parser(SORT_KEYS)
+            .help("Field used to sort returned subagents (`created_at`, `updated_at`, or `recency_at`)"),
+        option("sort-direction", "DIR")
+            .value_parser(SORT_DIRECTIONS)
+            .help("Sort order for returned subagents (`asc` or `desc`)"),
         option("source-kind", "KIND")
             .action(ArgAction::Append)
-            .value_parser(SUBAGENT_SOURCE_KINDS),
-        option("search", "TERM"),
-        flag("archived"),
+            .value_parser(SUBAGENT_SOURCE_KINDS)
+            .help("Filter by subagent source kind (repeatable: subAgent, subAgentReview, subAgentCompact, subAgentThreadSpawn, subAgentOther)"),
+        option("search", "TERM")
+            .help("Case-sensitive substring filter on subagent preview/title"),
+        flag("archived")
+            .help("List archived subagent threads instead of active threads"),
     ]
 }
 

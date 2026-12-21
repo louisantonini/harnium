@@ -23,8 +23,12 @@ pub const SUBMIT: Binding = Binding::new(
     args: || {
         let mut args = target();
         args.extend([
-            option("text", "TEXT").required(true),
-            option("expect-queue-length", "COUNT").value_parser(clap::value_parser!(usize)),
+            option("text", "TEXT")
+                .required(true)
+                .help("Non-empty plain prompt text to queue (must not start with / or !)"),
+            option("expect-queue-length", "COUNT")
+                .value_parser(clap::value_parser!(usize))
+                .help("Expected current pending queue length before queuing (default: 0)"),
         ]);
         args
     },

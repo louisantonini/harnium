@@ -109,12 +109,16 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
 
 pub(crate) fn base_arguments() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
-        option("thread", "THREAD_ID").required(true),
-        option("turn", "TURN_ID"),
-        option("limit", "COUNT"),
-        option("timeout-ms", "MS"),
-        flag("until-turn-end"),
+        super::socket_arg(),
+        super::thread_arg(),
+        option("turn", "TURN_ID")
+            .help("Filter observed events to this turn ID (find via `harnctl codex app-server turn status` or `session turns`)"),
+        option("limit", "COUNT")
+            .help("Maximum matching events to collect before stopping (1..=500, default 64)"),
+        option("timeout-ms", "MS")
+            .help("Wall-clock observation timeout in milliseconds (10..=60000, default 5000)"),
+        flag("until-turn-end")
+            .help("Stop early when a turn/completed notification arrives for the target thread/turn"),
     ]
 }
 
@@ -124,10 +128,13 @@ fn arguments() -> Vec<Arg> {
 
 fn stream_arguments() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
-        option("thread", "THREAD_ID").required(true),
-        option("turn", "TURN_ID").required(true),
-        option("timeout-ms", "MS"),
+        super::socket_arg(),
+        super::thread_arg(),
+        option("turn", "TURN_ID")
+            .required(true)
+            .help("Active turn ID to stream until terminal completion (find via `harnctl codex app-server turn status`)"),
+        option("timeout-ms", "MS")
+            .help("Optional stream timeout in milliseconds (10..=86400000; unbounded if omitted)"),
     ]
 }
 
@@ -170,10 +177,7 @@ pub const TURN_EVENTS_STREAM: Binding = Binding::new(
 const SETTINGS: &str = "thread/settings";
 
 fn settings_args() -> Vec<Arg> {
-    vec![
-        option("socket", "PATH").required(true),
-        option("thread", "THREAD_ID").required(true),
-    ]
+    vec![super::socket_arg(), super::thread_arg()]
 }
 
 const THREAD_SETTINGS_RESPONSE_SHAPE: Shape = Shape::Object(&[

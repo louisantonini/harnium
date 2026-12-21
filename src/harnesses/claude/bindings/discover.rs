@@ -65,8 +65,26 @@ pub const TERMINATE: Binding = Binding::new(
 .bind(Contract {
     path: "process instance terminate",
     args: || {
-        let mut args = signal::arguments();
-        args.push(option("started-at", "MILLIS").required(true));
+        let mut args: Vec<_> = signal::arguments()
+            .into_iter()
+            .map(|arg| match arg.get_id().as_str() {
+                "project" => arg.help(
+                    "Canonical project directory matching the idle interactive Claude process (from `registry session discover`)",
+                ),
+                "session" => arg.help(
+                    "Session UUID matching one live interactive Claude client (from `registry session discover`)",
+                ),
+                "pid" => arg.help(
+                    "Live interactive terminal process ID (PID > 1, from `registry session discover`) to send SIGTERM to",
+                ),
+                _ => arg,
+            })
+            .collect();
+        args.push(
+            option("started-at", "MILLIS")
+                .required(true)
+                .help("Process start timestamp in Unix milliseconds (from `registry session discover`)"),
+        );
         args
     },
     effect: Effect::Stop,
@@ -154,7 +172,11 @@ pub const PEER_FEATURES: Binding = Binding::new(
 )
 .bind(Contract::read(
     "registry session peer-features",
-    || vec![option("instance", "ID").required(true)],
+    || {
+        vec![option("instance", "ID").required(true).help(
+            "Registered live instance ID (from `registry session discover`, e.g. interactive:<pid>:<session_id>)",
+        )]
+    },
     PEER_FEATURES_SHAPE,
 ));
 

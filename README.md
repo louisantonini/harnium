@@ -22,12 +22,16 @@ On Apple silicon Macs, install from source using a Rust toolchain that supports 
 cargo install --path . --locked
 harnctl --help
 harnctl codex --help
+harnctl codex app-server skills --help
+harnctl codex app-server skills changed --help
 ```
 
-**Check what’s available before you act.** For each harness, `bindings` reports commands, inputs, output schemas and runtime requirements as JSON. This example uses `jq`.
+**Check what’s available before you act.** Unfiltered `bindings` emits the full JSON contract report, while `--summary` or a command prefix narrows it. The last example uses `jq`.
 
 ```sh
-harnctl codex bindings | jq '.result.interfaces["app-server"]["protocol.skills.changed"]
+harnctl codex bindings --summary app-server skills
+harnctl claude bindings --summary registry
+harnctl codex bindings app-server skills changed | jq '.result.interfaces["app-server"]["protocol.skills.changed"]
   | {command, available, reason: .implementation.reason}'
 ```
 
@@ -45,6 +49,14 @@ Here, `null` means the target is still unknown. With a running Codex daemon, wai
 harnctl codex app-server skills changed --socket "$SOCKET" --timeout 60
 ```
 
+**Generate shell completions.** Print a static completion script for `bash`, `zsh` or `fish` to stdout without modifying shell configuration files.
+
+```sh
+harnctl completions bash > harnctl.bash
+harnctl completions zsh > _harnctl
+harnctl completions fish > harnctl.fish
+```
+
 ## Working with live sessions
 
 A session ID identifies a conversation. Several processes can share it. Discovery finds instances or saved sessions, attachment connects to live execution, and resumption continues a conversation.
@@ -57,7 +69,7 @@ A session ID identifies a conversation. Several processes can share it. Discover
 
 Claude’s interactive runtime controls require a compatible inspector enabled at launch. Keep its socket private. Anyone who can connect has full debugger access.
 
-Antigravity `acp turn start` accepts `--append-system-prompt` with a new session, `--session` (`result.resume`, without replay), or `--load-session` (`result.load`, replays history before the turn):
+Antigravity `acp turn start` accepts `--append-system-prompt` with a new session, `--session` (`result.resume`, without replay), or `--load-session` (`result.load`, replays history before the turn).
 
 ```sh
 harnctl antigravity acp turn start --project "$PWD" --append-system-prompt "Rule A" --text "Start"
@@ -65,7 +77,7 @@ harnctl antigravity acp turn start --project "$PWD" --session "$SESSION_ID" --ap
 harnctl antigravity acp turn start --project "$PWD" --load-session "$SESSION_ID" --append-system-prompt "Rule C" --text "Load"
 ```
 
-On a new session, `--append-system-prompt` persists across later connections for that session; with `--session` or `--load-session`, it applies only to that invocation’s ACP connection.
+On a new session, `--append-system-prompt` persists across later connections for that session. With `--session` or `--load-session`, it applies only to that invocation’s ACP connection.
 
 ## Architecture
 

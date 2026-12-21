@@ -19,7 +19,7 @@ pub const LOGS: Binding = Binding::new(
 )
 .bind(Contract {
     path: "cli logs",
-    args: || vec![positional("ID")],
+    args: || vec![positional("ID").help("Background session ID (from `cli agents`)")],
     effect: Effect::Read,
     response: Response::Native("text"),
 });
@@ -35,7 +35,10 @@ pub const ATTACH: Binding = Binding::new(
 )
 .bind(Contract {
     path: "cli attach",
-    args: || vec![positional("ID")],
+    args: || {
+        vec![positional("ID")
+            .help("Background session ID to attach to in this terminal (from `cli agents`)")]
+    },
     effect: Effect::Attach,
     response: Response::Native("terminal"),
 });
@@ -51,7 +54,9 @@ pub const STOP: Binding = Binding::new(
 )
 .bind(Contract {
     path: "cli stop",
-    args: || vec![positional("ID")],
+    args: || {
+        vec![positional("ID").help("Running background session ID to stop (from `cli agents`)")]
+    },
     effect: Effect::Stop,
     response: Response::Native("native status"),
 });
@@ -200,23 +205,139 @@ const SDK_SUBAGENT_MESSAGES: &Implementation =
 
 pub(super) fn sdk_inputs() -> Vec<clap::Arg> {
     vec![
-        option("sdk", "PACKAGE_DIR").required(true),
-        option("project", "DIR").required(true),
+        option("sdk", "PACKAGE_DIR")
+            .required(true)
+            .help("Path to pinned @anthropic-ai/claude-agent-sdk package directory"),
+        option("project", "DIR")
+            .required(true)
+            .help("Existing project directory scoping the persisted session store"),
     ]
 }
 
-#[rustfmt::skip]
+fn sdk_session_id() -> clap::Arg {
+    positional("SESSION_ID").help("Persisted session UUID (from `sdk listSessions`)")
+}
+
+fn sdk_limit(help: &'static str) -> clap::Arg {
+    option("limit", "COUNT").help(help)
+}
+
+fn sdk_offset(help: &'static str) -> clap::Arg {
+    option("offset", "COUNT").help(help)
+}
+
 pub const BINDINGS: &[Binding] = &[
-    Binding::new("sessions.list","List persisted sessions for one project with optional pagination and SDK filters",concat!("@anthropic-ai/claude-agent-sdk@", env!("CLAUDE_SDK_REVISION"), "/sdk.d.ts#listSessions"),SDK_LIST)
-        .bind(Contract::read("sdk listSessions",||{let mut args=sdk_inputs();args.extend([option("limit","COUNT"),option("offset","COUNT"),flag("include-worktrees"),flag("exclude-programmatic")]);args},Shape::Array(&SESSION_INFO))),
-    Binding::new("session.info","Read persisted session metadata by ID",concat!("@anthropic-ai/claude-agent-sdk@", env!("CLAUDE_SDK_REVISION"), "/sdk.d.ts#getSessionInfo"),SDK_INFO)
-        .bind(Contract::read("sdk getSessionInfo",||{let mut args=sdk_inputs();args.push(positional("SESSION_ID"));args},SESSION_INFO)),
-    Binding::new("session.messages","Read chronological conversation messages from a persisted session transcript",concat!("@anthropic-ai/claude-agent-sdk@", env!("CLAUDE_SDK_REVISION"), "/sdk.d.ts#getSessionMessages"),SDK_MESSAGES)
-        .bind(Contract::read("sdk getSessionMessages",||{let mut args=sdk_inputs();args.extend([positional("SESSION_ID"),option("limit","COUNT"),option("offset","COUNT"),flag("include-system-messages")]);args},Shape::Array(&SESSION_MESSAGE))),
-    Binding::new("session.subagents","List subagent IDs recorded under a persisted session",concat!("@anthropic-ai/claude-agent-sdk@", env!("CLAUDE_SDK_REVISION"), "/sdk.d.ts#listSubagents"),SDK_SUBAGENTS)
-        .bind(Contract::read("sdk listSubagents",||{let mut args=sdk_inputs();args.push(positional("SESSION_ID"));args},Shape::Array(&Shape::String))),
-    Binding::new("session.subagent-messages","Read chronological conversation messages from a subagent transcript",concat!("@anthropic-ai/claude-agent-sdk@", env!("CLAUDE_SDK_REVISION"), "/sdk.d.ts#getSubagentMessages"),SDK_SUBAGENT_MESSAGES)
-        .bind(Contract::read("sdk getSubagentMessages",||{let mut args=sdk_inputs();args.extend([positional("SESSION_ID"),positional("AGENT_ID"),option("limit","COUNT"),option("offset","COUNT")]);args},Shape::Array(&SESSION_MESSAGE))),
+    Binding::new(
+        "sessions.list",
+        "List persisted sessions for one project with optional pagination and SDK filters",
+        concat!(
+            "@anthropic-ai/claude-agent-sdk@",
+            env!("CLAUDE_SDK_REVISION"),
+            "/sdk.d.ts#listSessions"
+        ),
+        SDK_LIST,
+    )
+    .bind(Contract::read(
+        "sdk listSessions",
+        || {
+            let mut args = sdk_inputs();
+            args.extend([
+                sdk_limit("Maximum positive number of sessions to return"),
+                sdk_offset("Non-negative number of sessions to skip for pagination"),
+                flag("include-worktrees").help("Include sessions from git worktrees of the project"),
+                flag("exclude-programmatic").help("Exclude programmatically launched sessions"),
+            ]);
+            args
+        },
+        Shape::Array(&SESSION_INFO),
+    )),
+    Binding::new(
+        "session.info",
+        "Read persisted session metadata by ID",
+        concat!(
+            "@anthropic-ai/claude-agent-sdk@",
+            env!("CLAUDE_SDK_REVISION"),
+            "/sdk.d.ts#getSessionInfo"
+        ),
+        SDK_INFO,
+    )
+    .bind(Contract::read(
+        "sdk getSessionInfo",
+        || {
+            let mut args = sdk_inputs();
+            args.push(sdk_session_id());
+            args
+        },
+        SESSION_INFO,
+    )),
+    Binding::new(
+        "session.messages",
+        "Read chronological conversation messages from a persisted session transcript",
+        concat!(
+            "@anthropic-ai/claude-agent-sdk@",
+            env!("CLAUDE_SDK_REVISION"),
+            "/sdk.d.ts#getSessionMessages"
+        ),
+        SDK_MESSAGES,
+    )
+    .bind(Contract::read(
+        "sdk getSessionMessages",
+        || {
+            let mut args = sdk_inputs();
+            args.extend([
+                sdk_session_id(),
+                sdk_limit("Maximum positive number of messages to return"),
+                sdk_offset("Non-negative number of messages to skip for pagination"),
+                flag("include-system-messages")
+                    .help("Include system messages in the returned transcript"),
+            ]);
+            args
+        },
+        Shape::Array(&SESSION_MESSAGE),
+    )),
+    Binding::new(
+        "session.subagents",
+        "List subagent IDs recorded under a persisted session",
+        concat!(
+            "@anthropic-ai/claude-agent-sdk@",
+            env!("CLAUDE_SDK_REVISION"),
+            "/sdk.d.ts#listSubagents"
+        ),
+        SDK_SUBAGENTS,
+    )
+    .bind(Contract::read(
+        "sdk listSubagents",
+        || {
+            let mut args = sdk_inputs();
+            args.push(sdk_session_id());
+            args
+        },
+        Shape::Array(&Shape::String),
+    )),
+    Binding::new(
+        "session.subagent-messages",
+        "Read chronological conversation messages from a subagent transcript",
+        concat!(
+            "@anthropic-ai/claude-agent-sdk@",
+            env!("CLAUDE_SDK_REVISION"),
+            "/sdk.d.ts#getSubagentMessages"
+        ),
+        SDK_SUBAGENT_MESSAGES,
+    )
+    .bind(Contract::read(
+        "sdk getSubagentMessages",
+        || {
+            let mut args = sdk_inputs();
+            args.extend([
+                sdk_session_id(),
+                positional("AGENT_ID").help("Subagent ID under the session (from `sdk listSubagents`)"),
+                sdk_limit("Maximum positive number of messages to return"),
+                sdk_offset("Non-negative number of messages to skip for pagination"),
+            ]);
+            args
+        },
+        Shape::Array(&SESSION_MESSAGE),
+    )),
 ];
 
 #[cfg(test)]

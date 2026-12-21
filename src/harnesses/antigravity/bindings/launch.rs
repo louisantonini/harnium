@@ -10,23 +10,30 @@ pub(super) const LAUNCH: Binding = Binding::new(
     path: "cli launch",
     args: || {
         vec![
-            option("model", "MODEL"),
-            option("resume", "ID"),
-            flag("continue").help("Continue the most recent conversation"),
+            option("model", "MODEL")
+                .help("Select the model ID or alias for the current CLI session (see `cli model list`)"),
+            option("resume", "ID").help(
+                "Resume a saved conversation UUID in a new client (conflicts with --continue; see `cli conversations list`). Concurrent clients can overwrite intervening turns.",
+            ),
+            flag("continue").help("Continue the most recent conversation (conflicts with --resume)"),
             option("prompt-interactive", "PROMPT")
                 .allow_hyphen_values(true)
                 .help("Run an initial prompt interactively and continue the session"),
             option("project", "PROJECT")
                 .help("Select a local or remote project by ID or name for the current CLI session"),
-            option("mode", "MODE").value_parser(["auto", "plan", "accept-edits"]),
+            option("mode", "MODE")
+                .value_parser(["auto", "plan", "accept-edits"])
+                .help("Set the agent execution mode for the session (auto, plan, or accept-edits)"),
             option("effort", "LEVEL")
-                .value_parser(["none", "low", "medium", "high", "xhigh", "max"]),
-            flag("sandbox"),
+                .value_parser(["none", "low", "medium", "high", "xhigh", "max"])
+                .help("Set the reasoning effort for the current CLI session (none, low, medium, high, xhigh, or max)"),
+            flag("sandbox").help("Run in a sandbox with terminal restrictions enabled"),
             option("log-file", "PATH").help("Write the native CLI log to this file"),
             clap::Arg::new("native")
                 .last(true)
                 .num_args(0..)
-                .allow_hyphen_values(true),
+                .allow_hyphen_values(true)
+                .help("Native `agy` flags passed verbatim after `--` (must start with `-`; use typed options for modeled flags and `--flag=value` for value flags)"),
         ]
     },
     effect: Effect::Launch,

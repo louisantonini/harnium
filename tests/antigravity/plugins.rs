@@ -473,6 +473,7 @@ fn help_lists_readonly_plugin_commands_without_invoking_agy() {
     for args in [
         &["--help"][..],
         &["cli", "--help"],
+        &["cli", "plugin", "--help"],
         &["cli", "plugin", "list", "--help"],
         &["cli", "plugin", "validate", "--help"],
     ] {
@@ -484,13 +485,25 @@ fn help_lists_readonly_plugin_commands_without_invoking_agy() {
         );
     }
     let root_help = fx.run(&["--help"], &[]);
-    let text = String::from_utf8_lossy(&root_help.stdout);
+    let root_text = String::from_utf8_lossy(&root_help.stdout);
     assert!(
-        text.contains("cli plugin list"),
-        "missing cli plugin list in help:\n{text}"
+        root_text.contains("cli"),
+        "missing cli group in root help:\n{root_text}"
+    );
+    let cli_help = fx.run(&["cli", "--help"], &[]);
+    let cli_text = String::from_utf8_lossy(&cli_help.stdout);
+    assert!(
+        cli_text.contains("plugin"),
+        "missing plugin group in cli help:\n{cli_text}"
+    );
+    let plugin_help = fx.run(&["cli", "plugin", "--help"], &[]);
+    let text = String::from_utf8_lossy(&plugin_help.stdout);
+    assert!(
+        text.contains("list"),
+        "missing plugin list in help:\n{text}"
     );
     assert!(
-        text.contains("cli plugin validate"),
-        "missing cli plugin validate in help:\n{text}"
+        text.contains("validate"),
+        "missing plugin validate in help:\n{text}"
     );
 }

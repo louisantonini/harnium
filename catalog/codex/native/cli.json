@@ -76,7 +76,7 @@
     "description": "Run the experimental app server over `stdio://`, `unix://`, `ws://`, or `off` with startup, code-mode, and WebSocket auth options"
   },
   "launch.app_server.startup_config": {
-    "source": "app-server/src/startup_config.rs#StartupConfigArgs::print_startup_config",
+    "source": "app-server/src/startup_config.rs#StartupConfigArgs · codex app-server --help (--print-startup-config, --startup-sign-out, --startup-client-info)",
     "description": "Validate config and print startup requirements as JSON without starting the app server (`codex app-server --print-startup-config`, optional `--startup-sign-out`, `--startup-client-info`; experimental)"
   },
   "launch.app_server.startup_oauth": {
@@ -416,7 +416,7 @@
     "description": "Start remote control via bare `codex remote-control` in daemon mode (experimental)"
   },
   "launch.remote_control.foreground": {
-    "source": "cli/src/remote_control_cmd.rs#RemoteControlCommand::no_daemon",
+    "source": "cli/src/remote_control_cmd.rs#RemoteControlCommand · codex remote-control --help (--no-daemon, --json)",
     "description": "Run an embedded foreground app-server with remote control enabled until Ctrl-C (`codex remote-control --no-daemon`, or bare `remote-control` with `--json` or daemon-ineligible overrides; experimental)"
   },
   "launch.remote_control.pair": {

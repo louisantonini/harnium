@@ -23,7 +23,14 @@ pub const BINDINGS: &[Binding] = &[
     )
     .bind(Contract {
         path: "cli plugin validate",
-        args: || vec![positional("TARGET"), flag("strict")],
+        args: || {
+            vec![
+                positional("TARGET").help(
+                    "Plugin directory, manifest path, or marketplace target to validate (must not start with '-')",
+                ),
+                flag("strict").help("Enable strict plugin validation checks (--strict)"),
+            ]
+        },
         effect: Effect::Read,
         response: Response::Native("JSON and validation exit status"),
     }),

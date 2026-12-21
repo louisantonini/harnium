@@ -84,9 +84,12 @@ const APP_SERVER_READ: &Implementation = &Implementation {
 
 fn read_args() -> Vec<Arg> {
     vec![
-        option("project", "DIR"),
-        flag("exclude-reset-credit-details"),
-        flag("supports-luna-reserve"),
+        option("project", "DIR")
+            .help("Optional project directory used as the App Server working directory"),
+        flag("exclude-reset-credit-details")
+            .help("Omit detailed reset credit entries from the rate limits response"),
+        flag("supports-luna-reserve")
+            .help("Advertise Luna reserve capability in the account/rateLimits/read request"),
     ]
 }
 

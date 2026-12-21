@@ -10,7 +10,11 @@ pub(super) const BINDING: Binding = Binding::new(
 )
 .bind(Contract::read(
     "cli plugin prune preview",
-    || vec![option("scope", "SCOPE").value_parser(["user", "project", "local"])],
+    || {
+        vec![option("scope", "SCOPE")
+            .value_parser(["user", "project", "local"])
+            .help("Installation scope to preview pruning for (default: user)")]
+    },
     Shape::Object(&[("output", Shape::String)]),
 ));
 

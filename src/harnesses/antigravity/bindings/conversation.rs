@@ -16,10 +16,10 @@ fn session_args() -> Vec<Arg> {
     vec![
         option("brain", "DIR")
             .required(true)
-            .help("AGY brain directory containing conversation directories"),
+            .help("Absolute non-symlink AGY brain directory containing conversation directories"),
         option("session", "UUID")
             .required(true)
-            .help("Parent conversation UUID"),
+            .help("Parent conversation UUID (see `cli conversations list` or `acp session list`)"),
     ]
 }
 
@@ -33,10 +33,10 @@ fn resolve_args() -> Vec<Arg> {
     vec![
         option("project", "DIR")
             .required(true)
-            .help("Canonical non-symlink project directory"),
+            .help("Canonical non-symlink project directory (excluding /var/empty)"),
         option("session", "UUID")
             .required(true)
-            .help("Root or child conversation UUID"),
+            .help("Root or child conversation UUID to resolve"),
     ]
 }
 

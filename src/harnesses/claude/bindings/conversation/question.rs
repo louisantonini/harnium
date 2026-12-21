@@ -71,10 +71,19 @@ const ANSWER_MULTI_SHAPE: Shape = Shape::Object(&[
 ]);
 
 fn target() -> Vec<Arg> {
-    vec![
-        option("socket", "PATH").required(true),
-        option("instance", "ID"),
-    ]
+    crate::harnesses::claude::bindings::inspector_target()
+}
+
+fn request_id_arg() -> Arg {
+    option("request-id", "ID")
+        .required(true)
+        .help("Pending AskUserQuestion request ID (from `runtime inspect question`)")
+}
+
+fn expect_prompt_arg() -> Arg {
+    option("expect", "PROMPT")
+        .required(true)
+        .help("Exact pending question prompt text to guard against stale answers")
 }
 
 pub const INSPECT: Binding = Binding::new(
@@ -100,9 +109,11 @@ pub const ANSWER: Binding = Binding::new(
     args: || {
         let mut args = target();
         args.extend([
-            option("request-id", "ID").required(true),
-            option("expect", "PROMPT").required(true),
-            option("choice", "CHOICE").required(true),
+            request_id_arg(),
+            expect_prompt_arg(),
+            option("choice", "CHOICE")
+                .required(true)
+                .help("Exact option value or label to select (from `runtime inspect question`)"),
         ]);
         args
     },
@@ -121,11 +132,12 @@ pub const ANSWER_MULTI: Binding = Binding::new(
     args: || {
         let mut args = target();
         args.extend([
-            option("request-id", "ID").required(true),
-            option("expect", "PROMPT").required(true),
+            request_id_arg(),
+            expect_prompt_arg(),
             option("choice", "CHOICE")
                 .required(true)
-                .action(ArgAction::Append),
+                .action(ArgAction::Append)
+                .help("Option value or label to select; repeat --choice for multiple selections"),
         ]);
         args
     },

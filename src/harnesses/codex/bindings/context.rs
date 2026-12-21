@@ -24,14 +24,10 @@ const fn daemon(method: &'static str) -> Implementation {
     }
 }
 
-fn socket() -> Arg {
-    option("socket", "PATH").required(true)
-}
-fn thread() -> Arg {
-    option("thread", "THREAD_ID").required(true)
-}
 fn settings() -> Arg {
-    option("settings", "JSON_OBJECT").required(true)
+    option("settings", "JSON_OBJECT")
+        .required(true)
+        .help("Non-empty JSON object of native settings (e.g. model, effort, serviceTier, summary)")
 }
 
 pub const BINDINGS: &[Binding] = &[
@@ -45,9 +41,11 @@ pub const BINDINGS: &[Binding] = &[
         path: "app-server thread inject-items",
         args: || {
             vec![
-                socket(),
-                thread(),
-                option("items", "JSON_ARRAY").required(true),
+                super::socket_arg(),
+                super::thread_arg(),
+                option("items", "JSON_ARRAY")
+                    .required(true)
+                    .help("Non-empty JSON array of Responses API items to append to thread history"),
             ]
         },
         effect: Effect::Edit,
@@ -61,7 +59,13 @@ pub const BINDINGS: &[Binding] = &[
     )
     .bind(Contract {
         path: "app-server thread settings update",
-        args: || vec![socket(), thread(), settings()],
+        args: || {
+            vec![
+                super::socket_arg(),
+                super::thread_arg(),
+                settings().help("Non-empty JSON object of native thread settings (model, effort, summary, approvalPolicy, sandboxPolicy, cwd, etc.; excludes threadId)"),
+            ]
+        },
         effect: Effect::Edit,
         response: Response::Json(Shape::Object(&[("daemon", DAEMON_SHAPE)])),
     }),
@@ -75,10 +79,12 @@ pub const BINDINGS: &[Binding] = &[
         path: "app-server turn settings update",
         args: || {
             vec![
-                socket(),
-                thread(),
-                option("turn", "TURN_ID").required(true),
-                settings(),
+                super::socket_arg(),
+                super::thread_arg(),
+                option("turn", "TURN_ID")
+                    .required(true)
+                    .help("Active turn ID to update for subsequent captures (find via `harnctl codex app-server turn status`)"),
+                settings().help("Non-empty JSON object of turn settings (model, effort, serviceTier, summary, approvalsReviewer, environments; excludes threadId/turnId)"),
             ]
         },
         effect: Effect::Edit,
@@ -98,10 +104,16 @@ pub const BINDINGS: &[Binding] = &[
         "app-server plugin skill read",
         || {
             vec![
-                socket(),
-                option("marketplace", "NAME").required(true),
-                option("plugin", "ID").required(true),
-                option("skill", "NAME").required(true),
+                super::socket_arg(),
+                option("marketplace", "NAME")
+                    .required(true)
+                    .help("Remote marketplace name containing the plugin"),
+                option("plugin", "ID")
+                    .required(true)
+                    .help("Remote plugin ID from the authenticated catalog"),
+                option("skill", "NAME")
+                    .required(true)
+                    .help("Skill name within the plugin to read"),
             ]
         },
         Shape::Object(&[
@@ -118,7 +130,14 @@ pub const BINDINGS: &[Binding] = &[
     )
     .bind(Contract {
         path: "app-server skills changed",
-        args: || vec![socket(), option("timeout", "SECONDS").default_value("30")],
+        args: || {
+            vec![
+                super::socket_arg(),
+                option("timeout", "SECONDS")
+                    .default_value("30")
+                    .help("Maximum seconds to wait for a skills/changed notification (1..=3600)"),
+            ]
+        },
         effect: Effect::Observe,
         response: Response::Json(Shape::Object(&[
             ("daemon", DAEMON_SHAPE),

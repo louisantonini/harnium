@@ -3,7 +3,7 @@ use super::super::acp_turn::{PromptResponse, SessionUpdate};
 use super::redact;
 use super::{
     Connection, LiveTurnUpdateCollector, PromptRequest, SessionNewRequest, SessionResumeRequest,
-    arg, configure, project_args, stdio,
+    arg, configure, optional_session_arg, project_args, prompt_text_arg, stdio, turn_option_args,
 };
 use crate::core::{Binding, Output, Result, contract::*};
 use clap::ArgMatches;
@@ -23,13 +23,13 @@ pub(super) const BINDING: Binding = Binding::new(
     args: || {
         let mut args = project_args();
         args.extend([
-            option("session", "ID"),
-            option("text", "TEXT").required(true),
-            option("steer", "TEXT").required(true),
-            option("model", "FAMILY"),
-            option("effort", "LEVEL"),
-            option("mode", "MODE"),
+            optional_session_arg(),
+            prompt_text_arg(),
+            option("steer", "TEXT")
+                .required(true)
+                .help("Non-empty steering prompt submitted concurrently on the first assistant thought or message update"),
         ]);
+        args.extend(turn_option_args());
         args
     },
     effect: Effect::Submit,

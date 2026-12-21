@@ -19,13 +19,20 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
 
 fn arguments() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
-        option("instance", "ID"),
-        option("session", "PARENT_SESSION_UUID").required(true),
-        option("agent", "CHILD_AGENT_ID").required(true),
+        crate::harnesses::claude::bindings::inspector_socket_arg(),
+        option("instance", "ID").help(
+            "Optional live interactive instance ID (from `registry session discover`) to verify socket PID and session ownership",
+        ),
+        option("session", "PARENT_SESSION_UUID")
+            .required(true)
+            .help("Parent interactive session UUID owning the local child subagent"),
+        option("agent", "CHILD_AGENT_ID").required(true).help(
+            "Local child agent ID (e.g. a<16-hex> or a<prefix>-<16-hex>, from `runtime inspect subagents.details`)",
+        ),
         option("text", "TEXT")
             .required(true)
-            .allow_hyphen_values(true),
+            .allow_hyphen_values(true)
+            .help("Non-empty message text to deliver to the local child subagent"),
     ]
 }
 

@@ -15,6 +15,8 @@
 - Prefer provider interfaces.
 - Limit custom instrumentation to gaps, with an explicit target and lifetime and no permanent setup.
 - Compile bindings and their implementations into the executable.
+- Derive command dispatch, help output, discovery schemas and shell completions from the same compiled binding and parser declarations.
+- Help and shell completion generation must not invoke target harnesses.
 - Keep native catalog data and verification tools outside the executable, with no runtime catalog files.
 
 ## Interfaces, bindings and receipts
@@ -25,6 +27,9 @@
 - A binding exposes an operation or command parameter.
 - A binding’s identity is scoped by harness, interface and binding ID, including parameter bindings.
 - Parameter bindings inherit the parent command’s implementation and declare their own catalog classification.
+- Every command, parser input and parameter binding must declare meaningful documentation exposed consistently in help and discovery.
+- Declare input conflicts and dependency constraints on parser definitions so validation and discovery expose consistent rules.
+- Unfiltered `bindings` emits the complete harness discovery report, while command prefix filters and `--summary` narrow or compact the output.
 - Execution receipts identify the harness, interface and binding.
 - In discovery, `implementation.mechanism` identifies how harnctl reaches the target.
 - In discovery, `implementation.custom` records custom instrumentation independently of native or derived classification.
@@ -71,6 +76,7 @@
 - [Catalog validation](tools/catalog.py) enforces `(harness, interface, id)` uniqueness and rejects unknown, duplicate, shadowed or malformed declarations.
 - Native catalog entries may remain unbound, while every `derived.json` declaration must be implemented and verified under [tests/bindings](tests/bindings).
 - [Software tests](tests) verify harnctl’s behavior.
+- [CLI quality checks](tests/test_cli_quality.py) verify input documentation coverage, constraint consistency and harness-free help output.
 - [Conformance](conformance) checks [fidelity](#fidelity) of native bindings to the real harness at its pinned revision.
 - Conformance checks must verify native information and semantic equivalence, reversible transforms, and distinct overlapping sources against native harness output.
 - Conformance checks must verify explicit caller-selected filtering, necessary resource bounds, sensitive-data exclusions, and disclosed unavoidable loss.

@@ -110,7 +110,7 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
     # 1. Help & bindings metadata.
     help_res = run_cli(["codex", "--trace", "process", "instance", "list", "--help"], env=env_1, cwd=proj)
     assert help_res.returncode == 0, help_res.stderr
-    assert "Usage: process instance list" in help_res.stdout
+    assert "Usage: harnctl codex process instance list" in help_res.stdout
     assert "--project <DIR>" in help_res.stdout
     assert "--codex-home <DIR>" in help_res.stdout
     assert "--socket <PATH>" in help_res.stdout

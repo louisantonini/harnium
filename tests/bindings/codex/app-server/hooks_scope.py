@@ -57,17 +57,18 @@ def _check_all_seven_help_and_discovery(binary, env, cwd):
         )
         assert help_res.returncode == 0, (subcmd, help_res.stderr)
         assert not help_res.stderr, (subcmd, help_res.stderr)
-        assert f"Usage: app-server hooks {subcmd}" in help_res.stdout, (subcmd, help_res.stdout)
+        assert f"Usage: harnctl codex app-server hooks {subcmd}" in help_res.stdout, (subcmd, help_res.stdout)
         for opt in ("--codex-home <DIR>", "--command <CMD>", "--timeout <SECONDS>", "--project <DIR>", "--expected-version <VERSION>", "--trust"):
             assert opt in help_res.stdout, (subcmd, opt, help_res.stdout)
         if supports_matcher:
             assert "--matcher <REGEX>" in help_res.stdout, (subcmd, help_res.stdout)
         else:
             assert "--matcher" not in help_res.stdout, (subcmd, help_res.stdout)
-        assert "<CODEX_HOME>/config.toml" in help_res.stdout and "user-wide" in help_res.stdout, (subcmd, help_res.stdout)
-        assert "applies to all projects sharing this CODEX_HOME" in help_res.stdout, (subcmd, help_res.stdout)
-        assert "does NOT scope the hook to this project" in help_res.stdout, (subcmd, help_res.stdout)
-        assert "without --trust, hook is registered untrusted" in help_res.stdout, (subcmd, help_res.stdout)
+        normalized_help = " ".join(help_res.stdout.split())
+        assert "<CODEX_HOME>/config.toml" in normalized_help and "user-wide" in normalized_help, (subcmd, help_res.stdout)
+        assert "applies to all projects sharing this CODEX_HOME" in normalized_help, (subcmd, help_res.stdout)
+        assert "does NOT scope the hook to this project" in normalized_help, (subcmd, help_res.stdout)
+        assert "without --trust, hook is registered untrusted" in normalized_help, (subcmd, help_res.stdout)
 
         cmd_path = f"app-server hooks {subcmd}"
         assert caps["commands"][cmd_path] == binding_id, (subcmd, caps["commands"])

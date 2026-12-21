@@ -56,8 +56,8 @@ fn common_arguments() -> Vec<Arg> {
             .conflicts_with("session-id")
             .help("Resume an existing session by UUID"),
         flag("fork-session")
-            .requires("resume")
-            .help("Resume under a new session identity"),
+            .requires_arg("resume")
+            .help("Fork the resumed session under a new session UUID (requires --resume)"),
         option("session-id", "UUID")
             .conflicts_with("resume")
             .help("Use an explicit UUID for the new session"),
@@ -79,7 +79,7 @@ fn print_arguments() -> Vec<Arg> {
             .help("Output format: json (default) or text"),
     ];
     args.extend(common_arguments());
-    args.push(positional("PROMPT"));
+    args.push(positional("PROMPT").help("Non-empty prompt text to run noninteractively"));
     args
 }
 
@@ -90,7 +90,7 @@ fn stream_arguments() -> Vec<Arg> {
         flag("forward-subagent-text").help("Forward subagent text and thinking blocks"),
     ];
     args.extend(common_arguments());
-    args.push(positional("PROMPT"));
+    args.push(positional("PROMPT").help("Non-empty prompt text to run and stream as NDJSON"));
     args
 }
 

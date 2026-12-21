@@ -10,7 +10,12 @@ pub(crate) const BINDING: Binding = Binding::new(
 )
 .bind(Contract::read(
     "cli agents",
-    || vec![flag("all"), option("cwd", "DIR")],
+    || {
+        vec![
+            flag("all").help("Include completed background sessions"),
+            option("cwd", "DIR").help("Filter sessions by existing working directory"),
+        ]
+    },
     Shape::Array(&Shape::Object(&[])),
 ));
 

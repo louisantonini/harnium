@@ -20,8 +20,12 @@ const RESPONSE_SHAPE: Shape = Shape::Object(&[
 
 fn arguments() -> Vec<Arg> {
     vec![
-        option("codex-home", "DIR").required(true),
-        option("thread", "UUID").required(true),
+        option("codex-home", "DIR")
+            .required(true)
+            .help("CODEX_HOME directory containing thread-writer-locks/<uuid>.lock"),
+        option("thread", "UUID")
+            .required(true)
+            .help("Target thread UUID whose writer lock file to inspect"),
     ]
 }
 

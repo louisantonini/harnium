@@ -12,10 +12,7 @@ const IMPLEMENTATION: &Implementation = &Implementation {
 };
 
 fn target() -> Vec<Arg> {
-    vec![
-        option("socket", "PATH").required(true),
-        option("instance", "ID"),
-    ]
+    crate::harnesses::claude::bindings::inspector_target()
 }
 
 const OPTION_SHAPE: Shape = Shape::Object(&[
@@ -77,10 +74,13 @@ pub const RESOLVE: Binding = Binding::new(
     args: || {
         let mut args = target();
         args.extend([
-            option("id", "REQUEST_ID").required(true),
+            option("id", "REQUEST_ID")
+                .required(true)
+                .help("Exact pending permission prompt request ID (from `runtime inspect approval`)"),
             option("decision", "DECISION")
                 .required(true)
-                .value_parser(["allow", "deny"]),
+                .value_parser(["allow", "deny"])
+                .help("Single-shot resolution decision for the pending tool permission prompt"),
         ]);
         args
     },

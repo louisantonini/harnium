@@ -17,6 +17,40 @@ const INSTANCE: Shape = Shape::Object(&[
 
 use crate::harnesses::terminate as signal;
 
+fn terminate_args() -> Vec<clap::Arg> {
+    let mut args = signal::arguments();
+    for arg in &mut args {
+        *arg = match arg.get_id().as_str() {
+            "project" => arg
+                .clone()
+                .help("Exact working directory of the target AGY process (see `process instance list`)"),
+            "session" => arg
+                .clone()
+                .help("Target conversation UUID from `process instance list` (must be the sole open presence ID)"),
+            "pid" => arg
+                .clone()
+                .help("Interactive AGY process ID (> 1, attached to a tty; sends SIGTERM after verifying inactivity)"),
+            _ => arg.clone(),
+        };
+    }
+    args.push(
+        option("terminal", "TTY")
+            .required(true)
+            .help("TTY name matching the target process in `process instance list` (e.g. ttys001)"),
+    );
+    args.push(
+        option("brain", "DIR")
+            .required(true)
+            .help("Absolute non-symlink AGY brain directory containing <session>/.system_generated/logs/transcript.jsonl"),
+    );
+    args.push(
+        option("expect-step", "INDEX")
+            .required(true)
+            .help("Expected last completed PLANNER_RESPONSE step index (non-negative integer inactivity guard before SIGTERM)"),
+    );
+    args
+}
+
 pub const TERMINATE: Binding = Binding::new(
  "instance.terminate",
  "Request exit by project, conversation, PID, tty and completed step. The caller must verify live inactivity.",
@@ -24,7 +58,7 @@ pub const TERMINATE: Binding = Binding::new(
  &Implementation { id:"process-signal",mechanism:crate::core::Mechanism::ProcessSignal,custom:true,target:Target::Library(terminate) },
 ).bind(Contract{
  path:"process instance terminate",
- args:||{let mut args=signal::arguments();args.push(option("terminal","TTY").required(true));args.push(option("brain","DIR").required(true));args.push(option("expect-step","INDEX").required(true));args},
+ args:terminate_args,
  effect:Effect::Stop,
  response:signal::RESPONSE
 });
@@ -73,7 +107,13 @@ pub const DISCOVER: Binding = Binding::new(
 )
 .bind(Contract::read(
     "process instance list",
-    || vec![option("project", "DIR").required(true)],
+    || {
+        vec![
+            option("project", "DIR")
+                .required(true)
+                .help("Exact canonical working directory to match same-user AGY process cwds (macOS)"),
+        ]
+    },
     Shape::Object(&[("instances", Shape::Array(&INSTANCE))]),
 ));
 

@@ -130,20 +130,22 @@ const TURN_START: Binding = Binding::new(
             a.extend([
                 option("session", "ID")
                     .conflicts_with("load-session")
-                    .help("Resume an existing session by ID without replaying history"),
+                    .help("Resume an existing session by ID without replaying history (see `acp session list`; creates new if neither --session nor --load-session is set)"),
                 option("load-session", "ID")
                     .conflicts_with("session")
-                    .help("Load an existing session by ID with history replay before prompting"),
-                option("text", "TEXT").required(true),
-                option("model", "FAMILY"),
-                option("effort", "LEVEL"),
-                option("mode", "MODE"),
+                    .help("Load an existing session by ID with history replay before prompting (conflicts with --session)"),
+                prompt_text_arg(),
+            ]);
+            a.extend(turn_option_args());
+            a.extend([
                 option("append-system-prompt", "INSTRUCTIONS")
-                    .help("Append session instructions on session/new, session/resume, or session/load"),
+                    .help("Append session instructions on session/new, session/resume, or session/load (requires server append capability)"),
                 Arg::new("context").long("context").num_args(2).value_names(["URI", "TEXT"])
-                    .action(clap::ArgAction::Append).help("Embed the supplied text under this resource URI (repeatable)"),
-                flag("include-context"),
-                option("cancel-grace-ms", "MS"),
+                    .action(clap::ArgAction::Append).help("Embed the supplied text under this resource URI (repeatable; requires embeddedContext capability)"),
+                flag("include-context")
+                    .help("Include token usage and context window updates in the turn result"),
+                option("cancel-grace-ms", "MS")
+                    .help("Grace period in milliseconds (1 to 60000, default 5000) to confirm session/cancel on local SIGINT"),
             ]);
             a.extend(child_target_args());
             a
@@ -197,8 +199,8 @@ const TURN_EVENTS: Binding = Binding::new(
     args: || {
         let mut args = project_args();
         args.extend([
-            option("session", "ID"),
-            option("text", "TEXT").required(true),
+            optional_session_arg(),
+            prompt_text_arg(),
             flag("tools").help("Include tool IDs, kinds and statuses"),
             flag("close").help("Request and confirm session/close after the turn"),
         ]);
@@ -246,7 +248,10 @@ pub const BINDINGS: &[Binding] = &[
         path: "acp session list",
         args: || {
             let mut a = project_args();
-            a.push(option("cursor", "CURSOR"));
+            a.push(
+                option("cursor", "CURSOR")
+                    .help("Pagination cursor from `next_cursor` in a prior `acp session list` response"),
+            );
             a
         },
         effect: Effect::Read,
@@ -329,8 +334,12 @@ pub const BINDINGS: &[Binding] = &[
         args: || {
             let mut a = session_args();
             a.extend([
-                option("expect", "CURRENT").required(true),
-                option("mode", "MODE").required(true),
+                option("expect", "CURRENT")
+                    .required(true)
+                    .help("Expected current mode ID guard checked before switching"),
+                option("mode", "MODE")
+                    .required(true)
+                    .help("Target mode ID advertised in session modes (see `acp session new` or `acp session commands`)"),
             ]);
             a
         },
@@ -354,14 +363,14 @@ pub const BINDINGS: &[Binding] = &[
         "agy acp · session/set_config_option (configId=model)",
         &stdio(|m| model(m, ModelSelectionMethod::model_config())),
     )
-    .bind(model_contract("acp session model")),
+    .bind(model_contract::<false>("acp session model")),
     Binding::new(
         "acp.session.set-model",
         "Select an advertised models entry with same-connection readback",
         "agy acp · session/set_model",
         &stdio(|m| model(m, ModelSelectionMethod::SetModel)),
     )
-    .bind(model_contract("acp session set-model")),
+    .bind(model_contract::<true>("acp session set-model")),
     TURN_START.input(
         "acp.turn.model",
         "model",
@@ -392,11 +401,14 @@ pub const BINDINGS: &[Binding] = &[
         args: || {
             let mut a = project_args();
             a.extend([
-                option("session", "ID"),
-                option("text", "TEXT").required(true),
-                option("max-chunks", "COUNT"),
-                option("max-bytes", "BYTES"),
-                option("timeout-ms", "MS"),
+                optional_session_arg(),
+                prompt_text_arg(),
+                option("max-chunks", "COUNT")
+                    .help("Positive integer cap on streamed assistant text chunks (stops early when reached)"),
+                option("max-bytes", "BYTES")
+                    .help("Positive integer cap on streamed assistant UTF-8 bytes (default 16777216)"),
+                option("timeout-ms", "MS")
+                    .help("Positive wall-clock stream timeout in milliseconds, 1 to 600000 (default 120000)"),
             ]);
             a
         },
@@ -471,30 +483,66 @@ use clap::{Arg, ArgMatches};
 use serde_json::json;
 use std::{collections::HashSet, io::Write, path::Path, process::Command, time::Duration};
 
-fn project_args() -> Vec<Arg> {
-    vec![option("project", "DIR").required(true)]
+pub(super) fn project_args() -> Vec<Arg> {
+    vec![
+        option("project", "DIR")
+            .required(true)
+            .help("Project workspace directory scoped by exact canonical cwd (must not be /var/empty)"),
+    ]
+}
+pub(super) fn optional_session_arg() -> Arg {
+    option("session", "ID").help(
+        "Resume an existing ACP session by ID without replaying history (creates a new session if omitted; see `acp session list`)",
+    )
+}
+pub(super) fn prompt_text_arg() -> Arg {
+    option("text", "TEXT")
+        .required(true)
+        .help("Non-empty prompt text to submit via ACP session/prompt")
+}
+pub(super) fn turn_option_args() -> Vec<Arg> {
+    vec![
+        option("model", "FAMILY")
+            .help("Select the ACP model family config option before effort on this connection"),
+        option("effort", "LEVEL")
+            .help("Select an advertised thought_level reasoning level before submitting the prompt"),
+        option("mode", "MODE")
+            .help("Set the ACP mode config option before submitting the prompt"),
+    ]
 }
 fn session_args() -> Vec<Arg> {
     let mut a = project_args();
-    a.push(option("session", "ID").required(true));
+    a.push(
+        option("session", "ID")
+            .required(true)
+            .help("Existing ACP session ID in this project (see `acp session list`)"),
+    );
     a
 }
 fn child_target_args() -> Vec<Arg> {
     vec![option("parent", "ID")
-        .help("Direct parent conversation UUID when targeting a completed child")]
+        .help("Direct parent conversation UUID when targeting a completed child (requires --session or --load-session)")]
 }
 fn child_snapshot_target_args() -> Vec<Arg> {
     vec![option("parent", "ID")
         .help("Direct parent conversation UUID when targeting a child (supports persisted partial snapshots of running children)")]
 }
 fn child_session_args() -> Vec<Arg> {
-    let mut a = session_args();
+    let mut a = project_args();
+    a.push(
+        option("session", "ID")
+            .required(true)
+            .help("Target ACP session ID (see `acp session list`, or child conversation UUID when --parent is set)"),
+    );
     a.extend(child_snapshot_target_args());
     a
 }
 fn load_session_args() -> Vec<Arg> {
     let mut a = child_session_args();
-    a.push(option("max-updates", "COUNT"));
+    a.push(
+        option("max-updates", "COUNT")
+            .help("Maximum replayed session/update notifications to retain, 1 to 65536 (default 65536; fails closed if exceeded)"),
+    );
     a
 }
 fn arg<'a>(m: &'a ArgMatches, k: &str) -> Result<&'a str> {
@@ -1715,17 +1763,24 @@ fn mode(m: &ArgMatches) -> Result<Output> {
     });
     Ok(Output::Json(redact::sanitize_json(&out).0))
 }
-const fn model_contract(path: &'static str) -> Contract {
+fn model_args<const SET_MODEL: bool>() -> Vec<Arg> {
+    let mut a = session_args();
+    let model_help = if SET_MODEL {
+        "Target model ID advertised in `models.availableModels` for session/set_model"
+    } else {
+        "Target model ID advertised in `configId=model` (see `acp session new` or `acp session commands`)"
+    };
+    a.extend([
+        option("expect", "CURRENT")
+            .help("Optional expected current model ID guard checked before switching"),
+        option("model", "MODEL").required(true).help(model_help),
+    ]);
+    a
+}
+const fn model_contract<const SET_MODEL: bool>(path: &'static str) -> Contract {
     Contract {
         path,
-        args: || {
-            let mut a = session_args();
-            a.extend([
-                option("expect", "CURRENT"),
-                option("model", "MODEL").required(true),
-            ]);
-            a
-        },
+        args: model_args::<SET_MODEL>,
         effect: Effect::Edit,
         response: Response::Json(Shape::Object(&[
             ("session_id", Shape::String),

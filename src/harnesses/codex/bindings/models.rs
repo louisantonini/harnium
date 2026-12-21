@@ -42,11 +42,13 @@ const APP_SERVER_LIST: &Implementation = &Implementation {
 
 fn list_args() -> Vec<Arg> {
     vec![
-        option("project", "DIR"),
-        option("provider", "PROVIDER"),
-        option("limit", "COUNT"),
-        option("cursor", "CURSOR"),
-        flag("include-hidden"),
+        option("project", "DIR")
+            .help("Optional project directory used as the App Server working directory"),
+        option("provider", "PROVIDER")
+            .help("Filter models to this provider ID (non-empty, no whitespace)"),
+        super::limit_arg("COUNT"),
+        super::cursor_arg(),
+        flag("include-hidden").help("Include hidden models in the returned list"),
     ]
 }
 

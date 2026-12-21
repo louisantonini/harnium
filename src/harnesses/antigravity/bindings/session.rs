@@ -20,7 +20,7 @@ const CONVERSATIONS_LIST_SHAPE: Shape = Shape::Object(&[
 fn conversations_list_args() -> Vec<Arg> {
     vec![
         option("limit", "COUNT")
-            .help("Maximum saved conversations to list (default 20, 0 for all)"),
+            .help("Maximum account-wide saved conversations to list as a non-negative integer (default 20, 0 for all)"),
     ]
 }
 

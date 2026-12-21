@@ -48,10 +48,10 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
 
 fn arguments() -> Vec<Arg> {
     vec![
-        option("socket", "PATH").required(true),
-        option("thread", "THREAD_ID").required(true),
-        option("cursor", "CURSOR"),
-        option("limit", "LIMIT"),
+        super::socket_arg(),
+        super::thread_arg(),
+        super::cursor_arg(),
+        super::limit_arg("LIMIT"),
     ]
 }
 

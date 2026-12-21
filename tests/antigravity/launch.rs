@@ -566,13 +566,26 @@ fn bindings_help_and_invalid_paths_cover_all_interface_prefixes() {
         stderr_str(&root_help)
     );
     let root_text = stdout_str(&root_help);
+    let mut group_children: std::collections::BTreeMap<Vec<&str>, std::collections::BTreeSet<&str>> =
+        std::collections::BTreeMap::new();
     for (path, id) in commands {
         assert_eq!(
             caps["interfaces"][path.split_once(' ').map_or("discovery", |(ns, _)| ns)]
                 [id.as_str().unwrap()]["command"],
             path.as_str()
         );
-        assert!(root_text.contains(path), "root help missing {path}");
+        let tokens: Vec<&str> = path.split_whitespace().collect();
+        assert!(
+            root_text.contains(tokens[0]),
+            "root help missing group/command {}",
+            tokens[0]
+        );
+        for depth in 1..tokens.len() {
+            group_children
+                .entry(tokens[..depth].to_vec())
+                .or_default()
+                .insert(tokens[depth]);
+        }
     }
     for (namespace, members) in caps["interfaces"].as_object().unwrap() {
         if namespace == "discovery" {
@@ -582,8 +595,23 @@ fn bindings_help_and_invalid_paths_cover_all_interface_prefixes() {
         assert!(out.status.success(), "{}", stderr_str(&out));
         let text = stdout_str(&out);
         for item in members.as_object().unwrap().values() {
-            let path = &item["command"];
-            assert!(text.contains(path.as_str().unwrap()), "missing {path}");
+            let Some(path) = item["command"].as_str() else {
+                continue;
+            };
+            if let Some(child) = path.split_whitespace().nth(1) {
+                assert!(text.contains(child), "missing {child} for {path}");
+            }
+        }
+    }
+    for (prefix, children) in group_children {
+        let mut args = vec!["antigravity"];
+        args.extend(prefix.iter().copied());
+        args.push("--help");
+        let out = fx.run(&args);
+        assert!(out.status.success(), "{args:?} failed: {}", stderr_str(&out));
+        let text = stdout_str(&out);
+        for child in children {
+            assert!(text.contains(child), "{args:?} missing child {child}:\n{text}");
         }
     }
 

@@ -82,20 +82,33 @@ const EVENTS_RESPONSE_SHAPE: Shape = Shape::Object(&[
 ]);
 
 fn identity_arguments() -> Vec<Arg> {
-    vec![option("file", "PATH").required(true)]
+    vec![
+        option("file", "PATH")
+            .required(true)
+            .help("Path to a regular Codex rollout JSONL file (`rollout-*.jsonl`; symlinks rejected)"),
+    ]
 }
 
 fn events_arguments() -> Vec<Arg> {
     vec![
-        option("project", "DIR").required(true),
-        option("parent", "PARENT_THREAD_ID"),
-        option("turn", "TURN_ID"),
-        option("type", "TYPE").action(ArgAction::Append),
-        option("payload-type", "TYPE").action(ArgAction::Append),
-        option("cursor", "CURSOR"),
-        option("limit", "COUNT"),
+        super::project_arg(),
+        option("parent", "PARENT_THREAD_ID")
+            .help("Expected lowercase UUID of the parent thread to verify child rollout ownership"),
+        option("turn", "TURN_ID")
+            .help("Filter rollout records to this turn ID"),
+        option("type", "TYPE")
+            .action(ArgAction::Append)
+            .help("Filter rollout records by top-level `type` (repeatable)"),
+        option("payload-type", "TYPE")
+            .action(ArgAction::Append)
+            .help("Filter rollout records by `payload.type` (repeatable)"),
+        option("cursor", "CURSOR")
+            .help("Line-index pagination cursor formatted as `line:<LINE_INDEX>` from a previous response"),
+        option("limit", "COUNT")
+            .help("Maximum records to return per page (1..=2000, default 500)"),
         super::frame_limit_arg(),
-        positional("THREAD_ID"),
+        positional("THREAD_ID")
+            .help("Target lowercase thread UUID whose persisted rollout file to read (find via `harnctl codex app-server session list --project <DIR>`)"),
     ]
 }
 

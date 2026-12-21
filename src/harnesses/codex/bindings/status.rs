@@ -47,10 +47,7 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
 ]);
 
 fn arguments() -> Vec<Arg> {
-    vec![
-        option("socket", "PATH").required(true),
-        option("thread", "THREAD_ID").required(true),
-    ]
+    vec![super::socket_arg(), super::thread_arg()]
 }
 
 pub const TURN_STATUS: Binding = Binding::new(

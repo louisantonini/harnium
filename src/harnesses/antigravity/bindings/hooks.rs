@@ -16,13 +16,19 @@ const ROUTE: Implementation = Implementation {
 
 fn args() -> Vec<clap::Arg> {
     let mut args = vec![
-        option("project", "DIR").required(true),
-        option("matcher", "REGEX")
-            .help("Tool name matcher shared by pre and post tool handlers (default *)"),
+        option("project", "DIR")
+            .required(true)
+            .help("Target workspace directory where .agents/hooks.json is created if absent"),
+        option("matcher", "REGEX").help(
+            "Non-empty tool name regex shared by --pre-tool-use and --post-tool-use (default *; requires at least one tool handler)",
+        ),
     ];
     for op in BINDINGS {
         if let Some(input) = op.parameter {
-            args.push(option(input, "EXECUTABLE").help(op.usage));
+            args.push(
+                option(input, "EXECUTABLE")
+                    .help(format!("{}. Path to an executable file (at least one hook required)", op.usage)),
+            );
         }
     }
     args

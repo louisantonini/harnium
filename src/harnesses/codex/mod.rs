@@ -26,7 +26,8 @@ pub const INTERFACES: &[Interface] = &[
             &[bindings::exec::EXEC],
             bindings::exec::CONTROLS,
         ],
-    ),
+    )
+    .about("Launch interactive sessions or run non-interactive requests"),
     Interface::new(
         "app-server",
         Revision::ExactCli(TARGET),
@@ -59,7 +60,8 @@ pub const INTERFACES: &[Interface] = &[
             bindings::switch_model::BINDINGS,
             bindings::subagents::BINDINGS,
         ],
-    ),
+    )
+    .about("Manage threads, turns, skills, models and approvals"),
     Interface::new(
         "process",
         Revision::ExactCli(TARGET),
@@ -67,12 +69,14 @@ pub const INTERFACES: &[Interface] = &[
             bindings::instances::BINDINGS,
             bindings::thread_writer::BINDINGS,
         ],
-    ),
+    )
+    .about("Find Codex processes and thread writers"),
     Interface::new(
         "rollout",
         Revision::ExactCli(TARGET),
         &[bindings::rollout::BINDINGS],
-    ),
+    )
+    .about("Read persisted rollout events and thread identities"),
 ];
 
 pub fn parse_version(raw: &str) -> Result<String> {

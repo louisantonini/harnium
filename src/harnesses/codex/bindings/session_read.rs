@@ -57,28 +57,38 @@ const APP_SERVER_READ: &Implementation = &app_server_impl(read);
 
 fn list_args() -> Vec<Arg> {
     vec![
-        option("project", "DIR").required(true),
+        super::project_arg(),
         super::frame_limit_arg(),
-        option("limit", "COUNT"),
-        option("cursor", "CURSOR"),
-        option("sort-key", "KEY").value_parser(SORT_KEYS),
-        option("sort-direction", "DIR").value_parser(SORT_DIRECTIONS),
+        super::limit_arg("COUNT"),
+        super::cursor_arg(),
+        option("sort-key", "KEY")
+            .value_parser(SORT_KEYS)
+            .help("Field used to sort returned threads (`created_at`, `updated_at`, or `recency_at`)"),
+        option("sort-direction", "DIR")
+            .value_parser(SORT_DIRECTIONS)
+            .help("Sort order for returned threads (`asc` or `desc`)"),
         option("source-kind", "KIND")
             .action(ArgAction::Append)
-            .value_parser(SOURCE_KINDS),
-        option("search", "TERM"),
-        flag("archived"),
-        flag("all-providers"),
+            .value_parser(SOURCE_KINDS)
+            .help("Filter by thread source kind (repeatable, e.g. cli, exec, appServer, subAgent)"),
+        option("search", "TERM")
+            .help("Case-sensitive substring filter on thread preview/title"),
+        flag("archived")
+            .help("List archived threads instead of active threads"),
+        flag("all-providers")
+            .help("Include threads across all model providers instead of the default provider"),
         flag("use-state-db-only").help("List indexed metadata without scanning rollout files"),
     ]
 }
 
 fn read_args() -> Vec<Arg> {
     vec![
-        option("project", "DIR").required(true),
+        super::project_arg(),
         super::frame_limit_arg(),
-        positional("THREAD_ID"),
-        flag("include-turns"),
+        positional("THREAD_ID")
+            .help("Target lowercase thread UUID (find via `harnctl codex app-server session list --project <DIR>`)"),
+        flag("include-turns")
+            .help("Include turn and item history in the thread response (metadata only if omitted)"),
     ]
 }
 

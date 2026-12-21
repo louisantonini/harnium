@@ -69,22 +69,26 @@ pub const INTERFACES: &[Interface] = &[
             extensions::BINDINGS,
             models::BINDINGS,
         ],
-    ),
+    )
+    .about("Launch AGY, run prompts, list models and plugins"),
     Interface::new(
         "extensions",
         Revision::ExactCli(TARGET),
         &[&[bindings::skills::DISCOVER]],
-    ),
+    )
+    .about("Discover workspace skills known to Antigravity"),
     Interface::new(
         "hooks",
         Revision::ExactCli(TARGET),
         &[bindings::subagents::HOOKS],
-    ),
+    )
+    .about("Filter AGY hook payloads into subagent events"),
     Interface::new(
         "hook-config",
         Revision::ExactCli(TARGET),
         &[bindings::hooks::BINDINGS],
-    ),
+    )
+    .about("Create workspace hook configuration files"),
     Interface::new(
         "conversation",
         Revision::ExactCli(TARGET),
@@ -92,7 +96,8 @@ pub const INTERFACES: &[Interface] = &[
             bindings::conversation::BINDINGS,
             bindings::subagents::BINDINGS,
         ],
-    ),
+    )
+    .about("Read scoped parent and subagent transcripts and mailboxes"),
     Interface::new(
         "process",
         Revision::ExactCli(TARGET),
@@ -100,12 +105,14 @@ pub const INTERFACES: &[Interface] = &[
             bindings::instances::DISCOVER,
             bindings::instances::TERMINATE,
         ]],
-    ),
+    )
+    .about("List and terminate local Antigravity processes"),
     Interface::new(
         "acp",
         Revision::ExactCli(TARGET),
         &[acp::BINDINGS, bindings::acp_permission_prompt::BINDINGS],
-    ),
+    )
+    .about("Run ACP sessions, turns, steering and approvals"),
 ];
 
 fn installed() -> Result<String> {

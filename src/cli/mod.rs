@@ -1,9 +1,13 @@
+mod completions;
+mod diagnostics;
+mod help;
+
 use crate::{
     core::{Binding, Interface, Output, Result, process},
     harnesses::{antigravity, claude, codex},
 };
 
-type Execute = fn(
+pub(super) type Execute = fn(
     &Interface,
     &Binding,
     &[String],
@@ -11,15 +15,15 @@ type Execute = fn(
     Option<&clap::ArgMatches>,
 ) -> Result<Output>;
 
-struct Harness {
-    name: &'static str,
-    summary: &'static str,
-    help: &'static str,
-    interfaces: &'static [Interface],
-    execute: Execute,
+pub(super) struct Harness {
+    pub(super) name: &'static str,
+    pub(super) summary: &'static str,
+    pub(super) help: &'static str,
+    pub(super) interfaces: &'static [Interface],
+    pub(super) execute: Execute,
 }
 
-const HARNESSES: &[Harness] = &[
+pub(super) const HARNESSES: &[Harness] = &[
     Harness {
         name: claude::NAME,
         summary: "Claude Code harness",
@@ -43,76 +47,66 @@ const HARNESSES: &[Harness] = &[
     },
 ];
 
-fn root_help() -> Result<()> {
-    println!("harnctl <HARNESS> [--trace[=PATH]] COMMAND\n");
-    println!("Harnesses:");
-    for harness in HARNESSES {
-        println!("  {:12} {}", harness.name, harness.summary);
-    }
-    println!("\nRun `harnctl <HARNESS> --help` for harness commands.");
-    Ok(())
+enum TraceTarget<'a> {
+    None,
+    Stderr,
+    File(&'a str),
 }
 
-fn harness_help(harness: &Harness, prefix: &[String]) -> Result<()> {
-    let mut found = false;
-    for op in harness.interfaces.iter().flat_map(Interface::bindings) {
-        let Some(spec) = op.contract else { continue };
-        if !spec
-            .path
-            .split_whitespace()
-            .take(prefix.len())
-            .eq(prefix.iter().map(String::as_str))
-        {
-            continue;
+impl TraceTarget<'_> {
+    fn open(self) -> Result<Option<Box<dyn std::io::Write>>> {
+        match self {
+            Self::None => Ok(None),
+            Self::Stderr => Ok(Some(Box::new(std::io::stderr()))),
+            Self::File(path) => Ok(Some(Box::new(
+                std::fs::OpenOptions::new().append(true).open(path)?,
+            ))),
         }
-        if !found {
-            println!("harnctl {} [--trace[=PATH]] COMMAND\n", harness.name);
-            found = true;
-        }
-        println!(
-            "  {:52} {}",
-            spec.parser()
-                .render_usage()
-                .to_string()
-                .trim_start_matches("Usage: "),
-            op.usage
-                .split_once("  ")
-                .map_or(op.usage, |(_, description)| description)
-        );
     }
-    if !found {
-        return Err("unknown interface or command".into());
-    }
-    if !harness.help.is_empty() {
-        println!("\n{}", harness.help);
-    }
-    Ok(())
+}
+
+fn is_help_flag(arg: &str) -> bool {
+    matches!(arg, "--help" | "-h")
+}
+
+fn is_version_flag(arg: &str) -> bool {
+    matches!(arg, "--version" | "-V")
 }
 
 pub fn run() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let (harness, rest) = match args.as_slice() {
-        [] => return root_help(),
-        [flag] if flag == "--help" => return root_help(),
+        [] => return help::root_help(),
+        [flag, ..] if is_help_flag(flag) => return help::root_help(),
+        [flag, ..] if is_version_flag(flag) => return help::version(),
+        [name, rest @ ..] if name == "completions" => {
+            if rest.first().is_some_and(|arg| is_help_flag(arg)) {
+                return help::completions_help();
+            }
+            return completions::run(rest);
+        }
         [name, rest @ ..] => {
             let harness = HARNESSES
                 .iter()
                 .find(|h| h.name == name)
-                .ok_or("unknown harness, see harnctl --help")?;
+                .ok_or_else(|| diagnostics::unknown_root_arg(name))?;
             (harness, rest)
         }
     };
-    let trace: Option<Box<dyn std::io::Write>> = match rest.first().map(String::as_str) {
-        Some("--trace") => Some(Box::new(std::io::stderr())),
-        Some(arg) if arg.starts_with("--trace=") => Some(Box::new(
-            std::fs::OpenOptions::new().append(true).open(&arg[8..])?,
-        )),
-        _ => None,
+
+    let (trace_target, rest) = match rest.first().map(String::as_str) {
+        Some("--trace") => (TraceTarget::Stderr, &rest[1..]),
+        Some(arg) if arg.starts_with("--trace=") => (TraceTarget::File(&arg[8..]), &rest[1..]),
+        _ => (TraceTarget::None, rest),
     };
-    let rest = &rest[usize::from(trace.is_some())..];
-    if rest.is_empty() || rest[0] == "--help" {
-        return harness_help(harness, &[]);
+
+    if rest.is_empty() || is_help_flag(&rest[0]) {
+        return help::harness_help(harness, &[]);
     }
+    if rest[0].starts_with('-') {
+        return Err(diagnostics::unknown_harness_flag(harness, &rest[0]).into());
+    }
+
     let Some((interface, op, spec)) = harness
         .interfaces
         .iter()
@@ -129,34 +123,44 @@ pub fn run() -> Result<()> {
         .max_by_key(|(_, _, spec)| spec.path.len())
     else {
         if let [prefix @ .., flag] = rest
-            && flag == "--help"
+            && !prefix.is_empty()
+            && is_help_flag(flag)
         {
-            return harness_help(harness, prefix);
+            let prefix_refs: Vec<&str> = prefix.iter().map(String::as_str).collect();
+            return help::harness_help(harness, &prefix_refs);
         }
-        return Err(format!("unknown command, see harnctl {} --help", harness.name).into());
+        let rest_refs: Vec<&str> = rest.iter().map(String::as_str).collect();
+        let commands = help::all_commands(harness);
+        let children = help::child_names_at(&commands, &rest_refs);
+        if !children.is_empty() {
+            return Err(diagnostics::incomplete_group(harness, &rest_refs, &children).into());
+        }
+        return Err(diagnostics::unknown_command_or_group(harness, &rest_refs, false).into());
     };
+
     let params = &rest[spec.path.split_whitespace().count()..];
-    let mut parser = spec.parser().about(
-        op.usage
-            .split_once("  ")
-            .map_or(op.usage, |(_, description)| description),
-    );
-    for control in interface
-        .bindings()
-        .filter(|item| item.parent == Some(spec.path))
-    {
-        parser = parser.mut_arg(control.parameter.unwrap(), |arg| arg.help(control.usage));
-    }
+    let parser = help::leaf_command(harness, interface, op, spec);
+    let bin_name = format!("harnctl {} {}", harness.name, spec.path);
     let matches = match parser
-        .try_get_matches_from(std::iter::once(spec.path).chain(params.iter().map(String::as_str)))
+        .clone()
+        .try_get_matches_from(std::iter::once(bin_name.as_str()).chain(params.iter().map(String::as_str)))
     {
         Ok(v) => v,
         Err(e) if e.kind() == clap::error::ErrorKind::DisplayHelp => {
             print!("{e}");
             return Ok(());
         }
-        Err(e) => return Err(e.into()),
+        Err(e) => {
+            let commands = help::all_commands(harness);
+            let path_tokens: Vec<&str> = spec.path.split_whitespace().collect();
+            let children = help::child_names_at(&commands, &path_tokens);
+            return Err(
+                diagnostics::leaf_parse_error(harness, spec.path, &parser, &children, e).into(),
+            );
+        }
     };
+
+    let trace = trace_target.open()?;
     match (harness.execute)(interface, op, params, trace, Some(&matches))? {
         Output::Json(value) => {
             println!("{}", serde_json::to_string_pretty(&value)?);

@@ -10,7 +10,10 @@ pub(super) const BINDING: Binding = Binding::new(
 )
 .bind(Contract::read(
     "cli plugin details",
-    || vec![positional("PLUGIN")],
+    || {
+        vec![positional("PLUGIN")
+            .help("Plugin name or name@marketplace identifier (from `cli plugin list`)")]
+    },
     Shape::Object(&[("output", Shape::String)]),
 ));
 
