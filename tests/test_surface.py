@@ -1,10 +1,15 @@
+import io
+import json
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from inventory import INVENTORY, ROOT, load
-from surface import interface_rows, select
+import surface
+from inventory import INVENTORY, ROOT, load, validate_interface
+from surface import interface_rows, parameter_advisories, select
 
 
 class Surface(unittest.TestCase):
@@ -40,6 +45,180 @@ class Surface(unittest.TestCase):
         self.assertFalse(result["interfaces"]["runtime"]["interactive.rename"]["implemented"])
         self.assertFalse(result["interfaces"]["runtime"]["list"]["implemented"])
         self.assertTrue(result["interfaces"]["cli"]["list"]["implemented"])
+
+    @staticmethod
+    def _cmd(namespace, path, key, inputs=(), native=True):
+        return {
+            "namespace": namespace,
+            "native_member": key if native else None,
+            "command": path,
+            "parameter": None,
+            "implementation": {"id": namespace, "mechanism": "command"},
+            "contract": {"command": path, "inputs": [{"name": name} for name in inputs]},
+        }
+
+    @staticmethod
+    def _param(namespace, path, param, native_member):
+        return {
+            "namespace": namespace,
+            "native_member": native_member,
+            "command": path,
+            "parameter": param,
+            "implementation": {"id": namespace, "mechanism": "command"},
+            "contract": None,
+        }
+
+    def test_validate_interface_preserves_strict_checks_without_blocking_unbound_siblings(self):
+        members = {
+            "cli.exec": {},
+            "cli.exec.ephemeral": {},
+            "cli.exec.output_schema": {},
+        }
+        bindings = {
+            "cli.exec": self._cmd("cli", "cli exec", "cli.exec", inputs=("ephemeral", "output-schema")),
+        }
+        # Unbound native siblings do not block strict validation.
+        self.assertEqual(validate_interface("cli", members, bindings), {"cli exec": "cli.exec"})
+
+        # Declared-binding validation remains strict.
+        shadowing = dict(bindings, **{"cli.exec.ephemeral": self._param("cli", "cli exec", "ephemeral", None)})
+        with self.assertRaisesRegex(ValueError, "derived binding shadows native member"):
+            validate_interface("cli", members, shadowing)
+
+        bad_input = dict(bindings, **{"cli.exec.ephemeral": self._param("cli", "cli exec", "unknown", "cli.exec.ephemeral")})
+        with self.assertRaisesRegex(ValueError, "invalid parameter"):
+            validate_interface("cli", members, bad_input)
+
+        duplicate_param = dict(bindings, **{
+            "cli.exec.ephemeral": self._param("cli", "cli exec", "ephemeral", "cli.exec.ephemeral"),
+            "cli.exec.output_schema": self._param("cli", "cli exec", "ephemeral", "cli.exec.output_schema"),
+        })
+        with self.assertRaisesRegex(ValueError, "invalid parameter"):
+            validate_interface("cli", members, duplicate_param)
+
+    def test_parameter_advisories_detects_missing_mappings_without_affecting_coverage(self):
+        interfaces = {
+            "cli": {
+                "cli.exec": {},
+                "cli.exec.ephemeral": {"description": "Short cli alias text must not suppress matching"},
+                "cli.exec.output_schema": {},
+                "cli.exec.unrelated": {},
+            }
+        }
+        bindings = {
+            "cli": {
+                "cli.exec": self._cmd("cli", "cli exec", "cli.exec", inputs=("ephemeral", "output-schema", "on")),
+                "cli.exec.on": self._param("cli", "cli exec", "on", None),
+            }
+        }
+        result = select(interfaces, bindings)
+        self.assertEqual(result["counts"], dict(known=4, implemented=1, excluded=0, derived=1))
+        self.assertFalse(result["interfaces"]["cli"]["cli.exec.ephemeral"]["implemented"])
+        self.assertFalse(result["interfaces"]["cli"]["cli.exec.output_schema"]["implemented"])
+        self.assertEqual(result["advisories"], [
+            {
+                "interface": "cli",
+                "command": "cli exec",
+                "command_member": "cli.exec",
+                "input": "ephemeral",
+                "member": "cli.exec.ephemeral",
+            },
+            {
+                "interface": "cli",
+                "command": "cli exec",
+                "command_member": "cli.exec",
+                "input": "output-schema",
+                "member": "cli.exec.output_schema",
+            },
+        ])
+
+        # Registering both native parameters clears advisories.
+        complete = {
+            "cli": dict(bindings["cli"], **{
+                "cli.exec.ephemeral": self._param("cli", "cli exec", "ephemeral", "cli.exec.ephemeral"),
+                "cli.exec.output_schema": self._param("cli", "cli exec", "output-schema", "cli.exec.output_schema"),
+            })
+        }
+        self.assertEqual(select(interfaces, complete)["advisories"], [])
+
+        # Removing a native parameter mapping triggers a synthetic regression advisory.
+        regressed = {"cli": {k: v for k, v in complete["cli"].items() if k != "cli.exec.output_schema"}}
+        self.assertEqual(
+            [item["member"] for item in select(interfaces, regressed)["advisories"]],
+            ["cli.exec.output_schema"],
+        )
+
+    def test_parameter_advisories_avoids_false_positives(self):
+        interfaces = {
+            "cli": {
+                "cli.print": {},
+                "cli.print.stream": {},
+                "cli.print.group": {},
+                "cli.print.group.leaf": {},
+                "cli.print.foo_bar_baz": {},
+                "cli.print.foo-bar-baz": {},
+                "cli.session": {},
+                "cli.other.flag": {},
+            },
+            "sdk": {
+                "cli.print.cross_interface": {},
+            },
+            "tui": {
+                "cli.print.panel": {},
+            },
+        }
+        bindings = {
+            "cli": {
+                "cli.print": self._cmd(
+                    "cli",
+                    "cli print",
+                    "cli.print",
+                    inputs=("on", "session", "flag", "stream", "group", "foo_bar-baz", "cross_interface", "panel"),
+                ),
+                "cli.print.stream": self._cmd("cli", "cli print stream", "cli.print.stream", inputs=()),
+                "cli.print.on": self._param("cli", "cli print", "on", None),
+                "cli.session": self._param("cli", "cli print", "session", "cli.session"),
+                "cli.other.flag": self._param("cli", "cli print", "flag", "cli.other.flag"),
+                "cli.derived": self._cmd("cli", "cli derived", "cli.derived", inputs=("group",), native=False),
+            }
+        }
+        self.assertEqual(parameter_advisories(interfaces, bindings), [])
+
+    def test_surface_main_reports_non_blocking_advisories_in_text_and_json(self):
+        target = {"revision": "1.0.0", "platform": "test", "complete": True}
+        interfaces = {
+            "cli": {
+                "cli.exec": {"source": "s", "description": "d"},
+                "cli.exec.ephemeral": {"source": "s", "description": "d"},
+            }
+        }
+        caps = {
+            "reference_version": "1.0.0",
+            "installed_version": "1.0.0",
+            "compatibility": {"cli": {"check": "cli", "revision": "1.0.0"}},
+            "commands": {"cli exec": "cli.exec"},
+            "interfaces": {
+                "cli": {
+                    "cli.exec": self._cmd("cli", "cli exec", "cli.exec", inputs=("ephemeral",)),
+                }
+            },
+        }
+        with patch.object(surface, "load", return_value=(target, interfaces)), \
+             patch.object(surface, "report", return_value=caps):
+            json_out = io.StringIO()
+            with patch.object(sys, "argv", ["surface.py", "--harness", "codex", "--json"]), redirect_stdout(json_out):
+                surface.main()
+            payload = json.loads(json_out.getvalue())
+            self.assertEqual(payload["codex"]["counts"], dict(derived=0, known=2, excluded=0, implemented=1))
+            self.assertEqual(len(payload["codex"]["advisories"]), 1)
+            self.assertEqual(payload["codex"]["advisories"][0]["member"], "cli.exec.ephemeral")
+
+            text_out = io.StringIO()
+            with patch.object(sys, "argv", ["surface.py", "--harness", "codex"]), redirect_stdout(text_out):
+                surface.main()
+            rendered = text_out.getvalue()
+            self.assertIn("non-exhaustive", rendered)
+            self.assertIn("cli: cli.exec.ephemeral (cli exec input ephemeral)", rendered)
 
 
 if __name__ == "__main__":

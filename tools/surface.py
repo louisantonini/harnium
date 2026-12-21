@@ -6,7 +6,59 @@ from pathlib import Path
 from inventory import INVENTORY, ROOT, load, partition, report, validate
 
 
+def _match_unmapped_parameter(command_key, param, members, bindings):
+    """Return an unmapped native parameter key matching command_key and param, or None."""
+    exact = f"{command_key}.{param}"
+    if exact in members:
+        candidates = [exact]
+    else:
+        variants = {f"{command_key}.{param.replace('-', '_')}", f"{command_key}.{param.replace('_', '-')}"}
+        candidates = sorted(key for key in variants if key in members)
+    if len(candidates) != 1:
+        return None
+    matched = candidates[0]
+    if matched in bindings:
+        return None
+    if any(key.startswith(f"{matched}.") for key in members):
+        return None
+    return matched
+
+
+def parameter_advisories(interfaces, all_bindings):
+    """Return non-exhaustive advisories for likely unmapped native parameter bindings."""
+    advisories = []
+    for namespace, members in sorted(interfaces.items()):
+        if namespace == "tui":
+            continue
+        bindings = all_bindings.get(namespace, {})
+        mapped_inputs = {
+            (entry.get("command"), entry.get("parameter"))
+            for entry in bindings.values()
+            if entry.get("parameter") is not None
+        }
+        for command_key, owner in sorted(bindings.items()):
+            if owner.get("parameter") is not None or owner.get("native_member") is None:
+                continue
+            contract = owner.get("contract") or {}
+            path = owner.get("command")
+            for inp in contract.get("inputs") or ():
+                param = inp["name"]
+                if (path, param) in mapped_inputs:
+                    continue
+                matched = _match_unmapped_parameter(command_key, param, members, bindings)
+                if matched is not None:
+                    advisories.append({
+                        "interface": namespace,
+                        "command": path,
+                        "command_member": command_key,
+                        "input": param,
+                        "member": matched,
+                    })
+    return sorted(advisories, key=lambda item: (item["interface"], item["command"], item["input"], item["member"]))
+
+
 def select(interfaces, implemented):
+    advisories = parameter_advisories(interfaces, implemented)
     implemented, derived = partition(implemented)
     included = {}
     for namespace, members in interfaces.items():
@@ -19,7 +71,8 @@ def select(interfaces, implemented):
         }
     counts = dict(derived=sum(map(len, derived.values())), known=sum(map(len, included.values())), excluded=len(interfaces.get("tui", {})),
                   implemented=sum(v["implemented"] for entries in included.values() for v in entries.values()))
-    return dict(counts=counts, interfaces=included, derived=derived, excluded=list(interfaces.get("tui", {})))
+    return dict(counts=counts, interfaces=included, derived=derived, excluded=list(interfaces.get("tui", {})),
+                advisories=advisories)
 
 
 def coverage(native, known):
@@ -60,6 +113,10 @@ def main():
         print(f"\n{name + ' interface':23} Known  Native  Coverage")
         for row in interface_rows(result["interfaces"]):
             print(row)
+        if result["advisories"]:
+            print(f"{name} advisory (likely missing native parameter mappings; same-command heuristic, non-exhaustive):")
+            for item in result["advisories"]:
+                print(f"  {item['interface']}: {item['member']} ({item['command']} input {item['input']})")
     if any(not entry["target"]["complete"] for entry in results.values()):
         print("Provisional inventory.")
 
