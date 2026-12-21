@@ -1,6 +1,6 @@
 {
   "conversation.identity": {
-    "source": "AGY 1.5.31 · hooks.json · conversationId, rootConversationId, hookEventName, fullyIdle",
+    "source": "hooks.json · conversationId, rootConversationId, hookEventName, fullyIdle",
     "description": "Hook payload identifies the current and root conversations, event name and idle state"
   },
   "SessionStart.injectSteps": {

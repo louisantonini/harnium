@@ -36,6 +36,7 @@
 - Only harness-defined contracts passing that native-entry test belong in `native/<interface>.json`, including internal state and file formats.
 - Native entries record known operations, parameters, events and responses at each target revision, including unbound entries.
 - Cite authoritative sources and distinguish separate invocations in native entries.
+- `target.json` owns the harness revision and platform, while `source` locates the native contract and preserves separately versioned artifact identifiers.
 - `derived.json` maps interface names to arrays of derived binding ID strings with no extra metadata.
 - A derived binding supplies an operation with no direct harness equivalent or a deliberate caller convenience when the native operation is independently available.
 - Every implemented binding has one declaration in either `native/<interface>.json` or `derived.json` for its `(harness, interface, id)` scope.

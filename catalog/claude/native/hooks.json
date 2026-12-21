@@ -1,138 +1,138 @@
 {
   "hook.ConfigChange": {
-    "source": "2.1.332 · hooks.ConfigChange · https://code.claude.com/docs/en/hooks#configchange",
+    "source": "hooks.ConfigChange · https://code.claude.com/docs/en/hooks#configchange",
     "description": "Reject eligible configuration changes before they take effect."
   },
   "hook.CwdChanged": {
-    "source": "2.1.332 · hooks.CwdChanged · https://code.claude.com/docs/en/hooks#cwdchanged",
+    "source": "hooks.CwdChanged · https://code.claude.com/docs/en/hooks#cwdchanged",
     "description": "Observe a working directory change and optionally update watched paths."
   },
   "hook.DirectoryAdded": {
-    "source": "2.1.332 · hooks.DirectoryAdded · https://code.claude.com/docs/en/hooks#directoryadded",
+    "source": "hooks.DirectoryAdded · https://code.claude.com/docs/en/hooks#directoryadded",
     "description": "Observe an additional working directory after registration."
   },
   "hook.Elicitation": {
-    "source": "2.1.332 · hooks.Elicitation · https://code.claude.com/docs/en/hooks#elicitation",
+    "source": "hooks.Elicitation · https://code.claude.com/docs/en/hooks#elicitation",
     "description": "Answer, decline or cancel an MCP input request before displaying a dialog."
   },
   "hook.ElicitationResult": {
-    "source": "2.1.332 · hooks.ElicitationResult · https://code.claude.com/docs/en/hooks#elicitationresult",
+    "source": "hooks.ElicitationResult · https://code.claude.com/docs/en/hooks#elicitationresult",
     "description": "Revise, decline or cancel a response before returning it to the MCP server."
   },
   "hook.FileChanged": {
-    "source": "2.1.332 · hooks.FileChanged · https://code.claude.com/docs/en/hooks#filechanged",
+    "source": "hooks.FileChanged · https://code.claude.com/docs/en/hooks#filechanged",
     "description": "Observe changes to matched files and optionally update watched paths."
   },
   "hook.InstructionsLoaded": {
-    "source": "2.1.332 · hooks.InstructionsLoaded · https://code.claude.com/docs/en/hooks#instructionsloaded",
+    "source": "hooks.InstructionsLoaded · https://code.claude.com/docs/en/hooks#instructionsloaded",
     "description": "Observe instruction files entering context at startup or during a session."
   },
   "hook.MessageDisplay": {
-    "source": "2.1.332 · hooks.MessageDisplay · https://code.claude.com/docs/en/hooks#messagedisplay",
+    "source": "hooks.MessageDisplay · https://code.claude.com/docs/en/hooks#messagedisplay",
     "description": "Replace assistant text for display while preserving the original transcript."
   },
   "hook.Notification": {
-    "source": "2.1.332 · hooks.Notification · https://code.claude.com/docs/en/hooks#notification",
+    "source": "hooks.Notification · https://code.claude.com/docs/en/hooks#notification",
     "description": "Receive notification events and optionally supply context."
   },
   "hook.PermissionDenied": {
-    "source": "2.1.332 · hooks.PermissionDenied · https://code.claude.com/docs/en/hooks#permissiondenied",
+    "source": "hooks.PermissionDenied · https://code.claude.com/docs/en/hooks#permissiondenied",
     "description": "Signal whether Claude may retry after an eligible auto-mode denial."
   },
   "hook.PermissionRequest": {
-    "source": "2.1.332 · hooks.PermissionRequest · https://code.claude.com/docs/en/hooks#permissionrequest",
+    "source": "hooks.PermissionRequest · https://code.claude.com/docs/en/hooks#permissionrequest",
     "description": "Allow or deny a pending tool request and optionally update permitted input or permission rules."
   },
   "hook.PostCompact": {
-    "source": "2.1.332 · hooks.PostCompact · https://code.claude.com/docs/en/hooks#postcompact",
+    "source": "hooks.PostCompact · https://code.claude.com/docs/en/hooks#postcompact",
     "description": "Observe completion of context compaction."
   },
   "hook.PostModelSwitch": {
-    "source": "2.1.332 · hooks.PostModelSwitch · https://code.claude.com/docs/en/hooks#postmodelswitch",
+    "source": "hooks.PostModelSwitch · https://code.claude.com/docs/en/hooks#postmodelswitch",
     "description": "Contribute context after a model switch for the next request."
   },
   "hook.PostToolBatch": {
-    "source": "2.1.332 · hooks.PostToolBatch · https://code.claude.com/docs/en/hooks#posttoolbatch",
+    "source": "hooks.PostToolBatch · https://code.claude.com/docs/en/hooks#posttoolbatch",
     "description": "Provide feedback or context after a tool batch settles and before the next model request."
   },
   "hook.PostToolUse": {
-    "source": "2.1.332 · hooks.PostToolUse · https://code.claude.com/docs/en/hooks#posttooluse",
+    "source": "hooks.PostToolUse · https://code.claude.com/docs/en/hooks#posttooluse",
     "description": "Provide feedback, context or a revised MCP result after a successful tool call."
   },
   "hook.PostToolUseFailure": {
-    "source": "2.1.332 · hooks.PostToolUseFailure · https://code.claude.com/docs/en/hooks#posttoolusefailure",
+    "source": "hooks.PostToolUseFailure · https://code.claude.com/docs/en/hooks#posttoolusefailure",
     "description": "Provide feedback or context after a tool call fails."
   },
   "hook.PreCompact": {
-    "source": "2.1.332 · hooks.PreCompact · https://code.claude.com/docs/en/hooks#precompact",
+    "source": "hooks.PreCompact · https://code.claude.com/docs/en/hooks#precompact",
     "description": "Veto manual or automatic context compaction before it starts."
   },
   "hook.PreModelSwitch": {
-    "source": "2.1.332 · hooks.PreModelSwitch · https://code.claude.com/docs/en/hooks#premodelswitch",
+    "source": "hooks.PreModelSwitch · https://code.claude.com/docs/en/hooks#premodelswitch",
     "description": "Allow, deny or request confirmation for a proposed model switch."
   },
   "hook.PreSkillShellCommand": {
-    "source": "2.1.332 · hooks.PreSkillShellCommand · https://code.claude.com/docs/en/hooks#preskillshellcommand",
+    "source": "hooks.PreSkillShellCommand · https://code.claude.com/docs/en/hooks#preskillshellcommand",
     "description": "Veto a shell command embedded in a skill before execution."
   },
   "hook.PreToolUse": {
-    "source": "2.1.332 · hooks.PreToolUse · https://code.claude.com/docs/en/hooks#pretooluse",
+    "source": "hooks.PreToolUse · https://code.claude.com/docs/en/hooks#pretooluse",
     "description": "Decide permission, revise input or supply context before a tool runs."
   },
   "hook.SessionEnd": {
-    "source": "2.1.332 · hooks.SessionEnd · https://code.claude.com/docs/en/hooks#sessionend",
+    "source": "hooks.SessionEnd · https://code.claude.com/docs/en/hooks#sessionend",
     "description": "Observe session termination and its reported reason."
   },
   "hook.SessionStart": {
-    "source": "2.1.332 · hooks.SessionStart · https://code.claude.com/docs/en/hooks#sessionstart",
+    "source": "hooks.SessionStart · https://code.claude.com/docs/en/hooks#sessionstart",
     "description": "Contribute context, an initial message, a title, watch paths or a skill rescan on session start or resume."
   },
   "hook.Setup": {
-    "source": "2.1.332 · hooks.Setup · https://code.claude.com/docs/en/hooks#setup",
+    "source": "hooks.Setup · https://code.claude.com/docs/en/hooks#setup",
     "description": "Run setup on initialization or maintenance and optionally contribute context."
   },
   "hook.Stop": {
-    "source": "2.1.332 · hooks.Stop · https://code.claude.com/docs/en/hooks#stop",
+    "source": "hooks.Stop · https://code.claude.com/docs/en/hooks#stop",
     "description": "Continue a turn with feedback or additional context when Claude attempts to stop."
   },
   "hook.StopFailure": {
-    "source": "2.1.332 · hooks.StopFailure · https://code.claude.com/docs/en/hooks#stopfailure",
+    "source": "hooks.StopFailure · https://code.claude.com/docs/en/hooks#stopfailure",
     "description": "Observe a turn ending after an API error."
   },
   "hook.SubagentStart": {
-    "source": "2.1.332 · hooks.SubagentStart · https://code.claude.com/docs/en/hooks#subagentstart",
+    "source": "hooks.SubagentStart · https://code.claude.com/docs/en/hooks#subagentstart",
     "description": "Contribute context to a newly started subagent."
   },
   "hook.SubagentStop": {
-    "source": "2.1.332 · hooks.SubagentStop · https://code.claude.com/docs/en/hooks#subagentstop",
+    "source": "hooks.SubagentStop · https://code.claude.com/docs/en/hooks#subagentstop",
     "description": "Request further work or contribute context when a subagent attempts to finish."
   },
   "hook.TaskCompleted": {
-    "source": "2.1.332 · hooks.TaskCompleted · https://code.claude.com/docs/en/hooks#taskcompleted",
+    "source": "hooks.TaskCompleted · https://code.claude.com/docs/en/hooks#taskcompleted",
     "description": "Keep a task open when completion is attempted."
   },
   "hook.TaskCreated": {
-    "source": "2.1.332 · hooks.TaskCreated · https://code.claude.com/docs/en/hooks#taskcreated",
+    "source": "hooks.TaskCreated · https://code.claude.com/docs/en/hooks#taskcreated",
     "description": "Reject a proposed task when TaskCreate runs."
   },
   "hook.TeammateIdle": {
-    "source": "2.1.332 · hooks.TeammateIdle · https://code.claude.com/docs/en/hooks#teammateidle",
+    "source": "hooks.TeammateIdle · https://code.claude.com/docs/en/hooks#teammateidle",
     "description": "Keep a teammate working when it attempts to become idle."
   },
   "hook.UserPromptExpansion": {
-    "source": "2.1.332 · hooks.UserPromptExpansion · https://code.claude.com/docs/en/hooks#userpromptexpansion",
+    "source": "hooks.UserPromptExpansion · https://code.claude.com/docs/en/hooks#userpromptexpansion",
     "description": "Block an expanded command prompt or contribute context before processing."
   },
   "hook.UserPromptSubmit": {
-    "source": "2.1.332 · hooks.UserPromptSubmit · https://code.claude.com/docs/en/hooks#userpromptsubmit",
+    "source": "hooks.UserPromptSubmit · https://code.claude.com/docs/en/hooks#userpromptsubmit",
     "description": "Block a submitted prompt, supply context or set the session title before processing."
   },
   "hook.WorktreeCreate": {
-    "source": "2.1.332 · hooks.WorktreeCreate · https://code.claude.com/docs/en/hooks#worktreecreate",
+    "source": "hooks.WorktreeCreate · https://code.claude.com/docs/en/hooks#worktreecreate",
     "description": "Provide a replacement worktree path during creation or fail creation."
   },
   "hook.WorktreeRemove": {
-    "source": "2.1.332 · hooks.WorktreeRemove · https://code.claude.com/docs/en/hooks#worktreeremove",
+    "source": "hooks.WorktreeRemove · https://code.claude.com/docs/en/hooks#worktreeremove",
     "description": "Handle removal of a hook-created worktree and report cleanup failure."
   }
 }

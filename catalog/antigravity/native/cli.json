@@ -64,7 +64,7 @@
     "description": "Check for and apply CLI updates"
   },
   "extensions.agent.list": {
-    "source": "agy 1.5.31 · agy agents (alias agy agent) · agy agent --help · agy agents --help",
+    "source": "agy agents (alias agy agent) · agy agent --help · agy agents --help",
     "description": "List available agents"
   },
   "extensions.agent.list.singular": {
@@ -72,47 +72,47 @@
     "description": "Singular CLI alias (agy agent) for agents listing"
   },
   "extensions.mcp.add": {
-    "source": "agy 1.5.31 · agy mcp add --help",
+    "source": "agy mcp add --help",
     "description": "Add or update a named stdio or HTTP MCP server configuration with optional environment variables and HTTP headers"
   },
   "extensions.mcp.disable": {
-    "source": "agy 1.5.31 · agy mcp disable --help",
+    "source": "agy mcp disable --help",
     "description": "Disable a configured MCP server by name"
   },
   "extensions.mcp.enable": {
-    "source": "agy 1.5.31 · agy mcp enable --help",
+    "source": "agy mcp enable --help",
     "description": "Enable a configured MCP server by name"
   },
   "extensions.mcp.list": {
-    "source": "agy 1.5.31 · agy mcp list --help",
+    "source": "agy mcp list --help",
     "description": "List all configured MCP servers"
   },
   "extensions.mcp.remove": {
-    "source": "agy 1.5.31 · agy mcp remove --help",
+    "source": "agy mcp remove --help",
     "description": "Remove a configured MCP server by name"
   },
   "extensions.plugin.disable": {
-    "source": "agy 1.5.31 · agy plugin disable <name> · agy plugin --help · agy plugins --help",
+    "source": "agy plugin disable <name> · agy plugin --help · agy plugins --help",
     "description": "Disable an installed plugin"
   },
   "extensions.plugin.enable": {
-    "source": "agy 1.5.31 · agy plugin enable <name> · agy plugin --help · agy plugins --help",
+    "source": "agy plugin enable <name> · agy plugin --help · agy plugins --help",
     "description": "Enable an installed plugin"
   },
   "extensions.plugin.import": {
-    "source": "agy 1.5.31 · agy plugin import [source] · agy plugin --help · agy plugins --help",
+    "source": "agy plugin import [source] · agy plugin --help · agy plugins --help",
     "description": "Import plugins from Gemini or Claude"
   },
   "extensions.plugin.install": {
-    "source": "agy 1.5.31 · agy plugin install <target> · agy plugin --help · agy plugins --help",
+    "source": "agy plugin install <target> · agy plugin --help · agy plugins --help",
     "description": "Install a plugin from a directory or marketplace target (plugin[@marketplace])"
   },
   "extensions.plugin.link": {
-    "source": "agy 1.5.31 · agy plugin link <mp> <target> · agy plugin --help · agy plugins --help",
+    "source": "agy plugin link <mp> <target> · agy plugin --help · agy plugins --help",
     "description": "Generate a link to a marketplace target"
   },
   "extensions.plugin.list": {
-    "source": "agy 1.5.31 · agy plugin list [--json] · agy plugin --help · agy plugins --help",
+    "source": "agy plugin list [--json] · agy plugin --help · agy plugins --help",
     "description": "List installed plugins as JSON"
   },
   "extensions.plugin.list.plural": {
@@ -120,11 +120,11 @@
     "description": "Plural CLI alias (agy plugins list) for plugin list"
   },
   "extensions.plugin.uninstall": {
-    "source": "agy 1.5.31 · agy plugin uninstall <name> · agy plugin --help · agy plugins --help",
+    "source": "agy plugin uninstall <name> · agy plugin --help · agy plugins --help",
     "description": "Uninstall an installed plugin"
   },
   "extensions.plugin.validate": {
-    "source": "agy 1.5.31 · agy plugin validate --help · agy plugin --help · agy plugins --help",
+    "source": "agy plugin validate --help · agy plugin --help · agy plugins --help",
     "description": "Validate a plugin manifest and files or marketplace catalog as JSON"
   },
   "extensions.plugin.validate.plural": {
@@ -216,7 +216,7 @@
     "description": "Apply ephemeral session-only settings from inline JSON or a file path"
   },
   "models.list": {
-    "source": "agy 1.5.31 · agy models",
+    "source": "agy models",
     "description": "List available models"
   },
   "session.continue": {
