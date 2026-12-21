@@ -561,6 +561,7 @@ fn version_probe_preserves_missing_malformed_mismatch_and_unwritable_tmpdir_fail
             vec!["codex", "rollout", "session", "identity", "--file", rollout_file.to_str().unwrap()],
             vec!["codex", "process", "thread", "writer", "--codex-home", codex_home.to_str().unwrap(), "--thread", tid],
             vec!["codex", "process", "instance", "list", "--codex-home", codex_home.to_str().unwrap()],
+            vec!["codex", "process", "instance", "list", "--pid", "12345"],
             vec!["codex", "app-server", "turn", "status", "--socket", missing_sock.to_str().unwrap(), "--thread", tid],
         ] {
             let out = run_harnctl(&bin_dir, &home_dir, &codex_home, &tmp_dir, work.path(), &args);

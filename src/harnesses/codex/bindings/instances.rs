@@ -1,7 +1,7 @@
 //! Read-only same-user discovery of running Codex CLI and App Server daemon instances (`0.179.0`).
 //!
 //! Uses bounded `lsof` and `ps` queries scoped by explicit selectors (`--project`, `--codex-home`,
-//! or `--socket`) so unrelated system processes are never scanned. Emits only safe process
+//! `--socket`, or `--pid`) so unrelated system processes are never scanned. Emits only safe process
 //! metadata (never raw command lines, prompts, credentials, or environment variables) and
 //! distinguishes attachability by verifying local App Server Unix control sockets read-only.
 
@@ -86,11 +86,12 @@ const RESPONSE_SHAPE: Shape = Shape::Object(&[("instances", Shape::Array(&INSTAN
 
 fn arguments() -> Vec<Arg> {
     vec![
-        option("project", "DIR").required_unless_present_any(["codex-home", "socket"]),
+        option("project", "DIR").required_unless_present_any(["codex-home", "socket", "pid"]),
         option("codex-home", "DIR")
-            .required_unless_present_any(["project", "socket"])
+            .required_unless_present_any(["project", "socket", "pid"])
             .conflicts_with("socket"),
-        option("socket", "PATH").required_unless_present_any(["project", "codex-home"]),
+        option("socket", "PATH").required_unless_present_any(["project", "codex-home", "pid"]),
+        option("pid", "PID").required_unless_present_any(["project", "codex-home", "socket"]),
     ]
 }
 
@@ -148,6 +149,7 @@ struct Selectors {
     project: Option<PathBuf>,
     codex_home: Option<PathBuf>,
     socket: Option<String>,
+    pid: Option<u32>,
 }
 
 fn current_euid() -> u32 {
@@ -160,6 +162,17 @@ fn validate_non_empty_path(raw: &str, label: &str) -> Result<()> {
         return Err(format!("invalid {label}").into());
     }
     Ok(())
+}
+
+fn parse_pid(raw: &str) -> Result<u32> {
+    if raw.is_empty() || raw.starts_with('0') || !raw.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("invalid --pid".into());
+    }
+    let pid = raw.parse::<i32>().map_err(|_| "invalid --pid")?;
+    if pid <= 1 {
+        return Err("invalid --pid".into());
+    }
+    Ok(pid as u32)
 }
 
 fn parse_selectors(matches: &ArgMatches) -> Result<Selectors> {
@@ -204,14 +217,22 @@ fn parse_selectors(matches: &ArgMatches) -> Result<Selectors> {
         }
     };
 
-    if project.is_none() && codex_home.is_none() && socket.is_none() {
-        return Err("expected at least one selector (--project, --codex-home, or --socket)".into());
+    let pid = matches
+        .get_one::<String>("pid")
+        .map(|raw| parse_pid(raw))
+        .transpose()?;
+
+    if project.is_none() && codex_home.is_none() && socket.is_none() && pid.is_none() {
+        return Err(
+            "expected at least one selector (--project, --codex-home, --socket, or --pid)".into(),
+        );
     }
 
     Ok(Selectors {
         project,
         codex_home,
         socket,
+        pid,
     })
 }
 
@@ -496,24 +517,77 @@ fn classify_codex_args(args: &str, comm: &str) -> Option<ProcessKind> {
     }
 }
 
+enum SocketCandidate {
+    None,
+    Probe(PathBuf),
+    Unavailable(Option<PathBuf>),
+}
+
+fn canonicalize_socket_for_compare(path: &Path) -> Option<PathBuf> {
+    let parent = path.parent()?.canonicalize().ok()?;
+    let name = path.file_name()?;
+    Some(parent.join(name))
+}
+
+fn pid_holds_socket(
+    uid_str: &str,
+    pid: u32,
+    advertised_path: &Path,
+    connect_path: &Path,
+) -> Result<bool> {
+    let sockets = query_pid_unix_sockets(uid_str, pid)?;
+    let expected_connect = canonicalize_socket_for_compare(connect_path);
+    let expected_advertised = canonicalize_socket_for_compare(advertised_path);
+    Ok(sockets.into_iter().any(|sock| {
+        if sock == connect_path || sock == advertised_path {
+            return true;
+        }
+        let norm = canonicalize_socket_for_compare(&sock);
+        norm.is_some() && (norm == expected_connect || norm == expected_advertised)
+    }))
+}
+
 fn resolve_daemon_socket_candidate(
     kind: &ProcessKind,
     explicit_socket: Option<&Path>,
     uid_str: &str,
     pid: u32,
-) -> Result<Option<PathBuf>> {
+    cwd: Option<&Path>,
+) -> Result<SocketCandidate> {
     if let Some(path) = explicit_socket {
-        return Ok(Some(path.to_path_buf()));
+        return Ok(SocketCandidate::Probe(path.to_path_buf()));
     }
     let ProcessKind::Daemon { listen_unix } = kind else {
-        return Ok(None);
+        return Ok(SocketCandidate::None);
     };
-    if let Some(path) = listen_unix {
-        return Ok(Some(PathBuf::from(path)));
+    if let Some(raw_path) = listen_unix {
+        let candidate = if Path::new(raw_path).is_absolute() {
+            PathBuf::from(raw_path)
+        } else if let Some(dir) = cwd {
+            dir.join(raw_path)
+        } else {
+            return Ok(SocketCandidate::Unavailable(None));
+        };
+        return match lookup_target_socket(&candidate.to_string_lossy()) {
+            Ok(SocketLookup::Found {
+                advertised_path,
+                connect_path,
+            }) => {
+                if pid_holds_socket(uid_str, pid, &advertised_path, &connect_path)? {
+                    Ok(SocketCandidate::Probe(advertised_path))
+                } else {
+                    Ok(SocketCandidate::Unavailable(None))
+                }
+            }
+            Ok(SocketLookup::Missing) | Err(_) => {
+                Ok(SocketCandidate::Unavailable(Some(candidate)))
+            }
+        };
     }
     let candidates = query_pid_unix_sockets(uid_str, pid)?;
     // lsof reports the physical socket behind the advertised control symlink.
     let directory = PathBuf::from(format!("/private/tmp/codex-daemon-{uid_str}"));
+    let mut matched = BTreeSet::new();
     for path in candidates {
         let physical = path.parent() == Some(directory.as_path())
             && path
@@ -523,10 +597,14 @@ fn resolve_daemon_socket_candidate(
         if (physical || path.ends_with("app-server-control/app-server-control.sock"))
             && validate_socket_path(&path.to_string_lossy()).is_ok()
         {
-            return Ok(Some(path));
+            matched.insert(path);
         }
     }
-    Ok(None)
+    match matched.len() {
+        0 => Ok(SocketCandidate::None),
+        1 => Ok(SocketCandidate::Probe(matched.into_iter().next().unwrap())),
+        _ => Ok(SocketCandidate::Unavailable(None)),
+    }
 }
 
 fn probe_daemon_socket(
@@ -591,28 +669,34 @@ fn discover(matches: &ArgMatches) -> Result<Output> {
         }
     };
 
-    let (pids, explicit_advertised_socket) = match &explicit_socket {
-        Some(target_sock) => {
-            let raw = target_sock.to_string_lossy();
-            match lookup_target_socket(&raw)? {
-                SocketLookup::Missing => (BTreeSet::new(), None),
-                SocketLookup::Found {
-                    advertised_path,
-                    connect_path,
-                } => (
-                    candidate_pids_by_socket(&uid_str, &connect_path, &advertised_path)?,
-                    Some(advertised_path),
-                ),
+    let (pids, explicit_advertised_socket, filtered_by_project) =
+        match (&explicit_socket, selectors.pid) {
+            (Some(target_sock), maybe_pid) => {
+                let raw = target_sock.to_string_lossy();
+                match lookup_target_socket(&raw)? {
+                    SocketLookup::Missing => (BTreeSet::new(), None, false),
+                    SocketLookup::Found {
+                        advertised_path,
+                        connect_path,
+                    } => {
+                        let mut pids =
+                            candidate_pids_by_socket(&uid_str, &connect_path, &advertised_path)?;
+                        if let Some(target_pid) = maybe_pid {
+                            pids.retain(|&p| p == target_pid);
+                        }
+                        (pids, Some(advertised_path), false)
+                    }
+                }
             }
-        }
-        None => {
-            let project = selectors
-                .project
-                .as_ref()
-                .ok_or("missing --project selector")?;
-            (candidate_pids_by_project(&uid_str, project)?, None)
-        }
-    };
+            (None, Some(target_pid)) => (BTreeSet::from([target_pid]), None, false),
+            (None, None) => {
+                let project = selectors
+                    .project
+                    .as_ref()
+                    .ok_or("missing --project selector")?;
+                (candidate_pids_by_project(&uid_str, project)?, None, true)
+            }
+        };
 
     let mut instances = Vec::new();
     for pid in pids {
@@ -629,18 +713,16 @@ fn discover(matches: &ArgMatches) -> Result<Output> {
             continue;
         };
 
-        let cwd = match (&selectors.project, explicit_advertised_socket.is_some()) {
-            (Some(project), false) => Some(project.clone()),
-            (expected_project, true) => {
-                let actual = query_pid_cwd(&uid_str, pid)?;
-                if let Some(expected) = expected_project
-                    && actual.as_deref() != Some(expected.as_path())
-                {
-                    continue;
-                }
-                actual
+        let cwd = if filtered_by_project {
+            selectors.project.clone()
+        } else {
+            let actual = query_pid_cwd(&uid_str, pid)?;
+            if let Some(expected) = &selectors.project
+                && actual.as_deref() != Some(expected.as_path())
+            {
+                continue;
             }
-            (None, false) => query_pid_cwd(&uid_str, pid)?,
+            actual
         };
 
         let (socket, codex_home, attachable, attach_reason) = match resolve_daemon_socket_candidate(
@@ -648,17 +730,24 @@ fn discover(matches: &ArgMatches) -> Result<Output> {
             explicit_advertised_socket.as_deref(),
             &uid_str,
             pid,
+            cwd.as_deref(),
         )? {
-            Some(sock_path) if matches!(kind, ProcessKind::Daemon { .. }) => {
+            SocketCandidate::Probe(sock_path) if matches!(kind, ProcessKind::Daemon { .. }) => {
                 probe_daemon_socket(&sock_path, selectors.codex_home.as_deref())?
             }
-            Some(sock_path) => (
+            SocketCandidate::Probe(sock_path) => (
                 Some(sock_path.display().to_string()),
                 None,
                 false,
                 "control_socket_incompatible",
             ),
-            None => (None, None, false, "no_control_socket"),
+            SocketCandidate::Unavailable(sock_path) => (
+                sock_path.map(|p| p.display().to_string()),
+                None,
+                false,
+                "control_socket_unavailable",
+            ),
+            SocketCandidate::None => (None, None, false, "no_control_socket"),
         };
 
         instances.push(json!({
@@ -692,15 +781,51 @@ mod tests {
         assert!(parse(&["--project", "/tmp"]).is_ok());
         assert!(parse(&["--codex-home", "/tmp"]).is_ok());
         assert!(parse(&["--socket", "/tmp/daemon.sock"]).is_ok());
+        assert!(parse(&["--pid", "1234"]).is_ok());
         assert!(parse(&["--project", "/tmp", "--codex-home", "/tmp"]).is_ok());
         assert!(parse(&["--project", "/tmp", "--socket", "/tmp/daemon.sock"]).is_ok());
+        assert!(parse(&["--pid", "1234", "--project", "/tmp"]).is_ok());
+        assert!(parse(&["--pid", "1234", "--codex-home", "/tmp"]).is_ok());
+        assert!(parse(&["--pid", "1234", "--socket", "/tmp/daemon.sock"]).is_ok());
         assert!(parse(&["--codex-home", "/tmp", "--socket", "/tmp/daemon.sock"]).is_err());
+        assert!(
+            parse(&[
+                "--pid",
+                "1234",
+                "--codex-home",
+                "/tmp",
+                "--socket",
+                "/tmp/daemon.sock"
+            ])
+            .is_err()
+        );
 
         let bad_uri = parse(&["--socket", "unix:///tmp/daemon.sock"]).unwrap();
         assert!(parse_selectors(&bad_uri).is_err());
 
         let empty_project = parse(&["--project", ""]).unwrap();
         assert!(parse_selectors(&empty_project).is_err());
+
+        for bad in [
+            "",
+            "0",
+            "1",
+            "-1",
+            "+123",
+            "0123",
+            " 123",
+            "123 ",
+            "abc",
+            "2147483648",
+        ] {
+            assert!(parse_pid(bad).is_err(), "expected {bad:?} to fail");
+            let parsed = parse(&[&format!("--pid={bad}")]).unwrap();
+            assert!(parse_selectors(&parsed).is_err(), "expected {bad:?} to fail");
+        }
+        assert!(parse(&["--pid", "-1"]).is_err());
+        assert_eq!(parse_pid("2").unwrap(), 2);
+        assert_eq!(parse_pid("12345").unwrap(), 12345);
+        assert_eq!(parse_pid("2147483647").unwrap(), 2_147_483_647);
     }
 
     #[test]

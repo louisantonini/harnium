@@ -13,7 +13,11 @@ import subprocess
 import sys
 import tempfile
 import termios
+import threading
 import time
+
+from codex_fixture import CodexFixture, text_response
+from daemon_fixture import LocalDaemonWs
 
 binary = Path(sys.argv[1]).resolve(strict=True)
 trace_arg = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
@@ -30,7 +34,7 @@ def run_cli(args, *, env, cwd):
     )
 
 
-def write_codex_config(codex_home: Path, trusted_projects):
+def write_codex_config(codex_home: Path, trusted_projects, *, base_url="http://127.0.0.1:1/v1"):
     lines = [
         'model_provider = "local_mock"',
         'model = "default-local-model"',
@@ -44,7 +48,7 @@ def write_codex_config(codex_home: Path, trusted_projects):
         "",
         "[model_providers.local_mock]",
         'name = "Local Mock"',
-        'base_url = "http://127.0.0.1:1/v1"',
+        f'base_url = "{base_url}"',
         "requires_openai_auth = false",
         "",
     ]
@@ -110,6 +114,7 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
     assert "--project <DIR>" in help_res.stdout
     assert "--codex-home <DIR>" in help_res.stdout
     assert "--socket <PATH>" in help_res.stdout
+    assert "--pid <PID>" in help_res.stdout
     assert not help_res.stderr
 
     caps_res = run_cli(["codex", "bindings"], env=env_1, cwd=proj)
@@ -121,6 +126,10 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
     assert inst_cap["requires_instance"] is False, inst_cap
     assert inst_cap["command"] == "process instance list", inst_cap
     assert caps["commands"]["process instance list"] == "instance.process.list"
+    input_names = {entry["name"]: entry for entry in inst_cap["contract"]["inputs"]}
+    assert set(input_names) == {"project", "codex-home", "socket", "pid"}, input_names
+    assert input_names["pid"]["required"] is False, input_names["pid"]
+    assert input_names["pid"]["values"] == ["PID"], input_names["pid"]
 
     # 2. Empty discovery returns [] without auto-starting or creating control dirs.
     empty_proj = run_cli(
@@ -157,6 +166,14 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
     assert json.loads(empty_sock.stdout)["result"] == {"instances": []}
     assert not missing_sock.exists() and not missing_sock.is_symlink()
 
+    empty_pid = run_cli(
+        ["codex", f"--trace={trace_file}", "process", "instance", "list", "--pid", "2147483647"],
+        env=env_1,
+        cwd=proj,
+    )
+    assert empty_pid.returncode == 0, empty_pid.stderr
+    assert json.loads(empty_pid.stdout)["result"] == {"instances": []}
+
     # 3. Unrelated same-user processes in the same project must never be returned.
     unrelated_proc = subprocess.Popen(
         ["sleep", "30"],
@@ -174,6 +191,14 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
         )
         assert unrel_res.returncode == 0, unrel_res.stderr
         assert json.loads(unrel_res.stdout)["result"] == {"instances": []}
+
+        unrel_pid_res = run_cli(
+            ["codex", "process", "instance", "list", "--pid", str(unrelated_proc.pid)],
+            env=env_1,
+            cwd=proj,
+        )
+        assert unrel_pid_res.returncode == 0, unrel_pid_res.stderr
+        assert json.loads(unrel_pid_res.stdout)["result"] == {"instances": []}
 
         # 4. Launch real isolated Codex instances (no keystrokes sent):
         #    (a) Daemon with default control socket under codex_home_1 in proj (attachable=True)
@@ -392,6 +417,69 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
             )
             assert loaded_res.returncode == 0, loaded_res.stderr
             assert json.loads(loaded_res.stdout)["result"]["threads"] == []
+
+            # Query by --pid alone across all instance kinds.
+            for target_pid, expected_row in (
+                (daemon_1.pid, d1),
+                (stdio_proc.pid, st),
+                (ws_proc.pid, ws),
+                (tui_proc.pid, cli),
+            ):
+                pid_res = run_cli(
+                    ["codex", f"--trace={trace_file}", "process", "instance", "list", "--pid", str(target_pid)],
+                    env=env_1,
+                    cwd=other_proj,
+                )
+                assert pid_res.returncode == 0, pid_res.stderr
+                assert not pid_res.stderr
+                pid_rows = json.loads(pid_res.stdout)["result"]["instances"]
+                assert len(pid_rows) == 1, (target_pid, pid_rows)
+                row = pid_rows[0]
+                assert row["pid"] == expected_row["pid"], row
+                assert row["kind"] == expected_row["kind"], row
+                assert Path(row["project"]).resolve() == proj, row
+                assert row["terminal"] == expected_row["terminal"], row
+                assert row["attachable"] == expected_row["attachable"], row
+                assert row["attach_reason"] == expected_row["attach_reason"], row
+                if expected_row["attachable"]:
+                    assert Path(row["codex_home"]).resolve() == codex_home_1, row
+                    assert Path(row["socket"]).exists(), row
+                else:
+                    assert row["socket"] is None and row["codex_home"] is None, row
+
+            pid_other_res = run_cli(
+                ["codex", "process", "instance", "list", "--pid", str(daemon_other.pid)],
+                env=env_1,
+                cwd=proj,
+            )
+            assert pid_other_res.returncode == 0, pid_other_res.stderr
+            pid_other_rows = json.loads(pid_other_res.stdout)["result"]["instances"]
+            assert len(pid_other_rows) == 1 and pid_other_rows[0]["pid"] == daemon_other.pid, pid_other_rows
+            assert Path(pid_other_rows[0]["socket"]).resolve() == sock_3.resolve(), pid_other_rows
+            assert pid_other_rows[0]["attachable"] is True, pid_other_rows
+
+            # Selector combinations and mismatch semantics with --pid.
+            for match_args in (
+                ["--pid", str(daemon_1.pid), "--project", str(proj)],
+                ["--pid", str(daemon_1.pid), "--codex-home", str(codex_home_1)],
+                ["--pid", str(daemon_1.pid), "--socket", str(sock_1)],
+            ):
+                comb_res = run_cli(["codex", "process", "instance", "list", *match_args], env=env_1, cwd=proj)
+                assert comb_res.returncode == 0, (match_args, comb_res.stderr)
+                comb_rows = json.loads(comb_res.stdout)["result"]["instances"]
+                assert len(comb_rows) == 1 and comb_rows[0]["pid"] == daemon_1.pid, (match_args, comb_rows)
+
+            for mismatch_args in (
+                ["--pid", str(daemon_1.pid), "--project", str(other_proj)],
+                ["--pid", str(daemon_1.pid), "--codex-home", str(codex_home_3)],
+                ["--pid", str(daemon_1.pid), "--socket", str(sock_3)],
+                ["--pid", str(daemon_other.pid), "--socket", str(sock_1)],
+                ["--pid", str(stdio_proc.pid), "--socket", str(sock_1)],
+                ["--pid", str(daemon_1.pid), "--socket", str(missing_sock)],
+            ):
+                mis_res = run_cli(["codex", "process", "instance", "list", *mismatch_args], env=env_1, cwd=proj)
+                assert mis_res.returncode == 0, (mismatch_args, mis_res.stderr)
+                assert json.loads(mis_res.stdout)["result"] == {"instances": []}, (mismatch_args, mis_res.stdout)
         finally:
             if slave_fd >= 0:
                 os.close(slave_fd)
@@ -411,13 +499,299 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
     for bad in (
         ["process", "instance", "list"],
         ["process", "instance", "list", "--codex-home", str(codex_home_1), "--socket", str(sock_1)],
+        ["process", "instance", "list", "--pid", "1234", "--codex-home", str(codex_home_1), "--socket", str(sock_1)],
         ["process", "instance", "list", "--project", str(regular_file)],
         ["process", "instance", "list", "--codex-home", str(regular_file)],
         ["process", "instance", "list", "--socket", str(regular_file)],
         ["process", "instance", "list", "--socket", f"unix://{sock_1}"],
+        ["process", "instance", "list", "--pid="],
+        ["process", "instance", "list", "--pid", "0"],
+        ["process", "instance", "list", "--pid", "1"],
+        ["process", "instance", "list", "--pid", "-1"],
+        ["process", "instance", "list", "--pid=-1"],
+        ["process", "instance", "list", "--pid", "+123"],
+        ["process", "instance", "list", "--pid", "0123"],
+        ["process", "instance", "list", "--pid", "abc"],
+        ["process", "instance", "list", "--pid", "2147483648"],
     ):
         bad_res = run_cli(["codex", *bad], env=env_1, cwd=proj)
         assert bad_res.returncode != 0 and not bad_res.stdout, (bad, bad_res.returncode, bad_res.stderr)
+
+    # 6. Integrated regressions: daemon vs thread cwd mismatch (custom & default socket),
+    #    non-attachable exec writer, and custom socket overwrite mismatch.
+    with CodexFixture() as fx:
+        dir_a = fx.root / "dir_a"
+        dir_b = fx.root / "dir_b"
+        dir_a.mkdir(mode=0o700)
+        dir_b.mkdir(mode=0o700)
+        with (fx.codex_home / "config.toml").open("a", encoding="utf-8") as cfg:
+            cfg.write(
+                f'\n[projects."{dir_a}"]\ntrust_level = "trusted"\n'
+                f'\n[projects."{dir_b}"]\ntrust_level = "trusted"\n'
+            )
+
+        # 6a. Custom --listen unix://<custom_sock> in dir_a with persisted thread cwd=dir_b.
+        custom_sock = root / "custom.sock"
+        custom_daemon = subprocess.Popen(
+            ["codex", "app-server", "--listen", f"unix://{custom_sock}"],
+            cwd=dir_a,
+            env=fx.env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
+        try:
+            wait_for_socket(custom_sock, custom_daemon)
+            ws = LocalDaemonWs(custom_sock)
+            try:
+                started = ws.call("thread/start", {"cwd": str(dir_b), "ephemeral": False})
+                tid_custom = started["thread"]["id"]
+                fx.server.queue_text("custom-cwd-mismatch-ok")
+                ws.call(
+                    "turn/start",
+                    {"threadId": tid_custom, "input": [{"type": "text", "text": "hello"}]},
+                )
+                deadline = time.monotonic() + 15.0
+                while time.monotonic() < deadline:
+                    state = ws.call("thread/read", {"threadId": tid_custom, "includeTurns": False})
+                    if state["thread"]["status"]["type"] == "idle" and fx.server.requests:
+                        break
+                    time.sleep(0.05)
+                else:
+                    raise AssertionError("custom daemon turn did not finish")
+            finally:
+                ws.close()
+
+            writer_res = fx.run_cmd(
+                [binary, "codex", "process", "thread", "writer", "--codex-home", str(fx.codex_home), "--thread", tid_custom]
+            )
+            assert writer_res.returncode == 0, writer_res.stderr
+            assert json.loads(writer_res.stdout)["result"]["holder_pids"] == [custom_daemon.pid]
+
+            miss_proj = fx.run_cmd(
+                [binary, "codex", "process", "instance", "list", "--project", str(dir_b)]
+            )
+            assert miss_proj.returncode == 0 and json.loads(miss_proj.stdout)["result"] == {"instances": []}
+
+            miss_home = fx.run_cmd(
+                [binary, "codex", "process", "instance", "list", "--codex-home", str(fx.codex_home)]
+            )
+            assert miss_home.returncode == 0 and json.loads(miss_home.stdout)["result"] == {"instances": []}
+
+            hit_pid = fx.run_cmd(
+                [binary, "codex", f"--trace={trace_file}", "process", "instance", "list", "--pid", str(custom_daemon.pid)]
+            )
+            assert hit_pid.returncode == 0, hit_pid.stderr
+            hit_rows = json.loads(hit_pid.stdout)["result"]["instances"]
+            assert len(hit_rows) == 1, hit_rows
+            hit = hit_rows[0]
+            assert hit["kind"] == "daemon" and hit["attachable"] is True, hit
+            assert hit["attach_reason"] == "control_socket_ready", hit
+            assert Path(hit["project"]).resolve() == dir_a, hit
+            assert Path(hit["codex_home"]).resolve() == fx.codex_home, hit
+            assert Path(hit["socket"]).resolve() == custom_sock.resolve(), hit
+
+            loaded = fx.run_cmd(
+                [binary, "codex", "app-server", "session", "loaded", "--socket", hit["socket"]]
+            )
+            assert loaded.returncode == 0, loaded.stderr
+            assert tid_custom in json.loads(loaded.stdout)["result"]["threads"]
+
+            turn_status = fx.run_cmd(
+                [binary, "codex", "app-server", "turn", "status", "--socket", hit["socket"], "--thread", tid_custom]
+            )
+            assert turn_status.returncode == 0, turn_status.stderr
+            status_result = json.loads(turn_status.stdout)["result"]
+            assert status_result["loaded"] is True and status_result["latest_turn"]["status"] == "completed", status_result
+        finally:
+            stop_proc(custom_daemon)
+
+        # 6b. Default --listen unix:// in dir_a with persisted thread cwd=dir_b.
+        default_home = root / "c_def"
+        default_home.mkdir(mode=0o700)
+        write_codex_config(default_home, (dir_a, dir_b), base_url=fx.server.base_url)
+        default_ctrl = default_home / "app-server-control"
+        default_ctrl.mkdir(mode=0o700)
+        default_sock = default_ctrl / "app-server-control.sock"
+        default_env = dict(fx.env, CODEX_HOME=str(default_home), CODEX_SQLITE_HOME=str(default_home))
+        default_daemon = subprocess.Popen(
+            ["codex", "app-server", "--listen", "unix://"],
+            cwd=dir_a,
+            env=default_env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
+        try:
+            wait_for_socket(default_sock, default_daemon)
+            fx.server.clear_requests()
+            ws = LocalDaemonWs(default_sock)
+            try:
+                started = ws.call("thread/start", {"cwd": str(dir_b), "ephemeral": False})
+                tid_default = started["thread"]["id"]
+                fx.server.queue_text("default-cwd-mismatch-ok")
+                ws.call(
+                    "turn/start",
+                    {"threadId": tid_default, "input": [{"type": "text", "text": "hello"}]},
+                )
+                deadline = time.monotonic() + 15.0
+                while time.monotonic() < deadline:
+                    state = ws.call("thread/read", {"threadId": tid_default, "includeTurns": False})
+                    if state["thread"]["status"]["type"] == "idle" and fx.server.requests:
+                        break
+                    time.sleep(0.05)
+                else:
+                    raise AssertionError("default daemon turn did not finish")
+            finally:
+                ws.close()
+
+            hit_default = run_cli(
+                ["codex", f"--trace={trace_file}", "process", "instance", "list", "--pid", str(default_daemon.pid)],
+                env=default_env,
+                cwd=dir_b,
+            )
+            assert hit_default.returncode == 0, hit_default.stderr
+            def_rows = json.loads(hit_default.stdout)["result"]["instances"]
+            assert len(def_rows) == 1, def_rows
+            def_row = def_rows[0]
+            assert def_row["kind"] == "daemon" and def_row["attachable"] is True, def_row
+            assert def_row["attach_reason"] == "control_socket_ready", def_row
+            assert Path(def_row["project"]).resolve() == dir_a, def_row
+            assert Path(def_row["codex_home"]).resolve() == default_home, def_row
+            assert Path(def_row["socket"]).exists(), def_row
+
+            turn_status = run_cli(
+                ["codex", "app-server", "turn", "status", "--socket", def_row["socket"], "--thread", tid_default],
+                env=default_env,
+                cwd=dir_b,
+            )
+            assert turn_status.returncode == 0, turn_status.stderr
+            status_result = json.loads(turn_status.stdout)["result"]
+            assert status_result["loaded"] is True and status_result["latest_turn"]["status"] == "completed", status_result
+        finally:
+            stop_proc(default_daemon)
+
+        # 6c. Custom socket symlink mismatch: never attribute daemon_b's socket to daemon_a.
+        shared_sock = root / "shared.sock"
+        sock_b = root / "sock_b.sock"
+        home_a = fx.root / "home_a"
+        home_b = fx.root / "home_b"
+        for ch in (home_a, home_b):
+            ch.mkdir(mode=0o700)
+            write_codex_config(ch, (dir_a,))
+        env_a = dict(fx.env, CODEX_HOME=str(home_a), CODEX_SQLITE_HOME=str(home_a))
+        env_b = dict(fx.env, CODEX_HOME=str(home_b), CODEX_SQLITE_HOME=str(home_b))
+        daemon_a = subprocess.Popen(
+            ["codex", "app-server", "--listen", f"unix://{shared_sock}"],
+            cwd=dir_a,
+            env=env_a,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
+        daemon_b = None
+        try:
+            wait_for_socket(shared_sock, daemon_a)
+            daemon_b = subprocess.Popen(
+                ["codex", "app-server", "--listen", f"unix://{sock_b}"],
+                cwd=dir_a,
+                env=env_b,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                start_new_session=True,
+            )
+            wait_for_socket(sock_b, daemon_b)
+            shared_sock.unlink()
+            shared_sock.symlink_to(sock_b.resolve())
+
+            probe_b = run_cli(
+                ["codex", "process", "instance", "list", "--pid", str(daemon_b.pid)],
+                env=env_b,
+                cwd=dir_a,
+            )
+            assert probe_b.returncode == 0, probe_b.stderr
+            b_rows = json.loads(probe_b.stdout)["result"]["instances"]
+            assert len(b_rows) == 1 and b_rows[0]["attachable"] is True, b_rows
+            assert Path(b_rows[0]["codex_home"]).resolve() == home_b, b_rows
+            assert Path(b_rows[0]["socket"]).resolve() == sock_b.resolve(), b_rows
+
+            probe_a = run_cli(
+                ["codex", "process", "instance", "list", "--pid", str(daemon_a.pid)],
+                env=env_a,
+                cwd=dir_a,
+            )
+            assert probe_a.returncode == 0, probe_a.stderr
+            a_rows = json.loads(probe_a.stdout)["result"]["instances"]
+            assert len(a_rows) == 1, a_rows
+            assert a_rows[0]["attachable"] is False, a_rows
+            assert a_rows[0]["attach_reason"] == "control_socket_unavailable", a_rows
+            assert a_rows[0]["socket"] is None and a_rows[0]["codex_home"] is None, a_rows
+
+            mismatch_ab = run_cli(
+                ["codex", "process", "instance", "list", "--pid", str(daemon_a.pid), "--socket", str(shared_sock)],
+                env=env_a,
+                cwd=dir_a,
+            )
+            assert mismatch_ab.returncode == 0, mismatch_ab.stderr
+            assert json.loads(mismatch_ab.stdout)["result"] == {"instances": []}, mismatch_ab.stdout
+        finally:
+            if daemon_b is not None:
+                stop_proc(daemon_b)
+            stop_proc(daemon_a)
+
+    # 6d. Non-attachable codex exec writer identified by holder_pids -> --pid reports kind="exec", attachable=False.
+    exec_started = threading.Event()
+    exec_release = threading.Event()
+
+    def exec_respond(_):
+        exec_started.set()
+        assert exec_release.wait(25)
+        return text_response("exec-writer-ok")
+
+    with CodexFixture(responder=exec_respond) as fx_exec:
+        exec_proc = subprocess.Popen(
+            ["codex", "exec", "--strict-config", "--skip-git-repo-check", "--json", "exec-writer-probe"],
+            cwd=fx_exec.project,
+            env=fx_exec.env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        try:
+            assert exec_started.wait(15), "exec writer did not reach loopback endpoint"
+            lock_path, = (fx_exec.codex_home / "thread-writer-locks").glob(
+                "????????-????-????-????-????????????.lock"
+            )
+            writer_res = fx_exec.run_cmd(
+                [binary, "codex", "process", "thread", "writer", "--codex-home", str(fx_exec.codex_home), "--thread", lock_path.stem]
+            )
+            assert writer_res.returncode == 0, writer_res.stderr
+            assert json.loads(writer_res.stdout)["result"]["holder_pids"] == [exec_proc.pid]
+
+            exec_inst = fx_exec.run_cmd(
+                [binary, "codex", f"--trace={trace_file}", "process", "instance", "list", "--pid", str(exec_proc.pid)]
+            )
+            assert exec_inst.returncode == 0, exec_inst.stderr
+            exec_rows = json.loads(exec_inst.stdout)["result"]["instances"]
+            assert len(exec_rows) == 1, exec_rows
+            erow = exec_rows[0]
+            assert erow["pid"] == exec_proc.pid, erow
+            assert erow["kind"] == "exec", erow
+            assert erow["attachable"] is False, erow
+            assert erow["attach_reason"] == "no_control_socket", erow
+            assert erow["socket"] is None and erow["codex_home"] is None, erow
+        finally:
+            exec_release.set()
+            _out, err = exec_proc.communicate(timeout=20)
+        assert exec_proc.returncode == 0, err
+        gone_res = fx_exec.run_cmd(
+            [binary, "codex", "process", "instance", "list", "--pid", str(exec_proc.pid)]
+        )
+        assert gone_res.returncode == 0 and json.loads(gone_res.stdout)["result"] == {"instances": []}
 
     trace_lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
     assert (

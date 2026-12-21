@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory() as work:
         with (fx.codex_home / "config.toml").open("a", encoding="utf-8") as cfg:
             cfg.write(f'\n[projects."{fx.project}"]\ntrust_level = "trusted"\n')
         with running_daemon(fx) as daemon:
+            daemon_pid = None
             for layout in LAYOUTS:
                 base, codex_home, _tmpdir, _proj, env = setup_layout(root, layout)
                 before = snapshot(base)
@@ -35,4 +36,32 @@ with tempfile.TemporaryDirectory() as work:
                     assert row["attachable"] is True, row
                     assert Path(row["project"]).resolve() == fx.project.resolve(), row
                     assert Path(row["socket"]).resolve() == daemon.socket.resolve(), row
+                    daemon_pid = row["pid"]
+
+                pid_payload = invoke_checked(
+                    binary,
+                    trace,
+                    ["process", "instance", "list", "--pid", str(daemon_pid)],
+                    env=env,
+                    cwd=fx.project,
+                    watch_root=base,
+                    before=before,
+                    layout=layout,
+                )
+                pid_rows = pid_payload["result"]["instances"]
+                assert len(pid_rows) == 1 and pid_rows[0]["pid"] == daemon_pid, pid_rows
+                assert pid_rows[0]["attachable"] is True, pid_rows
+                assert Path(pid_rows[0]["socket"]).resolve() == daemon.socket.resolve(), pid_rows
+
+                invoke_checked(
+                    binary,
+                    trace,
+                    ["process", "instance", "list", "--pid", "0"],
+                    env=env,
+                    cwd=fx.project,
+                    watch_root=base,
+                    before=before,
+                    layout=layout,
+                    fail=True,
+                )
                 assert not (codex_home / "tmp").exists()
