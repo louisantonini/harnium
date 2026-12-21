@@ -1,6 +1,17 @@
 """Scoped Claude noninteractive cli.print and cli.print.stream verification."""
 
-MEMBERS = ['cli.print', 'cli.print.stream']
+MEMBERS = [
+    "cli.print",
+    "cli.print.output-format",
+    "cli.print.json-schema",
+    "cli.print.max-budget-usd",
+    "cli.print.no-session-persistence",
+    "cli.permission-prompts",
+    "cli.print.stream",
+    "cli.print.include-partial-messages",
+    "cli.print.include-hook-events",
+    "cli.print.forward-subagent-text",
+]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -36,7 +47,16 @@ class FakeMessagesServer:
             def do_POST(self):
                 length = int(self.headers.get("Content-Length", "0"))
                 raw = self.rfile.read(length)
-                if not self.path.startswith("/v1/messages"):
+                path = self.path.split("?")[0]
+                if path == "/v1/messages/count_tokens":
+                    resp = json.dumps({"input_tokens": 10}).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(resp)))
+                    self.end_headers()
+                    self.wfile.write(resp)
+                    return
+                if not path.startswith("/v1/messages"):
                     outer.unexpected.append((self.path, raw.decode("utf-8", "replace")))
                     self.send_response(404)
                     self.end_headers()
@@ -72,7 +92,19 @@ class FakeMessagesServer:
                         usage=dict(input_tokens=11, output_tokens=0),
                     ),
                 )
+                messages = body.get("messages", [])
+                msg_blob = json.dumps(messages)
+                has_tool_result = "tool_result" in msg_blob
                 tool_names = [t.get("name") for t in body.get("tools", []) if isinstance(t, dict)]
+                write_target = None
+                if not has_tool_result and "HARNCTL_WRITE_PROMPT:" in msg_blob:
+                    for msg in messages:
+                        content = msg.get("content")
+                        text = content if isinstance(content, str) else json.dumps(content)
+                        if "HARNCTL_WRITE_PROMPT:" in text:
+                            write_target = text.split("HARNCTL_WRITE_PROMPT:", 1)[1].strip().split()[0].strip('"')
+                            break
+
                 if outer.structured_payload is not None and "StructuredOutput" in tool_names:
                     emit(
                         "content_block_start",
@@ -97,6 +129,63 @@ class FakeMessagesServer:
                         "message_delta",
                         delta=dict(stop_reason="tool_use", stop_sequence=None),
                         usage=dict(output_tokens=4),
+                    )
+                elif write_target is not None:
+                    emit(
+                        "content_block_start",
+                        index=0,
+                        content_block=dict(type="tool_use", id="toolu_write_1", name="Write", input={}),
+                    )
+                    emit(
+                        "content_block_delta",
+                        index=0,
+                        delta=dict(
+                            type="input_json_delta",
+                            partial_json=json.dumps({"file_path": write_target, "content": "should-not-write\n"}),
+                        ),
+                    )
+                    emit("content_block_stop", index=0)
+                    emit(
+                        "message_delta",
+                        delta=dict(stop_reason="tool_use", stop_sequence=None),
+                        usage=dict(output_tokens=4),
+                    )
+                elif not has_tool_result and "HARNCTL_SUBAGENT_PROBE" in msg_blob:
+                    emit(
+                        "content_block_start",
+                        index=0,
+                        content_block=dict(type="tool_use", id="toolu_agent_1", name="Agent", input={}),
+                    )
+                    emit(
+                        "content_block_delta",
+                        index=0,
+                        delta=dict(
+                            type="input_json_delta",
+                            partial_json=json.dumps({
+                                "description": "subagent probe",
+                                "prompt": "HARNCTL_SUBAGENT_CHILD",
+                                "subagent_type": "general-purpose",
+                            }),
+                        ),
+                    )
+                    emit("content_block_stop", index=0)
+                    emit(
+                        "message_delta",
+                        delta=dict(stop_reason="tool_use", stop_sequence=None),
+                        usage=dict(output_tokens=4),
+                    )
+                elif not has_tool_result and "HARNCTL_SUBAGENT_CHILD" in msg_blob:
+                    emit("content_block_start", index=0, content_block=dict(type="text", text=""))
+                    emit(
+                        "content_block_delta",
+                        index=0,
+                        delta=dict(type="text_delta", text="subagent-forwarded-ok"),
+                    )
+                    emit("content_block_stop", index=0)
+                    emit(
+                        "message_delta",
+                        delta=dict(stop_reason="end_turn", stop_sequence=None),
+                        usage=dict(output_tokens=3),
                     )
                 else:
                     emit("content_block_start", index=0, content_block=dict(type="text", text=""))
@@ -265,6 +354,7 @@ def verify_real_claude():
         res_text = run_cli(
             [
                 "claude",
+                f"--trace={trace_file}",
                 "cli",
                 "print",
                 "--output-format",
@@ -302,6 +392,7 @@ def verify_real_claude():
             res_schema = run_cli(
                 [
                     "claude",
+                    f"--trace={trace_file}",
                     "cli",
                     "print",
                     "--json-schema",
@@ -323,8 +414,46 @@ def verify_real_claude():
             "expected explicit --session-id print turn to persist transcript"
         )
 
-        # 5. cli.print.stream with partial messages, hook events flag, and NDJSON streaming.
+        # 4b. cli.permission-prompts=none denies prompting tool writes cleanly under default permission-mode.
+        denied_target = home / "denied_prompt_write.txt"
+        res_pp = run_cli(
+            [
+                "claude",
+                "cli",
+                "print",
+                "--permission-mode",
+                "default",
+                "--permission-prompts",
+                "none",
+                "--no-session-persistence",
+                f"HARNCTL_WRITE_PROMPT:{denied_target}",
+            ],
+            env=env,
+            cwd=home,
+        )
+        assert res_pp.returncode == 0, (res_pp.returncode, res_pp.stderr, res_pp.stdout)
+        pp_body = json.loads(res_pp.stdout)["result"]
+        assert pp_body["is_error"] is False and not denied_target.exists(), pp_body
+        assert any(d.get("tool_name") == "Write" for d in pp_body["payload"].get("permission_denials", [])), pp_body
+
+        # 5. cli.print.stream baseline vs partial messages, hook events flag, subagent text, and NDJSON streaming.
         srv.reply_chunks = ["delta-one-", "delta-two"]
+        base_stream = run_cli(
+            [
+                "claude",
+                "cli",
+                "print",
+                "stream",
+                "--no-session-persistence",
+                "stream-baseline",
+            ],
+            env=env,
+            cwd=home,
+        )
+        assert base_stream.returncode == 0, (base_stream.returncode, base_stream.stderr)
+        base_types = [json.loads(line)["result"]["type"] for line in base_stream.stdout.splitlines() if line.strip()]
+        assert "stream_event" not in base_types, base_types
+
         probe_stream = "harnctl-claude-print-stream-probe"
         res_stream = run_cli(
             [
@@ -374,6 +503,81 @@ def verify_real_claude():
 
         req_stream = srv.requests[-1]["body"]
         assert probe_stream in json.dumps(req_stream.get("messages", [])), req_stream.get("messages")
+
+        # 5b. cli.print.include-hook-events emits non-SessionStart hook_started/hook_response only when requested.
+        hook_proj = home / "hook_proj"
+        (hook_proj / ".claude").mkdir(parents=True)
+        hook_script = hook_proj / "emit_hook.py"
+        hook_script.write_text(
+            "import json, sys\nevent = json.load(sys.stdin)\n"
+            "print(json.dumps({'hookSpecificOutput': {'hookEventName': event['hook_event_name'], 'additionalContext': 'hook-ok'}}))\n",
+            encoding="utf-8",
+        )
+        (hook_proj / ".claude" / "settings.json").write_text(
+            json.dumps({"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": f"python3 {hook_script}"}]}]}}),
+            encoding="utf-8",
+        )
+        hook_off = run_cli(
+            ["claude", "cli", "print", "stream", "--no-session-persistence", "hook-off"],
+            env=env,
+            cwd=hook_proj,
+        )
+        assert hook_off.returncode == 0, hook_off.stderr
+        hook_off_events = [
+            json.loads(l)["result"]["event"]
+            for l in hook_off.stdout.splitlines()
+            if l.strip() and json.loads(l)["result"].get("subtype") in ("hook_started", "hook_response")
+        ]
+        assert not any(ev.get("hook_event") == "UserPromptSubmit" for ev in hook_off_events), hook_off_events
+
+        hook_on = run_cli(
+            [
+                "claude",
+                f"--trace={trace_file}",
+                "cli",
+                "print",
+                "stream",
+                "--include-hook-events",
+                "--no-session-persistence",
+                "hook-on",
+            ],
+            env=env,
+            cwd=hook_proj,
+        )
+        assert hook_on.returncode == 0, hook_on.stderr
+        hook_on_pairs = {
+            (ev.get("subtype"), ev.get("hook_event"))
+            for ev in (json.loads(l)["result"]["event"] for l in hook_on.stdout.splitlines() if l.strip())
+            if ev.get("type") == "system"
+        }
+        assert ("hook_started", "UserPromptSubmit") in hook_on_pairs and (
+            "hook_response",
+            "UserPromptSubmit",
+        ) in hook_on_pairs, hook_on_pairs
+
+        # 5c. cli.print.forward-subagent-text forwards subagent assistant text with parent_tool_use_id.
+        sub_stream = run_cli(
+            [
+                "claude",
+                f"--trace={trace_file}",
+                "cli",
+                "print",
+                "stream",
+                "--forward-subagent-text",
+                "--no-session-persistence",
+                "HARNCTL_SUBAGENT_PROBE",
+            ],
+            env=env,
+            cwd=home,
+        )
+        assert sub_stream.returncode == 0, (sub_stream.returncode, sub_stream.stderr, sub_stream.stdout)
+        sub_events = [json.loads(l)["result"]["event"] for l in sub_stream.stdout.splitlines() if l.strip()]
+        assert any(
+            ev.get("type") == "assistant"
+            and ev.get("parent_tool_use_id") == "toolu_agent_1"
+            and "subagent-forwarded-ok" in json.dumps(ev.get("message", {}))
+            for ev in sub_events
+        ), sub_events
 
         # 6. Native error-result parity: budget exhaustion & structured-output retry exhaustion & API 400.
         # 6a. Budget exhaustion (is_error=true, exit_code=1, errors[] without result string).
@@ -481,25 +685,48 @@ def verify_real_claude():
 
         # 6d. Negative invalid input fails closed without hitting server.
         req_count_before = len(srv.requests)
-        bad_schema = run_cli(["claude", "cli", "print", "--json-schema", "[]", "bad"], env=env, cwd=home)
-        assert bad_schema.returncode != 0 and not bad_schema.stdout, bad_schema
+        for bad_args in (
+            ["claude", "cli", "print", "--json-schema", "[]", "bad"],
+            ["claude", "cli", "print", "--permission-prompts", "auto", "bad"],
+        ):
+            bad_res = run_cli(bad_args, env=env, cwd=home)
+            assert bad_res.returncode != 0 and not bad_res.stdout, (bad_args, bad_res)
         assert len(srv.requests) == req_count_before
 
         assert not srv.unexpected, srv.unexpected
 
-        # Verify trace receipts recorded both cli.print and cli.print.stream.
+        # Verify trace receipts recorded cli.print, cli.print.stream, and all 8 parameter bindings.
         trace_entries = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
         assert dict(
             harness="claude",
             namespace="cli", binding="cli.print",
-            controls=["cli.print.model", "cli.print.effort"],
+            controls=[
+                "cli.print.model",
+                "cli.print.effort",
+                "cli.print.output-format",
+                "cli.print.max-budget-usd",
+                "cli.print.no-session-persistence",
+                "cli.permission-prompts",
+            ],
+            implementation="cli",
+            outcome="dispatched",
+        ) in trace_entries, trace_entries
+        assert dict(
+            harness="claude",
+            namespace="cli", binding="cli.print",
+            controls=["cli.print.json-schema"],
             implementation="cli",
             outcome="dispatched",
         ) in trace_entries, trace_entries
         assert dict(
             harness="claude",
             namespace="cli", binding="cli.print.stream",
-            controls=["cli.print.stream.effort"],
+            controls=[
+                "cli.print.stream.effort",
+                "cli.print.include-partial-messages",
+                "cli.print.include-hook-events",
+                "cli.print.forward-subagent-text",
+            ],
             implementation="cli",
             outcome="streamed",
         ) in trace_entries, trace_entries

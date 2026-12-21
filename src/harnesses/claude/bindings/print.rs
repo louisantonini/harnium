@@ -153,6 +153,36 @@ pub const CONTROLS: &[Binding] = &[
         "Resume under a new session identity",
         "claude --help · --fork-session",
     ),
+    PRINT.input(
+        "cli.print.output-format",
+        "output-format",
+        "Output format: json (default) or text",
+        "claude --help · --output-format",
+    ),
+    PRINT.input(
+        "cli.print.json-schema",
+        "json-schema",
+        "JSON Schema object string for structured output validation",
+        "claude --help · --json-schema",
+    ),
+    PRINT.input(
+        "cli.print.max-budget-usd",
+        "max-budget-usd",
+        "Maximum dollar budget for API calls",
+        "claude --help · --max-budget-usd",
+    ),
+    PRINT.input(
+        "cli.print.no-session-persistence",
+        "no-session-persistence",
+        "Do not persist the session transcript to disk",
+        "claude --help · --no-session-persistence",
+    ),
+    PRINT.input(
+        "cli.permission-prompts",
+        "permission-prompts",
+        "Who answers permission prompts in print mode",
+        "claude --help · --permission-prompts",
+    ),
     PRINT_STREAM.input(
         "cli.print.stream.resume",
         "resume",
@@ -182,6 +212,24 @@ pub const CONTROLS: &[Binding] = &[
         "fork-session",
         "Resume under a new session identity",
         "claude --help · --fork-session",
+    ),
+    PRINT_STREAM.input(
+        "cli.print.include-partial-messages",
+        "include-partial-messages",
+        "Emit partial stream_event deltas as they arrive",
+        "claude --help · --include-partial-messages",
+    ),
+    PRINT_STREAM.input(
+        "cli.print.include-hook-events",
+        "include-hook-events",
+        "Emit hook lifecycle events in the stream",
+        "claude --help · --include-hook-events",
+    ),
+    PRINT_STREAM.input(
+        "cli.print.forward-subagent-text",
+        "forward-subagent-text",
+        "Forward subagent text and thinking blocks",
+        "claude --help · --forward-subagent-text",
     ),
 ];
 
@@ -1108,5 +1156,55 @@ mod tests {
 
         assert!(build_print_args(&args(&["--fork-session", "hello"])).is_err());
         assert!(build_stream_args(&args(&["--fork-session", "hello"])).is_err());
+    }
+
+    #[test]
+    fn registered_print_and_stream_controls_match_invocation_scope_and_receipts() {
+        let schema = r#"{"type":"object","properties":{"ok":{"type":"boolean"}}}"#;
+        let print_matches = parse_for(
+            &PRINT,
+            &args(&[
+                "--output-format",
+                "text",
+                "--json-schema",
+                schema,
+                "--max-budget-usd",
+                "0.50",
+                "--no-session-persistence",
+                "--permission-prompts",
+                "none",
+                "hello",
+            ]),
+        )
+        .unwrap();
+        assert_eq!(
+            PRINT.controls(CONTROLS.iter(), &print_matches),
+            [
+                "cli.print.output-format",
+                "cli.print.json-schema",
+                "cli.print.max-budget-usd",
+                "cli.print.no-session-persistence",
+                "cli.permission-prompts",
+            ]
+        );
+
+        let stream_matches = parse_for(
+            &PRINT_STREAM,
+            &args(&[
+                "--include-partial-messages",
+                "--include-hook-events",
+                "--forward-subagent-text",
+                "hello",
+            ]),
+        )
+        .unwrap();
+        assert_eq!(
+            PRINT_STREAM.controls(CONTROLS.iter(), &stream_matches),
+            [
+                "cli.print.include-partial-messages",
+                "cli.print.include-hook-events",
+                "cli.print.forward-subagent-text",
+            ]
+        );
     }
 }

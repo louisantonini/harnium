@@ -4,9 +4,16 @@ MEMBERS = [
     "cli.print.model",
     "cli.print.effort",
     "cli.print.permission-mode",
+    "cli.print.output-format",
+    "cli.print.json-schema",
+    "cli.print.max-budget-usd",
+    "cli.print.no-session-persistence",
+    "cli.permission-prompts",
     "cli.print.stream.model",
     "cli.print.stream.effort",
     "cli.print.stream.permission-mode",
+    "cli.print.include-partial-messages",
+    "cli.print.forward-subagent-text",
 ]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -283,6 +290,12 @@ class GatedControlsServer:
                 has_tool_result = "tool_result" in msg_blob
                 write_target = None if has_tool_result else _extract_write_target(messages)
                 want_bash = (not has_tool_result) and (BASH_TAG in msg_blob)
+                tool_names = [t.get("name") for t in body.get("tools", []) if isinstance(t, dict)]
+                want_structured = (
+                    (not has_tool_result)
+                    and ("STRUCTURED_PROBE" in msg_blob)
+                    and ("StructuredOutput" in tool_names)
+                )
 
                 try:
                     self.send_response(200)
@@ -307,7 +320,32 @@ class GatedControlsServer:
                             "usage": {"input_tokens": 10, "output_tokens": 0},
                         },
                     )
-                    if write_target is not None:
+                    if want_structured:
+                        emit(
+                            "content_block_start",
+                            index=0,
+                            content_block={
+                                "type": "tool_use",
+                                "id": "toolu_structured_1",
+                                "name": "StructuredOutput",
+                                "input": {},
+                            },
+                        )
+                        emit(
+                            "content_block_delta",
+                            index=0,
+                            delta={
+                                "type": "input_json_delta",
+                                "partial_json": json.dumps({"ok": True}),
+                            },
+                        )
+                        emit("content_block_stop", index=0)
+                        emit(
+                            "message_delta",
+                            delta={"stop_reason": "tool_use", "stop_sequence": None},
+                            usage={"output_tokens": 5},
+                        )
+                    elif write_target is not None:
                         emit(
                             "content_block_start",
                             index=0,
@@ -1094,6 +1132,94 @@ def check_lifetime_and_isolation(trace_file: Path) -> None:
                 assert_clean_residue(config, project, home, tmpdir)
 
 
+def check_additional_print_controls(trace_file: Path, srv: GatedControlsServer) -> None:
+    """Exercise remaining print/stream parameter bindings with scoped-write and no-residue checks."""
+    schema = json.dumps({"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]})
+    with tempfile.TemporaryDirectory(prefix="harnctl-cu-extra-") as tmp:
+        root = Path(tmp).resolve()
+        home, config, project, tmpdir = make_layout(root)
+        env = build_env(home, config, tmpdir, srv.port)
+
+        # 1. output-format text + max-budget-usd + no-session-persistence + permission-prompts none.
+        before = snapshot(root)
+        res_text = run_bounded(
+            harnctl_cmd(
+                "print",
+                trace_file,
+                "--output-format",
+                "text",
+                "--max-budget-usd",
+                "0.50",
+                "--no-session-persistence",
+                "--permission-prompts",
+                "none",
+                "extra-text-probe",
+            ),
+            cwd=project,
+            env=env,
+        )
+        assert res_text.returncode == 0, (res_text.returncode, res_text.stderr, res_text.stdout)
+        text_doc = json.loads(res_text.stdout)
+        assert text_doc["result"]["format"] == "text" and text_doc["result"]["text"] == "print-controls-ok", text_doc
+        normalize_delta(before, snapshot(root))
+        assert_clean_residue(config, project, home, tmpdir)
+
+        # 2. json-schema + no-session-persistence keeps transcript persistence disabled.
+        res_schema = run_bounded(
+            harnctl_cmd(
+                "print",
+                trace_file,
+                "--json-schema",
+                schema,
+                "--no-session-persistence",
+                "STRUCTURED_PROBE",
+            ),
+            cwd=project,
+            env=env,
+        )
+        schema_res = parse_print_json(res_schema, expected_text='{"ok":true}')
+        assert schema_res["structured_output"] == {"ok": True}, schema_res
+        assert_clean_residue(config, project, home, tmpdir)
+
+        # 3. permission-prompts=none denies prompting Write under default permission-mode without project residue.
+        denied_file = project / "denied_by_prompts.txt"
+        res_pp = run_bounded(
+            harnctl_cmd(
+                "print",
+                trace_file,
+                "--permission-mode",
+                "default",
+                "--permission-prompts",
+                "none",
+                "--no-session-persistence",
+                f"{WRITE_TAG}{denied_file}",
+            ),
+            cwd=project,
+            env=env,
+        )
+        pp_res = parse_print_json(res_pp)
+        assert not denied_file.exists(), "permission-prompts=none unexpectedly allowed Write"
+        assert any(d.get("tool_name") == "Write" for d in pp_res["payload"].get("permission_denials", [])), pp_res
+        assert_clean_residue(config, project, home, tmpdir)
+
+        # 4. stream include-partial-messages + forward-subagent-text leave clean residue.
+        res_stream = run_bounded(
+            harnctl_cmd(
+                "stream",
+                trace_file,
+                "--include-partial-messages",
+                "--forward-subagent-text",
+                "--no-session-persistence",
+                "extra-stream-probe",
+            ),
+            cwd=project,
+            env=env,
+        )
+        events, _, _ = parse_stream_ndjson(res_stream)
+        assert any(e.get("type") == "stream_event" for e in events), events
+        assert_clean_residue(config, project, home, tmpdir)
+
+
 def check_negative_validation(srv: GatedControlsServer) -> None:
     with tempfile.TemporaryDirectory(prefix="harnctl-cu-neg-") as tmp:
         root = Path(tmp).resolve()
@@ -1113,6 +1239,9 @@ def check_negative_validation(srv: GatedControlsServer) -> None:
             ("--model", "-bad", "probe"),
             ("--model", "has space", "probe"),
             ("--model", "sonnet", "--model", "haiku", "probe"),
+            ("--json-schema", "[]", "probe"),
+            ("--max-budget-usd", "0", "probe"),
+            ("--permission-prompts", "auto", "probe"),
         )
         for mode in ("print", "stream"):
             for bad in bad_cases:
@@ -1125,10 +1254,26 @@ def check_negative_validation(srv: GatedControlsServer) -> None:
 
 def verify_trace_receipts(trace_file: Path) -> None:
     entries = [json.loads(line) for line in trace_file.read_text(encoding="utf-8").splitlines() if line.strip()]
-    for binding, outcome, prefix in (
-        ("cli.print", "dispatched", "cli.print."),
-        ("cli.print.stream", "streamed", "cli.print.stream."),
-    ):
+    expected_by_binding = {
+        ("cli.print", "dispatched"): {
+            "cli.print.model",
+            "cli.print.effort",
+            "cli.print.permission-mode",
+            "cli.print.output-format",
+            "cli.print.json-schema",
+            "cli.print.max-budget-usd",
+            "cli.print.no-session-persistence",
+            "cli.permission-prompts",
+        },
+        ("cli.print.stream", "streamed"): {
+            "cli.print.stream.model",
+            "cli.print.stream.effort",
+            "cli.print.stream.permission-mode",
+            "cli.print.include-partial-messages",
+            "cli.print.forward-subagent-text",
+        },
+    }
+    for (binding, outcome), expected in expected_by_binding.items():
         matching = [
             e
             for e in entries
@@ -1140,7 +1285,6 @@ def verify_trace_receipts(trace_file: Path) -> None:
         ]
         assert matching, f"missing receipt for {binding} in {entries}"
         seen = {c for e in matching for c in e.get("controls", [])}
-        expected = {f"{prefix}model", f"{prefix}effort", f"{prefix}permission-mode"}
         assert expected.issubset(seen), (binding, expected - seen, seen)
 
 
@@ -1155,6 +1299,7 @@ def main() -> None:
             with GatedControlsServer(gate_req1=False) as srv:
                 check_model_and_effort_independently(trace_file, srv)
                 check_permission_modes(trace_file, srv)
+                check_additional_print_controls(trace_file, srv)
                 check_negative_validation(srv)
                 assert not srv.blocked_reqs, f"blocked external/unexpected requests: {srv.blocked_reqs}"
 

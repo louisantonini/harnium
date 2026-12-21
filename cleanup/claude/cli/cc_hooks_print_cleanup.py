@@ -1,6 +1,6 @@
 """Cleanup verification for cli.print and cli.print.stream with hooks (--include-hook-events, --setting-sources)."""
 
-MEMBERS = ["cli.print", "cli.print.stream"]
+MEMBERS = ["cli.print", "cli.print.stream", "cli.print.include-hook-events"]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -621,7 +621,7 @@ if name in ("SessionStart", "UserPromptSubmit", "PostToolUse"):
             assert proj_settings.read_bytes() == proj_settings_bytes
             assert not list((config / "projects").rglob("*.jsonl")) if (config / "projects").exists() else True
 
-            # 6. Verify trace receipts for cli.print and cli.print.stream.
+            # 6. Verify trace receipts for cli.print, cli.print.stream, and cli.print.include-hook-events.
             entries = read_jsonl(trace_file)
             for binding, outcome in (("cli.print", "dispatched"), ("cli.print.stream", "streamed")):
                 assert any(
@@ -630,6 +630,7 @@ if name in ("SessionStart", "UserPromptSubmit", "PostToolUse"):
                     and e.get("binding") == binding
                     and e.get("implementation") == "cli"
                     and e.get("outcome") == outcome
+                    and (binding != "cli.print.stream" or "cli.print.include-hook-events" in e.get("controls", []))
                     for e in entries
                 ), (binding, entries)
     finally:
