@@ -4,7 +4,7 @@ use std::process::Command;
 
 const OUTPUT_FORMATS: [&str; 3] = ["text", "json", "stream-json"];
 
-pub const BINDINGS: &[Binding] = &[Binding::new(
+const PRINT: Binding = Binding::new(
     "launch.print",
     "Run a single prompt non-interactively and print the response",
     "agy --help · --print, --output-format, --print-timeout",
@@ -15,7 +15,23 @@ pub const BINDINGS: &[Binding] = &[Binding::new(
     args: arguments,
     effect: Effect::Launch,
     response: Response::Native("text, json, or stream-json"),
-})];
+});
+
+pub const BINDINGS: &[Binding] = &[
+    PRINT,
+    PRINT.input(
+        "launch.print.output-format",
+        "output-format",
+        "Select the output format for print mode (text, json, or stream-json)",
+        "agy --help · --output-format",
+    ),
+    PRINT.input(
+        "launch.print.timeout",
+        "timeout",
+        "Set a time limit for print mode",
+        "agy --help · --print-timeout",
+    ),
+];
 
 fn arguments() -> Vec<Arg> {
     vec![
@@ -233,5 +249,48 @@ mod tests {
         let names: Vec<_> = inputs.iter().map(|i| i["name"].as_str().unwrap()).collect();
         assert_eq!(names, vec!["text", "output-format", "timeout"]);
         assert!(inputs.iter().all(|i| i["after_separator"] == false));
+    }
+
+    #[test]
+    fn parameter_bindings_map_output_format_and_timeout() {
+        let params: Vec<_> = BINDINGS
+            .iter()
+            .skip(1)
+            .map(|b| (b.name, b.parameter, b.parent, b.native_member))
+            .collect();
+        assert_eq!(
+            params,
+            vec![
+                (
+                    "launch.print.output-format",
+                    Some("output-format"),
+                    Some("cli print"),
+                    Some("launch.print.output-format"),
+                ),
+                (
+                    "launch.print.timeout",
+                    Some("timeout"),
+                    Some("cli print"),
+                    Some("launch.print.timeout"),
+                ),
+            ]
+        );
+
+        let none = parse(&["--text", "hi"]).expect("parse base");
+        assert!(PRINT.controls(BINDINGS.iter(), &none).is_empty());
+
+        let fmt_only =
+            parse(&["--text", "hi", "--output-format", "json"]).expect("parse output-format");
+        assert_eq!(
+            PRINT.controls(BINDINGS.iter(), &fmt_only),
+            vec!["launch.print.output-format"]
+        );
+
+        let both = parse(&["--text", "hi", "--output-format", "text", "--timeout", "10s"])
+            .expect("parse both");
+        assert_eq!(
+            PRINT.controls(BINDINGS.iter(), &both),
+            vec!["launch.print.output-format", "launch.print.timeout"]
+        );
     }
 }

@@ -147,21 +147,48 @@ fn print_handoff_forwards_typed_argv_and_records_trace() {
         ])
     );
 
+    let out = run_harnctl(
+        tmp.path(),
+        &trace,
+        &["cli", "print", "--text", "timeout only", "--timeout", "45s"],
+    );
+    assert!(out.status.success());
+    let body: Value = serde_json::from_slice(&out.stdout).expect("parse stdout");
+    assert_eq!(
+        body["argv"],
+        serde_json::json!(["--print=timeout only", "--print-timeout=45s"])
+    );
+
     let trace_lines: Vec<Value> = fs::read_to_string(&trace)
         .expect("read trace")
         .lines()
         .map(|l| serde_json::from_str(l).expect("parse trace json"))
         .collect();
-    assert_eq!(trace_lines.len(), 5);
+    assert_eq!(trace_lines.len(), 6);
     for rec in &trace_lines {
         assert_eq!(rec["harness"], "antigravity");
         assert_eq!(rec["binding"], "launch.print");
         assert_eq!(rec["implementation"], "cli");
         assert_eq!(rec["outcome"], "handoff_requested");
     }
+    assert_eq!(trace_lines[0]["controls"], serde_json::json!([]));
+    for rec in &trace_lines[1..=3] {
+        assert_eq!(
+            rec["controls"],
+            serde_json::json!(["launch.print.output-format"])
+        );
+    }
+    assert_eq!(
+        trace_lines[4]["controls"],
+        serde_json::json!(["launch.print.output-format", "launch.print.timeout"])
+    );
+    assert_eq!(
+        trace_lines[5]["controls"],
+        serde_json::json!(["launch.print.timeout"])
+    );
 
     let logged = fs::read_to_string(&log).expect("read invocation log");
-    assert_eq!(logged.lines().count(), 5);
+    assert_eq!(logged.lines().count(), 6);
 }
 
 #[test]
@@ -259,6 +286,27 @@ fn bindings_reports_print_contract() {
             .get("launch.print.slash-commands")
             .is_none()
     );
+
+    assert!(
+        result["interfaces"]["cli"]
+            .get("launch.print.prompt")
+            .is_none()
+    );
+
+    for (member, param) in [
+        ("launch.print.output-format", "output-format"),
+        ("launch.print.timeout", "timeout"),
+    ] {
+        let ctrl = &result["interfaces"]["cli"][member];
+        assert_eq!(ctrl["namespace"], "cli");
+        assert_eq!(ctrl["native_member"], member);
+        assert_eq!(ctrl["command"], "cli print");
+        assert_eq!(ctrl["parameter"], param);
+        assert_eq!(ctrl["implemented"], true);
+        assert_eq!(ctrl["available"], true);
+        assert_eq!(ctrl["implementation"]["id"], "cli");
+        assert!(ctrl["contract"].is_null());
+    }
 
     let entry = &result["interfaces"]["cli"]["launch.print"];
     assert_eq!(entry["namespace"], "cli");

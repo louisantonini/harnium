@@ -1,5 +1,5 @@
-"""Check CLI non-interactive print mode across normal formats, abrupt termination, sibling isolation, and native parity."""
-MEMBERS = ["launch.print"]
+"""Check CLI non-interactive print mode across normal formats, timeout expiry, abrupt termination, sibling isolation, and native parity."""
+MEMBERS = ["launch.print", "launch.print.output-format", "launch.print.timeout"]
 
 import json
 from pathlib import Path
@@ -92,6 +92,19 @@ def main() -> None:
         assert wrp_doc["num_turns"] == nat_doc["num_turns"] == 1
         assert any(wrp_token in json.dumps(body) for _, body in srv.requests), srv.requests
 
+        # Default options (no --output-format or --timeout).
+        default_proc = subprocess.run(
+            [*cli, "--text", "DEFAULT_FMT"],
+            cwd=project,
+            env=env_wrapped,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=25,
+            check=True,
+        )
+        assert default_proc.stdout.strip() == "PRINT_LOOPBACK_OK", default_proc.stdout
+
         # Text and stream-json formats.
         txt_proc = subprocess.run(
             [*cli, "--text", "TEXT_FMT", "--output-format", "text", "--timeout", "15s"],
@@ -117,6 +130,43 @@ def main() -> None:
         )
         stream_rows = [json.loads(line) for line in stream_proc.stdout.splitlines() if line.strip()]
         assert stream_rows and any("PRINT_LOOPBACK_OK" in json.dumps(r) for r in stream_rows), stream_rows
+
+        # Timeout expiration cleanup: native vs wrapped --timeout 1s on held server.
+        srv.hold = True
+        srv.hold_all = True
+        try:
+            srv.entered.clear()
+            srv.release.clear()
+            nat_to = subprocess.run(
+                ["agy", "--print=CLEANUP_TO_NAT", "--output-format=json", "--print-timeout=1s"],
+                cwd=project,
+                env=env_native,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            srv.release.set()
+
+            srv.entered.clear()
+            srv.release.clear()
+            wrp_to = subprocess.run(
+                [*cli, "--text", "CLEANUP_TO_WRP", "--output-format", "json", "--timeout", "1s"],
+                cwd=project,
+                env=env_wrapped,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            srv.release.set()
+        finally:
+            srv.release.set()
+            srv.hold = False
+            srv.hold_all = False
+        assert nat_to.returncode == wrp_to.returncode == 3, (nat_to.returncode, wrp_to.returncode, wrp_to.stderr)
+        assert json.loads(wrp_to.stdout)["finished_reason"] == "print_timeout"
+        assert not list(tmp.glob("harnctl-*"))
 
         # Gated loss cases: SIGTERM, SIGKILL, stdout disconnect.
         for loss in ("SIGTERM", "SIGKILL", "disconnect"):
