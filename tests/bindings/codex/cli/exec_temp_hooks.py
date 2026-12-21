@@ -162,7 +162,12 @@ with th_mod.TempHooksFixture(default_text="exec-temp-hooks-ok") as fx:
             binding="launch.exec",
             implementation="cli",
             outcome="dispatched",
-            controls=["launch.exec.on"],
+            controls=[
+                "launch.exec.ephemeral",
+                "launch.exec.skip_git_repo_check",
+                "launch.exec.strict_config",
+                "launch.exec.on",
+            ],
         ),
     )
     th_mod.assert_trace_has(
@@ -173,7 +178,13 @@ with th_mod.TempHooksFixture(default_text="exec-temp-hooks-ok") as fx:
             binding="launch.exec",
             implementation="cli",
             outcome="dispatched",
-            controls=["launch.exec.on", "launch.exec.trust_hooks"],
+            controls=[
+                "launch.exec.ephemeral",
+                "launch.exec.skip_git_repo_check",
+                "launch.exec.strict_config",
+                "launch.exec.on",
+                "launch.exec.trust_hooks",
+            ],
         ),
     )
 

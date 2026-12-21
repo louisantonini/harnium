@@ -128,6 +128,30 @@ pub const CONTROLS: &[Binding] = &[
         "utils/cli/src/legacy_fields.rs#model_instructions_file",
     ),
     EXEC.input(
+        "launch.exec.output_schema",
+        "output-schema",
+        "Constrain the final `codex exec` response to a JSON Schema file via `--output-schema` (unsupported with `review`)",
+        "exec/src/cli.rs#Cli::output_schema",
+    ),
+    EXEC.input(
+        "launch.exec.ephemeral",
+        "ephemeral",
+        "Run `codex exec` without persisting session files to disk via `--ephemeral`",
+        "exec/src/cli.rs#Cli::ephemeral",
+    ),
+    EXEC.input(
+        "launch.exec.skip_git_repo_check",
+        "skip-git-repo-check",
+        "Allow running `codex exec` outside a Git repository via `--skip-git-repo-check`",
+        "exec/src/cli.rs#Cli::skip_git_repo_check",
+    ),
+    EXEC.input(
+        "launch.exec.strict_config",
+        "strict-config",
+        "Reject unknown configuration fields via `codex exec --strict-config`",
+        "exec/src/cli.rs#Cli::strict_config",
+    ),
+    EXEC.input(
         "launch.exec.on",
         "on",
         "Attach a temporary SessionStart or UserPromptSubmit command hook for this invocation only via sessionFlags (repeatable)",
@@ -1250,5 +1274,48 @@ mod tests {
         ] {
             assert!(build_command(&bad).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn annotate_records_native_exec_parameters() {
+        let dir = std::env::temp_dir();
+        let schema = dir.join(format!(
+            "harnctl-exec-annotate-schema-{}.json",
+            std::process::id()
+        ));
+        std::fs::write(&schema, r#"{"type":"object"}"#).unwrap();
+
+        let mut single = json!({"binding": "launch.exec"});
+        annotate(
+            &mut single,
+            &s(&["--output-schema", schema.to_str().unwrap(), "hi"]),
+        )
+        .unwrap();
+        assert_eq!(single["controls"], json!(["launch.exec.output_schema"]));
+
+        let mut combined = json!({"binding": "launch.exec"});
+        annotate(
+            &mut combined,
+            &s(&[
+                "--output-schema",
+                schema.to_str().unwrap(),
+                "--ephemeral",
+                "--skip-git-repo-check",
+                "--strict-config",
+                "hi",
+            ]),
+        )
+        .unwrap();
+        assert_eq!(
+            combined["controls"],
+            json!([
+                "launch.exec.output_schema",
+                "launch.exec.ephemeral",
+                "launch.exec.skip_git_repo_check",
+                "launch.exec.strict_config",
+            ])
+        );
+
+        let _ = std::fs::remove_file(&schema);
     }
 }

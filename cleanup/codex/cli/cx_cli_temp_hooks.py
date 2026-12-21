@@ -371,7 +371,13 @@ with th_mod.TempHooksFixture(responder=responder) as fx:
             binding="launch.exec",
             implementation="cli",
             outcome="dispatched",
-            controls=["launch.exec.on", "launch.exec.trust_hooks"],
+            controls=[
+                "launch.exec.ephemeral",
+                "launch.exec.skip_git_repo_check",
+                "launch.exec.strict_config",
+                "launch.exec.on",
+                "launch.exec.trust_hooks",
+            ],
         ),
     )
     th_mod.assert_trace_has(

@@ -1,6 +1,12 @@
 """Scoped Codex exec verification: typed non-interactive prompt and structured JSON result."""
 
-MEMBERS = ['launch.exec']
+MEMBERS = [
+    'launch.exec',
+    'launch.exec.output_schema',
+    'launch.exec.ephemeral',
+    'launch.exec.skip_git_repo_check',
+    'launch.exec.strict_config',
+]
 
 import json
 from pathlib import Path
@@ -66,6 +72,18 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     assert exec_ref["command"] == "cli exec"
     assert exec_ref["contract"]["effect"] == "submit"
     assert exec_ref["contract"]["output"]["mode"] == "json"
+    for member_id, param_name in (
+        ("launch.exec.output_schema", "output-schema"),
+        ("launch.exec.ephemeral", "ephemeral"),
+        ("launch.exec.skip_git_repo_check", "skip-git-repo-check"),
+        ("launch.exec.strict_config", "strict-config"),
+    ):
+        param_ref = caps_res["interfaces"]["cli"][member_id]
+        assert param_ref["implemented"] is True, param_ref
+        assert param_ref["available"] is True, param_ref
+        assert param_ref["command"] == "cli exec", param_ref
+        assert param_ref["parameter"] == param_name, param_ref
+        assert param_ref["native_member"] == member_id, param_ref
 
     # Basic typed non-interactive exec roundtrip with trace to file.
     probe = "harnctl-codex-exec-basic-probe"
@@ -116,9 +134,72 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     assert any(probe in text for text in req1.input_texts(role="user")), req1.input_texts()
     assert "authorization" not in req1.headers, req1.headers
     assert not (fx.codex_home / "auth.json").exists()
+    assert not any(
+        (fx.codex_home / sub).exists() and any((fx.codex_home / sub).rglob("*"))
+        for sub in ("sessions", "archived_sessions")
+    )
 
     trace_lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
-    assert dict(expected_meta, controls=[]) in trace_lines, trace_lines
+    assert dict(
+        expected_meta,
+        controls=[
+            "launch.exec.ephemeral",
+            "launch.exec.skip_git_repo_check",
+            "launch.exec.strict_config",
+        ],
+    ) in trace_lines, trace_lines
+
+    # Direct parameter behavioral contrasts against disposable loopback homes:
+    # 1) Omitting --ephemeral persists a rollout file; --ephemeral above persisted none.
+    persist_home = fx.root / "persist-codex"
+    persist_home.mkdir()
+    (persist_home / "config.toml").write_text((fx.codex_home / "config.toml").read_text(), encoding="utf-8")
+    persist_env = dict(fx.env, CODEX_HOME=str(persist_home), CODEX_SQLITE_HOME=str(persist_home))
+    fx.server.queue_text("persisted-ok")
+    res_persist = run_cli(
+        ["codex", "cli", "exec", "--skip-git-repo-check", "--strict-config", "persist-probe"],
+        env=persist_env,
+        cwd=fx.project,
+    )
+    assert res_persist.returncode == 0, (res_persist.returncode, res_persist.stderr)
+    assert any((persist_home / "sessions").rglob("*.jsonl")), "expected rollout file without --ephemeral"
+
+    # 2) Omitting --skip-git-repo-check in a non-git directory fails before hitting the server.
+    reqs_before = len(fx.server.requests)
+    res_no_git_skip = run_cli(
+        ["codex", "cli", "exec", "--ephemeral", "--strict-config", "no-git-skip-probe"],
+        env=fx.env,
+        cwd=fx.project,
+    )
+    assert res_no_git_skip.returncode != 0
+    assert "--skip-git-repo-check" in res_no_git_skip.stderr, res_no_git_skip.stderr
+    assert len(fx.server.requests) == reqs_before
+
+    # 3) --strict-config rejects unknown config.toml fields before hitting the server; omitting it succeeds.
+    strict_home = fx.root / "strict-codex"
+    strict_home.mkdir()
+    (strict_home / "config.toml").write_text(
+        (fx.codex_home / "config.toml").read_text() + '\nunknown_strict_test_key = "nope"\n',
+        encoding="utf-8",
+    )
+    strict_env = dict(fx.env, CODEX_HOME=str(strict_home), CODEX_SQLITE_HOME=str(strict_home))
+    res_strict_bad = run_cli(
+        ["codex", "cli", "exec", "--ephemeral", "--skip-git-repo-check", "--strict-config", "strict-reject"],
+        env=strict_env,
+        cwd=fx.project,
+    )
+    assert res_strict_bad.returncode != 0
+    assert "unknown_strict_test_key" in res_strict_bad.stderr, res_strict_bad.stderr
+    assert len(fx.server.requests) == reqs_before
+
+    fx.server.queue_text("non-strict-ok")
+    res_non_strict = run_cli(
+        ["codex", "cli", "exec", "--ephemeral", "--skip-git-repo-check", "non-strict-probe"],
+        env=strict_env,
+        cwd=fx.project,
+    )
+    assert res_non_strict.returncode == 0, (res_non_strict.returncode, res_non_strict.stderr)
+    assert json.loads(res_non_strict.stdout)["result"]["text"] == "non-strict-ok"
 
     # Typed --model, --cd, and --output-schema options reach Codex and return structured text.
     subdir = fx.project / "sub"
@@ -137,6 +218,7 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     res_schema = run_cli(
         [
             "codex",
+            f"--trace={trace_file}",
             "cli",
             "exec",
             "--model",
@@ -159,7 +241,17 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     schema_body = json.loads(res_schema.stdout)["result"]
     assert schema_body["text"] == structured_reply, schema_body
     assert json.loads(schema_body["text"]) == {"answer": "42"}
-    req2 = fx.server.requests[1]
+    trace_lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
+    assert dict(
+        expected_meta,
+        controls=[
+            "launch.exec.output_schema",
+            "launch.exec.ephemeral",
+            "launch.exec.skip_git_repo_check",
+            "launch.exec.strict_config",
+        ],
+    ) in trace_lines, trace_lines
+    req2 = fx.server.requests[-1]
     assert req2.body.get("model") == "gpt-local-exec", req2.body
     assert req2.body.get("text", {}).get("format", {}).get("schema") == schema_obj, req2.body.get("text")
 
@@ -182,7 +274,7 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     )
     assert res_resume_word.returncode == 0, (res_resume_word.returncode, res_resume_word.stderr)
     assert json.loads(res_resume_word.stdout)["result"]["text"] == "subcommand-word-ok"
-    assert any("resume" in text for text in fx.server.requests[2].input_texts(role="user"))
+    assert any("resume" in text for text in fx.server.requests[-1].input_texts(role="user"))
 
     fx.server.queue_text("flag-word-ok")
     res_flag_word = run_cli(
@@ -203,7 +295,7 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     )
     assert res_flag_word.returncode == 0, (res_flag_word.returncode, res_flag_word.stderr)
     assert json.loads(res_flag_word.stdout)["result"]["text"] == "flag-word-ok"
-    assert any("--version" in text for text in fx.server.requests[3].input_texts(role="user"))
+    assert any("--version" in text for text in fx.server.requests[-1].input_texts(role="user"))
 
     # Multi-message assistant turn preserves all completed agent_message items in order.
     fx.server.queue_response(

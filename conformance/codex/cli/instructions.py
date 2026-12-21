@@ -109,7 +109,12 @@ with fx_mod.CodexFixture(default_text="local-instructions-ok") as fx:
         namespace="cli", binding="launch.exec",
         implementation="cli",
         outcome="dispatched",
-        controls=["launch.exec.instructions"],
+        controls=[
+            "launch.exec.instructions",
+            "launch.exec.ephemeral",
+            "launch.exec.skip_git_repo_check",
+            "launch.exec.strict_config",
+        ],
     )
     assert inline_payload["meta"] == dict(
         harness="codex",

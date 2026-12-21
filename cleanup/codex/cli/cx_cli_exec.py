@@ -4,6 +4,10 @@ MEMBERS = [
     "launch.exec",
     "launch.exec.instructions",
     "launch.exec.instructions-file",
+    "launch.exec.output_schema",
+    "launch.exec.ephemeral",
+    "launch.exec.skip_git_repo_check",
+    "launch.exec.strict_config",
     "exec.control.resume",
 ]
 
@@ -189,6 +193,44 @@ with fx_mod.CodexFixture(responder=responder, default_text="cx-cli-exec-ok") as 
     assert "UNIQUE_CLEANUP_INLINE_INSTR_MARKER" not in plain_reqs
     assert "UNIQUE_CLEANUP_FILE_INSTR_MARKER" not in plain_reqs
 
+    # 2b. --output-schema executes cleanly with --ephemeral/--skip-git-repo-check/--strict-config and zero residue.
+    schema_path = fx.root / "cleanup_schema.json"
+    schema_path.write_text(
+        json.dumps(
+            {
+                "type": "object",
+                "properties": {"ok": {"type": "boolean"}},
+                "required": ["ok"],
+                "additionalProperties": False,
+            }
+        ),
+        encoding="utf-8",
+    )
+    fx.server.queue_text(json.dumps({"ok": True}))
+    res_schema = run_cli(
+        [
+            "codex",
+            f"--trace={trace_file}",
+            "cli",
+            "exec",
+            "--output-schema",
+            str(schema_path),
+            "--ephemeral",
+            "--skip-git-repo-check",
+            "--strict-config",
+            "schema-cleanup-probe",
+        ],
+        env=fx.env,
+        cwd=fx.project,
+    )
+    assert res_schema.returncode == 0, res_schema.stderr
+    schema_doc = json.loads(res_schema.stdout)
+    assert schema_doc["result"]["status"] == "completed", schema_doc["result"]
+    assert json.loads(schema_doc["result"]["text"]) == {"ok": True}, schema_doc["result"]
+    assert rollout_files(fx.codex_home) == {}
+    assert set(fx.project.rglob("*")) == proj_before
+    assert (fx.codex_home / "config.toml").read_bytes() == config_before
+
     # 3. Seed persistent peer and target threads via untraced native exec; exec.control.resume must not mutate peer rollout.
     res_peer = fx.exec("peer-thread-init", ephemeral=False, json_output=True)
     assert res_peer.returncode == 0, res_peer.stderr
@@ -333,13 +375,29 @@ with fx_mod.CodexFixture(responder=responder, default_text="cx-cli-exec-ok") as 
     assert not (fx.codex_home / "auth.json").exists()
     assert not fx.server.unexpected_requests
 
-    # Verify trace receipts came only from the 4 cleanup-verified invocations.
+    # Verify trace receipts came only from the 5 cleanup-verified invocations.
     records = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
     assert all(r["binding"] == "launch.exec" and r["outcome"] == "dispatched" for r in records), records
     observed_controls = [tuple(r.get("controls", [])) for r in records]
     assert observed_controls == [
-        (),
-        ("launch.exec.instructions",),
-        ("launch.exec.instructions-file",),
-        ("exec.control.resume",),
+        ("launch.exec.ephemeral", "launch.exec.skip_git_repo_check", "launch.exec.strict_config"),
+        (
+            "launch.exec.instructions",
+            "launch.exec.ephemeral",
+            "launch.exec.skip_git_repo_check",
+            "launch.exec.strict_config",
+        ),
+        (
+            "launch.exec.instructions-file",
+            "launch.exec.ephemeral",
+            "launch.exec.skip_git_repo_check",
+            "launch.exec.strict_config",
+        ),
+        (
+            "launch.exec.output_schema",
+            "launch.exec.ephemeral",
+            "launch.exec.skip_git_repo_check",
+            "launch.exec.strict_config",
+        ),
+        ("exec.control.resume", "launch.exec.skip_git_repo_check", "launch.exec.strict_config"),
     ], records

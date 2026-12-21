@@ -416,6 +416,20 @@ sys.exit(0)
             assert gated_exec["implemented"] is True
             assert gated_exec["available"] is True
             assert "verified" not in gated_exec
+            for member_id, param_name in (
+                ("launch.exec.output_schema", "output-schema"),
+                ("launch.exec.ephemeral", "ephemeral"),
+                ("launch.exec.skip_git_repo_check", "skip-git-repo-check"),
+                ("launch.exec.strict_config", "strict-config"),
+            ):
+                entry = gated_res["interfaces"]["cli"][member_id]
+                assert entry["implemented"] is True, entry
+                assert entry["available"] is True, entry
+                assert entry["command"] == "cli exec", entry
+                assert entry["parameter"] == param_name, entry
+                assert entry["native_member"] == member_id, entry
+            assert "launch.exec.cd" not in gated_res["interfaces"]["cli"]
+            assert "launch.exec.cwd" not in gated_res["interfaces"]["cli"]
 
             # Invalid arguments must fail before spawning codex.
             bad_schema = work / "bad-schema.json"
