@@ -2,12 +2,16 @@ use super::inspector;
 use crate::core::contract::*;
 use crate::core::{Binding, Implementation, Output, Result, Target};
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::fs;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 const MAX_SESSION_FILE_BYTES: u64 = 64 * 1024;
+const MAX_INSPECTOR_CANDIDATES_PER_INSTANCE: usize = 8;
+const MAX_DISCOVER_PROBE_BUDGET: Duration = Duration::from_secs(5);
 
 const ATTACHMENT_SHAPE: Shape = Shape::Object(&[
     ("available", Shape::Boolean),
@@ -105,8 +109,8 @@ fn terminate(args: &[String]) -> Result<Output> {
 
 pub const DISCOVER: Binding = Binding::new(
     "session.discover",
-    "[--project DIR] [--socket PATH]  Discover registered Claude processes. Status applies to one process. Several processes may share a session ID.",
-    "<CLAUDE_CONFIG_DIR>/sessions/*.json · opt-in inspector socket",
+    "[--project DIR] [--instance ID] [--socket PATH | --discover-inspector]  Discover registered Claude processes. Status applies to one process. Several processes may share a session ID.",
+    "<CLAUDE_CONFIG_DIR>/sessions/*.json · opt-in inspector socket · macOS PID-scoped lsof",
     &Implementation {
         id: "sessions-registry",
         mechanism: crate::core::Mechanism::Filesystem,
@@ -117,7 +121,16 @@ pub const DISCOVER: Binding = Binding::new(
 .derived()
 .bind(Contract::read(
     "registry session discover",
-    || vec![option("project", "DIR"), option("socket", "PATH")],
+    || {
+        vec![
+            option("project", "DIR").help("Filter to exact canonical project directory"),
+            option("instance", "ID").help("Filter to one registered instance ID"),
+            option("socket", "PATH").help("Verify and match one caller-supplied inspector socket"),
+            flag("discover-inspector")
+                .conflicts_with("socket")
+                .help("Opt-in macOS PID-scoped inspector socket discovery (requires --project or --instance)"),
+        ]
+    },
     DISCOVER_SHAPE,
 ));
 
@@ -196,7 +209,39 @@ fn peer_features(args: &[String]) -> Result<Output> {
 #[derive(Debug, Default, PartialEq, Eq)]
 struct DiscoverArgs {
     project: Option<String>,
+    instance: Option<String>,
     socket: Option<String>,
+    discover_inspector: bool,
+}
+
+fn take_opt_value<'a>(
+    args: &'a [String],
+    i: &mut usize,
+    flag_name: &str,
+    slot: &mut Option<String>,
+) -> Result<bool> {
+    let arg = args[*i].as_str();
+    let eq_prefix = format!("{flag_name}=");
+    if let Some(val) = arg.strip_prefix(&eq_prefix) {
+        if slot.is_some() {
+            return Err(format!("duplicate {flag_name} option").into());
+        }
+        *slot = Some(val.to_owned());
+        *i += 1;
+        return Ok(true);
+    }
+    if arg == flag_name {
+        if slot.is_some() {
+            return Err(format!("duplicate {flag_name} option").into());
+        }
+        let val = args
+            .get(*i + 1)
+            .ok_or_else(|| format!("missing value for {flag_name}"))?;
+        *slot = Some(val.to_owned());
+        *i += 2;
+        return Ok(true);
+    }
+    Ok(false)
 }
 
 fn parse_args(args: &[String]) -> Result<DiscoverArgs> {
@@ -204,37 +249,36 @@ fn parse_args(args: &[String]) -> Result<DiscoverArgs> {
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
-        if let Some(val) = arg.strip_prefix("--project=") {
-            if parsed.project.is_some() {
-                return Err("duplicate --project option".into());
+        if take_opt_value(args, &mut i, "--project", &mut parsed.project)?
+            || take_opt_value(args, &mut i, "--instance", &mut parsed.instance)?
+            || take_opt_value(args, &mut i, "--socket", &mut parsed.socket)?
+        {
+            continue;
+        }
+        if arg == "--discover-inspector" {
+            if parsed.discover_inspector {
+                return Err("duplicate --discover-inspector option".into());
             }
-            parsed.project = Some(val.to_owned());
+            parsed.discover_inspector = true;
             i += 1;
-        } else if arg == "--project" {
-            if parsed.project.is_some() {
-                return Err("duplicate --project option".into());
-            }
-            let val = args.get(i + 1).ok_or("missing value for --project")?;
-            parsed.project = Some(val.to_owned());
-            i += 2;
-        } else if let Some(val) = arg.strip_prefix("--socket=") {
-            if parsed.socket.is_some() {
-                return Err("duplicate --socket option".into());
-            }
-            parsed.socket = Some(val.to_owned());
-            i += 1;
-        } else if arg == "--socket" {
-            if parsed.socket.is_some() {
-                return Err("duplicate --socket option".into());
-            }
-            let val = args.get(i + 1).ok_or("missing value for --socket")?;
-            parsed.socket = Some(val.to_owned());
-            i += 2;
         } else {
             return Err(format!("unexpected argument: {arg}").into());
         }
     }
+    if parsed.discover_inspector && parsed.socket.is_some() {
+        return Err("--discover-inspector conflicts with --socket".into());
+    }
+    if parsed.discover_inspector && parsed.project.is_none() && parsed.instance.is_none() {
+        return Err("--discover-inspector requires --project DIR or --instance ID".into());
+    }
     Ok(parsed)
+}
+
+fn validate_instance_id(raw: &str) -> Result<String> {
+    if raw.trim().is_empty() || raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("invalid --instance ID".into());
+    }
+    Ok(raw.to_owned())
 }
 
 fn validate_project_dir(raw: &str) -> Result<PathBuf> {
@@ -480,6 +524,8 @@ struct DiscoveredSession {
     peer_features: Option<Vec<String>>,
     omitted_feature_indices: Vec<usize>,
     peer_features_invalid: bool,
+    proc_start: String,
+    messaging_socket_path: Option<String>,
     attachment_available: bool,
     attachment_reason: Option<&'static str>,
     attachment_socket: Option<String>,
@@ -510,6 +556,7 @@ impl DiscoveredSession {
     }
 }
 
+#[cfg(test)]
 fn discover_in_dir(
     sessions_dir: &Path,
     project_filter: Option<&Path>,
@@ -517,14 +564,83 @@ fn discover_in_dir(
     expected_uid: u32,
     probe_process: impl FnMut(u64) -> Option<ProcessIdentity>,
 ) -> Result<Value> {
-    let (sessions, skipped) = scan_registry(
+    discover_in_dir_with_budget(
+        sessions_dir,
+        project_filter,
+        None,
+        socket_target,
+        false,
+        expected_uid,
+        MAX_DISCOVER_PROBE_BUDGET,
+        probe_process,
+        |_, _| Ok((false, Vec::new())),
+        |_, _| Err("unexpected socket probe".into()),
+    )
+}
+
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+fn discover_in_dir_with(
+    sessions_dir: &Path,
+    project_filter: Option<&Path>,
+    instance_filter: Option<&str>,
+    socket_target: Option<&SocketTarget>,
+    discover_inspector: bool,
+    expected_uid: u32,
+    probe_process: impl FnMut(u64) -> Option<ProcessIdentity>,
+    query_sockets: impl FnMut(u32, u64) -> Result<(bool, Vec<String>)>,
+    probe_socket: impl FnMut(&str, u64) -> Result<PathBuf>,
+) -> Result<Value> {
+    discover_in_dir_with_budget(
+        sessions_dir,
+        project_filter,
+        instance_filter,
+        socket_target,
+        discover_inspector,
+        expected_uid,
+        MAX_DISCOVER_PROBE_BUDGET,
+        probe_process,
+        query_sockets,
+        probe_socket,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn discover_in_dir_with_budget(
+    sessions_dir: &Path,
+    project_filter: Option<&Path>,
+    instance_filter: Option<&str>,
+    socket_target: Option<&SocketTarget>,
+    discover_inspector: bool,
+    expected_uid: u32,
+    probe_budget: Duration,
+    mut probe_process: impl FnMut(u64) -> Option<ProcessIdentity>,
+    query_sockets: impl FnMut(u32, u64) -> Result<(bool, Vec<String>)>,
+    probe_socket: impl FnMut(&str, u64) -> Result<PathBuf>,
+) -> Result<Value> {
+    let (mut sessions, mut skipped) = scan_registry(
         sessions_dir,
         project_filter,
         socket_target,
         Some("interactive"),
         expected_uid,
-        probe_process,
+        &mut probe_process,
     )?;
+    if let Some(target_id) = instance_filter {
+        sessions.retain(|s| s.id == target_id);
+    }
+    if discover_inspector {
+        attach_discovered_inspectors(
+            &mut sessions,
+            &mut skipped,
+            sessions_dir,
+            expected_uid,
+            probe_budget,
+            &mut probe_process,
+            query_sockets,
+            probe_socket,
+        )?;
+    }
     Ok(json!({
         "project": project_filter.map(|p| p.to_string_lossy().into_owned()),
         "sessions": sessions.iter().map(DiscoveredSession::to_json).collect::<Vec<_>>(),
@@ -719,6 +835,11 @@ fn scan_registry(
                 peer_features,
                 omitted_feature_indices,
                 peer_features_invalid,
+                proc_start: proc_start.to_owned(),
+                messaging_socket_path: record
+                    .get("messagingSocketPath")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
                 attachment_available,
                 attachment_reason,
                 attachment_socket,
@@ -736,12 +857,365 @@ fn scan_registry(
     Ok((sessions, skipped))
 }
 
+fn parse_lsof_unix_paths(stdout: &str, expected_pid: u64) -> Vec<String> {
+    let mut current_pid: Option<u64> = None;
+    let mut current_fd_numeric = false;
+    let mut current_is_unix = false;
+    let mut paths = Vec::new();
+    for line in stdout.lines() {
+        if let Some(pid_str) = line.strip_prefix('p') {
+            current_pid = pid_str.parse::<u64>().ok();
+            current_fd_numeric = false;
+            current_is_unix = false;
+        } else if let Some(fd_str) = line.strip_prefix('f') {
+            current_fd_numeric = !fd_str.is_empty() && fd_str.bytes().all(|b| b.is_ascii_digit());
+            current_is_unix = false;
+        } else if let Some(kind) = line.strip_prefix('t') {
+            current_is_unix = kind.eq_ignore_ascii_case("unix");
+        } else if let Some(name) = line.strip_prefix('n')
+            && current_pid == Some(expected_pid)
+            && current_fd_numeric
+            && current_is_unix
+            && name.starts_with('/')
+            && !name.chars().any(char::is_control)
+        {
+            paths.push(name.to_owned());
+        }
+    }
+    paths
+}
+
+fn query_pid_unix_sockets(uid: u32, pid: u64) -> Result<(bool, Vec<String>)> {
+    if !cfg!(target_os = "macos") {
+        return Err("--discover-inspector is supported on macOS only".into());
+    }
+    let uid_str = uid.to_string();
+    let pid_str = pid.to_string();
+    let out = Command::new("/usr/sbin/lsof")
+        .args(["-nP", "-a", "-u", &uid_str, "-p", &pid_str, "-U", "-Fpftn"])
+        .output()
+        .map_err(|err| format!("failed to run lsof: {err}"))?;
+    if !out.status.success() {
+        return Ok((false, Vec::new()));
+    }
+    let stdout =
+        String::from_utf8(out.stdout).map_err(|_| "lsof output contained non-UTF-8 data")?;
+    Ok((true, parse_lsof_unix_paths(&stdout, pid)))
+}
+
+fn push_dir_and_canonical(out: &mut Vec<PathBuf>, dir: PathBuf) {
+    if let Ok(canon) = dir.canonicalize()
+        && canon != dir
+    {
+        out.push(canon);
+    }
+    out.push(dir);
+}
+
+fn excluded_socket_prefixes(sessions_dir: &Path) -> Vec<PathBuf> {
+    let mut dirs = vec![
+        PathBuf::from("/tmp/cc-socks"),
+        PathBuf::from("/private/tmp/cc-socks"),
+    ];
+    push_dir_and_canonical(&mut dirs, sessions_dir.to_path_buf());
+    if let Some(config_dir) = sessions_dir.parent() {
+        for sub in ["daemon", "jobs"] {
+            push_dir_and_canonical(&mut dirs, config_dir.join(sub));
+        }
+    }
+    if let Ok(home) = std::env::var("HOME")
+        && !home.trim().is_empty()
+        && !home.chars().any(char::is_control)
+    {
+        let claude_home = PathBuf::from(home).join(".claude");
+        for sub in ["sessions", "daemon", "jobs"] {
+            push_dir_and_canonical(&mut dirs, claude_home.join(sub));
+        }
+    }
+    dirs
+}
+
+fn canonicalize_socket_path(raw: &Path) -> Option<PathBuf> {
+    let parent = raw.parent()?;
+    let file_name = raw.file_name()?;
+    let canon_parent = parent.canonicalize().ok()?;
+    Some(canon_parent.join(file_name))
+}
+
+fn is_service_socket_path(path: &Path) -> bool {
+    let s = path.to_string_lossy();
+    s.starts_with("/tmp/com.apple.launchd.")
+        || s.starts_with("/private/tmp/com.apple.launchd.")
+        || s.starts_with("/tmp/ssh-")
+        || s.starts_with("/private/tmp/ssh-")
+        || s.starts_with("/tmp/tmux-")
+        || s.starts_with("/private/tmp/tmux-")
+        || path
+            .components()
+            .any(|c| matches!(c.as_os_str().to_str(), Some(".gnupg" | "gnupg")))
+}
+
+fn is_excluded_socket_path(
+    raw: &Path,
+    canonical: Option<&Path>,
+    messaging_socket: Option<&str>,
+    excluded_dirs: &[PathBuf],
+) -> bool {
+    let check_one = |candidate: &Path| -> bool {
+        if is_service_socket_path(candidate) {
+            return true;
+        }
+        if excluded_dirs.iter().any(|dir| candidate.starts_with(dir)) {
+            return true;
+        }
+        if let Some(msg) = messaging_socket {
+            let msg_path = Path::new(msg);
+            if candidate == msg_path {
+                return true;
+            }
+            if let Some(canon_msg) = canonicalize_socket_path(msg_path)
+                && candidate == canon_msg
+            {
+                return true;
+            }
+        }
+        false
+    };
+    check_one(raw) || canonical.is_some_and(check_one)
+}
+
+fn is_valid_inspector_path_bytes(path: &Path) -> bool {
+    let bytes = path.as_os_str().as_encoded_bytes();
+    bytes.len() <= 103
+        && bytes
+            .iter()
+            .all(|c| c.is_ascii_alphanumeric() || b"/-._".contains(c))
+}
+
+fn filter_candidate_inspector_sockets(
+    raw_paths: &[String],
+    row: &DiscoveredSession,
+    sessions_dir: &Path,
+    expected_uid: u32,
+) -> Vec<(PathBuf, u64, u64)> {
+    let excluded_dirs = excluded_socket_prefixes(sessions_dir);
+    let mut seen_ids = BTreeSet::new();
+    let mut seen_paths = BTreeSet::new();
+    let mut candidates = Vec::new();
+    for raw in raw_paths {
+        if !raw.starts_with('/') || raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
+            continue;
+        }
+        let path = Path::new(raw);
+        if is_excluded_socket_path(
+            path,
+            None,
+            row.messaging_socket_path.as_deref(),
+            &excluded_dirs,
+        ) {
+            continue;
+        }
+        let Ok(meta) = path.symlink_metadata() else {
+            continue;
+        };
+        if meta.file_type().is_symlink()
+            || !meta.file_type().is_socket()
+            || meta.uid() != expected_uid
+        {
+            continue;
+        }
+        let Some(parent) = path.parent() else {
+            continue;
+        };
+        let Ok(raw_parent_meta) = parent.symlink_metadata() else {
+            continue;
+        };
+        if raw_parent_meta.file_type().is_symlink() || !raw_parent_meta.is_dir() {
+            continue;
+        }
+        let Ok(canon_parent) = parent.canonicalize() else {
+            continue;
+        };
+        let Ok(canon_parent_meta) = canon_parent.symlink_metadata() else {
+            continue;
+        };
+        if canon_parent_meta.file_type().is_symlink()
+            || !canon_parent_meta.is_dir()
+            || canon_parent_meta.uid() != expected_uid
+            || (canon_parent_meta.mode() & 0o077) != 0
+        {
+            continue;
+        }
+        let Some(file_name) = path.file_name() else {
+            continue;
+        };
+        let canon_path = canon_parent.join(file_name);
+        if is_excluded_socket_path(
+            path,
+            Some(&canon_path),
+            row.messaging_socket_path.as_deref(),
+            &excluded_dirs,
+        ) {
+            continue;
+        }
+        if !is_valid_inspector_path_bytes(&canon_path) {
+            continue;
+        }
+        let Ok(canon_meta) = canon_path.symlink_metadata() else {
+            continue;
+        };
+        if canon_meta.file_type().is_symlink()
+            || !canon_meta.file_type().is_socket()
+            || canon_meta.uid() != expected_uid
+            || (canon_meta.dev(), canon_meta.ino()) != (meta.dev(), meta.ino())
+        {
+            continue;
+        }
+        let file_id = (canon_meta.dev(), canon_meta.ino());
+        if seen_ids.insert(file_id) && seen_paths.insert(canon_path.clone()) {
+            candidates.push((canon_path, file_id.0, file_id.1));
+            if candidates.len() > MAX_INSPECTOR_CANDIDATES_PER_INSTANCE {
+                break;
+            }
+        }
+    }
+    candidates
+}
+
+fn set_attachment_unavailable(row: &mut DiscoveredSession, reason: &'static str) {
+    row.attachment_available = false;
+    row.attachment_reason = Some(reason);
+    row.attachment_socket = None;
+}
+
+fn process_identity_matches(
+    live: Option<ProcessIdentity>,
+    expected_uid: u32,
+    proc_start: &str,
+) -> bool {
+    let Some(live) = live else {
+        return false;
+    };
+    live.uid == expected_uid
+        && is_claude_comm(&live.comm)
+        && normalize_ws(&live.lstart) == normalize_ws(proc_start)
+}
+
+fn socket_identity_intact(path: &Path, expected_uid: u32, expected_id: (u64, u64)) -> bool {
+    let Ok(meta) = path.symlink_metadata() else {
+        return false;
+    };
+    !meta.file_type().is_symlink()
+        && meta.file_type().is_socket()
+        && meta.uid() == expected_uid
+        && (meta.dev(), meta.ino()) == expected_id
+}
+
+#[allow(clippy::too_many_arguments)]
+fn attach_discovered_inspectors(
+    sessions: &mut Vec<DiscoveredSession>,
+    skipped: &mut Skipped,
+    sessions_dir: &Path,
+    expected_uid: u32,
+    probe_budget: Duration,
+    probe_process: &mut impl FnMut(u64) -> Option<ProcessIdentity>,
+    mut query_sockets: impl FnMut(u32, u64) -> Result<(bool, Vec<String>)>,
+    mut probe_socket: impl FnMut(&str, u64) -> Result<PathBuf>,
+) -> Result<()> {
+    let probe_deadline = Instant::now() + probe_budget;
+    let mut kept = Vec::with_capacity(sessions.len());
+    for mut row in sessions.drain(..) {
+        let (lsof_ok, raw_paths) = query_sockets(expected_uid, row.pid)?;
+        if !lsof_ok {
+            if !process_identity_matches(probe_process(row.pid), expected_uid, &row.proc_start) {
+                skipped.stale += 1;
+                continue;
+            }
+            set_attachment_unavailable(&mut row, "inspector_unavailable");
+            kept.push(row);
+            continue;
+        }
+        let candidates =
+            filter_candidate_inspector_sockets(&raw_paths, &row, sessions_dir, expected_uid);
+        if candidates.len() > MAX_INSPECTOR_CANDIDATES_PER_INSTANCE {
+            if !process_identity_matches(probe_process(row.pid), expected_uid, &row.proc_start) {
+                skipped.stale += 1;
+                continue;
+            }
+            set_attachment_unavailable(&mut row, "inspector_unavailable");
+            kept.push(row);
+            continue;
+        }
+        let mut verified_paths = BTreeSet::new();
+        let mut verified = Vec::new();
+        let mut budget_exceeded = false;
+        if !candidates.is_empty() {
+            if !process_identity_matches(probe_process(row.pid), expected_uid, &row.proc_start) {
+                skipped.stale += 1;
+                continue;
+            }
+            for (cand_path, dev, ino) in &candidates {
+                if Instant::now() >= probe_deadline {
+                    budget_exceeded = true;
+                    break;
+                }
+                if !socket_identity_intact(cand_path, expected_uid, (*dev, *ino)) {
+                    continue;
+                }
+                let Some(cand_str) = cand_path.to_str() else {
+                    continue;
+                };
+                if let Ok(verified_path) = probe_socket(cand_str, row.pid)
+                    && verified_path == *cand_path
+                    && socket_identity_intact(&verified_path, expected_uid, (*dev, *ino))
+                    && verified_paths.insert(verified_path.clone())
+                {
+                    verified.push((verified_path, (*dev, *ino)));
+                }
+            }
+        }
+        if !process_identity_matches(probe_process(row.pid), expected_uid, &row.proc_start) {
+            skipped.stale += 1;
+            continue;
+        }
+        if candidates.is_empty() {
+            set_attachment_unavailable(&mut row, "inspector_not_activated_or_unspecified");
+        } else if budget_exceeded {
+            set_attachment_unavailable(&mut row, "inspector_unavailable");
+        } else if verified.len() == 1 {
+            let (ref verified_path, file_id) = verified[0];
+            if socket_identity_intact(verified_path, expected_uid, file_id) {
+                row.attachment_available = true;
+                row.attachment_reason = None;
+                row.attachment_socket = Some(verified_path.to_string_lossy().into_owned());
+            } else {
+                set_attachment_unavailable(&mut row, "inspector_unavailable");
+            }
+        } else if verified.len() > 1 {
+            set_attachment_unavailable(&mut row, "ambiguous_inspector_sockets");
+        } else {
+            set_attachment_unavailable(&mut row, "inspector_unavailable");
+        }
+        kept.push(row);
+    }
+    *sessions = kept;
+    Ok(())
+}
+
 fn handle(args: &[String]) -> Result<Output> {
     let parsed = parse_args(args)?;
+    if parsed.discover_inspector && !cfg!(target_os = "macos") {
+        return Err("--discover-inspector is supported on macOS only".into());
+    }
     let project_filter = parsed
         .project
         .as_deref()
         .map(validate_project_dir)
+        .transpose()?;
+    let instance_filter = parsed
+        .instance
+        .as_deref()
+        .map(validate_instance_id)
         .transpose()?;
     let socket_target = match parsed.socket.as_deref() {
         Some(raw_socket) => {
@@ -757,12 +1231,17 @@ fn handle(args: &[String]) -> Result<Output> {
         None => None,
     };
     let sessions_dir = resolve_sessions_dir()?;
-    let result = discover_in_dir(
+    let result = discover_in_dir_with_budget(
         &sessions_dir,
         project_filter.as_deref(),
+        instance_filter.as_deref(),
         socket_target.as_ref(),
+        parsed.discover_inspector,
         current_uid(),
+        MAX_DISCOVER_PROBE_BUDGET,
         query_live_process,
+        query_pid_unix_sockets,
+        inspector::probe_instance_socket,
     )?;
     Ok(Output::Json(result))
 }
@@ -771,7 +1250,8 @@ fn handle(args: &[String]) -> Result<Output> {
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::os::unix::net::UnixListener;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     struct TempDir(PathBuf);
@@ -811,23 +1291,432 @@ mod tests {
             parsed,
             DiscoverArgs {
                 project: Some("/tmp/a".into()),
+                instance: None,
                 socket: Some("/tmp/s.sock".into()),
+                discover_inspector: false,
             }
         );
+        let parsed_optin = parse_args(&[
+            "--project=/tmp/a".into(),
+            "--instance".into(),
+            "interactive:1001:11111111-1111-4111-8111-111111111111".into(),
+            "--discover-inspector".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            parsed_optin,
+            DiscoverArgs {
+                project: Some("/tmp/a".into()),
+                instance: Some("interactive:1001:11111111-1111-4111-8111-111111111111".into()),
+                socket: None,
+                discover_inspector: true,
+            }
+        );
+        assert!(parse_args(&["--instance=interactive:1:u".into(), "--discover-inspector".into()]).is_ok());
         for bad in [
             vec!["--project".into()],
+            vec!["--instance".into()],
             vec!["--socket".into()],
             vec!["--unknown".into()],
+            vec!["--discover-inspector".into()],
+            vec!["--discover-inspector=true".into()],
+            vec![
+                "--project".into(),
+                "/a".into(),
+                "--socket".into(),
+                "/s.sock".into(),
+                "--discover-inspector".into(),
+            ],
+            vec![
+                "--project".into(),
+                "/a".into(),
+                "--discover-inspector".into(),
+                "--discover-inspector".into(),
+            ],
             vec![
                 "--project".into(),
                 "/a".into(),
                 "--project".into(),
                 "/b".into(),
             ],
+            vec![
+                "--instance".into(),
+                "a".into(),
+                "--instance=b".into(),
+            ],
             vec!["--socket".into(), "/a".into(), "--socket=/b".into()],
         ] {
             assert!(parse_args(&bad).is_err(), "expected error for {bad:?}");
         }
+    }
+
+    #[test]
+    fn parses_lsof_unix_paths_strictly_for_expected_pid() {
+        let sample = "\
+p1001\n\
+fcwd\ntDIR\nn/tmp/proj\n\
+f5\ntunix\nn/private/tmp/s/i.sock\n\
+f9\ntunix\nn/tmp/cc-socks/1001.sock\n\
+f11\ntunix\nn->0xdeadbeef\n\
+f12\ntREG\nn/private/tmp/not-unix.sock\n\
+p1002\n\
+f5\ntunix\nn/private/tmp/other/o.sock\n";
+        assert_eq!(
+            parse_lsof_unix_paths(sample, 1001),
+            vec![
+                "/private/tmp/s/i.sock".to_owned(),
+                "/tmp/cc-socks/1001.sock".to_owned(),
+            ]
+        );
+        assert_eq!(
+            parse_lsof_unix_paths(sample, 1002),
+            vec!["/private/tmp/other/o.sock".to_owned()]
+        );
+        assert!(parse_lsof_unix_paths(sample, 9999).is_empty());
+    }
+
+    #[test]
+    fn discover_inspector_filters_probes_and_handles_ambiguity_and_revalidation() {
+        let root = TempDir::new("optin-disc");
+        let cfg = root.0.join("cfg");
+        let sessions_dir = cfg.join("sessions");
+        let daemon_dir = cfg.join("daemon");
+        let proj = root.0.join("proj");
+        let priv_dir = root.0.join("p");
+        let open_dir = root.0.join("open");
+        let link_dir = root.0.join("linkdir");
+        fs::create_dir_all(&sessions_dir).unwrap();
+        fs::create_dir_all(&daemon_dir).unwrap();
+        fs::create_dir_all(&proj).unwrap();
+        fs::create_dir_all(&priv_dir).unwrap();
+        fs::create_dir_all(&open_dir).unwrap();
+        fs::set_permissions(&priv_dir, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::set_permissions(&open_dir, fs::Permissions::from_mode(0o755)).unwrap();
+        symlink(&priv_dir, &link_dir).unwrap();
+
+        let uid = current_uid();
+        let start = "Sat Dec 19 21:11:58 2026";
+        let domain = expected_pid_domain();
+
+        let sock_a = priv_dir.join("a.sock");
+        let sock_a_extra = priv_dir.join("a2.sock");
+        let sock_b_unrel = priv_dir.join("u.sock");
+        let sock_open = open_dir.join("open.sock");
+        let sock_daemon = daemon_dir.join("control.sock");
+        let sock_sym = priv_dir.join("sym.sock");
+        let _la = UnixListener::bind(&sock_a).unwrap();
+        let _la2 = UnixListener::bind(&sock_a_extra).unwrap();
+        let _lb = UnixListener::bind(&sock_b_unrel).unwrap();
+        let _lo = UnixListener::bind(&sock_open).unwrap();
+        let _ld = UnixListener::bind(&sock_daemon).unwrap();
+        symlink(&sock_a, &sock_sym).unwrap();
+        let msg_a = root.0.join("msg-a.sock");
+        let _lm = UnixListener::bind(&msg_a).unwrap();
+
+        // PID 3001: instrumented, plus excluded daemon/msg/open/symlink sockets.
+        write_session(
+            &sessions_dir,
+            3001,
+            json!({
+                "pid": 3001,
+                "sessionId": "11111111-1111-4111-8111-111111111111",
+                "cwd": proj,
+                "startedAt": 100i64,
+                "procStart": start,
+                "kind": "interactive",
+                "pidDomain": domain,
+                "messagingSocketPath": msg_a,
+            }),
+        );
+        // PID 3002: ordinary sibling (only excluded cc-socks messaging path).
+        write_session(
+            &sessions_dir,
+            3002,
+            json!({
+                "pid": 3002,
+                "sessionId": "22222222-2222-4222-8222-222222222222",
+                "cwd": proj,
+                "startedAt": 200i64,
+                "procStart": start,
+                "kind": "interactive",
+                "pidDomain": domain,
+                "messagingSocketPath": "/tmp/cc-socks/3002.sock",
+            }),
+        );
+        // PID 3003: candidate socket that fails inspector probe -> inspector_unavailable.
+        write_session(
+            &sessions_dir,
+            3003,
+            json!({
+                "pid": 3003,
+                "sessionId": "33333333-3333-4333-8333-333333333333",
+                "cwd": proj,
+                "startedAt": 300i64,
+                "procStart": start,
+                "kind": "interactive",
+                "pidDomain": domain,
+            }),
+        );
+
+        let mut procs = BTreeMap::new();
+        for pid in [3001, 3002, 3003] {
+            procs.insert(
+                pid,
+                ProcessIdentity {
+                    uid,
+                    lstart: start.into(),
+                    comm: "claude".into(),
+                },
+            );
+        }
+
+        // Default path never invokes lsof or socket probe.
+        let default_res = discover_in_dir_with(
+            &sessions_dir,
+            Some(&proj),
+            None,
+            None,
+            false,
+            uid,
+            |pid| procs.get(&pid).cloned(),
+            |_, _| panic!("default path must not invoke lsof"),
+            |_, _| panic!("default path must not probe sockets"),
+        )
+        .unwrap();
+        assert_eq!(default_res["sessions"].as_array().unwrap().len(), 3);
+        for row in default_res["sessions"].as_array().unwrap() {
+            assert_eq!(row["attachment"]["available"], false);
+            assert_eq!(
+                row["attachment"]["reason"],
+                "inspector_not_activated_or_unspecified"
+            );
+        }
+
+        let mut probed: Vec<(String, u64)> = Vec::new();
+        let lsof_map = |pid: u64| -> Vec<String> {
+            match pid {
+                3001 => vec![
+                    msg_a.to_string_lossy().into_owned(),
+                    sock_daemon.to_string_lossy().into_owned(),
+                    sock_open.to_string_lossy().into_owned(),
+                    sock_sym.to_string_lossy().into_owned(),
+                    link_dir.join("a.sock").to_string_lossy().into_owned(),
+                    "/private/tmp/cc-socks/3001.sock".into(),
+                    "/private/tmp/com.apple.launchd.abc/Listeners".into(),
+                    sock_a.to_string_lossy().into_owned(),
+                ],
+                3002 => vec!["/tmp/cc-socks/3002.sock".into()],
+                3003 => vec![sock_b_unrel.to_string_lossy().into_owned()],
+                _ => Vec::new(),
+            }
+        };
+
+        let optin = discover_in_dir_with(
+            &sessions_dir,
+            Some(&proj),
+            None,
+            None,
+            true,
+            uid,
+            |pid| procs.get(&pid).cloned(),
+            |_, pid| Ok((true, lsof_map(pid))),
+            |cand, pid| {
+                probed.push((cand.to_owned(), pid));
+                if pid == 3001 && cand == sock_a.to_string_lossy() {
+                    Ok(sock_a.clone())
+                } else {
+                    Err("not a matching inspector".into())
+                }
+            },
+        )
+        .unwrap();
+        assert!(DISCOVER_SHAPE.accepts(&optin));
+        // Only sock_a (3001) and sock_b_unrel (3003) passed pre-connect filter.
+        assert_eq!(
+            probed,
+            vec![
+                (sock_a.to_string_lossy().into_owned(), 3001),
+                (sock_b_unrel.to_string_lossy().into_owned(), 3003),
+            ]
+        );
+        let rows = optin["sessions"].as_array().unwrap();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0]["attachment"]["available"], true);
+        assert!(rows[0]["attachment"]["reason"].is_null());
+        assert_eq!(rows[0]["attachment"]["socket"], sock_a.to_string_lossy().as_ref());
+        assert_eq!(rows[1]["attachment"]["available"], false);
+        assert_eq!(
+            rows[1]["attachment"]["reason"],
+            "inspector_not_activated_or_unspecified"
+        );
+        assert_eq!(rows[2]["attachment"]["available"], false);
+        assert_eq!(rows[2]["attachment"]["reason"], "inspector_unavailable");
+
+        // Instance scoping probes only the requested instance.
+        let mut scoped_lsof = Vec::new();
+        let scoped = discover_in_dir_with(
+            &sessions_dir,
+            None,
+            Some("interactive:3001:11111111-1111-4111-8111-111111111111"),
+            None,
+            true,
+            uid,
+            |pid| procs.get(&pid).cloned(),
+            |_, pid| {
+                scoped_lsof.push(pid);
+                Ok((true, lsof_map(pid)))
+            },
+            |cand, pid| {
+                if pid == 3001 && cand == sock_a.to_string_lossy() {
+                    Ok(sock_a.clone())
+                } else {
+                    Err("unexpected".into())
+                }
+            },
+        )
+        .unwrap();
+        assert_eq!(scoped_lsof, vec![3001]);
+        assert_eq!(scoped["sessions"].as_array().unwrap().len(), 1);
+        assert_eq!(scoped["sessions"][0]["attachment"]["available"], true);
+
+        // Ambiguous verified sockets (>1) must report ambiguity with no silent choice.
+        let ambig = discover_in_dir_with(
+            &sessions_dir,
+            None,
+            Some("interactive:3001:11111111-1111-4111-8111-111111111111"),
+            None,
+            true,
+            uid,
+            |pid| procs.get(&pid).cloned(),
+            |_, _| {
+                Ok((
+                    true,
+                    vec![
+                        sock_a.to_string_lossy().into_owned(),
+                        sock_a_extra.to_string_lossy().into_owned(),
+                    ],
+                ))
+            },
+            |cand, _| Ok(PathBuf::from(cand)),
+        )
+        .unwrap();
+        assert_eq!(ambig["sessions"][0]["attachment"]["available"], false);
+        assert_eq!(
+            ambig["sessions"][0]["attachment"]["reason"],
+            "ambiguous_inspector_sockets"
+        );
+        assert!(ambig["sessions"][0]["attachment"]["socket"].is_null());
+
+        // Process exit before probing skips socket probes and marks session stale.
+        let mut calls = 0usize;
+        let pre_probe_exit = discover_in_dir_with(
+            &sessions_dir,
+            None,
+            Some("interactive:3001:11111111-1111-4111-8111-111111111111"),
+            None,
+            true,
+            uid,
+            |pid| {
+                if pid == 3001 {
+                    calls += 1;
+                    if calls > 1 {
+                        return None;
+                    }
+                }
+                procs.get(&pid).cloned()
+            },
+            |_, _| Ok((true, vec![sock_a.to_string_lossy().into_owned()])),
+            |_, _| panic!("must not probe socket after pre-probe process exit"),
+        )
+        .unwrap();
+        assert_eq!(pre_probe_exit["sessions"], json!([]));
+        assert_eq!(pre_probe_exit["skipped"]["stale"], 1);
+
+        // Process exit during probing also revalidates and marks session stale.
+        let mut post_calls = 0usize;
+        let post_probe_exit = discover_in_dir_with(
+            &sessions_dir,
+            None,
+            Some("interactive:3001:11111111-1111-4111-8111-111111111111"),
+            None,
+            true,
+            uid,
+            |pid| {
+                if pid == 3001 {
+                    post_calls += 1;
+                    if post_calls > 2 {
+                        return None;
+                    }
+                }
+                procs.get(&pid).cloned()
+            },
+            |_, _| Ok((true, vec![sock_a.to_string_lossy().into_owned()])),
+            |cand, _| Ok(PathBuf::from(cand)),
+        )
+        .unwrap();
+        assert_eq!(post_probe_exit["sessions"], json!([]));
+        assert_eq!(post_probe_exit["skipped"]["stale"], 1);
+
+        // Excess candidates beyond MAX_INSPECTOR_CANDIDATES_PER_INSTANCE fail closed without probing.
+        let mut many_listeners = Vec::new();
+        let mut many_paths = Vec::new();
+        for idx in 0..=MAX_INSPECTOR_CANDIDATES_PER_INSTANCE {
+            let p = priv_dir.join(format!("m{idx}.sock"));
+            many_listeners.push(UnixListener::bind(&p).unwrap());
+            many_paths.push(p.to_string_lossy().into_owned());
+        }
+        let capped = discover_in_dir_with(
+            &sessions_dir,
+            None,
+            Some("interactive:3001:11111111-1111-4111-8111-111111111111"),
+            None,
+            true,
+            uid,
+            |pid| procs.get(&pid).cloned(),
+            |_, _| Ok((true, many_paths.clone())),
+            |_, _| panic!("must not probe when candidate count exceeds limit"),
+        )
+        .unwrap();
+        drop(many_listeners);
+        assert_eq!(capped["sessions"][0]["attachment"]["available"], false);
+        assert_eq!(
+            capped["sessions"][0]["attachment"]["reason"],
+            "inspector_unavailable"
+        );
+
+        // Exceeding probe time budget fails closed instead of returning a partial candidate match.
+        let mut probed_count = 0usize;
+        let timed_out = discover_in_dir_with_budget(
+            &sessions_dir,
+            None,
+            Some("interactive:3001:11111111-1111-4111-8111-111111111111"),
+            None,
+            true,
+            uid,
+            Duration::from_millis(20),
+            |pid| procs.get(&pid).cloned(),
+            |_, _| {
+                Ok((
+                    true,
+                    vec![
+                        sock_a.to_string_lossy().into_owned(),
+                        sock_a_extra.to_string_lossy().into_owned(),
+                    ],
+                ))
+            },
+            |cand, _| {
+                probed_count += 1;
+                std::thread::sleep(Duration::from_millis(30));
+                Ok(PathBuf::from(cand))
+            },
+        )
+        .unwrap();
+        assert_eq!(probed_count, 1);
+        assert_eq!(timed_out["sessions"][0]["attachment"]["available"], false);
+        assert_eq!(
+            timed_out["sessions"][0]["attachment"]["reason"],
+            "inspector_unavailable"
+        );
     }
 
     #[test]

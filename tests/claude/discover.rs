@@ -344,3 +344,90 @@ fn peer_features_fails_closed_on_invalid_or_stale_registry_inputs() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn discover_inspector_cli_guards_and_help() {
+    let root = temp_dir("cl-disc-optin");
+    let config = root.join("cfg");
+    let proj = root.join("proj");
+    let sessions = config.join("sessions");
+    fs::create_dir_all(&sessions).unwrap();
+    fs::create_dir_all(&proj).unwrap();
+
+    // Help exposes --discover-inspector and --instance without breaking registry help.
+    let help = Command::new(harnctl_bin())
+        .args(["claude", "registry", "session", "discover", "--help"])
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .output()
+        .unwrap();
+    assert!(help.status.success());
+    let help_text = String::from_utf8_lossy(&help.stdout);
+    assert!(help_text.contains("--discover-inspector"), "{help_text}");
+    assert!(help_text.contains("--instance"), "{help_text}");
+
+    let sock = root.join("s.sock");
+    let _ = spawn_mock_inspector(&sock, Some("2.1.332"), Some(424242));
+
+    // --discover-inspector requires --project or --instance and conflicts with --socket.
+    for bad in [
+        &["--discover-inspector"][..],
+        &["--discover-inspector", "--socket", sock.to_str().unwrap()][..],
+        &[
+            "--project",
+            proj.to_str().unwrap(),
+            "--discover-inspector",
+            "--socket",
+            sock.to_str().unwrap(),
+        ][..],
+        &["--discover-inspector", "--instance", ""][..],
+    ] {
+        let out = run_discover(&config, &proj, bad);
+        assert!(!out.status.success(), "expected failure for {bad:?}");
+        assert!(out.stdout.is_empty());
+    }
+
+    // Stale registry + .key secret file must not leak and returns empty sessions cleanly.
+    fs::write(
+        sessions.join("999998.deadbeef.key"),
+        r#"{"peerToken":"secret-optin-token"}"#,
+    )
+    .unwrap();
+    fs::write(
+        sessions.join("999998.json"),
+        json!({
+            "pid": 999998,
+            "sessionId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "cwd": proj,
+            "procStart": "Sat Dec 19 21:00:00 2026",
+            "kind": "interactive",
+            "messagingSocketPath": "/tmp/cc-socks/999998.sock"
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    for ok_args in [
+        &["--project", proj.to_str().unwrap(), "--discover-inspector"][..],
+        &[
+            "--instance",
+            "interactive:999998:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "--discover-inspector",
+        ][..],
+    ] {
+        let out = run_discover(&config, &proj, ok_args);
+        assert!(
+            out.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        assert!(!stdout.contains("secret-optin-token"));
+        assert!(!stdout.contains("/tmp/cc-socks/"));
+        let body: Value = serde_json::from_str(&stdout).unwrap();
+        assert_eq!(body["result"]["sessions"], json!([]));
+        assert_eq!(body["result"]["skipped"]["stale"], 1);
+    }
+
+    let _ = fs::remove_dir_all(&root);
+}

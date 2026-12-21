@@ -20,6 +20,12 @@ pub fn probe_identity(socket: &str) -> Result<(PathBuf, u64)> {
     Ok((path, actual_pid))
 }
 
+pub fn probe_instance_socket(socket: &str, pid: u64) -> Result<PathBuf> {
+    let (mut inspector, path, _) = connect_with_identity(socket, Some(pid))?;
+    let _ = inspector.ws.close(None);
+    Ok(path)
+}
+
 pub fn connect(socket: &str, pid: Option<u64>) -> Result<Inspector> {
     connect_with_identity(socket, pid).map(|(inspector, _, _)| inspector)
 }
