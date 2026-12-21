@@ -541,3 +541,247 @@ for line in sys.stdin:
     assert_eq!(forked.child_session_id(), "fork-1");
     let _ = wrapper.shutdown();
 }
+
+#[test]
+fn running_child_allows_snapshot_load_and_fork_without_mutation_and_rejects_turn_start_and_bad_targets() {
+    let env = FakeAgyEnv::new("running-child");
+    let proj_uri = file_uri(&env.project);
+    let other_uri = file_uri(&env.other_project);
+    let uris = json!([proj_uri, "file:///private/var/empty"]);
+
+    // Parent, running direct child (pre-PLANNER_RESPONSE: SYSTEM_MESSAGE only), and running grandchild (tool-pending).
+    let parent_step = completed_step(0);
+    env.write_transcript(ROOT_ID, std::slice::from_ref(&parent_step));
+    env.write_descriptor(ROOT_ID, CHILD_ID, uris.clone());
+    let child_running_steps = vec![json!({
+        "step_index": 0,
+        "type": "SYSTEM_MESSAGE",
+        "status": "DONE",
+        "source": "SYSTEM",
+        "created_at": "2026-12-20T00:00:00Z",
+    })];
+    env.write_transcript(CHILD_ID, &child_running_steps);
+
+    env.write_descriptor(CHILD_ID, GRANDCHILD_ID, uris.clone());
+    let gc_running_steps = vec![
+        json!({
+            "step_index": 0,
+            "type": "SYSTEM_MESSAGE",
+            "status": "DONE",
+            "source": "SYSTEM",
+            "created_at": "2026-12-20T00:00:00Z",
+        }),
+        json!({
+            "step_index": 1,
+            "type": "PLANNER_RESPONSE",
+            "status": "RUNNING",
+            "source": "MODEL",
+            "created_at": "2026-12-20T00:00:01Z",
+            "tool_calls": [{"name": "read_file"}],
+        }),
+    ];
+    env.write_transcript(GRANDCHILD_ID, &gc_running_steps);
+
+    let parent_tx_path = env.brain.join(ROOT_ID).join(".system_generated").join("logs").join("transcript.jsonl");
+    let child_tx_path = env.brain.join(CHILD_ID).join(".system_generated").join("logs").join("transcript.jsonl");
+    let child_desc_path = env.brain.join(ROOT_ID).join(".system_generated").join("subagents").join(format!("{CHILD_ID}.json"));
+    let gc_tx_path = env.brain.join(GRANDCHILD_ID).join(".system_generated").join("logs").join("transcript.jsonl");
+    let parent_tx_before = fs::read_to_string(&parent_tx_path).unwrap();
+    let child_tx_before = fs::read_to_string(&child_tx_path).unwrap();
+    let child_desc_before = fs::read_to_string(&child_desc_path).unwrap();
+    let gc_tx_before = fs::read_to_string(&gc_tx_path).unwrap();
+
+    let proj = env.project.to_str().unwrap();
+    let other = env.other_project.to_str().unwrap();
+
+    // 1. Standalone load and fork succeed on running direct child (even before PLANNER_RESPONSE).
+    let load_out = env.run(&[
+        "antigravity", "acp", "session", "load", "--project", proj, "--parent", ROOT_ID, "--session", CHILD_ID,
+    ]);
+    assert!(load_out.status.success(), "{}", String::from_utf8_lossy(&load_out.stderr));
+    let load_json: Value = serde_json::from_slice(&load_out.stdout).unwrap();
+    assert_eq!(load_json["result"]["session_id"], CHILD_ID);
+    assert_eq!(load_json["result"]["parent_id"], ROOT_ID);
+    assert_eq!(load_json["result"]["root_id"], ROOT_ID);
+    assert_eq!(load_json["result"]["agent_text"], format!("replayed:{CHILD_ID}"));
+    let rpcs = env.take_rpc_log();
+    assert_eq!(
+        rpcs.iter().map(|r| r["method"].as_str().unwrap()).collect::<Vec<_>>(),
+        vec!["initialize", "session/list", "session/load"]
+    );
+
+    let fork_out = env.run(&[
+        "antigravity", "acp", "session", "fork", "--project", proj, "--parent", ROOT_ID, "--session", CHILD_ID,
+    ]);
+    assert!(fork_out.status.success(), "{}", String::from_utf8_lossy(&fork_out.stderr));
+    let fork_json: Value = serde_json::from_slice(&fork_out.stdout).unwrap();
+    assert_eq!(fork_json["result"]["session_id"], FORK_ID);
+    assert_eq!(fork_json["result"]["parent_id"], CHILD_ID);
+    let rpcs = env.take_rpc_log();
+    assert_eq!(
+        rpcs.iter().map(|r| r["method"].as_str().unwrap()).collect::<Vec<_>>(),
+        vec!["initialize", "session/list", "session/fork"]
+    );
+
+    // 2. Running grandchild succeeds for load and fork with direct parent (CHILD_ID).
+    let gc_load = env.run(&[
+        "antigravity", "acp", "session", "load", "--project", proj, "--parent", CHILD_ID, "--session", GRANDCHILD_ID,
+    ]);
+    assert!(gc_load.status.success(), "{}", String::from_utf8_lossy(&gc_load.stderr));
+    let gc_load_json: Value = serde_json::from_slice(&gc_load.stdout).unwrap();
+    assert_eq!(gc_load_json["result"]["parent_id"], CHILD_ID);
+    assert_eq!(gc_load_json["result"]["root_id"], ROOT_ID);
+    let _ = env.take_rpc_log();
+
+    let gc_fork = env.run(&[
+        "antigravity", "acp", "session", "fork", "--project", proj, "--parent", CHILD_ID, "--session", GRANDCHILD_ID,
+    ]);
+    assert!(gc_fork.status.success(), "{}", String::from_utf8_lossy(&gc_fork.stderr));
+    let gc_fork_json: Value = serde_json::from_slice(&gc_fork.stdout).unwrap();
+    assert_eq!(gc_fork_json["result"]["parent_id"], GRANDCHILD_ID);
+    let _ = env.take_rpc_log();
+
+    // Source files were not mutated by load or fork.
+    assert_eq!(fs::read_to_string(&parent_tx_path).unwrap(), parent_tx_before);
+    assert_eq!(fs::read_to_string(&child_tx_path).unwrap(), child_tx_before);
+    assert_eq!(fs::read_to_string(&child_desc_path).unwrap(), child_desc_before);
+    assert_eq!(fs::read_to_string(&gc_tx_path).unwrap(), gc_tx_before);
+
+    // 3. Negative regression: turn start (--session resume+prompt and --load-session load+prompt)
+    // and all other mutating/non-snapshot commands MUST still fail closed BEFORE spawning agy acp
+    // for both pre-PLANNER_RESPONSE and tool-pending running children.
+    for (parent, target) in [(ROOT_ID, CHILD_ID), (CHILD_ID, GRANDCHILD_ID)] {
+        for argv in [
+            vec!["antigravity", "acp", "turn", "start", "--project", proj, "--parent", parent, "--session", target, "--text", "never"],
+            vec!["antigravity", "acp", "turn", "start", "--project", proj, "--parent", parent, "--load-session", target, "--text", "never"],
+        ] {
+            let out = env.run(&argv);
+            assert!(!out.status.success(), "turn start must fail closed on running child: {argv:?}");
+            assert!(out.stdout.is_empty());
+            assert!(env.take_rpc_log().is_empty(), "running child turn start spawned RPC: {argv:?}");
+        }
+        for argv in [
+            vec!["antigravity", "acp", "turn", "start", "--project", proj, "--session", target, "--text", "never"],
+            vec!["antigravity", "acp", "turn", "start", "--project", proj, "--load-session", target, "--text", "never"],
+            vec!["antigravity", "acp", "session", "load", "--project", proj, "--session", target],
+            vec!["antigravity", "acp", "session", "fork", "--project", proj, "--session", target],
+        ] {
+            let out = env.run(&argv);
+            assert!(!out.status.success(), "un-parented child target must fail closed: {argv:?}");
+            assert!(out.stdout.is_empty());
+            let rpcs = env.take_rpc_log();
+            assert!(
+                rpcs.iter().all(|r| !matches!(r["method"].as_str(), Some("session/load" | "session/resume" | "session/prompt" | "session/fork"))),
+                "forbidden child RPC dispatched without --parent: {argv:?} -> {rpcs:?}"
+            );
+        }
+    }
+
+    // Also reject a non-DONE PLANNER_RESPONSE without tool_calls on turn start while allowing load/fork.
+    env.write_transcript(
+        CHILD_ID,
+        &[json!({
+            "step_index": 0,
+            "type": "PLANNER_RESPONSE",
+            "status": "RUNNING",
+            "source": "MODEL",
+            "created_at": "2026-12-20T00:00:00Z",
+        })],
+    );
+    assert!(env.run(&[
+        "antigravity", "acp", "session", "load", "--project", proj, "--parent", ROOT_ID, "--session", CHILD_ID,
+    ]).status.success());
+    let _ = env.take_rpc_log();
+    assert!(env.run(&[
+        "antigravity", "acp", "session", "fork", "--project", proj, "--parent", ROOT_ID, "--session", CHILD_ID,
+    ]).status.success());
+    let _ = env.take_rpc_log();
+    for argv in [
+        vec!["antigravity", "acp", "turn", "start", "--project", proj, "--parent", ROOT_ID, "--session", CHILD_ID, "--text", "x"],
+        vec!["antigravity", "acp", "turn", "start", "--project", proj, "--parent", ROOT_ID, "--load-session", CHILD_ID, "--text", "x"],
+    ] {
+        let out = env.run(&argv);
+        assert!(!out.status.success());
+        assert!(env.take_rpc_log().is_empty());
+    }
+
+    // 4. Wrong targeting, wrong profile, forged root, empty/malformed/symlinked transcripts fail closed for snapshot load/fork.
+    for argv in [
+        vec!["antigravity", "acp", "session", "load", "--project", other, "--parent", ROOT_ID, "--session", CHILD_ID],
+        vec!["antigravity", "acp", "session", "fork", "--project", other, "--parent", ROOT_ID, "--session", CHILD_ID],
+        vec!["antigravity", "acp", "session", "load", "--project", proj, "--parent", ROOT_ID, "--session", GRANDCHILD_ID],
+        vec!["antigravity", "acp", "session", "fork", "--project", proj, "--parent", ROOT_ID, "--session", GRANDCHILD_ID],
+        vec!["antigravity", "acp", "session", "load", "--project", proj, "--parent", OTHER_ROOT_ID, "--session", CHILD_ID],
+        vec!["antigravity", "acp", "session", "fork", "--project", proj, "--parent", OTHER_ROOT_ID, "--session", CHILD_ID],
+    ] {
+        let out = env.run(&argv);
+        assert!(!out.status.success(), "expected wrong-target failure for {argv:?}");
+        assert!(out.stdout.is_empty());
+        assert!(env.take_rpc_log().is_empty());
+    }
+
+    // Wrong profile fails closed.
+    env.write_descriptor_in(&env.other_brain, ROOT_ID, CHILD_ID, json!([other_uri]));
+    env.write_transcript_in(&env.other_brain, CHILD_ID, &child_running_steps);
+    for sub in ["load", "fork"] {
+        let out = env.run_with_home(
+            Some(&env.other_home),
+            &["antigravity", "acp", "session", sub, "--project", proj, "--parent", ROOT_ID, "--session", CHILD_ID],
+        );
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        assert!(env.take_rpc_log().is_empty());
+    }
+
+    // Forged root not in session/list fails before session/load or session/fork.
+    let fake_root = "77777777-7777-4777-8777-777777777777";
+    let fake_child = "88888888-8888-4888-8888-888888888888";
+    env.write_descriptor(fake_root, fake_child, uris);
+    env.write_transcript(fake_child, &child_running_steps);
+    for sub in ["load", "fork"] {
+        let out = env.run(&[
+            "antigravity", "acp", "session", sub, "--project", proj, "--parent", fake_root, "--session", fake_child,
+        ]);
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        let rpcs = env.take_rpc_log();
+        assert!(rpcs.iter().all(|r| !matches!(r["method"].as_str(), Some("session/load" | "session/fork"))));
+    }
+
+    // Empty, malformed, missing, and symlinked transcripts fail closed before spawning agy acp.
+    env.write_transcript(CHILD_ID, &[]);
+    for sub in ["load", "fork"] {
+        assert!(!env.run(&["antigravity", "acp", "session", sub, "--project", proj, "--parent", ROOT_ID, "--session", CHILD_ID]).status.success());
+        assert!(env.take_rpc_log().is_empty());
+    }
+    fs::write(&child_tx_path, "{bad json\n").unwrap();
+    for sub in ["load", "fork"] {
+        assert!(!env.run(&["antigravity", "acp", "session", sub, "--project", proj, "--parent", ROOT_ID, "--session", CHILD_ID]).status.success());
+        assert!(env.take_rpc_log().is_empty());
+    }
+    fs::remove_file(&child_tx_path).unwrap();
+    for sub in ["load", "fork"] {
+        assert!(!env.run(&["antigravity", "acp", "session", sub, "--project", proj, "--parent", ROOT_ID, "--session", CHILD_ID]).status.success());
+        assert!(env.take_rpc_log().is_empty());
+    }
+    let real_tx = env.dir.join("real_tx.jsonl");
+    fs::write(&real_tx, format!("{}\n", child_running_steps[0])).unwrap();
+    symlink(&real_tx, &child_tx_path).unwrap();
+    for sub in ["load", "fork"] {
+        assert!(!env.run(&["antigravity", "acp", "session", sub, "--project", proj, "--parent", ROOT_ID, "--session", CHILD_ID]).status.success());
+        assert!(env.take_rpc_log().is_empty());
+    }
+
+    // 5. CLI help text accurately documents snapshot vs completed child behavior.
+    for sub in ["load", "fork"] {
+        let help = env.run(&["antigravity", "acp", "session", sub, "--help"]);
+        assert!(help.status.success());
+        let text = String::from_utf8_lossy(&help.stdout);
+        assert!(text.contains("partial snapshots of running children"), "{sub} help: {text}");
+    }
+    let turn_help = env.run(&["antigravity", "acp", "turn", "start", "--help"]);
+    assert!(turn_help.status.success());
+    let turn_text = String::from_utf8_lossy(&turn_help.stdout);
+    assert!(turn_text.contains("when targeting a completed child"), "turn help: {turn_text}");
+    assert!(!turn_text.contains("partial snapshots"), "turn help: {turn_text}");
+}

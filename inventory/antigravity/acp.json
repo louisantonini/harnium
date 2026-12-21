@@ -93,7 +93,7 @@
   },
   "acp.turn.cancel": {
     "source": "agy acp · session/cancel",
-    "description": "Cancel an in-flight prompt on the owning connection"
+    "description": "Cancel an in-flight turn by session ID on the owning ACP connection, including a child turn"
   },
   "acp.turn.events": {
     "source": "agy acp · session/new · session/resume · session/prompt · session/update",

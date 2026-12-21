@@ -269,7 +269,7 @@ pub const BINDINGS: &[Binding] = &[
     }),
     Binding::new(
         "acp.session.load",
-        "Replay stored updates by ID in native order with explicit redaction markers and response metadata. Fails closed if replay limits are exceeded. Use session list for discovery.",
+        "Replay stored updates by ID in native order with explicit redaction markers and response metadata (supports persisted partial snapshots of verified running children with --parent). Fails closed if replay limits are exceeded. Use session list for discovery.",
         "agy acp · session/load · session/update",
         &stdio(load),
     )
@@ -287,7 +287,7 @@ pub const BINDINGS: &[Binding] = &[
     ),
     Binding::new(
         "acp.session.fork",
-        "Fork a session by ID",
+        "Fork a session by ID (supports persisted partial snapshots of verified running children with --parent)",
         "agy acp · initialize.agentCapabilities.sessionCapabilities.fork",
         &stdio(fork),
     )
@@ -484,9 +484,13 @@ fn child_target_args() -> Vec<Arg> {
     vec![option("parent", "ID")
         .help("Direct parent conversation UUID when targeting a completed child")]
 }
+fn child_snapshot_target_args() -> Vec<Arg> {
+    vec![option("parent", "ID")
+        .help("Direct parent conversation UUID when targeting a child (supports persisted partial snapshots of running children)")]
+}
 fn child_session_args() -> Vec<Arg> {
     let mut a = session_args();
-    a.extend(child_target_args());
+    a.extend(child_snapshot_target_args());
     a
 }
 fn load_session_args() -> Vec<Arg> {
@@ -545,6 +549,7 @@ fn workspace_command_with_neutral(
 fn verify_acp_target(
     m: &ArgMatches,
     session_id: Option<&str>,
+    access: acp_child::ChildAccess,
 ) -> Result<(WorkspaceFilter, Command, Option<String>)> {
     let target = acp_child::parse_child_target(m, session_id)?;
     let (ws, neutral, mut cmd) =
@@ -553,11 +558,12 @@ fn verify_acp_target(
         Some(child_target) => {
             let id = session_id.ok_or("--parent requires --session or --load-session")?;
             cmd.env("HOME", &child_target.home);
-            Some(acp_child::verify_child_target(
+            Some(acp_child::verify_child_target_with_access(
                 &ws,
                 id,
                 child_target,
                 &neutral,
+                access,
             )?)
         }
         None => None,
@@ -601,8 +607,9 @@ impl Connection {
         m: &ArgMatches,
         session_id: Option<&str>,
         config: Config,
+        access: acp_child::ChildAccess,
     ) -> Result<(Self, Option<String>)> {
-        let (ws, cmd, verified_root) = verify_acp_target(m, session_id)?;
+        let (ws, cmd, verified_root) = verify_acp_target(m, session_id, access)?;
         Ok((Self::open_with(ws, cmd, config)?, verified_root))
     }
     fn require_session(&mut self, id: &str) -> Result<()> {
@@ -1031,8 +1038,12 @@ fn load(m: &ArgMatches) -> Result<Output> {
         max_interleaved_messages: max_updates.saturating_add(256),
         ..Config::default()
     };
-    let (mut c, verified_root) =
-        Connection::open_for_target_with_config(m, Some(id), load_config)?;
+    let (mut c, verified_root) = Connection::open_for_target_with_config(
+        m,
+        Some(id),
+        load_config,
+        acp_child::ChildAccess::Snapshot,
+    )?;
     c.require_session(verified_root.as_deref().unwrap_or(id))?;
     let loaded = c
         .runtime
@@ -1047,7 +1058,8 @@ fn load(m: &ArgMatches) -> Result<Output> {
 }
 fn fork(m: &ArgMatches) -> Result<Output> {
     let id = arg(m, "session")?;
-    let (ws, cmd, verified_root) = verify_acp_target(m, Some(id))?;
+    let (ws, cmd, verified_root) =
+        verify_acp_target(m, Some(id), acp_child::ChildAccess::Snapshot)?;
     let mut server = AcpForkWrapper::connect(cmd, Config::default())?;
     let child = match verified_root.as_deref() {
         Some(root_id) => server.fork_verified_child_in_workspace(
@@ -1193,8 +1205,12 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
             .saturating_add(DEFAULT_MAX_INTERLEAVED_MESSAGES),
         ..Config::default()
     };
-    let (mut c, verified_root) =
-        Connection::open_for_target_with_config(m, target_session_id, prompt_config)?;
+    let (mut c, verified_root) = Connection::open_for_target_with_config(
+        m,
+        target_session_id,
+        prompt_config,
+        acp_child::ChildAccess::Completed,
+    )?;
     if !blocks.is_empty()
         && c.runtime
             .initialize_result()
@@ -2038,5 +2054,33 @@ mod tests {
                 "expected rejection for {bad:?}"
             );
         }
+    }
+
+    #[test]
+    fn parent_help_distinguishes_snapshot_commands_from_turn_start() {
+        let render_help = |name: &str| -> String {
+            let b = BINDINGS.iter().find(|op| op.name == name).unwrap();
+            let mut cmd = b.contract.unwrap().parser();
+            let mut buf = Vec::new();
+            cmd.write_long_help(&mut buf).unwrap();
+            String::from_utf8(buf).unwrap()
+        };
+
+        for name in ["acp.session.load", "acp.session.fork"] {
+            let help = render_help(name);
+            assert!(
+                help.contains("partial snapshots of running children"),
+                "{name} help missing partial snapshot note: {help}"
+            );
+        }
+        let turn_help = render_help("acp.turn.prompt");
+        assert!(
+            turn_help.contains("when targeting a completed child"),
+            "acp.turn.prompt help must keep completed child restriction: {turn_help}"
+        );
+        assert!(
+            !turn_help.contains("partial snapshots"),
+            "acp.turn.prompt help must not advertise partial snapshots: {turn_help}"
+        );
     }
 }

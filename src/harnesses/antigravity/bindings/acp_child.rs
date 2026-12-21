@@ -255,7 +255,15 @@ pub(in super::super) fn find_parents_of(brain: &Path, child: &str) -> Result<Vec
     Ok(parents)
 }
 
-fn verify_completed_child_transcript(brain: &Path, child: &str) -> Result<()> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ChildAccess {
+    /// Read-only or independent fork snapshot of persisted steps (running or completed child).
+    Snapshot,
+    /// Cross-connection resume/prompt write path requiring a completed child transcript.
+    Completed,
+}
+
+fn verify_child_transcript(brain: &Path, child: &str) -> Result<Value> {
     let logs = directory(brain, &[child, ".system_generated", "logs"])?;
     let mut last_raw: Option<Value> = None;
     records(reader(&logs.join("transcript.jsonl"))?, |v| {
@@ -263,7 +271,11 @@ fn verify_completed_child_transcript(brain: &Path, child: &str) -> Result<()> {
         last_raw = Some(v);
         Ok(())
     })?;
-    let last = last_raw.ok_or("child transcript has no recorded steps")?;
+    last_raw.ok_or_else(|| "child transcript has no recorded steps".into())
+}
+
+fn verify_completed_child_transcript(brain: &Path, child: &str) -> Result<()> {
+    let last = verify_child_transcript(brain, child)?;
     let step_type = last["type"].as_str().unwrap_or("");
     let is_planner = matches!(
         step_type,
@@ -324,17 +336,42 @@ pub(in super::super) fn verify_child_ancestry(
 }
 
 /// Verify direct parentage, unambiguous ancestor chain, workspace membership, path safety,
-/// and completed child transcript BEFORE any ACP child disclosure or mutation.
+/// and child transcript access policy BEFORE any ACP child disclosure or mutation.
 /// Returns the verified root ancestor conversation ID for `session/list` workspace verification.
+pub(super) fn verify_child_target_with_access(
+    ws: &WorkspaceFilter,
+    child: &str,
+    target: &ChildTarget<'_>,
+    neutral: &WorkspaceFilter,
+    access: ChildAccess,
+) -> Result<String> {
+    let verified = verify_child_ancestry(ws, child, target, neutral)?;
+    match access {
+        ChildAccess::Snapshot => {
+            verify_child_transcript(&target.brain, child)?;
+        }
+        ChildAccess::Completed => {
+            verify_completed_child_transcript(&target.brain, child)?;
+        }
+    }
+    Ok(verified.root)
+}
+
+/// Verify direct parentage, unambiguous ancestor chain, workspace membership, path safety,
+/// and completed child transcript BEFORE any ACP child disclosure or mutation.
+/// Rejecting incomplete or tool-pending children keeps running-child `session/resume` +
+/// `session/prompt` fail-closed because cross-connection resume + prompt runs concurrently
+/// with the active child turn, causing `step_index` collisions, lost steps, and replies
+/// leaking to the owning parent.
+/// Returns the verified root ancestor conversation ID for `session/list` workspace verification.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn verify_child_target(
     ws: &WorkspaceFilter,
     child: &str,
     target: &ChildTarget<'_>,
     neutral: &WorkspaceFilter,
 ) -> Result<String> {
-    let verified = verify_child_ancestry(ws, child, target, neutral)?;
-    verify_completed_child_transcript(&target.brain, child)?;
-    Ok(verified.root)
+    verify_child_target_with_access(ws, child, target, neutral, ChildAccess::Completed)
 }
 
 #[cfg(test)]
@@ -537,7 +574,9 @@ mod tests {
         // Mismatched parent (skipping direct parent) fails closed.
         assert!(verify_child_target(&ws, GRANDCHILD_ID, &target_child, &neutral).is_err());
 
-        // Incomplete / running / tool-pending child transcript fails closed.
+        // Incomplete, running, or tool-pending child transcripts fail closed so stateless
+        // cross-connection `session/resume` + `session/prompt` cannot run concurrently with an
+        // active turn and cause `step_index` collisions, lost steps, or replies leaking to parent.
         env.write_transcript(
             CHILD_ID,
             &[json!({
@@ -674,5 +713,187 @@ mod tests {
         let missing_brain_home = env.root.join("missing_brain_home");
         fs::create_dir_all(&missing_brain_home).unwrap();
         assert!(resolve_authoritative_profile_from(Some(missing_brain_home.as_os_str())).is_err());
+    }
+
+    #[test]
+    fn snapshot_access_allows_running_children_with_valid_steps_and_fails_closed_on_bad_state() {
+        let env = TempEnv::new("snapshot");
+        let ws = WorkspaceFilter::exact(env.project.to_str().unwrap()).unwrap();
+        let other_ws = WorkspaceFilter::exact(env.other_project.to_str().unwrap()).unwrap();
+        let neutral = WorkspaceFilter::exact("/private/var/empty").unwrap();
+        let uris = json!([file_uri(&env.project), "file:///private/var/empty"]);
+
+        env.write_descriptor(ROOT_ID, CHILD_ID, uris.clone());
+        env.write_descriptor(CHILD_ID, GRANDCHILD_ID, uris.clone());
+
+        let target_child = ChildTarget {
+            parent: ROOT_ID,
+            home: env.root.clone(),
+            brain: env.brain.clone(),
+        };
+        let target_gc = ChildTarget {
+            parent: CHILD_ID,
+            home: env.root.clone(),
+            brain: env.brain.clone(),
+        };
+
+        // Pre-PLANNER_RESPONSE running transcript (SYSTEM_MESSAGE only): Snapshot succeeds, Completed fails.
+        env.write_transcript(
+            CHILD_ID,
+            &[json!({
+                "step_index": 0,
+                "type": "SYSTEM_MESSAGE",
+                "status": "DONE",
+                "source": "SYSTEM",
+                "created_at": "2026-12-20T00:00:00Z",
+            })],
+        );
+        assert_eq!(
+            verify_child_target_with_access(
+                &ws,
+                CHILD_ID,
+                &target_child,
+                &neutral,
+                ChildAccess::Snapshot,
+            )
+            .unwrap(),
+            ROOT_ID
+        );
+        assert!(
+            verify_child_target_with_access(
+                &ws,
+                CHILD_ID,
+                &target_child,
+                &neutral,
+                ChildAccess::Completed,
+            )
+            .is_err()
+        );
+
+        // In-flight tool-pending PLANNER_RESPONSE on grandchild: Snapshot succeeds, Completed fails.
+        env.write_transcript(
+            GRANDCHILD_ID,
+            &[
+                json!({
+                    "step_index": 0,
+                    "type": "SYSTEM_MESSAGE",
+                    "status": "DONE",
+                    "source": "SYSTEM",
+                    "created_at": "2026-12-20T00:00:00Z",
+                }),
+                json!({
+                    "step_index": 1,
+                    "type": "PLANNER_RESPONSE",
+                    "status": "RUNNING",
+                    "source": "MODEL",
+                    "created_at": "2026-12-20T00:00:01Z",
+                    "tool_calls": [{"name": "read_file"}],
+                }),
+            ],
+        );
+        assert_eq!(
+            verify_child_target_with_access(
+                &ws,
+                GRANDCHILD_ID,
+                &target_gc,
+                &neutral,
+                ChildAccess::Snapshot,
+            )
+            .unwrap(),
+            ROOT_ID
+        );
+        assert!(
+            verify_child_target_with_access(
+                &ws,
+                GRANDCHILD_ID,
+                &target_gc,
+                &neutral,
+                ChildAccess::Completed,
+            )
+            .is_err()
+        );
+
+        // Wrong project and skipped parent fail closed even for Snapshot.
+        assert!(
+            verify_child_target_with_access(
+                &other_ws,
+                CHILD_ID,
+                &target_child,
+                &neutral,
+                ChildAccess::Snapshot,
+            )
+            .is_err()
+        );
+        assert!(
+            verify_child_target_with_access(
+                &ws,
+                GRANDCHILD_ID,
+                &target_child,
+                &neutral,
+                ChildAccess::Snapshot,
+            )
+            .is_err()
+        );
+
+        // Empty transcript fails closed for Snapshot.
+        env.write_transcript(CHILD_ID, &[]);
+        assert!(
+            verify_child_target_with_access(
+                &ws,
+                CHILD_ID,
+                &target_child,
+                &neutral,
+                ChildAccess::Snapshot,
+            )
+            .is_err()
+        );
+
+        // Malformed transcript step fails closed for Snapshot.
+        let tx_path = env
+            .brain
+            .join(CHILD_ID)
+            .join(".system_generated")
+            .join("logs")
+            .join("transcript.jsonl");
+        fs::write(&tx_path, "{\"step_index\":0}\n").unwrap();
+        assert!(
+            verify_child_target_with_access(
+                &ws,
+                CHILD_ID,
+                &target_child,
+                &neutral,
+                ChildAccess::Snapshot,
+            )
+            .is_err()
+        );
+
+        // Symlinked transcript.jsonl fails closed for Snapshot.
+        let real_tx = env.root.join("real_transcript.jsonl");
+        fs::write(
+            &real_tx,
+            format!(
+                "{}\n",
+                json!({
+                    "step_index": 0,
+                    "type": "SYSTEM_MESSAGE",
+                    "status": "DONE",
+                    "source": "SYSTEM",
+                    "created_at": "2026-12-20T00:00:00Z",
+                })
+            ),
+        )
+        .unwrap();
+        fs::remove_file(&tx_path).unwrap();
+        symlink(&real_tx, &tx_path).unwrap();
+        assert!(
+            verify_child_target_with_access(
+                &ws,
+                CHILD_ID,
+                &target_child,
+                &neutral,
+                ChildAccess::Snapshot,
+            )
+            .is_err()
+        );
     }
 }

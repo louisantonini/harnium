@@ -21,8 +21,8 @@ Aim for complete coverage of every independently accessible native harness inter
 
 ## Targets
 
-- Enforce [fidelity](SPEC.md#fidelity) across every native binding, history first and then all native interfaces.
 - Support every interaction each harness allows with its subagents and child sessions.
+  - Cancel a running Antigravity child independently while its parent and siblings continue.
 - Reduce manual setup and target selection for live sessions across harnesses. See [Working with live sessions](README.md#working-with-live-sessions).
 - Share the Rust functions that perform native operations between native and derived bindings.
 - Expose every programmatically accessible operation and parameter on each native interface.

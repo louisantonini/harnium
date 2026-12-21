@@ -30,6 +30,18 @@ ALL_MARKERS = [
     "PROBE_GC_FORK_PROMPT",
     "PROBE_PARENT_PROMPT",
     "CHILD_SECRET_THOUGHT_M11",
+    "LIVE_PARENT_SPAWN_M12",
+    "LIVE_CHILD_TASK_M13",
+    "LIVE_CHILD_THOUGHT_M14",
+    "LIVE_CHILD_STEP_1_M15",
+    "LIVE_CHILD_FILE_M16",
+    "LIVE_CHILD_FINAL_M17",
+    "LIVE_PARENT_FINAL_M18",
+    "PROBE_LIVE_PRE_FORK_PROMPT",
+    "PROBE_LIVE_FORK_PROMPT",
+    "PROBE_LIVE_PARENT_PROMPT",
+    "PROBE_LIVE_RESUME_NO_LOAD",
+    "PROBE_LIVE_LOAD_SESSION",
 ]
 
 
@@ -39,9 +51,15 @@ class _ReusableServer(ThreadingHTTPServer):
 
 
 class ScriptedGeminiServer:
-    def __init__(self, child_secret_path: Path, gc_secret_path: Path):
+    def __init__(self, child_secret_path: Path, gc_secret_path: Path, live_secret_path: Path):
         self.child_secret_path = child_secret_path
         self.gc_secret_path = gc_secret_path
+        self.live_secret_path = live_secret_path
+        self.hold_child_fr: int | None = None
+        self.fr0_entered = threading.Event()
+        self.fr0_release = threading.Event()
+        self.fr1_entered = threading.Event()
+        self.fr1_release = threading.Event()
         self.requests: list[tuple[str, dict]] = []
         self._lock = threading.Lock()
         outer = self
@@ -92,9 +110,42 @@ class ScriptedGeminiServer:
             ("PROBE_FRESH_RESUME_PROMPT", "RESUME_PROBE_ACK"),
             ("PROBE_GC_FORK_PROMPT", "GC_FORK_PROBE_ACK"),
             ("PROBE_PARENT_PROMPT", "PARENT_PROBE_ACK"),
+            ("PROBE_LIVE_PRE_FORK_PROMPT", "LIVE_PRE_FORK_PROBE_ACK"),
+            ("PROBE_LIVE_FORK_PROMPT", "LIVE_FORK_PROBE_ACK"),
+            ("PROBE_LIVE_PARENT_PROMPT", "LIVE_PARENT_PROBE_ACK"),
         ):
             if tag in serialized:
                 return [{"text": ack}]
+
+        if "LIVE_CHILD_TASK_M13" in serialized and "LIVE_PARENT_SPAWN_M12" not in serialized:
+            if fr_count == 0:
+                if self.hold_child_fr == 0:
+                    self.fr0_entered.set()
+                    self.fr0_release.wait(timeout=30)
+                return [
+                    {"thought": True, "text": "LIVE_CHILD_THOUGHT_M14"},
+                    {"text": "LIVE_CHILD_STEP_1_M15 "},
+                    {"functionCall": {"name": "read_file", "args": {"Path": str(self.live_secret_path)}}},
+                ]
+            if self.hold_child_fr == 1:
+                self.fr1_entered.set()
+                self.fr1_release.wait(timeout=30)
+            return [{"text": "LIVE_CHILD_FINAL_M17"}]
+
+        if "LIVE_PARENT_SPAWN_M12" in serialized:
+            if fr_count == 0:
+                return [{
+                    "functionCall": {
+                        "name": "invoke_subagent",
+                        "args": {
+                            "TypeName": "self",
+                            "Role": "Live Held Child",
+                            "Prompt": "LIVE_CHILD_TASK_M13",
+                            "Workspace": "inherit",
+                        },
+                    }
+                }]
+            return [{"text": "LIVE_PARENT_FINAL_M18"}]
 
         if "OTHER_CHILD_PROMPT" in serialized and "invoke_subagent" not in serialized:
             return [{"text": "OTHER_CHILD_OK"}]
@@ -182,6 +233,8 @@ class ScriptedGeminiServer:
         return self
 
     def __exit__(self, exc_type, exc, tb):
+        self.fr0_release.set()
+        self.fr1_release.set()
         self._server.shutdown()
         self._server.server_close()
 
@@ -267,6 +320,14 @@ def raw_acp_session_load(env: dict[str, str], project: Path, session_id: str) ->
                 proc.wait(timeout=5)
 
 
+def dir_snapshot(path: Path) -> dict[str, bytes]:
+    return {
+        str(p.relative_to(path)): p.read_bytes()
+        for p in sorted(path.rglob("*"))
+        if p.is_file() and not p.is_symlink()
+    }
+
+
 def assert_matches_native_load_oracle(loaded: dict, oracle_res: dict, oracle_notes: list[dict], *, session_id: str, parent_id: str | None, root_id: str | None) -> None:
     assert loaded["session_id"] == session_id
     assert loaded["parent_id"] == parent_id
@@ -314,10 +375,12 @@ with tempfile.TemporaryDirectory() as work:
         d.mkdir()
     child_secret = project / "child_secret.txt"
     gc_secret = project / "gc_secret.txt"
+    live_secret = project / "live_secret.txt"
     child_secret.write_text("CHILD_ONLY_FILE_M5\n", encoding="utf-8")
     gc_secret.write_text("GRANDCHILD_ONLY_FILE_M9\n", encoding="utf-8")
+    live_secret.write_text("LIVE_CHILD_FILE_M16\n", encoding="utf-8")
 
-    with ScriptedGeminiServer(child_secret, gc_secret) as srv:
+    with ScriptedGeminiServer(child_secret, gc_secret, live_secret) as srv:
         env = {
             "PATH": os.environ["PATH"],
             "HOME": str(home),
@@ -417,6 +480,7 @@ with tempfile.TemporaryDirectory() as work:
         for bad_args in (
             ["acp", "session", "load", "--project", project, "--session", child_id],
             ["acp", "turn", "start", "--project", project, "--session", child_id, "--text", "NO_TARGET"],
+            ["acp", "turn", "start", "--project", project, "--load-session", child_id, "--text", "NO_TARGET"],
             ["acp", "session", "fork", "--project", project, "--session", child_id],
             ["acp", "turn", "start", "--project", project, "--parent", parent_id, "--text", "NO_SESSION"],
             # Unsupported --brain overrides (active, symlinked, traversal, stale snapshot)
@@ -581,4 +645,235 @@ with tempfile.TemporaryDirectory() as work:
         assert {"PARENT_ONLY_USER_M1", "PARENT_ONLY_MODEL_M2", "SPAWN_CHILD_M3", "PARENT_FINAL_M7", "PROBE_PARENT_PROMPT"} <= parent_markers
         assert not (parent_markers & {"CHILD_ONLY_FILE_M5", "GRANDCHILD_ONLY_FILE_M9", "PROBE_FORK_PROMPT", "PROBE_FRESH_RESUME_PROMPT", "PROBE_GC_FORK_PROMPT"})
 
-print("AGY verified child/grandchild load, resume, prompt, fork and isolation passed.")
+        # 7. Real running child snapshot load & fork via gated model requests (pre-PLANNER_RESPONSE and mid-turn).
+        known_brain_dirs = {p.name for p in brain.iterdir() if p.is_dir()}
+        srv.hold_child_fr = 0
+        live_proc = subprocess.Popen(
+            [*setup_cli, "acp", "turn", "start", "--project", project, "--text", "LIVE_PARENT_SPAWN_M12"],
+            env=env,
+            cwd=root,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        live_parent_id = None
+        live_child_id = None
+        fork_pre_id = None
+        fork_live_id = None
+        try:
+            assert srv.fr0_entered.wait(timeout=20), "held child never entered fr0 model request"
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and live_child_id is None:
+                for pdir in brain.iterdir():
+                    if not pdir.is_dir() or pdir.name in known_brain_dirs:
+                        continue
+                    sub_dir = pdir / ".system_generated/subagents"
+                    if sub_dir.exists():
+                        files = list(sub_dir.glob("*.json"))
+                        if files:
+                            live_parent_id = pdir.name
+                            live_child_id = files[0].stem
+                            break
+                time.sleep(0.05)
+            assert live_parent_id and live_child_id, "running child descriptor not created"
+            live_parent_tx = brain / live_parent_id / ".system_generated/logs/transcript.jsonl"
+            live_child_tx = brain / live_child_id / ".system_generated/logs/transcript.jsonl"
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                if live_child_tx.exists() and "LIVE_CHILD_TASK_M13" in live_child_tx.read_text(encoding="utf-8"):
+                    break
+                time.sleep(0.05)
+            live_child_tx_fr0 = live_child_tx.read_text(encoding="utf-8")
+            assert "LIVE_CHILD_TASK_M13" in live_child_tx_fr0
+            assert "PLANNER_RESPONSE" not in live_child_tx_fr0
+            live_child_snap0 = dir_snapshot(brain / live_child_id)
+            live_parent_snap0 = dir_snapshot(brain / live_parent_id)
+            live_target = ["--project", project, "--parent", live_parent_id, "--session", live_child_id]
+
+            # 7a. Running child BEFORE any PLANNER_RESPONSE: snapshot load + independent fork + fail-closed resume/turn.
+            oracle_pre_res, oracle_pre_notes = raw_acp_session_load(env, project, live_child_id)
+            assert oracle_pre_notes == [], oracle_pre_notes
+            req_before = srv.snapshot_len()
+            loaded_pre = run(cli, "acp", "session", "load", *live_target)
+            assert srv.snapshot_len() == req_before
+            assert_matches_native_load_oracle(
+                loaded_pre, oracle_pre_res, oracle_pre_notes,
+                session_id=live_child_id, parent_id=live_parent_id, root_id=live_parent_id,
+            )
+            assert dir_snapshot(brain / live_child_id) == live_child_snap0
+            assert dir_snapshot(brain / live_parent_id) == live_parent_snap0
+
+            fork_pre = run(cli, "acp", "session", "fork", *live_target)
+            fork_pre_id = fork_pre["session_id"]
+            assert fork_pre_id and fork_pre_id not in {parent_id, child_id, gc_id, live_parent_id, live_child_id}
+            assert fork_pre["parent_id"] == live_child_id
+            assert dir_snapshot(brain / live_child_id) == live_child_snap0
+            assert dir_snapshot(brain / live_parent_id) == live_parent_snap0
+
+            idx = srv.snapshot_len()
+            fork_pre_turn = run(cli, "acp", "turn", "start", "--project", project, "--session", fork_pre_id, "--text", "PROBE_LIVE_PRE_FORK_PROMPT")
+            assert fork_pre_turn["session_id"] == fork_pre_id and fork_pre_turn["stop_reason"] == "end_turn"
+            assert "LIVE_PRE_FORK_PROBE_ACK" in fork_pre_turn["text"]
+            pre_fork_reqs = srv.main_since(idx)
+            assert len(pre_fork_reqs) == 1
+            pre_fork_markers = set(markers_in(pre_fork_reqs[0].get("contents", [])))
+            assert {"LIVE_CHILD_TASK_M13", "PROBE_LIVE_PRE_FORK_PROMPT"} <= pre_fork_markers, pre_fork_markers
+            assert not (pre_fork_markers & {"LIVE_PARENT_SPAWN_M12", "LIVE_PARENT_FINAL_M18", "PARENT_ONLY_USER_M1", "CHILD_PROMPT_M4"})
+            assert dir_snapshot(brain / live_child_id) == live_child_snap0
+            assert dir_snapshot(brain / live_parent_id) == live_parent_snap0
+
+            req_before = srv.snapshot_len()
+            for bad_pre in (
+                ["acp", "turn", "start", "--project", project, "--parent", live_parent_id, "--session", live_child_id, "--text", "PROBE_LIVE_RESUME_NO_LOAD"],
+                ["acp", "turn", "start", "--project", project, "--parent", live_parent_id, "--load-session", live_child_id, "--text", "PROBE_LIVE_LOAD_SESSION"],
+            ):
+                run(cli, *bad_pre, expect_ok=False)
+            assert srv.snapshot_len() == req_before
+            assert dir_snapshot(brain / live_child_id) == live_child_snap0
+            assert dir_snapshot(brain / live_parent_id) == live_parent_snap0
+
+            # 7b. Advance running child past thought + partial text + read_file tool call, hold before final PLANNER_RESPONSE.
+            srv.hold_child_fr = 1
+            srv.fr0_release.set()
+            assert srv.fr1_entered.wait(timeout=20), "held child never entered fr1 model request"
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                if "LIVE_CHILD_FILE_M16" in live_child_tx.read_text(encoding="utf-8"):
+                    break
+                time.sleep(0.05)
+            live_tx_mid = live_child_tx.read_text(encoding="utf-8")
+            assert "LIVE_CHILD_FILE_M16" in live_tx_mid
+            last_mid_step = json.loads(live_tx_mid.splitlines()[-1])
+            assert last_mid_step["type"] != "PLANNER_RESPONSE", last_mid_step
+            live_child_snap1 = dir_snapshot(brain / live_child_id)
+            live_parent_snap1 = dir_snapshot(brain / live_parent_id)
+
+            oracle_live_res, oracle_live_notes = raw_acp_session_load(env, project, live_child_id)
+            assert any(n["params"]["update"]["sessionUpdate"] == "agent_thought_chunk" for n in oracle_live_notes), oracle_live_notes
+            assert any(n["params"]["update"]["sessionUpdate"] == "agent_message_chunk" for n in oracle_live_notes), oracle_live_notes
+            assert any(n["params"]["update"]["sessionUpdate"] == "tool_call" for n in oracle_live_notes), oracle_live_notes
+
+            req_before = srv.snapshot_len()
+            loaded_live = run(cli, "acp", "session", "load", *live_target)
+            assert srv.snapshot_len() == req_before
+            assert_matches_native_load_oracle(
+                loaded_live, oracle_live_res, oracle_live_notes,
+                session_id=live_child_id, parent_id=live_parent_id, root_id=live_parent_id,
+            )
+            assert "LIVE_CHILD_STEP_1_M15" in loaded_live["agent_text"]
+            assert any(t["name"] == "read_file" and t["redacted"] is True for t in loaded_live["tools"])
+            assert set(markers_in(loaded_live)) <= {"LIVE_CHILD_TASK_M13", "LIVE_CHILD_STEP_1_M15"}, loaded_live
+            assert "LIVE_CHILD_THOUGHT_M14" not in json.dumps(loaded_live)
+            assert "LIVE_CHILD_FILE_M16" not in json.dumps(loaded_live)
+            assert "live_secret.txt" not in json.dumps(loaded_live)
+            assert dir_snapshot(brain / live_child_id) == live_child_snap1
+            assert dir_snapshot(brain / live_parent_id) == live_parent_snap1
+
+            fork_live = run(cli, "acp", "session", "fork", *live_target)
+            fork_live_id = fork_live["session_id"]
+            assert fork_live_id and fork_live_id not in {parent_id, child_id, gc_id, live_parent_id, live_child_id, fork_pre_id}
+            assert fork_live["parent_id"] == live_child_id
+            assert dir_snapshot(brain / live_child_id) == live_child_snap1
+            assert dir_snapshot(brain / live_parent_id) == live_parent_snap1
+
+            listed_ids = {s["id"] for s in run(setup_cli, "acp", "session", "list", "--project", project)["sessions"]}
+            assert {live_parent_id, fork_pre_id, fork_live_id} <= listed_ids
+            assert live_child_id not in listed_ids
+
+            idx = srv.snapshot_len()
+            fork_live_turn = run(cli, "acp", "turn", "start", "--project", project, "--session", fork_live_id, "--text", "PROBE_LIVE_FORK_PROMPT")
+            assert fork_live_turn["session_id"] == fork_live_id and fork_live_turn["stop_reason"] == "end_turn"
+            assert "LIVE_FORK_PROBE_ACK" in fork_live_turn["text"]
+            live_fork_reqs = srv.main_since(idx)
+            assert len(live_fork_reqs) == 1
+            live_fork_markers = set(markers_in(live_fork_reqs[0].get("contents", [])))
+            assert {"LIVE_CHILD_TASK_M13", "LIVE_CHILD_STEP_1_M15", "LIVE_CHILD_FILE_M16", "PROBE_LIVE_FORK_PROMPT"} <= live_fork_markers, live_fork_markers
+            assert not (live_fork_markers & {
+                "LIVE_PARENT_SPAWN_M12", "LIVE_PARENT_FINAL_M18", "LIVE_CHILD_FINAL_M17",
+                "PARENT_ONLY_USER_M1", "CHILD_PROMPT_M4", "PROBE_LIVE_PRE_FORK_PROMPT",
+            }), live_fork_markers
+            assert dir_snapshot(brain / live_child_id) == live_child_snap1
+            assert dir_snapshot(brain / live_parent_id) == live_parent_snap1
+
+            # 7c. While still running, resume/turn (incl --load-session), other ops, and bad parent/project/profile fail closed.
+            req_before = srv.snapshot_len()
+            for bad_live_args in (
+                ["acp", "turn", "start", "--project", project, "--parent", live_parent_id, "--session", live_child_id, "--text", "PROBE_LIVE_RESUME_NO_LOAD"],
+                ["acp", "turn", "start", "--project", project, "--parent", live_parent_id, "--load-session", live_child_id, "--text", "PROBE_LIVE_LOAD_SESSION"],
+                ["acp", "turn", "start", "--project", project, "--session", live_child_id, "--text", "PROBE_LIVE_RESUME_NO_LOAD"],
+                ["acp", "turn", "start", "--project", project, "--load-session", live_child_id, "--text", "PROBE_LIVE_LOAD_SESSION"],
+                ["acp", "session", "mode", "--project", project, "--session", live_child_id, "--expect", "default", "--mode", "plan"],
+                ["acp", "session", "model", "--project", project, "--session", live_child_id, "--model", "gemini-4-hydrogen"],
+                ["acp", "session", "set-model", "--project", project, "--session", live_child_id, "--model", "gemini-4-hydrogen-low"],
+                ["acp", "turn", "events", "--project", project, "--session", live_child_id, "--text", "DISALLOWED"],
+                ["acp", "turn", "stream", "--project", project, "--session", live_child_id, "--text", "DISALLOWED"],
+                ["acp", "turn", "steer", "--project", project, "--session", live_child_id, "--text", "DISALLOWED", "--steer", "NO"],
+                ["acp", "session", "load", "--project", project, "--session", live_child_id],
+                ["acp", "session", "fork", "--project", project, "--session", live_child_id],
+                ["acp", "session", "load", "--project", project, "--parent", parent_id, "--session", live_child_id],
+                ["acp", "session", "fork", "--project", project, "--parent", parent_id, "--session", live_child_id],
+                ["acp", "session", "load", "--project", project, "--parent", live_child_id, "--session", live_child_id],
+                ["acp", "session", "fork", "--project", project, "--parent", live_child_id, "--session", live_child_id],
+                ["acp", "session", "load", "--project", other, "--parent", live_parent_id, "--session", live_child_id],
+                ["acp", "session", "fork", "--project", other, "--parent", live_parent_id, "--session", live_child_id],
+                ["acp", "session", "load", "--project", proj_link, "--parent", live_parent_id, "--session", live_child_id],
+                ["acp", "session", "fork", "--project", proj_link, "--parent", live_parent_id, "--session", live_child_id],
+                ["acp", "session", "load", "--project", project, "--brain", brain, "--parent", live_parent_id, "--session", live_child_id],
+                ["acp", "session", "fork", "--project", project, "--brain", brain, "--parent", live_parent_id, "--session", live_child_id],
+            ):
+                run(cli, *bad_live_args, expect_ok=False)
+
+            for bad_env, bad_args in (
+                (other_env, ["acp", "session", "load", *live_target]),
+                (other_env, ["acp", "session", "fork", *live_target]),
+                (dict(env, HOME=str(home_link)), ["acp", "session", "load", *live_target]),
+                (dict(env, HOME=str(home_link)), ["acp", "session", "fork", *live_target]),
+            ):
+                res = subprocess.run([*cli, *bad_args], env=bad_env, cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
+                assert res.returncode != 0 and not res.stdout, (bad_args, res)
+
+            dup_live_reg = brain / other_parent_id / ".system_generated/subagents" / f"{live_child_id}.json"
+            dup_live_reg.write_text((brain / live_parent_id / ".system_generated/subagents" / f"{live_child_id}.json").read_text())
+            try:
+                run(cli, "acp", "session", "load", *live_target, expect_ok=False)
+                run(cli, "acp", "session", "fork", *live_target, expect_ok=False)
+            finally:
+                dup_live_reg.unlink()
+
+            assert srv.snapshot_len() == req_before
+            assert dir_snapshot(brain / live_child_id) == live_child_snap1
+            assert dir_snapshot(brain / live_parent_id) == live_parent_snap1
+        finally:
+            srv.hold_child_fr = None
+            srv.fr0_release.set()
+            srv.fr1_release.set()
+            live_out, live_err = live_proc.communicate(timeout=45)
+        assert live_proc.returncode == 0, (live_out, live_err)
+        live_parent_res = json.loads(live_out)["result"]
+        assert "LIVE_PARENT_FINAL_M18" in live_parent_res["text"], live_parent_res
+
+        # 7d. After running child completes, verify source and parent remain completely isolated from snapshot/fork/rejected probes.
+        live_child_tx_after = (brain / live_child_id / ".system_generated/logs/transcript.jsonl").read_text(encoding="utf-8")
+        live_parent_tx_after = (brain / live_parent_id / ".system_generated/logs/transcript.jsonl").read_text(encoding="utf-8")
+        assert "LIVE_CHILD_FINAL_M17" in live_child_tx_after
+        assert not (set(markers_in(live_child_tx_after)) & {
+            "PROBE_LIVE_PRE_FORK_PROMPT", "PROBE_LIVE_FORK_PROMPT",
+            "PROBE_LIVE_RESUME_NO_LOAD", "PROBE_LIVE_LOAD_SESSION",
+            "LIVE_PARENT_SPAWN_M12", "LIVE_PARENT_FINAL_M18",
+        }), live_child_tx_after
+        assert "LIVE_PARENT_FINAL_M18" in live_parent_tx_after
+        assert not (set(markers_in(live_parent_tx_after)) & {
+            "LIVE_CHILD_FILE_M16", "LIVE_CHILD_THOUGHT_M14",
+            "PROBE_LIVE_PRE_FORK_PROMPT", "PROBE_LIVE_FORK_PROMPT",
+            "PROBE_LIVE_RESUME_NO_LOAD", "PROBE_LIVE_LOAD_SESSION",
+        }), live_parent_tx_after
+
+        idx = srv.snapshot_len()
+        live_parent_follow = run(setup_cli, "acp", "turn", "start", "--project", project, "--session", live_parent_id, "--text", "PROBE_LIVE_PARENT_PROMPT")
+        assert "LIVE_PARENT_PROBE_ACK" in live_parent_follow["text"]
+        lp_markers = set(markers_in(srv.main_since(idx)[0].get("contents", [])))
+        assert {"LIVE_PARENT_SPAWN_M12", "LIVE_PARENT_FINAL_M18", "PROBE_LIVE_PARENT_PROMPT"} <= lp_markers, lp_markers
+        assert not (lp_markers & {"LIVE_CHILD_FILE_M16", "LIVE_CHILD_THOUGHT_M14", "PROBE_LIVE_PRE_FORK_PROMPT", "PROBE_LIVE_FORK_PROMPT"}), lp_markers
+
+print("AGY verified child/grandchild and running-child load, resume, prompt, fork and isolation passed.")
