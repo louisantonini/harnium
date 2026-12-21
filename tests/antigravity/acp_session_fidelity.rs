@@ -160,13 +160,22 @@ for raw in sys.stdin:
         caps = {{"list": {{}}, "load": {{}}, "resume": {{}}, "fork": {{}}, "close": {{}}}}
         if case == "no_resume_cap":
             caps.pop("resume")
+        if case == "no_load_cap":
+            caps.pop("load")
+        agent_caps = {{"sessionCapabilities": caps}}
+        if case != "no_load_cap":
+            agent_caps["loadSession"] = True
+        if case not in ("no_append_cap", "append_cap_false"):
+            agent_caps["_meta"] = {{"antigravity": {{"systemPrompt": {{"append": True}}}}}}
+        elif case == "append_cap_false":
+            agent_caps["_meta"] = {{"antigravity": {{"systemPrompt": {{"append": False}}}}}}
         send({{
             "jsonrpc": "2.0",
             "id": msg["id"],
             "result": {{
                 "protocolVersion": 1,
                 "agentInfo": {{"name": "Antigravity ACP Server", "version": "{TARGET_VERSION}"}},
-                "agentCapabilities": {{"sessionCapabilities": caps}},
+                "agentCapabilities": agent_caps,
             }},
         }})
     elif method == "session/list":
@@ -200,6 +209,33 @@ for raw in sys.stdin:
             payload["sessionId"] = "{SESS_OTHER}"
         emit_commands(sid)
         send({{"jsonrpc": "2.0", "id": msg["id"], "result": payload}})
+    elif method == "session/load":
+        if case == "rpc_error":
+            send({{"jsonrpc": "2.0", "id": msg["id"], "error": {{"code": -32004, "message": "load denied"}}}})
+            continue
+        sid = params["sessionId"]
+        if case == "load_malformed":
+            send({{"jsonrpc": "2.0", "method": "session/update", "params": {{"sessionId": sid, "update": {{"sessionUpdate": "tool_call", "toolCallId": ""}}}}}})
+            send({{"jsonrpc": "2.0", "id": req_id if False else msg["id"], "result": {{"sessionId": sid}}}})
+            continue
+        if case == "load_foreign_update":
+            send({{"jsonrpc": "2.0", "method": "session/update", "params": {{"sessionId": "{SESS_OTHER}", "update": {{"sessionUpdate": "agent_message_chunk", "content": {{"type": "text", "text": "FOREIGN"}}}}}}}})
+            send({{"jsonrpc": "2.0", "id": msg["id"], "result": {{"sessionId": sid}}}})
+            continue
+        send({{"jsonrpc": "2.0", "method": "telemetry/ping", "params": {{"seq": 1}}}})
+        for u in [
+            {{"sessionUpdate": "user_message_chunk", "content": {{"type": "text", "text": "HIST_USER"}}}},
+            {{"sessionUpdate": "agent_thought_chunk", "messageId": "m-hist", "content": {{"type": "text", "text": "HIST_SECRET_THOUGHT"}}, "thoughtSignature": "HIST_SIG_SECRET"}},
+            {{"sessionUpdate": "agent_message_chunk", "messageId": "m-hist", "content": {{"type": "text", "text": "HIST_REPLY"}}}},
+            {{"sessionUpdate": "tool_call", "toolCallId": "tc-hist", "name": "read_file", "kind": "read", "status": "completed", "title": "/secret/hist.txt", "rawOutput": "HIST_TOOL_SECRET"}},
+            {{"sessionUpdate": "usage_update", "used": 99, "size": 1000}},
+        ]:
+            send({{"jsonrpc": "2.0", "method": "session/update", "params": {{"sessionId": sid, "update": u, "_meta": {{"trace": "replay", "systemPrompt": "HIST_META_SYS_SECRET"}}}}}})
+        payload = full_session_payload(sid, "load")
+        payload["_meta"]["systemPrompt"] = "RESP_SYS_SECRET"
+        if case == "mismatch_load_id":
+            payload["sessionId"] = "{SESS_OTHER}"
+        send({{"jsonrpc": "2.0", "id": msg["id"], "result": payload}})
     elif method == "session/set_config_option":
         sid = params["sessionId"]
         opts = full_session_payload(sid, "cfg")["configOptions"]
@@ -217,7 +253,10 @@ for raw in sys.stdin:
                 "update": {{"sessionUpdate": "agent_message_chunk", "content": {{"type": "text", "text": "OK"}}}},
             }},
         }})
-        send({{"jsonrpc": "2.0", "id": msg["id"], "result": {{"stopReason": "end_turn"}}}})
+        res = {{"stopReason": "end_turn"}}
+        if case == "mismatch_prompt_id":
+            res["sessionId"] = "{SESS_OTHER}"
+        send({{"jsonrpc": "2.0", "id": msg["id"], "result": res}})
     else:
         send({{"jsonrpc": "2.0", "id": msg["id"], "error": {{"code": -32601, "message": "unknown"}}}})
 "#,
@@ -497,4 +536,204 @@ fn available_commands_preserves_inputs_metadata_order_and_session_resume_scope()
         assert!(!bad.status.success(), "expected failure for {case}");
         assert!(bad.stdout.is_empty());
     }
+}
+
+#[test]
+fn turn_start_append_system_prompt_works_across_new_resume_and_load_with_strict_guards() {
+    let env = FakePeerEnv::new("append-all");
+    let proj = proj_str(&env.project);
+    let other = proj_str(&env.other_project);
+
+    // 1. session/new with --append-system-prompt
+    let _ = env.take_rpcs();
+    let new_out = env.run_case(
+        "full",
+        &[
+            "antigravity", "acp", "turn", "start", "--project", proj,
+            "--append-system-prompt", "APPEND_NEW", "--text", "hi new",
+        ],
+    );
+    assert!(new_out.status.success(), "{}", String::from_utf8_lossy(&new_out.stderr));
+    let new_payload: Value = serde_json::from_slice(&new_out.stdout).unwrap();
+    assert_eq!(new_payload["meta"]["controls"], json!(["acp.system-prompt.append"]));
+    assert!(new_payload["result"]["resume"].is_null());
+    assert!(new_payload["result"]["load"].is_null());
+    let rpcs = env.take_rpcs();
+    let rpc_new = rpcs.iter().find(|r| r["method"] == "session/new").unwrap();
+    assert_eq!(rpc_new["params"]["_meta"]["antigravity"]["systemPrompt"]["append"], "APPEND_NEW");
+    let rpc_prompt = rpcs.iter().find(|r| r["method"] == "session/prompt").unwrap();
+    assert!(rpc_prompt["params"].get("_meta").is_none());
+
+    // 2. session/resume (--session) with --append-system-prompt
+    let res_out = env.run_case(
+        "full",
+        &[
+            "antigravity", "acp", "turn", "start", "--project", proj,
+            "--session", SESS_EXISTING, "--append-system-prompt", "APPEND_RESUME", "--text", "hi resume",
+        ],
+    );
+    assert!(res_out.status.success(), "{}", String::from_utf8_lossy(&res_out.stderr));
+    let res_payload: Value = serde_json::from_slice(&res_out.stdout).unwrap();
+    assert_eq!(
+        res_payload["meta"]["controls"],
+        json!(["acp.session.resume", "acp.system-prompt.append"])
+    );
+    assert_eq!(res_payload["result"]["resume"]["session_id"], SESS_EXISTING);
+    assert!(res_payload["result"]["load"].is_null());
+    let rpcs = env.take_rpcs();
+    let rpc_resume = rpcs.iter().find(|r| r["method"] == "session/resume").unwrap();
+    assert_eq!(rpc_resume["params"]["_meta"]["antigravity"]["systemPrompt"]["append"], "APPEND_RESUME");
+    let rpc_prompt = rpcs.iter().find(|r| r["method"] == "session/prompt").unwrap();
+    assert!(rpc_prompt["params"].get("_meta").is_none());
+
+    // 3. session/load (--load-session) without append: replay stays isolated and matches acp session load
+    let load_only = env.run_case(
+        "full",
+        &[
+            "antigravity", "acp", "turn", "start", "--project", proj,
+            "--load-session", SESS_EXISTING, "--text", "hi load",
+        ],
+    );
+    assert!(load_only.status.success(), "{}", String::from_utf8_lossy(&load_only.stderr));
+    let load_only_raw = String::from_utf8_lossy(&load_only.stdout);
+    for secret in ["HIST_SECRET_THOUGHT", "HIST_SIG_SECRET", "/secret/hist.txt", "HIST_TOOL_SECRET", "HIST_META_SYS_SECRET", "RESP_SYS_SECRET"] {
+        assert!(!load_only_raw.contains(secret), "leaked {secret}");
+    }
+    let load_only_payload: Value = serde_json::from_slice(&load_only.stdout).unwrap();
+    assert_eq!(load_only_payload["meta"]["controls"], json!([]));
+    let lo_res = &load_only_payload["result"];
+    assert_eq!(lo_res["session_id"], SESS_EXISTING);
+    assert!(lo_res["resume"].is_null());
+    assert_eq!(lo_res["text"], "OK");
+    assert_eq!(lo_res["updates"], 1);
+    assert_eq!(lo_res["turn_updates"].as_array().unwrap().len(), 1);
+    assert_eq!(lo_res["tool_calls"].as_array().unwrap().len(), 0);
+    assert_eq!(lo_res["omitted"]["agent_thought_chunk"]["count"], 0);
+    assert!(lo_res["usage_updates"].is_null());
+    let load_obj = &lo_res["load"];
+    assert_eq!(load_obj["session_id"], SESS_EXISTING);
+    assert_eq!(load_obj["project"], proj);
+    assert!(load_obj["parent_id"].is_null());
+    assert!(load_obj["root_id"].is_null());
+    assert_eq!(load_obj["user_text"], "HIST_USER");
+    assert_eq!(load_obj["agent_text"], "HIST_REPLY");
+    assert_eq!(load_obj["updates"], 5);
+    assert_eq!(load_obj["ignored_other_notifications"], 1);
+    assert_eq!(load_obj["tools"].as_array().unwrap().len(), 1);
+    assert_eq!(load_obj["tools"][0]["tool_call_id"], "tc-hist");
+    assert_eq!(load_obj["replayed_updates"][1]["redacted_reason"], "hidden_reasoning");
+    assert_eq!(load_obj["replayed_updates"][1]["redacted_fields"], json!(["content", "meta.systemPrompt", "thoughtSignature"]));
+    assert!(load_obj["response"]["_meta"].get("systemPrompt").is_none());
+    assert!(lo_res["session_state"]["meta"].get("systemPrompt").is_none());
+    let rpcs = env.take_rpcs();
+    assert_eq!(
+        rpcs.iter().map(|r| r["method"].as_str().unwrap()).collect::<Vec<_>>(),
+        vec!["initialize", "session/list", "session/load", "session/prompt"]
+    );
+    assert!(rpcs[2]["params"].get("_meta").is_none());
+    assert!(rpcs[3]["params"].get("_meta").is_none());
+
+    // 4. session/load (--load-session) WITH --append-system-prompt and --effort on same connection
+    let load_append = env.run_case(
+        "full",
+        &[
+            "antigravity", "acp", "turn", "start", "--project", proj,
+            "--load-session", SESS_EXISTING, "--effort", "high",
+            "--append-system-prompt", "APPEND_LOAD", "--text", "hi load append",
+        ],
+    );
+    assert!(load_append.status.success(), "{}", String::from_utf8_lossy(&load_append.stderr));
+    let la_payload: Value = serde_json::from_slice(&load_append.stdout).unwrap();
+    assert_eq!(
+        la_payload["meta"]["controls"],
+        json!(["acp.system-prompt.append", "acp.session.thought-level"])
+    );
+    let la_res = &la_payload["result"];
+    assert_eq!(la_res["settings"], json!({"thought_level": "high"}));
+    assert_eq!(la_res["session_state"]["config_options"][1]["currentValue"], "low");
+    assert_eq!(la_res["load"]["agent_text"], "HIST_REPLY");
+    assert_eq!(la_res["text"], "OK");
+    let rpcs = env.take_rpcs();
+    assert_eq!(
+        rpcs.iter().map(|r| r["method"].as_str().unwrap()).collect::<Vec<_>>(),
+        vec!["initialize", "session/list", "session/load", "session/set_config_option", "session/prompt"]
+    );
+    assert_eq!(rpcs[2]["params"]["_meta"]["antigravity"]["systemPrompt"]["append"], "APPEND_LOAD");
+    assert!(rpcs[4]["params"].get("_meta").is_none());
+
+    // 5. Negative cases:
+    // 5a. Selector conflict and empty append fail BEFORE spawning agy
+    for argv in [
+        vec!["antigravity", "acp", "turn", "start", "--project", proj, "--session", SESS_EXISTING, "--load-session", SESS_EXISTING, "--text", "hi"],
+        vec!["antigravity", "acp", "turn", "start", "--project", proj, "--append-system-prompt", "   ", "--text", "hi"],
+        vec!["antigravity", "acp", "turn", "start", "--project", proj, "--load-session", "", "--text", "hi"],
+    ] {
+        let bad = env.run_case("full", &argv);
+        assert!(!bad.status.success(), "expected failure for {argv:?}");
+        assert!(bad.stdout.is_empty());
+        assert!(env.take_rpcs().is_empty(), "must not spawn agy for {argv:?}");
+    }
+
+    // 5b. Unsupported append capability fails closed across new, resume, and load BEFORE session/prompt
+    for cap_case in ["no_append_cap", "append_cap_false"] {
+        for selector in [
+            vec![],
+            vec!["--session", SESS_EXISTING],
+            vec!["--load-session", SESS_EXISTING],
+        ] {
+            let mut argv = vec!["antigravity", "acp", "turn", "start", "--project", proj];
+            argv.extend(selector);
+            argv.extend(["--append-system-prompt", "APPEND_BLOCKED", "--text", "hi"]);
+            let bad = env.run_case(cap_case, &argv);
+            assert!(!bad.status.success(), "expected cap failure for {cap_case} {argv:?}");
+            assert!(bad.stdout.is_empty());
+            let rpcs = env.take_rpcs();
+            assert_eq!(
+                rpcs.iter().map(|r| r["method"].as_str().unwrap()).collect::<Vec<_>>(),
+                vec!["initialize"],
+                "unexpected RPCs for {cap_case} {argv:?}: {rpcs:?}"
+            );
+        }
+    }
+
+    // 5c. Unsupported load capability fails closed BEFORE session/load or session/prompt
+    let no_load = env.run_case(
+        "no_load_cap",
+        &["antigravity", "acp", "turn", "start", "--project", proj, "--load-session", SESS_EXISTING, "--text", "hi"],
+    );
+    assert!(!no_load.status.success());
+    assert!(no_load.stdout.is_empty());
+    let rpcs = env.take_rpcs();
+    assert!(rpcs.iter().all(|r| !matches!(r["method"].as_str(), Some("session/load" | "session/prompt"))));
+
+    // 5d. Wrong project never calls session/load or session/prompt
+    let wrong_proj = env.run_case(
+        "full",
+        &["antigravity", "acp", "turn", "start", "--project", other, "--load-session", SESS_EXISTING, "--text", "hi"],
+    );
+    assert!(!wrong_proj.status.success());
+    assert!(wrong_proj.stdout.is_empty());
+    let rpcs = env.take_rpcs();
+    assert!(rpcs.iter().all(|r| !matches!(r["method"].as_str(), Some("session/load" | "session/prompt"))));
+
+    // 5e. ID mismatch on session/load update or response, malformed update, or RPC error fails BEFORE session/prompt
+    for bad_case in ["load_foreign_update", "mismatch_load_id", "load_malformed", "rpc_error"] {
+        let bad = env.run_case(
+            bad_case,
+            &["antigravity", "acp", "turn", "start", "--project", proj, "--load-session", SESS_EXISTING, "--append-system-prompt", "X", "--text", "hi"],
+        );
+        assert!(!bad.status.success(), "expected failure for {bad_case}");
+        assert!(bad.stdout.is_empty());
+        let rpcs = env.take_rpcs();
+        assert!(rpcs.iter().all(|r| r["method"] != "session/prompt"), "prompt ran after {bad_case}: {rpcs:?}");
+    }
+
+    // 5f. Mismatched sessionId echoed on session/prompt result fails closed
+    let bad_prompt = env.run_case(
+        "mismatch_prompt_id",
+        &["antigravity", "acp", "turn", "start", "--project", proj, "--load-session", SESS_EXISTING, "--text", "hi"],
+    );
+    assert!(!bad_prompt.status.success());
+    assert!(bad_prompt.stdout.is_empty());
+    let _ = env.take_rpcs();
 }

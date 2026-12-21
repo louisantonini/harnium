@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as work:
     assert loaded["session_id"] == sid and loaded["agent_text"].strip() == code
     assert prompt in loaded["user_text"]
     assert loaded["chunks"][0]["role"] == "user" and loaded["chunks"][-1]["role"] == "assistant"
-    run("acp", "turn", "start", *target, "--text", prompt, "--append-system-prompt", "conflict", expected=False)
+    run("acp", "turn", "start", *target, "--load-session", sid, "--text", prompt, expected=False)
     family = "gemini-4-hydrogen"
     run("acp", "session", "model", *target, "--expect", "wrong", "--model", family, expected=False)
     selected = run("acp", "session", "model", *target, "--model", family)

@@ -84,8 +84,8 @@
     "description": "Select an advertised reasoning level before submitting the prompt on this connection"
   },
   "acp.system-prompt.append": {
-    "source": "agy acp · initialize.agentCapabilities._meta.antigravity.systemPrompt.append",
-    "description": "Append session instructions through the Antigravity extension"
+    "source": "agy acp · initialize.agentCapabilities._meta.antigravity.systemPrompt.append · session/new · session/resume · session/load",
+    "description": "Append session instructions on session/new, session/resume, or session/load through the Antigravity extension"
   },
   "acp.turn.auto-review": {
     "source": "agy acp · initialize.agentCapabilities._meta.antigravity.autoReview",

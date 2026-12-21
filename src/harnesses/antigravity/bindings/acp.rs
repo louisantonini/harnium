@@ -60,6 +60,63 @@ const RESUME_STATE_SHAPE: Shape = Shape::Object(&[
     ("extra", Shape::Nullable(&Shape::Object(&[]))),
 ]);
 
+const LOAD_STATE_SHAPE: Shape = Shape::Object(&[
+    ("session_id", Shape::String),
+    ("project", Shape::String),
+    ("parent_id", Shape::Nullable(&Shape::String)),
+    ("root_id", Shape::Nullable(&Shape::String)),
+    ("agent_text", Shape::String),
+    (
+        "tools",
+        Shape::Array(&Shape::Object(&[
+            ("seq", Shape::Integer),
+            ("event", Shape::String),
+            ("tool_call_id", Shape::String),
+            ("name", Shape::Nullable(&Shape::String)),
+            ("kind", Shape::Nullable(&Shape::String)),
+            ("status", Shape::Nullable(&Shape::String)),
+            ("redacted", Shape::Boolean),
+            ("redacted_fields", Shape::Array(&Shape::String)),
+        ])),
+    ),
+    ("user_text", Shape::String),
+    (
+        "chunks",
+        Shape::Array(&Shape::Object(&[
+            ("seq", Shape::Integer),
+            ("role", Shape::String),
+            ("text", Shape::String),
+            ("message_id", Shape::Nullable(&Shape::String)),
+        ])),
+    ),
+    (
+        "replayed_updates",
+        Shape::Array(&Shape::Object(&[
+            ("seq", Shape::Integer),
+            ("session_id", Shape::String),
+            ("session_update", Shape::String),
+            ("message_id", Shape::Nullable(&Shape::String)),
+            ("meta", Shape::Nullable(&Shape::Any)),
+            ("redacted", Shape::Boolean),
+            ("redacted_fields", Shape::Array(&Shape::String)),
+            ("update", Shape::Any),
+        ])),
+    ),
+    ("updates", Shape::Integer),
+    ("ignored_other_notifications", Shape::Integer),
+    ("response", Shape::Any),
+    (
+        "limits",
+        Shape::Object(&[
+            ("max_updates", Shape::Integer),
+            ("max_notifications", Shape::Integer),
+            ("max_interleaved_messages", Shape::Integer),
+            ("max_line_bytes", Shape::Integer),
+        ]),
+    ),
+    ("truncated", Shape::Boolean),
+]);
+
 const TURN_START: Binding = Binding::new(
         "acp.turn.prompt",
         "Submit a prompt and receive the turn stop reason (cancels own in-flight prompt via session/cancel on local SIGINT)",
@@ -71,12 +128,18 @@ const TURN_START: Binding = Binding::new(
         args: || {
             let mut a = project_args();
             a.extend([
-                option("session", "ID"),
+                option("session", "ID")
+                    .conflicts_with("load-session")
+                    .help("Resume an existing session by ID without replaying history"),
+                option("load-session", "ID")
+                    .conflicts_with("session")
+                    .help("Load an existing session by ID with history replay before prompting"),
                 option("text", "TEXT").required(true),
                 option("model", "FAMILY"),
                 option("effort", "LEVEL"),
                 option("mode", "MODE"),
-                option("append-system-prompt", "INSTRUCTIONS").conflicts_with("session"),
+                option("append-system-prompt", "INSTRUCTIONS")
+                    .help("Append session instructions on session/new, session/resume, or session/load"),
                 Arg::new("context").long("context").num_args(2).value_names(["URI", "TEXT"])
                     .action(clap::ArgAction::Append).help("Embed the supplied text under this resource URI (repeatable)"),
                 flag("include-context"),
@@ -119,6 +182,7 @@ const TURN_START: Binding = Binding::new(
             ("tool_calls", Shape::Array(&Shape::Any)),
             ("omitted", Shape::Object(&[])),
             ("resume", Shape::Nullable(&RESUME_STATE_SHAPE)),
+            ("load", Shape::Nullable(&LOAD_STATE_SHAPE)),
         ])),
     });
 
@@ -213,62 +277,7 @@ pub const BINDINGS: &[Binding] = &[
         path: "acp session load",
         args: load_session_args,
         effect: Effect::Attach,
-        response: Response::Json(Shape::Object(&[
-            ("session_id", Shape::String),
-            ("project", Shape::String),
-            ("parent_id", Shape::Nullable(&Shape::String)),
-            ("root_id", Shape::Nullable(&Shape::String)),
-            ("agent_text", Shape::String),
-            (
-                "tools",
-                Shape::Array(&Shape::Object(&[
-                    ("seq", Shape::Integer),
-                    ("event", Shape::String),
-                    ("tool_call_id", Shape::String),
-                    ("name", Shape::Nullable(&Shape::String)),
-                    ("kind", Shape::Nullable(&Shape::String)),
-                    ("status", Shape::Nullable(&Shape::String)),
-                    ("redacted", Shape::Boolean),
-                    ("redacted_fields", Shape::Array(&Shape::String)),
-                ])),
-            ),
-            ("user_text", Shape::String),
-            (
-                "chunks",
-                Shape::Array(&Shape::Object(&[
-                    ("seq", Shape::Integer),
-                    ("role", Shape::String),
-                    ("text", Shape::String),
-                    ("message_id", Shape::Nullable(&Shape::String)),
-                ])),
-            ),
-            (
-                "replayed_updates",
-                Shape::Array(&Shape::Object(&[
-                    ("seq", Shape::Integer),
-                    ("session_id", Shape::String),
-                    ("session_update", Shape::String),
-                    ("message_id", Shape::Nullable(&Shape::String)),
-                    ("meta", Shape::Nullable(&Shape::Any)),
-                    ("redacted", Shape::Boolean),
-                    ("redacted_fields", Shape::Array(&Shape::String)),
-                    ("update", Shape::Any),
-                ])),
-            ),
-            ("updates", Shape::Integer),
-            ("ignored_other_notifications", Shape::Integer),
-            ("response", Shape::Any),
-            (
-                "limits",
-                Shape::Object(&[
-                    ("max_updates", Shape::Integer),
-                    ("max_notifications", Shape::Integer),
-                    ("max_interleaved_messages", Shape::Integer),
-                    ("max_line_bytes", Shape::Integer),
-                ]),
-            ),
-            ("truncated", Shape::Boolean),
-        ])),
+        response: Response::Json(LOAD_STATE_SHAPE),
     }),
     TURN_START.input(
         "acp.session.resume",
@@ -404,8 +413,8 @@ pub const BINDINGS: &[Binding] = &[
     TURN_START.input(
         "acp.system-prompt.append",
         "append-system-prompt",
-        "Append session instructions through the Antigravity extension",
-        "agy acp · initialize.agentCapabilities._meta.antigravity.systemPrompt.append",
+        "Append session instructions on session/new, session/resume, or session/load through the Antigravity extension",
+        "agy acp · initialize.agentCapabilities._meta.antigravity.systemPrompt.append · session/new · session/resume · session/load",
     ),
     TURN_START.input(
         "acp.session.thought-level",
@@ -537,12 +546,12 @@ fn verify_acp_target(
     m: &ArgMatches,
     session_id: Option<&str>,
 ) -> Result<(WorkspaceFilter, Command, Option<String>)> {
-    let target = acp_child::parse_child_target(m)?;
+    let target = acp_child::parse_child_target(m, session_id)?;
     let (ws, neutral, mut cmd) =
         workspace_command_with_neutral(arg(m, "project")?, target.is_some())?;
     let verified_root = match target.as_ref() {
         Some(child_target) => {
-            let id = session_id.ok_or("--parent requires --session")?;
+            let id = session_id.ok_or("--parent requires --session or --load-session")?;
             cmd.env("HOME", &child_target.home);
             Some(acp_child::verify_child_target(
                 &ws,
@@ -920,33 +929,13 @@ fn replayed_update_json(
     }
 }
 
-fn load(m: &ArgMatches) -> Result<Output> {
-    let id = arg(m, "session")?;
-    let max_updates = match parse_optional_usize(m, "max-updates")? {
-        Some(0) => return Err("invalid --max-updates: must be at least 1".into()),
-        Some(n) if n > DEFAULT_MAX_REPLAY_UPDATES => {
-            return Err(format!(
-                "invalid --max-updates: exceeds maximum of {DEFAULT_MAX_REPLAY_UPDATES}"
-            )
-            .into());
-        }
-        Some(n) => n,
-        None => DEFAULT_MAX_REPLAY_UPDATES,
-    };
-    let parent_id = m.get_one::<String>("parent").cloned();
-    let load_config = Config {
-        timeout: Duration::from_secs(15),
-        max_notifications: max_updates,
-        max_interleaved_messages: max_updates.saturating_add(256),
-        ..Config::default()
-    };
-    let (mut c, verified_root) =
-        Connection::open_for_target_with_config(m, Some(id), load_config)?;
-    c.require_session(verified_root.as_deref().unwrap_or(id))?;
-    let loaded = c
-        .runtime
-        .session_load_with_limit(&SessionLoadRequest::new(id, c.ws.path()), max_updates)?;
-    let cfg = c.runtime.client().config();
+fn loaded_session_json(
+    loaded: &super::acp_session::LoadedSession,
+    project: &str,
+    parent_id: Option<String>,
+    root_id: Option<String>,
+    cfg: &Config,
+) -> serde_json::Value {
     let limits = json!({
         "max_updates": loaded.max_updates,
         "max_notifications": cfg.max_notifications,
@@ -1004,11 +993,11 @@ fn load(m: &ArgMatches) -> Result<Output> {
         .map(|(seq, item)| replayed_update_json(seq, item))
         .collect::<Vec<_>>();
     let (safe_response, _) = redact::sanitize_json(&loaded.response.raw);
-    Ok(Output::Json(json!({
+    json!({
         "session_id": loaded.session_id,
-        "project": c.ws.path(),
+        "project": project,
         "parent_id": parent_id,
-        "root_id": verified_root,
+        "root_id": root_id,
         "chunks": chunks,
         "tools": tools,
         "replayed_updates": replayed_updates,
@@ -1019,7 +1008,42 @@ fn load(m: &ArgMatches) -> Result<Output> {
         "response": safe_response,
         "limits": limits,
         "truncated": false,
-    })))
+    })
+}
+
+fn load(m: &ArgMatches) -> Result<Output> {
+    let id = arg(m, "session")?;
+    let max_updates = match parse_optional_usize(m, "max-updates")? {
+        Some(0) => return Err("invalid --max-updates: must be at least 1".into()),
+        Some(n) if n > DEFAULT_MAX_REPLAY_UPDATES => {
+            return Err(format!(
+                "invalid --max-updates: exceeds maximum of {DEFAULT_MAX_REPLAY_UPDATES}"
+            )
+            .into());
+        }
+        Some(n) => n,
+        None => DEFAULT_MAX_REPLAY_UPDATES,
+    };
+    let parent_id = m.get_one::<String>("parent").cloned();
+    let load_config = Config {
+        timeout: Duration::from_secs(15),
+        max_notifications: max_updates,
+        max_interleaved_messages: max_updates.saturating_add(256),
+        ..Config::default()
+    };
+    let (mut c, verified_root) =
+        Connection::open_for_target_with_config(m, Some(id), load_config)?;
+    c.require_session(verified_root.as_deref().unwrap_or(id))?;
+    let loaded = c
+        .runtime
+        .session_load_with_limit(&SessionLoadRequest::new(id, c.ws.path()), max_updates)?;
+    Ok(Output::Json(loaded_session_json(
+        &loaded,
+        c.ws.path(),
+        parent_id,
+        verified_root,
+        c.runtime.client().config(),
+    )))
 }
 fn fork(m: &ArgMatches) -> Result<Output> {
     let id = arg(m, "session")?;
@@ -1099,8 +1123,41 @@ fn configure(
     Ok(applied)
 }
 
+fn append_system_prompt_meta(
+    runtime: &AcpSessionRuntime,
+    instructions: Option<&str>,
+) -> Result<Option<serde_json::Map<String, serde_json::Value>>> {
+    let Some(instructions) = instructions else {
+        return Ok(None);
+    };
+    if runtime
+        .initialize_result()
+        .raw
+        .pointer("/agentCapabilities/_meta/antigravity/systemPrompt/append")
+        .and_then(serde_json::Value::as_bool)
+        != Some(true)
+    {
+        return Err("server does not support appended system instructions".into());
+    }
+    Ok(Some(serde_json::Map::from_iter([(
+        "antigravity".to_owned(),
+        json!({"systemPrompt": {"append": instructions}}),
+    )])))
+}
+
+enum TurnSessionSelector<'a> {
+    New,
+    Resume(&'a str),
+    Load(&'a str),
+}
+
 fn prompt(m: &ArgMatches) -> Result<Output> {
     let text = arg(m, "text")?;
+    let append_instructions = if m.contains_id("append-system-prompt") {
+        Some(arg(m, "append-system-prompt")?)
+    } else {
+        None
+    };
     let cancel_config = match m.get_one::<String>("cancel-grace-ms") {
         Some(raw) => {
             let ms = raw.trim().parse::<u64>().map_err(
@@ -1118,11 +1175,17 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
         resource.validate_for_prompt()?;
         blocks.push(resource);
     }
-    let session_id = if m.contains_id("session") {
-        Some(arg(m, "session")?)
-    } else {
-        None
+    let selector = match (m.contains_id("session"), m.contains_id("load-session")) {
+        (true, true) => return Err("--session and --load-session conflict".into()),
+        (true, false) => TurnSessionSelector::Resume(arg(m, "session")?),
+        (false, true) => TurnSessionSelector::Load(arg(m, "load-session")?),
+        (false, false) => TurnSessionSelector::New,
     };
+    let target_session_id = match selector {
+        TurnSessionSelector::New => None,
+        TurnSessionSelector::Resume(id) | TurnSessionSelector::Load(id) => Some(id),
+    };
+    let parent_id = m.get_one::<String>("parent").cloned();
     let prompt_config = Config {
         timeout: Duration::from_secs(120),
         max_notifications: DEFAULT_MAX_UPDATES_PER_PHASE,
@@ -1131,7 +1194,7 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
         ..Config::default()
     };
     let (mut c, verified_root) =
-        Connection::open_for_target_with_config(m, session_id, prompt_config)?;
+        Connection::open_for_target_with_config(m, target_session_id, prompt_config)?;
     if !blocks.is_empty()
         && c.runtime
             .initialize_result()
@@ -1142,60 +1205,84 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
     {
         return Err("server does not support embedded context in prompts".into());
     }
+    let append_meta = append_system_prompt_meta(&c.runtime, append_instructions)?;
     blocks.push(ContentBlock::text(text));
-    let (id, options, session_state, resume_state) = if let Some(id) = session_id {
-        c.require_session(verified_root.as_deref().unwrap_or(id))?;
-        let resumed = c
-            .runtime
-            .session_resume(&SessionResumeRequest::new(id, c.ws.path()))?;
-        let state = json!({
-            "models": resumed.raw.get("models"),
-            "modes": resumed.raw.get("modes"),
-            "config_options": resumed.raw.get("configOptions"),
-            "meta": resumed.meta,
-        });
-        let mut resume = serde_json::Map::new();
-        resume.insert("session_id".into(), json!(id));
-        resume.insert("echoed_session_id".into(), json!(resumed.session_id));
-        resume.insert("project".into(), json!(c.ws.path()));
-        super::acp_session::insert_session_response_fields(
-            &mut resume,
-            &resumed.raw,
-            resumed.models.as_ref(),
-            resumed.modes.as_ref(),
-        );
-        (
-            id.to_owned(),
-            resumed.config_options,
-            state,
-            Some(redact::sanitize_json(&serde_json::Value::Object(resume)).0),
-        )
-    } else {
-        let mut request = SessionNewRequest::new(c.ws.path());
-        if m.contains_id("append-system-prompt") {
-            let instructions = arg(m, "append-system-prompt")?;
-            if c.runtime
-                .initialize_result()
-                .raw
-                .pointer("/agentCapabilities/_meta/antigravity/systemPrompt/append")
-                .and_then(|v| v.as_bool())
-                != Some(true)
-            {
-                return Err("server does not support appended system instructions".into());
+    let (id, options, session_state, resume_state, load_state) = match selector {
+        TurnSessionSelector::Resume(id) => {
+            c.require_session(verified_root.as_deref().unwrap_or(id))?;
+            let mut request = SessionResumeRequest::new(id, c.ws.path());
+            if let Some(meta) = append_meta {
+                request = request.with_meta(meta);
             }
-            request = request.with_meta(serde_json::Map::from_iter([(
-                "antigravity".to_owned(),
-                json!({"systemPrompt":{"append": instructions}}),
-            )]));
+            let resumed = c.runtime.session_resume(&request)?;
+            let state = json!({
+                "models": resumed.raw.get("models"),
+                "modes": resumed.raw.get("modes"),
+                "config_options": resumed.raw.get("configOptions"),
+                "meta": resumed.meta,
+            });
+            let mut resume = serde_json::Map::new();
+            resume.insert("session_id".into(), json!(id));
+            resume.insert("echoed_session_id".into(), json!(resumed.session_id));
+            resume.insert("project".into(), json!(c.ws.path()));
+            super::acp_session::insert_session_response_fields(
+                &mut resume,
+                &resumed.raw,
+                resumed.models.as_ref(),
+                resumed.modes.as_ref(),
+            );
+            (
+                id.to_owned(),
+                resumed.config_options,
+                state,
+                Some(redact::sanitize_json(&serde_json::Value::Object(resume)).0),
+                None,
+            )
         }
-        let created = c.runtime.session_new(&request)?;
-        let state = json!({
-            "models": created.raw.get("models"),
-            "modes": created.raw.get("modes"),
-            "config_options": created.raw.get("configOptions"),
-            "meta": created.meta,
-        });
-        (created.session_id, created.config_options, state, None)
+        TurnSessionSelector::Load(id) => {
+            c.require_session(verified_root.as_deref().unwrap_or(id))?;
+            let mut request = SessionLoadRequest::new(id, c.ws.path());
+            if let Some(meta) = append_meta {
+                request = request.with_meta(meta);
+            }
+            let loaded = c
+                .runtime
+                .session_load_with_limit(&request, DEFAULT_MAX_REPLAY_UPDATES)?;
+            let state = json!({
+                "models": loaded.response.raw.get("models"),
+                "modes": loaded.response.raw.get("modes"),
+                "config_options": loaded.response.raw.get("configOptions"),
+                "meta": loaded.response.meta,
+            });
+            let load_json = loaded_session_json(
+                &loaded,
+                c.ws.path(),
+                parent_id,
+                verified_root,
+                c.runtime.client().config(),
+            );
+            (
+                id.to_owned(),
+                loaded.response.config_options,
+                state,
+                None,
+                Some(load_json),
+            )
+        }
+        TurnSessionSelector::New => {
+            let mut request = SessionNewRequest::new(c.ws.path());
+            if let Some(meta) = append_meta {
+                request = request.with_meta(meta);
+            }
+            let created = c.runtime.session_new(&request)?;
+            let state = json!({
+                "models": created.raw.get("models"),
+                "modes": created.raw.get("modes"),
+                "config_options": created.raw.get("configOptions"),
+                "meta": created.meta,
+            });
+            (created.session_id, created.config_options, state, None, None)
+        }
     };
     let settings = configure(&mut c, &id, options.unwrap_or_default(), m)?;
     let request = PromptRequest::new(&id, blocks)?;
@@ -1290,6 +1377,7 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
         "cancel_confirmed": report.cancel_confirmed,
         "client_cancel_requested": report.turn.cancel_requested,
         "resume": resume_state,
+        "load": load_state,
     })))
 }
 fn parse_optional_usize(m: &ArgMatches, k: &str) -> Result<Option<usize>> {
@@ -1875,8 +1963,12 @@ mod tests {
         };
 
         let prompt_keys = shape_keys("acp.turn.prompt");
-        for k in ["usage_updates", "settings", "session_state", "usage", "response_meta", "rpc_error", "updates", "turn_updates", "tool_calls", "omitted", "resume"] {
+        for k in ["usage_updates", "settings", "session_state", "usage", "response_meta", "rpc_error", "updates", "turn_updates", "tool_calls", "omitted", "resume", "load"] {
             assert!(prompt_keys.contains(&k), "acp.turn.prompt missing {k}");
+        }
+        let load_keys = shape_keys("acp.session.load");
+        for k in ["session_id", "project", "parent_id", "root_id", "agent_text", "tools", "user_text", "chunks", "replayed_updates", "updates", "ignored_other_notifications", "response", "limits", "truncated"] {
+            assert!(load_keys.contains(&k), "acp.session.load missing {k}");
         }
         let new_keys = shape_keys("acp.session.new");
         for k in ["session_id", "project", "model", "mode", "models", "modes", "config_options", "meta", "extra"] {
@@ -1903,6 +1995,48 @@ mod tests {
             for k in ["session_id", "model", "method", "verified", "readback", "thought_level", "models", "modes", "config_options", "meta", "readback_meta"] {
                 assert!(keys.contains(&k), "{name} missing {k}");
             }
+        }
+    }
+
+    #[test]
+    fn turn_start_supports_append_on_new_resume_load_and_conflicts_selectors() {
+        let append_bindings = BINDINGS
+            .iter()
+            .filter(|op| op.name == "acp.system-prompt.append")
+            .count();
+        assert_eq!(append_bindings, 1, "acp.system-prompt.append must not be duplicated");
+
+        let parser = BINDINGS
+            .iter()
+            .find(|op| op.name == "acp.turn.prompt")
+            .unwrap()
+            .contract
+            .unwrap()
+            .parser();
+        parser.clone().debug_assert();
+
+        let sid = "11111111-1111-4111-8111-111111111111";
+        let pid = "22222222-2222-4222-8222-222222222222";
+        for argv in [
+            vec!["acp turn start", "--project", "/tmp/proj", "--text", "hi", "--append-system-prompt", "be concise"],
+            vec!["acp turn start", "--project", "/tmp/proj", "--session", sid, "--text", "hi", "--append-system-prompt", "be concise"],
+            vec!["acp turn start", "--project", "/tmp/proj", "--load-session", sid, "--text", "hi", "--append-system-prompt", "be concise"],
+            vec!["acp turn start", "--project", "/tmp/proj", "--load-session", sid, "--parent", pid, "--text", "hi", "--append-system-prompt", "be concise"],
+        ] {
+            assert!(
+                parser.clone().try_get_matches_from(&argv).is_ok(),
+                "expected acceptance for {argv:?}"
+            );
+        }
+
+        for bad in [
+            vec!["acp turn start", "--project", "/tmp/proj", "--session", sid, "--load-session", pid, "--text", "hi"],
+            vec!["acp turn start", "--project", "/tmp/proj", "--load-session", sid, "--parent", pid, "--brain", "/tmp/brain", "--text", "hi"],
+        ] {
+            assert!(
+                parser.clone().try_get_matches_from(&bad).is_err(),
+                "expected rejection for {bad:?}"
+            );
         }
     }
 }

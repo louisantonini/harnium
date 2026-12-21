@@ -102,6 +102,7 @@ for line in sys.stdin:
             "sessionId": params.get("sessionId"),
             "cwd": params.get("cwd"),
             "home": os.environ.get("HOME"),
+            "meta": params.get("_meta"),
         }}) + "\n")
     if method == "initialize":
         send({{
@@ -114,6 +115,11 @@ for line in sys.stdin:
                     "loadSession": True,
                     "sessionCapabilities": {{
                         "list": {{}}, "load": {{}}, "resume": {{}}, "fork": {{}}, "close": {{}}
+                    }},
+                    "_meta": {{
+                        "antigravity": {{
+                            "systemPrompt": {{"append": True}}
+                        }}
                     }}
                 }}
             }}
@@ -308,6 +314,23 @@ fn verified_child_and_grandchild_succeed_for_load_resume_prompt_fork_and_reject_
     assert_eq!(prompt_json["result"]["text"], format!("ack:{CHILD_ID}:hello child"));
     let _ = env.take_rpc_log();
 
+    let load_prompt_out = env.run(&[
+        "antigravity", "acp", "turn", "start", "--project", proj, "--parent", ROOT_ID, "--load-session", CHILD_ID, "--append-system-prompt", "CHILD_APPEND", "--text", "hello loaded child",
+    ]);
+    assert!(load_prompt_out.status.success(), "{}", String::from_utf8_lossy(&load_prompt_out.stderr));
+    let lp_json: Value = serde_json::from_slice(&load_prompt_out.stdout).unwrap();
+    assert_eq!(lp_json["result"]["session_id"], CHILD_ID);
+    assert_eq!(lp_json["result"]["text"], format!("ack:{CHILD_ID}:hello loaded child"));
+    assert_eq!(lp_json["result"]["load"]["session_id"], CHILD_ID);
+    assert_eq!(lp_json["result"]["load"]["parent_id"], ROOT_ID);
+    assert_eq!(lp_json["result"]["load"]["root_id"], ROOT_ID);
+    assert_eq!(lp_json["result"]["load"]["agent_text"], format!("replayed:{CHILD_ID}"));
+    let rpcs = env.take_rpc_log();
+    let load_rpc = rpcs.iter().find(|r| r["method"] == "session/load").unwrap();
+    assert_eq!(load_rpc["meta"]["antigravity"]["systemPrompt"]["append"], "CHILD_APPEND");
+    let prompt_rpc = rpcs.iter().find(|r| r["method"] == "session/prompt").unwrap();
+    assert!(prompt_rpc["meta"].is_null());
+
     let fork_out = env.run(&[
         "antigravity", "acp", "session", "fork", "--project", proj, "--parent", ROOT_ID, "--session", CHILD_ID,
     ]);
@@ -333,6 +356,7 @@ fn verified_child_and_grandchild_succeed_for_load_resume_prompt_fork_and_reject_
         // Missing --parent
         vec!["antigravity", "acp", "session", "load", "--project", proj, "--session", CHILD_ID],
         vec!["antigravity", "acp", "turn", "start", "--project", proj, "--session", CHILD_ID, "--text", "x"],
+        vec!["antigravity", "acp", "turn", "start", "--project", proj, "--load-session", CHILD_ID, "--text", "x"],
         vec!["antigravity", "acp", "session", "fork", "--project", proj, "--session", CHILD_ID],
         // --parent without --session
         vec!["antigravity", "acp", "session", "load", "--project", proj, "--parent", ROOT_ID],
@@ -341,11 +365,13 @@ fn verified_child_and_grandchild_succeed_for_load_resume_prompt_fork_and_reject_
         vec!["antigravity", "acp", "session", "load", "--project", proj, "--brain", brain, "--parent", ROOT_ID, "--session", CHILD_ID],
         vec!["antigravity", "acp", "session", "load", "--project", proj, "--brain", other_brain, "--parent", ROOT_ID, "--session", CHILD_ID],
         vec!["antigravity", "acp", "turn", "start", "--project", proj, "--brain", brain, "--parent", ROOT_ID, "--session", CHILD_ID, "--text", "x"],
+        vec!["antigravity", "acp", "turn", "start", "--project", proj, "--brain", brain, "--parent", ROOT_ID, "--load-session", CHILD_ID, "--text", "x"],
         vec!["antigravity", "acp", "session", "fork", "--project", proj, "--brain", other_brain, "--parent", ROOT_ID, "--session", CHILD_ID],
         vec!["antigravity", "acp", "session", "load", "--project", proj, "--brain", brain, "--session", CHILD_ID],
         // Wrong project + parent
         vec!["antigravity", "acp", "session", "load", "--project", other, "--parent", ROOT_ID, "--session", CHILD_ID],
         vec!["antigravity", "acp", "turn", "start", "--project", other, "--parent", ROOT_ID, "--session", CHILD_ID, "--text", "x"],
+        vec!["antigravity", "acp", "turn", "start", "--project", other, "--parent", ROOT_ID, "--load-session", CHILD_ID, "--text", "x"],
         vec!["antigravity", "acp", "session", "fork", "--project", other, "--parent", ROOT_ID, "--session", CHILD_ID],
         // Unrelated project child targeted under --project proj
         vec!["antigravity", "acp", "session", "load", "--project", proj, "--parent", OTHER_ROOT_ID, "--session", "66666666-6666-4666-8666-666666666666"],

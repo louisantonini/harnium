@@ -57,6 +57,16 @@ A session ID identifies a conversation. Several processes can share it. Discover
 
 Claude’s interactive runtime controls require a compatible inspector enabled at launch. Keep its socket private. Anyone who can connect has full debugger access.
 
+Antigravity `acp turn start` accepts `--append-system-prompt` with a new session, `--session` (`result.resume`, without replay), or `--load-session` (`result.load`, replays history before the turn):
+
+```sh
+harnctl antigravity acp turn start --project "$PWD" --append-system-prompt "Rule A" --text "Start"
+harnctl antigravity acp turn start --project "$PWD" --session "$SESSION_ID" --append-system-prompt "Rule B" --text "Resume"
+harnctl antigravity acp turn start --project "$PWD" --load-session "$SESSION_ID" --append-system-prompt "Rule C" --text "Load"
+```
+
+On a new session, `--append-system-prompt` persists across later connections for that session; with `--session` or `--load-session`, it applies only to that invocation’s ACP connection.
+
 ## Architecture
 
 ![A caller sends a command to harnctl. The Codex binding implementation requests skills/list from the App Server and harnctl returns the skill data as JSON.](architecture.svg)

@@ -105,17 +105,17 @@ pub(in super::super) fn verify_project_and_neutral(
     Ok((project_str, ws, neutral_ws))
 }
 
-pub(super) fn parse_child_target(m: &ArgMatches) -> Result<Option<ChildTarget<'_>>> {
+pub(super) fn parse_child_target<'a>(
+    m: &'a ArgMatches,
+    session_id: Option<&str>,
+) -> Result<Option<ChildTarget<'a>>> {
     if !m.contains_id("parent") {
         return Ok(None);
     }
-    if !m.contains_id("session") {
-        return Err("--parent requires --session".into());
-    }
-    let session = arg(m, "session")?;
+    let session = session_id.ok_or("--parent requires --session or --load-session")?;
     let parent = arg(m, "parent")?;
     if !super::super::valid_id(session) {
-        return Err("invalid --session conversation ID".into());
+        return Err("invalid session conversation ID".into());
     }
     if !super::super::valid_id(parent) {
         return Err("invalid --parent conversation ID".into());
