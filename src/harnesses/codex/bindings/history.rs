@@ -284,7 +284,7 @@ fn verify_thread_scope(
         .get("cwd")
         .and_then(Value::as_str)
         .ok_or("app-server thread/read response missing `thread.cwd`")?;
-    if !same_project(expected_project, cwd) {
+    if !super::same_project(expected_project, cwd) {
         return Err("thread does not belong to the requested project".into());
     }
     let history_mode = match thread.get("historyMode") {
@@ -596,20 +596,6 @@ fn build_items_read_query(args: &ArgMatches) -> Result<ItemsReadQuery> {
         params: Value::Object(map),
         experimental_api,
     })
-}
-
-fn same_project(expected_canonical: &Path, recorded_cwd: &str) -> bool {
-    if recorded_cwd.is_empty() {
-        return false;
-    }
-    let recorded = Path::new(recorded_cwd);
-    if !recorded.is_absolute() {
-        return false;
-    }
-    let resolved = recorded
-        .canonicalize()
-        .unwrap_or_else(|_| recorded.to_path_buf());
-    resolved == expected_canonical
 }
 
 fn recovery_envelope(experimental_api: bool, history_mode: Option<String>) -> Value {

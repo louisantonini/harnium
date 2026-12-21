@@ -157,20 +157,6 @@ pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
     Ok(())
 }
 
-fn same_project(expected_canonical: &Path, recorded_cwd: &str) -> bool {
-    if recorded_cwd.is_empty() {
-        return false;
-    }
-    let recorded = Path::new(recorded_cwd);
-    if !recorded.is_absolute() {
-        return false;
-    }
-    let resolved = recorded
-        .canonicalize()
-        .unwrap_or_else(|_| recorded.to_path_buf());
-    resolved == expected_canonical
-}
-
 fn parse_thread_start_response(raw: &Value, expected_project: &Path) -> Result<String> {
     let obj = raw
         .as_object()
@@ -179,7 +165,7 @@ fn parse_thread_start_response(raw: &Value, expected_project: &Path) -> Result<S
         let cwd = cwd_val
             .as_str()
             .ok_or("thread/start `cwd` must be a string")?;
-        if !same_project(expected_project, cwd) {
+        if !super::same_project(expected_project, cwd) {
             return Err("thread/start `cwd` does not match requested --project".into());
         }
     }
@@ -200,7 +186,7 @@ fn parse_thread_start_response(raw: &Value, expected_project: &Path) -> Result<S
         let cwd = cwd_val
             .as_str()
             .ok_or("thread/start `thread.cwd` must be a string")?;
-        if !same_project(expected_project, cwd) {
+        if !super::same_project(expected_project, cwd) {
             return Err("thread/start `thread.cwd` does not match requested --project".into());
         }
     }

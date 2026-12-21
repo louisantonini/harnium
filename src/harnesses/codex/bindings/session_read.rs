@@ -293,20 +293,6 @@ fn build_list_params(project: &Path, args: &ArgMatches) -> Result<Value> {
     Ok(Value::Object(map))
 }
 
-fn same_project(expected_canonical: &Path, recorded_cwd: &str) -> bool {
-    if recorded_cwd.is_empty() {
-        return false;
-    }
-    let recorded = Path::new(recorded_cwd);
-    if !recorded.is_absolute() {
-        return false;
-    }
-    let resolved = recorded
-        .canonicalize()
-        .unwrap_or_else(|_| recorded.to_path_buf());
-    resolved == expected_canonical
-}
-
 fn validate_list_response(expected_project: &Path, response: Value) -> Result<Value> {
     let data = response
         .get("data")
@@ -317,7 +303,7 @@ fn validate_list_response(expected_project: &Path, response: Value) -> Result<Va
             .get("cwd")
             .and_then(Value::as_str)
             .ok_or("app-server thread/list entry missing `cwd`")?;
-        if !same_project(expected_project, cwd) {
+        if !super::same_project(expected_project, cwd) {
             return Err("app-server returned a thread outside the requested project".into());
         }
     }
@@ -344,7 +330,7 @@ fn validate_read_response(
         .get("cwd")
         .and_then(Value::as_str)
         .ok_or("app-server thread/read response missing `thread.cwd`")?;
-    if !same_project(expected_project, cwd) {
+    if !super::same_project(expected_project, cwd) {
         return Err("thread does not belong to the requested project".into());
     }
     Ok(response)

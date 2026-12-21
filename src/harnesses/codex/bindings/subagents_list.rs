@@ -257,20 +257,6 @@ fn build_list_plan(project: &Path, parent_thread_id: &str, args: &ArgMatches) ->
     })
 }
 
-fn same_project(expected_canonical: &Path, recorded_cwd: &str) -> bool {
-    if recorded_cwd.is_empty() {
-        return false;
-    }
-    let recorded = Path::new(recorded_cwd);
-    if !recorded.is_absolute() {
-        return false;
-    }
-    let resolved = recorded
-        .canonicalize()
-        .unwrap_or_else(|_| recorded.to_path_buf());
-    resolved == expected_canonical
-}
-
 fn validate_parent_read(
     expected_project: &Path,
     expected_parent_id: &str,
@@ -291,7 +277,7 @@ fn validate_parent_read(
         .get("cwd")
         .and_then(Value::as_str)
         .ok_or("app-server thread/read response missing `thread.cwd`")?;
-    if !same_project(expected_project, cwd) {
+    if !super::super::same_project(expected_project, cwd) {
         return Err("parent thread does not belong to the requested project".into());
     }
     Ok(())
@@ -397,7 +383,7 @@ where
             .get("cwd")
             .and_then(Value::as_str)
             .ok_or("app-server thread/list entry missing `cwd`")?;
-        if !same_project(expected_project, cwd) {
+        if !super::super::same_project(expected_project, cwd) {
             return Err(
                 "app-server returned a subagent thread outside the requested project".into(),
             );
