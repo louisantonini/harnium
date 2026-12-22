@@ -19,10 +19,19 @@
 
 ## Targets
 
-- Observe lifecycle events and steer active turns in fresh and resumed interactive sessions with native terminal interaction intact.
-- Expose every harness-supported subagent and child-session operation, including cancelling an Antigravity child independently with parent and siblings continuing.
-- Discover attachable live sessions, endpoints, and conversation targets from project or process selectors where harness interfaces allow it.
-- Share native operation implementations between native and derived bindings.
-- Expose every non-TUI native operation, parameter, lifecycle event, and supported response at each pinned revision.
-- Expose terminal-accessible operations through independent programmatic interfaces.
-- Verify every native binding in [conformance](verification/conformance), every derived binding in [bindings](verification/bindings), and [cleanup](verification/cleanup) for every binding.
+### Interactive sessions
+
+- Observe lifecycle events and steer active turns in the original client, including after resumption.
+- Support every operation the harness offers for subagents and child sessions.
+  - Cancel one Antigravity child while its parent and siblings continue running.
+- Find attachable sessions, their endpoints and conversation IDs by project or process where supported.
+
+### Binding implementation
+
+- Share each native operation’s implementation across [native and derived bindings](SPEC.md#interfaces-bindings-and-receipts).
+
+### Coverage and verification
+
+- Cover every non-TUI operation, parameter, lifecycle event and supported response at each pinned revision.
+- Include terminal commands wherever the harness also exposes a programmatic interface.
+- Verify every binding against its [applicable requirements](SPEC.md#verification).

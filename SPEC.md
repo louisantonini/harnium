@@ -2,50 +2,43 @@
 
 ## Contracts and design
 
-- Native handoff starts the original interactive client in the caller's terminal with composable controls.
+- Native handoff gives the original interactive client direct access to the caller’s terminal.
 - Native resumption continues a saved conversation in a new client process.
-- Attachment connects to a running execution or daemon.
-- harnctl owns its CLI and bindings.
-- Harnesses own their native contracts.
-- Callers own policy, target selection, multi-client coordination, and persistent application state.
-- Keep invocations stateless.
+- Attachment connects to a running client or daemon.
+- Callers own policy, target selection, coordination and persistent application state.
+- Each invocation must work without state retained by harnctl from previous invocations.
 - Keep inspection read-only.
 - Make targets and persistent effects explicit.
 - Run persistent processes only when the interface requires them.
-- Expose overlapping interfaces separately.
-- Prefer provider interfaces.
-- Limit custom instrumentation to provider gaps with an explicit target, explicit lifetime, and temporary setup only.
+- Keep independently callable native interfaces separately addressable.
+- Use custom instrumentation only for gaps in provider interfaces, with an explicit target, explicit lifetime and temporary setup.
 - Keep native catalog data and verification tools outside the executable.
-- Derive command dispatch, help output, discovery schemas, and shell completions from the same binding and parser declarations.
-- Help and shell completion generation must not invoke target harnesses.
+- Derive dispatch, help, discovery and shell completions from the same binding and parser declarations.
+- Help and completion generation must never invoke a harness.
 
 ## Interfaces, bindings and receipts
 
-- An interface groups operations under one contract.
-- Built-in interfaces are `discovery` for binding schemas and `process` for host process inspection and control.
-- A binding exposes an operation or command parameter, scoped by `(harness, interface, id)`.
-- Parameter bindings inherit their parent command's implementation and declare independent catalog classification.
-- Every command, parser input, and parameter binding must expose the same documentation and input constraints in help, validation, and discovery.
-- Execution receipts identify the harness, interface, and binding.
+- A binding exposes an operation or command parameter identified by `(harness, interface, id)`.
+- Bindings must not invoke other bindings.
+- Native and derived bindings must reuse the same implementation of each native operation they share.
+- Parameter bindings inherit the command’s implementation and have independent catalog classifications.
+- Document every command and input consistently in help and discovery, including the constraints enforced by validation.
+- Execution receipts identify the harness, interface and binding.
 
 ## Catalog
 
 ```text
-Harness (target.json)
+Harness
 └── Interface
-    ├── Native entry (native/<interface>.json) → 0 or 1 binding
-    └── Derived ID (derived.json)             → 1 binding
-
-Either binding → implementation.mechanism + implementation.custom (true or false)
+    ├── Native entry → 0 or 1 binding
+    └── Derived ID   → 1 binding
 ```
 
 - **If harnctl disappeared, would this contract still be identifiable in the harness at the pinned revision?**
-- Only harness-defined contracts passing that test belong in `native/<interface>.json`, including internal state and file formats.
-- Native entries record operations, parameters, events, responses, authoritative sources, and distinct invocations at the pinned revision.
-- `target.json` records harness revision and platform, and `source` locates the native contract with separately versioned artifact identifiers.
-- Derived bindings provide operations absent from the harness or explicit conveniences over exposed native operations.
-- Every implemented binding has one [catalog](catalog) declaration scoped by `(harness, interface, id)`.
-- Catalog declarations alone set `native_member` (entry ID for native, `null` for derived).
+- Only harness-defined contracts passing this test qualify as native, including internal state and file formats.
+- Record native operations, parameters, events and responses with authoritative sources, distinct invocations and independently versioned artifact identifiers.
+- Derived bindings expose operations absent from the harness or conveniences over independently exposed native operations.
+- Each binding has exactly one [catalog](catalog) declaration, which determines its classification independently of the access mechanism.
 
 ## Invariants
 
@@ -55,44 +48,38 @@ Either binding → implementation.mechanism + implementation.custom (true or fal
 | <a id="transparency"></a>**Transparency** | All bindings during execution | Does harnctl change native behavior beyond the requested effects? |
 | <a id="cleanup"></a>**Cleanup** | All bindings after completion, disconnect or abnormal termination | Does any unintended residue remain? |
 
-- Native bindings preserve operation information and semantics with reversible representation changes.
-- Preserve records, fields, ordering, multiplicity, identifiers, relationships, pagination, explicit truncation, and completion or error semantics.
-- Keep overlapping native sources distinct.
-- Deliberate narrowing requires explicit caller-selected filtering, sensitive-data protection, or necessary resource bounds, each explicit and verifiable.
-- Sensitive-data protection excludes credentials, secrets, hidden reasoning, and private prompt dumps while preserving harness access protections.
-- Disclose unavoidable information or semantic loss explicitly.
-- Preserve the original interactive client and unrelated behavior in concurrent sessions.
-- Transparency applies until temporary controls expire, including after terminal handoff.
+- Native bindings must preserve source identity, records, fields, ordering, multiplicity, identifiers, relationships, pagination, truncation and completion or error semantics.
+- Each reduction must be explicit, verifiable and required by a caller-selected filter, sensitive-data protection or a resource limit.
+- Exclude credentials, secrets, hidden reasoning and private prompt dumps while preserving harness access protections.
+- The result must identify any unavoidable omissions or changes in meaning.
+- Preserve the original interactive client and unrelated behavior in concurrent sessions until temporary controls expire, including after handoff.
 
 ## Compatibility and availability
 
-- Builds and verification share one rolling CLI pin per harness in `target.json`, with separate pins for independent packages.
-- Each interface declares a `compatibility` check of `cli` or `package` requiring the pinned revision, or `none` skipping revision checks.
-- `version_match` compares the installed CLI with its pinned revision.
-- Availability remains unknown when runtime prerequisites cannot be established.
+- Builds and verification use the same rolling CLI revision and platform per harness, with separate pins for independent packages.
+- Each interface declares which pinned revision it requires or explicitly opts out of revision checks.
+- Report `available: null` when a runtime prerequisite cannot be evaluated and no known condition rules out the binding.
 
 ## Verification
 
 | Subject | Check |
 |---|---|
-| Catalog | [Catalog validation](tools/catalog.py) rejects unknown, duplicate, shadowed, or malformed declarations. |
-| Native bindings | [Conformance](verification/conformance) checks [fidelity](#fidelity) at the pinned real harness. |
+| Catalog | [Validation](tools/catalog.py) rejects unknown, duplicate, shadowed or malformed declarations. |
+| Native bindings | [Conformance](verification/conformance) checks [fidelity](#fidelity) against the pinned harness. |
 | Derived bindings | [Binding tests](verification/bindings) cover every derived ID. |
-| Software | [Tests](tests) verify CLI contracts and tooling. |
-| Residue | [Cleanup checks](verification/cleanup) verify native and derived bindings independently. |
-| Transparency | [Transparency checks](verification/transparency) use matched direct and harnctl runs to check unrelated behavior during execution. |
+| Residue | [Cleanup checks](verification/cleanup) cover native and derived bindings. |
+| Transparency | [Transparency checks](verification/transparency) compare matched direct and harnctl runs. |
 
 - Verify each applicable invariant independently for every binding.
-- Implementations and verification checks may be shared across bindings.
-- A check earns credit only for the bindings and invariants it explicitly exercises and verifies.
-- [Coverage](tools/surface.py) compares native bindings against the non-TUI native catalog by harness and interface, excluding derived bindings.
-- Dependencies may use fixtures.
+- Bindings may share implementations and checks.
+- Credit only the bindings and invariants explicitly exercised and verified in the tested interface and execution mode.
 - Setup calls earn no credit across interfaces.
-- Count observed events separately.
-- Evidence applies only to the interface and execution mode exercised.
-- A target passes when all selected checks pass in the current run, fails when any fail, and is unverified otherwise.
+- [Coverage](tools/surface.py) compares native bindings with the non-TUI native catalog by harness and interface.
+- Conformance counts observed events separately from bindings.
+- Conformance and derived binding results reflect the selected checks.
+- For cleanup and transparency, any failed check means failure. Verification requires at least one check and all applicable checks passing in one run. Otherwise the binding remains unverified.
 
 ### Context
 
-- Distinguish context offered, delivered to the model, and explicitly used.
+- Distinguish context offered, delivered to the model and explicitly used.
 - Marker recovery provides indirect evidence of delivery.
