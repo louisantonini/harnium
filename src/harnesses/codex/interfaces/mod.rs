@@ -28,6 +28,21 @@ impl app_server::AppServerClient {
 }
 
 impl daemon::DaemonClient {
+    pub fn read_persisted_thread(&mut self, thread_id: &str) -> Result<Value, daemon::Error> {
+        let reply = self.read_thread(thread_id, false)?;
+        let thread = &reply["thread"];
+        if thread["id"].as_str() != Some(thread_id) {
+            return Err(daemon::Error::InvalidMessage("thread/read identity mismatch".into()));
+        }
+        match thread["ephemeral"].as_bool() {
+            Some(false) => Ok(reply),
+            Some(true) => Err(daemon::Error::InvalidMessage(format!(
+                "thread `{thread_id}` is ephemeral; this operation requires a persisted thread"
+            ))),
+            None => Err(daemon::Error::InvalidMessage("thread/read missing boolean thread.ephemeral".into())),
+        }
+    }
+
     pub fn read_thread(
         &mut self,
         thread_id: &str,

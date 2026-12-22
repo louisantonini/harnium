@@ -13,3 +13,5 @@ codex.app-server,accessible,External clients can reach the target App Server ove
 codex.app-server,inaccessible,The target runs without an externally accessible App Server socket
 codex.client,exec,Codex runs a non-interactive exec request
 codex.client,interactive,Codex runs the interactive terminal client
+codex.persistence,ephemeral,Codex runs the target thread without a persisted rollout
+codex.persistence,persisted,Codex stores the target thread in a rollout

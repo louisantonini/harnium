@@ -125,6 +125,7 @@ fn handle_waiting_read_and_resume(
             "id": read_req["id"],
             "result": {
                 "thread": {
+                    "ephemeral": false,
                     "id": thread_id,
                     "status": {
                         "type": "active",

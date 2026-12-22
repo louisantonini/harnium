@@ -774,6 +774,12 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         assert exf["thread"]["path"] and Path(exf["thread"]["path"]).is_file()
         assert exf["thread"]["forkedFromId"] == root_tid
 
+        # excludeTurns filters the response. The next request still uses the source history.
+        server.clear_requests()
+        start_turn_and_wait(sock_v1, exf["thread"]["id"], "EXCLUDED_FOLLOWUP_336", env_v1, proj_a)
+        inputs = server.requests[-1].input_texts(role="user")
+        assert "FORK_ROOT_SEED_111" in inputs and "EXCLUDED_FOLLOWUP_336" in inputs, inputs
+
         # Ephemeral fork works (auto-sets excludeTurns: true) and accepts direct input.
         ephem_fork_res = run_cli(
             ["codex", "app-server", "session", "fork", "--socket", str(sock_v1), "--thread", root_tid, "--ephemeral"],

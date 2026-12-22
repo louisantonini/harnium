@@ -10,7 +10,7 @@ use crate::core::{Binding, Target, contract::*};
 
 pub const PENDING: Binding = Binding::new(
     "protocol.approval.pending",
-    "Observe pending ordinary command or file-change approval requests on an already-loaded waitingOnApproval thread via an explicitly targeted local daemon socket (requires explicit --attach; excludes humanCommand and verification requests).",
+    "Observe pending ordinary command or file-change approval requests on a persisted, already-loaded waitingOnApproval thread via an explicitly targeted local daemon socket (requires explicit --attach; excludes humanCommand and verification requests).",
     &Target::Socket(daemon::PENDING_SELECTOR),
 )
 .bind(Contract::read(
@@ -21,7 +21,7 @@ pub const PENDING: Binding = Binding::new(
 
 pub const COMMAND: Binding = Binding::new(
     "protocol.approval.command",
-    "Submit a once-only accept or decline decision for an exact pending ordinary command execution approval request on an already-loaded waitingOnApproval thread (requires --attach and exact payload digest; excludes humanCommand and persistent grants).",
+    "Submit a once-only accept or decline decision for an exact pending ordinary command execution approval request on a persisted, already-loaded waitingOnApproval thread (requires --attach and exact payload digest; excludes humanCommand and persistent grants).",
     &Target::Socket(daemon::COMMAND_SELECTOR),
 )
 .bind(Contract {
@@ -33,7 +33,7 @@ pub const COMMAND: Binding = Binding::new(
 
 pub const FILE_CHANGE: Binding = Binding::new(
     "protocol.approval.file_change",
-    "Submit a once-only accept or decline decision for an exact pending file-change approval request on an already-loaded waitingOnApproval thread (requires --attach and exact payload digest; excludes persistent grants).",
+    "Submit a once-only accept or decline decision for an exact pending file-change approval request on a persisted, already-loaded waitingOnApproval thread (requires --attach and exact payload digest; excludes persistent grants).",
     &Target::Socket(daemon::FILE_CHANGE_SELECTOR),
 )
 .bind(Contract {

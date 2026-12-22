@@ -10,7 +10,7 @@ use crate::core::{Binding, Target, contract::*};
 
 pub const PENDING: Binding = Binding::new(
     "protocol.tool.request_user_input.pending",
-    "Observe pending item/tool/requestUserInput server requests on an already-loaded waiting thread via an explicitly targeted local daemon socket (requires explicit --attach; no policy overrides or implicit rejection).",
+    "Observe pending item/tool/requestUserInput server requests on a persisted, already-loaded waiting thread via an explicitly targeted local daemon socket (requires explicit --attach; no policy overrides or implicit rejection).",
     &Target::Socket(daemon::PENDING_SELECTOR),
 )
 .bind(Contract::read(
@@ -21,7 +21,7 @@ pub const PENDING: Binding = Binding::new(
 
 pub const REPLY: Binding = Binding::new(
     "protocol.tool.request_user_input",
-    "Answer an exact pending item/tool/requestUserInput server request on an already-loaded waiting thread via an explicitly targeted local daemon socket (requires explicit --attach and exact payload digest).",
+    "Answer an exact pending item/tool/requestUserInput server request on a persisted, already-loaded waiting thread via an explicitly targeted local daemon socket (requires explicit --attach and exact payload digest).",
     &Target::Socket(daemon::REPLY_SELECTOR),
 )
 .bind(Contract {

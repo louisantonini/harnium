@@ -97,7 +97,7 @@ pub fn steer_args() -> Vec<Arg> {
         super::super::thread_arg(),
         option("turn", "TURN_ID")
             .required(true)
-            .help("Active turn ID to steer (find via `harnctl codex app-server turn status`)"),
+            .help("Active turn ID to steer (retain the ID returned by turn start for ephemeral threads)"),
         option("client-message-id", "ID")
             .help("Optional caller-supplied clientUserMessageId for correlation"),
         positional("INPUT")
@@ -195,6 +195,8 @@ pub fn interrupt_turn_daemon(
     request: &TurnInterruptRequest,
 ) -> std::result::Result<TurnInterruptOutcome, DaemonTurnError> {
     request.validate()?;
+    // A new connection cannot confirm an ephemeral turn through history after dispatch.
+    client.read_persisted_thread(&request.target.thread_id)?;
     let raw = client.request_raw(TurnInterruptRequest::METHOD, request.params())?;
     let _ = TurnInterruptResponse::from_json(raw).map_err(TurnControlError::from)?;
     let thread_id = &request.target.thread_id;

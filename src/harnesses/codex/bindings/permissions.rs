@@ -52,7 +52,7 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
 
 pub const PERMISSIONS: Binding = Binding::new(
     "protocol.approval.permissions",
-    "Submit a guarded one-time turn-scoped grant or decline reply for an exact pending item/permissions/requestApproval server request on an already-loaded waitingOnApproval thread (requires --attach, exact request/turn/item identity, and rejects persistent or blanket grants).",
+    "Submit a guarded one-time turn-scoped grant or decline reply for an exact pending item/permissions/requestApproval server request on a persisted, already-loaded waitingOnApproval thread (requires --attach, exact request/turn/item identity, and rejects persistent or blanket grants).",
     &Target::Socket(SELECTOR),
 )
 .bind(Contract {
@@ -568,7 +568,7 @@ fn attach_and_collect_pending(
     client: &mut DaemonClient,
     thread_id: &str,
 ) -> std::result::Result<Vec<PendingPermissionsRequest>, PermissionsError> {
-    let raw_read = client.read_thread(thread_id, false)?;
+    let raw_read = client.read_persisted_thread(thread_id)?;
     ensure_loaded_waiting_on_approval(thread_id, &raw_read)?;
 
     pending::replay(

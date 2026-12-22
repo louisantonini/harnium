@@ -160,6 +160,7 @@ fn pending_and_reply_enforce_exact_payload_and_never_implicitly_reject_unselecte
                 "id": read_req["id"],
                 "result": {
                     "thread": {
+                        "ephemeral": false,
                         "id": "thr_wait_1",
                         "status": {
                             "type": "active",
@@ -247,6 +248,7 @@ fn pending_and_reply_enforce_exact_payload_and_never_implicitly_reject_unselecte
                 "id": read_req["id"],
                 "result": {
                     "thread": {
+                        "ephemeral": false,
                         "id": "thr_wait_1",
                         "status": { "type": "active", "activeFlags": ["waitingOnUserInput"] }
                     }
@@ -308,6 +310,7 @@ fn pending_and_reply_enforce_exact_payload_and_never_implicitly_reject_unselecte
                 "id": read_req["id"],
                 "result": {
                     "thread": {
+                        "ephemeral": false,
                         "id": "thr_wait_1",
                         "status": { "type": "active", "activeFlags": ["waitingOnUserInput"] }
                     }
@@ -442,6 +445,7 @@ fn guards_reject_missing_attach_and_non_waiting_threads_before_resume() {
                 "id": read_req["id"],
                 "result": {
                     "thread": {
+                        "ephemeral": false,
                         "id": "thr_1",
                         "status": { "type": "idle" }
                     }
@@ -492,6 +496,7 @@ fn ambiguous_or_overflowed_replay_is_never_actionable() {
             write_json(
                 &mut ws,
                 &json!({"id":read["id"],"result":{"thread":{
+                    "ephemeral": false,
                     "id":"thr_wait_1","status":{"type":"active","activeFlags":["waitingOnUserInput"]}
                 }}}),
             );

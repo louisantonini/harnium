@@ -258,6 +258,17 @@ fn turn_steer_rejects_mismatched_turn_id_and_rpc_errors() {
     assert!(stderr2.contains("expected active turn id"), "{stderr2}");
 }
 
+fn handle_interrupt_preflight(ws: &mut WebSocket<UnixStream>) {
+    handle_initialize(ws);
+    let read = read_json(ws);
+    assert_eq!(read["method"], "thread/read");
+    assert_eq!(read["params"]["includeTurns"], false);
+    write_json(ws, &json!({
+        "id": read["id"],
+        "result": {"thread": {"id": read["params"]["threadId"], "ephemeral": false}},
+    }));
+}
+
 #[test]
 fn turn_interrupt_validates_empty_object_and_extracts_buffered_terminal_status() {
     let dir = TempDir::new("int-ok");
@@ -266,7 +277,7 @@ fn turn_interrupt_validates_empty_object_and_extracts_buffered_terminal_status()
     // 1. With buffered turn/completed notification before response.
     let sock1 = dir.path().join("with-notif.sock");
     let server1 = spawn_mock_ws_server(&sock1, |mut ws| {
-        handle_initialize(&mut ws);
+        handle_interrupt_preflight(&mut ws);
         let req = read_json(&mut ws);
         assert_eq!(req["method"], "turn/interrupt");
         assert_eq!(
@@ -323,7 +334,7 @@ fn turn_interrupt_validates_empty_object_and_extracts_buffered_terminal_status()
     // 2. Without notification (unsubscribed daemon client), confirms exact turn via thread/read readback.
     let sock2 = dir.path().join("readback-ok.sock");
     let server2 = spawn_mock_ws_server(&sock2, |mut ws| {
-        handle_initialize(&mut ws);
+        handle_interrupt_preflight(&mut ws);
         let req = read_json(&mut ws);
         assert_eq!(req["method"], "turn/interrupt");
         write_json(&mut ws, &json!({"id": req["id"], "result": {}}));
@@ -393,7 +404,7 @@ fn turn_interrupt_validates_empty_object_and_extracts_buffered_terminal_status()
     // 3. Non-empty result object is rejected.
     let sock3 = dir.path().join("bad-res.sock");
     let server3 = spawn_mock_ws_server(&sock3, |mut ws| {
-        handle_initialize(&mut ws);
+        handle_interrupt_preflight(&mut ws);
         let req = read_json(&mut ws);
         write_json(&mut ws, &json!({"id": req["id"], "result": {"unexpected": true}}));
         let _ = ws.close(None);
@@ -426,7 +437,7 @@ fn turn_interrupt_reports_unknown_when_interruption_is_not_confirmed_for_exact_t
     // 1. Buffered turn/completed with status "completed" (raced with normal completion) -> unknown.
     let sock1 = dir.path().join("notif-completed.sock");
     let server1 = spawn_mock_ws_server(&sock1, |mut ws| {
-        handle_initialize(&mut ws);
+        handle_interrupt_preflight(&mut ws);
         let req = read_json(&mut ws);
         assert_eq!(req["method"], "turn/interrupt");
         write_json(
@@ -469,7 +480,7 @@ fn turn_interrupt_reports_unknown_when_interruption_is_not_confirmed_for_exact_t
     // 2. Readback shows a different turn interrupted while target turn_2 completed -> unknown.
     let sock2 = dir.path().join("readback-completed.sock");
     let server2 = spawn_mock_ws_server(&sock2, |mut ws| {
-        handle_initialize(&mut ws);
+        handle_interrupt_preflight(&mut ws);
         let req = read_json(&mut ws);
         assert_eq!(req["method"], "turn/interrupt");
         write_json(&mut ws, &json!({"id": req["id"], "result": {}}));
@@ -519,7 +530,7 @@ fn turn_interrupt_reports_unknown_when_interruption_is_not_confirmed_for_exact_t
     // 3. Readback fails (e.g. ephemeral thread without includeTurns) -> unknown.
     let sock3 = dir.path().join("readback-err.sock");
     let server3 = spawn_mock_ws_server(&sock3, |mut ws| {
-        handle_initialize(&mut ws);
+        handle_interrupt_preflight(&mut ws);
         let req = read_json(&mut ws);
         assert_eq!(req["method"], "turn/interrupt");
         write_json(&mut ws, &json!({"id": req["id"], "result": {}}));
@@ -563,7 +574,7 @@ fn turn_interrupt_reports_unknown_when_interruption_is_not_confirmed_for_exact_t
     // 4. Readback returns mismatched thread.id -> unknown.
     let sock4 = dir.path().join("readback-wrong-thread.sock");
     let server4 = spawn_mock_ws_server(&sock4, |mut ws| {
-        handle_initialize(&mut ws);
+        handle_interrupt_preflight(&mut ws);
         let req = read_json(&mut ws);
         write_json(&mut ws, &json!({"id": req["id"], "result": {}}));
         let read = read_json(&mut ws);

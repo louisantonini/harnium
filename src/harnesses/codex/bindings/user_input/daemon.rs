@@ -487,7 +487,7 @@ fn attach_and_collect_pending(
     thread_id: &str,
 ) -> std::result::Result<Vec<UserInputRequest>, DaemonUserInputError> {
     // 1. Pre-flight guard: must be already loaded AND actively waitingOnUserInput.
-    let raw_read = client.read_thread(thread_id, false)?;
+    let raw_read = client.read_persisted_thread(thread_id)?;
     ensure_loaded_waiting_on_user_input(thread_id, &raw_read)?;
 
     // 2. Opt in to buffering server requests so unselected requests are NEVER implicitly rejected.

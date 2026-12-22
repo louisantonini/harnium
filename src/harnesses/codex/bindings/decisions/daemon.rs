@@ -450,7 +450,7 @@ fn attach_and_collect_pending(
     client: &mut DaemonClient,
     thread_id: &str,
 ) -> std::result::Result<Vec<PendingApproval>, DaemonApprovalError> {
-    let raw_read = client.read_thread(thread_id, false)?;
+    let raw_read = client.read_persisted_thread(thread_id)?;
     ensure_loaded_waiting_on_approval(thread_id, &raw_read)?;
 
     // Opt in to buffering so unselected/non-ordinary requests are NEVER implicitly rejected.

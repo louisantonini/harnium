@@ -140,7 +140,7 @@ fn stream_arguments() -> Vec<Arg> {
 
 pub const TURN_EVENTS: Binding = Binding::new(
     "protocol.turn.events",
-    "Observe bounded live turn and item notifications for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread",
+    "Observe bounded live turn and item notifications for one already-loaded persisted thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread",
     &Target::Socket(SELECTOR),
 )
 .bind(Contract {
@@ -152,7 +152,7 @@ pub const TURN_EVENTS: Binding = Binding::new(
 
 pub const TURN_EVENTS_STREAM: Binding = Binding::new(
     "protocol.turn.events.stream",
-    "Stream live turn and item notifications as NDJSON for one specified active turn on an explicitly targeted local daemon socket until terminal completion without cold-loading or mutating the thread",
+    "Stream live turn and item notifications as NDJSON for one active turn on a persisted thread via an explicit local daemon socket until terminal completion without cold-loading or mutating the thread",
     &Target::Socket(STREAM_SELECTOR),
 )
 .bind(Contract {
@@ -192,7 +192,7 @@ const THREAD_SETTINGS_RESPONSE_SHAPE: Shape = Shape::Object(&[
 
 const THREAD_SETTINGS: Binding = Binding::new(
     "session.thread.resume",
-    "Read settings and thread state returned by a temporary subscription to a loaded thread, without overrides or turn history",
+    "Read settings and thread state returned by a temporary subscription to a loaded persisted thread, without overrides or turn history",
     &Target::Socket(SETTINGS),
 ).bind(Contract {
     path: "app-server thread settings",
@@ -737,7 +737,7 @@ where
     })
 }
 
-/// Observe bounded live notifications for one already-loaded thread on [`DaemonClient`].
+/// Observe bounded live notifications for one already-loaded persisted thread on [`DaemonClient`].
 ///
 /// 1. Calls read-only `thread/read` (`includeTurns: false`) to confirm exact thread identity and
 ///    that the thread is already loaded (`status.type != "notLoaded"`). Fails closed without
@@ -870,7 +870,7 @@ fn stream_turn_events(
 ///
 /// Safety guarantees:
 /// - Never cold-loads an unloaded thread (`thread/read` preflight fails closed on `notLoaded`).
-/// - Requires the thread to be `active` and (for non-ephemeral threads) `thread/turns/list` to
+/// - Requires the thread to be `active` and `thread/turns/list` to
 ///   confirm the specified `--turn` is currently `inProgress`.
 /// - Drains pre-subscription notifications before `thread/resume(excludeTurns: true)` and
 ///   preserves FIFO arrival order of notifications buffered during attachment and live streaming.
@@ -907,10 +907,8 @@ where
         });
     }
 
-    // 2. For non-ephemeral threads, confirm the specified turn is currently inProgress.
-    if !initial_ephemeral {
-        ensure_turn_active(client, thread_id, turn_id)?;
-    }
+    // 2. Confirm the specified turn is currently inProgress.
+    ensure_turn_active(client, thread_id, turn_id)?;
 
     // 3. Discard pre-subscription notifications and attach via thread/resume(excludeTurns: true).
     let _ = client.drain_notifications();
@@ -921,7 +919,7 @@ where
             "excludeTurns": true,
         })),
     )?;
-    let (resumed_id, resumed_status) = parse_thread_resume_status(&raw_resume)?;
+    let (resumed_id, _) = parse_thread_resume_status(&raw_resume)?;
     if resumed_id != thread_id {
         let _ = best_effort_unsubscribe(client, thread_id);
         return Err(EventsError::ThreadIdMismatch {
@@ -931,17 +929,13 @@ where
     }
 
     // 4. Eliminate attach-time completion race: check post-resume status before waiting live.
-    let post_resume_turn = if !initial_ephemeral {
-        match fetch_latest_turn_summary(client, thread_id) {
-            Ok(turn) => Some(turn),
-            Err(err @ EventsError::Daemon(DaemonError::ServerRequest { .. })) => return Err(err),
-            Err(err) => {
-                let _ = best_effort_unsubscribe(client, thread_id);
-                return Err(err);
-            }
+    let post_resume_turn = match fetch_latest_turn_summary(client, thread_id) {
+        Ok(turn) => turn,
+        Err(err @ EventsError::Daemon(DaemonError::ServerRequest { .. })) => return Err(err),
+        Err(err) => {
+            let _ = best_effort_unsubscribe(client, thread_id);
+            return Err(err);
         }
-    } else {
-        None
     };
 
     let buffered = client.drain_notifications();
@@ -950,21 +944,9 @@ where
         .any(|notif| validate_turn_completed_event(notif, thread_id, turn_id).is_ok());
 
     if !has_terminal_buffered {
-        if let Some(latest) = post_resume_turn {
-            if let Err(err) = check_turn_still_active(thread_id, turn_id, latest.as_ref()) {
-                let _ = best_effort_unsubscribe(client, thread_id);
-                return Err(err);
-            }
-        } else if !resumed_status.is_active() {
+        if let Err(err) = check_turn_still_active(thread_id, turn_id, post_resume_turn.as_ref()) {
             let _ = best_effort_unsubscribe(client, thread_id);
-            return Err(EventsError::TurnNotActive {
-                thread_id: thread_id.to_owned(),
-                turn_id: turn_id.to_owned(),
-                detail: format!(
-                    "thread became `{}` before stream subscription attached",
-                    resumed_status.as_str()
-                ),
-            });
+            return Err(err);
         }
     }
 
@@ -1114,20 +1096,14 @@ fn read_loaded_thread_status(
     client: &mut DaemonClient,
     thread_id: &str,
 ) -> std::result::Result<(ThreadStatus, bool), EventsError> {
-    let raw_read = client.read_thread(thread_id, false)?;
-    let (read_id, status, ephemeral) = parse_thread_read_status(&raw_read)?;
-    if read_id != thread_id {
-        return Err(EventsError::ThreadIdMismatch {
-            expected: thread_id.to_owned(),
-            actual: read_id,
-        });
-    }
+    let raw_read = client.read_persisted_thread(thread_id)?;
+    let status = parse_thread_status(&raw_read["thread"]["status"])?;
     if !status.is_loaded() {
         return Err(EventsError::ThreadNotLoaded {
             thread_id: thread_id.to_owned(),
         });
     }
-    Ok((status, ephemeral))
+    Ok((status, false))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1243,36 +1219,6 @@ fn best_effort_unsubscribe(client: &mut DaemonClient, thread_id: &str) -> bool {
         }
         Err(_) => false,
     }
-}
-
-fn parse_thread_read_status(
-    value: &Value,
-) -> std::result::Result<(String, ThreadStatus, bool), EventsError> {
-    let thread = value
-        .as_object()
-        .and_then(|obj| obj.get("thread"))
-        .and_then(Value::as_object)
-        .ok_or_else(|| {
-            EventsError::InvalidResponse("thread/read missing `thread` object".into())
-        })?;
-    let id = thread
-        .get("id")
-        .and_then(Value::as_str)
-        .ok_or_else(|| {
-            EventsError::InvalidResponse("thread/read missing string `thread.id`".into())
-        })?
-        .to_owned();
-    let ephemeral = thread
-        .get("ephemeral")
-        .and_then(Value::as_bool)
-        .ok_or_else(|| {
-            EventsError::InvalidResponse("thread/read missing boolean `thread.ephemeral`".into())
-        })?;
-    let status_val = thread.get("status").ok_or_else(|| {
-        EventsError::InvalidResponse("thread/read missing `thread.status`".into())
-    })?;
-    let status = parse_thread_status(status_val)?;
-    Ok((id, status, ephemeral))
 }
 
 fn parse_thread_status(value: &Value) -> std::result::Result<ThreadStatus, EventsError> {

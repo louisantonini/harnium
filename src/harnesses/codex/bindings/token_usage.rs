@@ -75,7 +75,7 @@ fn arguments() -> Vec<Arg> {
 
 pub const THREAD_TOKEN_USAGE_UPDATED: Binding = Binding::new(
     "session.event.thread.token_usage.updated",
-    "Observe bounded live thread/tokenUsage/updated notifications for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread",
+    "Observe bounded live thread/tokenUsage/updated notifications for one already-loaded persisted thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread",
     &Target::Socket(SELECTOR),
 )
 .bind(Contract {
@@ -174,7 +174,7 @@ pub fn validate_args(selector: &str, matches: &Inputs) -> Result<()> {
     Ok(())
 }
 
-/// Observe bounded live `thread/tokenUsage/updated` notifications for one already-loaded thread.
+/// Observe bounded live `thread/tokenUsage/updated` notifications for one already-loaded persisted thread.
 pub fn observe_token_usage(
     client: &mut DaemonClient,
     query: &ObserveQuery,

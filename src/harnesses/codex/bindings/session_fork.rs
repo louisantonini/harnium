@@ -100,7 +100,7 @@ pub fn arguments() -> Vec<Arg> {
         flag("ephemeral")
             .help("Create the forked thread as ephemeral (automatically sets excludeTurns=true)"),
         flag("exclude-turns")
-            .help("Fork without copying prior turns into the new thread"),
+            .help("Omit prior turns from the response. The fork retains conversation history"),
     ]
 }
 

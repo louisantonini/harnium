@@ -22,7 +22,7 @@ pub const STEER: Binding = Binding::new(
 
 pub const INTERRUPT: Binding = Binding::new(
     "protocol.turn.interrupt",
-    "Interrupt an in-flight turn on a thread.",
+    "Interrupt an in-flight turn on a persisted thread and confirm its terminal status.",
     &Target::Socket(daemon::INTERRUPT_SELECTOR),
 )
 .bind(Contract {

@@ -97,6 +97,16 @@ class Surface(unittest.TestCase):
                     "WHERE binding_a = ? AND binding_b = ?", [left, right]
                 ).fetchall()
 
+            start = "codex.app-server.session.thread.start"
+            for op in ("protocol.turn.events", "protocol.turn.events.stream", "protocol.turn.interrupt",
+                       "session.event.thread.token_usage.updated", "session.thread.resume",
+                       "session.thread.fork", "subagents.protocol.observe-activity"):
+                pair = "codex.app-server." + op, start
+                values = ("persisted", "ephemeral") if pair[0] < start else ("ephemeral", "persisted")
+                self.assertEqual(conflicts(*sorted(pair)), [("codex.persistence", *values)])
+            for op in ("protocol.turn.status", "protocol.turn.start", "protocol.turn.steer"):
+                self.assertEqual(conflicts("codex.app-server." + op, start), [])
+
             steer = "codex.app-server.protocol.turn.steer"
             self.assertEqual(conflicts(steer, "codex.cli.launch.control.on"),
                              [("codex.app-server", "accessible", "inaccessible")])

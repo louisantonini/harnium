@@ -19,7 +19,7 @@ pub const BINDINGS: &[Binding] = &[
     )),
     Binding::new(
         "subagents.protocol.observe-activity",
-        "Observe bounded live subagent lifecycle transitions (subAgentActivity items: started, interacted, interrupted, completed) for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread",
+        "Observe bounded live subagent lifecycle transitions (subAgentActivity items: started, interacted, interrupted, completed) for one already-loaded persisted thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread",
         activity::DAEMON_ACTIVITY,
     )
     .bind(Contract {

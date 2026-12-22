@@ -161,6 +161,7 @@ fn approval_pending_filters_human_and_verification_and_decides_exact_once_only()
                 "id": read_req["id"],
                 "result": {
                     "thread": {
+                        "ephemeral": false,
                         "id": "thr_app_1",
                         "status": { "type": "active", "activeFlags": ["waitingOnApproval"] }
                     }
@@ -237,6 +238,7 @@ fn approval_pending_filters_human_and_verification_and_decides_exact_once_only()
                 "id": read_req["id"],
                 "result": {
                     "thread": {
+                        "ephemeral": false,
                         "id": "thr_app_1",
                         "status": { "type": "active", "activeFlags": ["waitingOnApproval"] }
                     }
@@ -290,6 +292,7 @@ fn approval_pending_filters_human_and_verification_and_decides_exact_once_only()
                 "id": read_req["id"],
                 "result": {
                     "thread": {
+                        "ephemeral": false,
                         "id": "thr_app_1",
                         "status": { "type": "active", "activeFlags": ["waitingOnApproval"] }
                     }
