@@ -11,11 +11,11 @@
 use super::{HOOK_REGISTRATION_RESPONSE, HookEvent, matcher_hook_args, register_hook_event};
 use crate::core::contract::*;
 use crate::core::{Binding, Output, Result, Target};
-use clap::ArgMatches;
+use crate::core::Inputs;
 
-const APP_SERVER_SUBAGENT_START: &Target = &Target::Library(register_subagent_start);
+const APP_SERVER_SUBAGENT_START: &Target = &Target::Call(register_subagent_start);
 
-const APP_SERVER_SUBAGENT_STOP: &Target = &Target::Library(register_subagent_stop);
+const APP_SERVER_SUBAGENT_STOP: &Target = &Target::Call(register_subagent_stop);
 
 pub const SUBAGENT_START_OBSERVE: Binding = Binding::new(
     "hooks.subagent_start.observe",
@@ -41,11 +41,11 @@ pub const SUBAGENT_STOP_OBSERVE: Binding = Binding::new(
     response: Response::Json(HOOK_REGISTRATION_RESPONSE),
 });
 
-pub fn register_subagent_start(args: &ArgMatches) -> Result<Output> {
+pub fn register_subagent_start(args: &Inputs) -> Result<Output> {
     register_hook_event(HookEvent::SubagentStart, args)
 }
 
-pub fn register_subagent_stop(args: &ArgMatches) -> Result<Output> {
+pub fn register_subagent_stop(args: &Inputs) -> Result<Output> {
     register_hook_event(HookEvent::SubagentStop, args)
 }
 
@@ -65,7 +65,7 @@ mod tests {
             .parser()
             .try_get_matches_from(
                 std::iter::once("app-server hooks subagent-start").chain(argv.iter().copied()),
-            )?;
+            ).map(crate::core::Inputs::from)?;
         RegistrationSpec::from_matches(HookEvent::SubagentStart, &matches)
     }
 
@@ -76,7 +76,7 @@ mod tests {
             .parser()
             .try_get_matches_from(
                 std::iter::once("app-server hooks subagent-stop").chain(argv.iter().copied()),
-            )?;
+            ).map(crate::core::Inputs::from)?;
         RegistrationSpec::from_matches(HookEvent::SubagentStop, &matches)
     }
 

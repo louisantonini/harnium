@@ -1,7 +1,8 @@
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::bindings::launch::uuid;
 use crate::harnesses::claude::interfaces::inspector::Inspector;
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -88,14 +89,14 @@ pub fn validate_text(raw: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn validate_request(options: &ArgMatches, instance_row: Option<&Value>) -> Result<()> {
+pub fn validate_request(options: &Inputs, instance_row: Option<&Value>) -> Result<()> {
     let session = options
-        .get_one::<String>("session")
+        .text("session")
         .ok_or("missing session")?;
     validate_session_uuid(session)?;
-    let agent = options.get_one::<String>("agent").ok_or("missing agent")?;
+    let agent = options.text("agent").ok_or("missing agent")?;
     validate_local_agent_id(agent)?;
-    let text = options.get_one::<String>("text").ok_or("missing text")?;
+    let text = options.text("text").ok_or("missing text")?;
     validate_text(text)?;
 
     if let Some(row) = instance_row {
@@ -129,7 +130,7 @@ pub fn execute(
     conn: &mut Inspector,
     op: &Binding,
     script: &str,
-    options: &ArgMatches,
+    options: &Inputs,
     instance_row: Option<&Value>,
 ) -> Result<Output> {
     if op.name != SEND_MESSAGE.name {
@@ -137,9 +138,9 @@ pub fn execute(
     }
     validate_request(options, instance_row)?;
 
-    let session = options.get_one::<String>("session").unwrap();
-    let agent = options.get_one::<String>("agent").unwrap();
-    let text = options.get_one::<String>("text").unwrap();
+    let session = options.text("session").unwrap();
+    let agent = options.text("agent").unwrap();
+    let text = options.text("text").unwrap();
 
     let value = conn.call_global_async(
         script,
@@ -175,12 +176,12 @@ mod tests {
                 aid,
                 "--text",
                 "follow up",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
-        assert_eq!(ok.get_one::<String>("session").map(String::as_str), Some(sid));
-        assert_eq!(ok.get_one::<String>("agent").map(String::as_str), Some(aid));
-        assert_eq!(ok.get_one::<String>("text").map(String::as_str), Some("follow up"));
-        assert_eq!(ok.get_one::<String>("instance"), None);
+        assert_eq!(ok.text("session").map(String::as_str), Some(sid));
+        assert_eq!(ok.text("agent").map(String::as_str), Some(aid));
+        assert_eq!(ok.text("text").map(String::as_str), Some("follow up"));
+        assert_eq!(ok.text("instance"), None);
 
         let with_instance = parser
             .clone()
@@ -196,9 +197,9 @@ mod tests {
                 aid,
                 "--text",
                 "follow up",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
-        assert!(with_instance.get_one::<String>("instance").is_some());
+        assert!(with_instance.text("instance").is_some());
 
         for missing in [
             vec![
@@ -299,7 +300,7 @@ mod tests {
                 "a09ee552199b8e49d",
                 "--text",
                 "hi",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         assert!(
             validate_request(

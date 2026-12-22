@@ -3,8 +3,9 @@
 //! Checks only the exact `<CODEX_HOME>/thread-writer-locks/<uuid>.lock` path using `lsof`.
 //! Never scans unrelated files or processes, and never infers terminal focus or exclusive access.
 
-use crate::core::{Binding,  Output, Result, Target, contract::*};
-use clap::{Arg, ArgMatches};
+use crate::core::{Binding, Output, Result, Target, contract::*};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::json;
 use std::collections::BTreeSet;
 use std::fs;
@@ -32,23 +33,23 @@ fn arguments() -> Vec<Arg> {
 pub const OWNER: Binding = Binding::new(
     "thread.writer.owner",
     "Identify processes holding an open thread writer lock file. The holder may be an embedded terminal process or a shared daemon serving multiple threads. Ownership does not identify the foreground thread.",
-    &Target::Library(inspect_writer),
+    &Target::Call(inspect_writer),
 )
 .bind(Contract::read("process thread writer", arguments, RESPONSE_SHAPE));
 
 pub const BINDINGS: &[Binding] = &[OWNER];
 
-fn inspect_writer(matches: &ArgMatches) -> Result<Output> {
+fn inspect_writer(matches: &Inputs) -> Result<Output> {
     if !cfg!(target_os = "macos") {
         return Err("thread writer inspection requires macOS".into());
     }
     let home = Path::new(
         matches
-            .get_one::<String>("codex-home")
+            .text("codex-home")
             .ok_or("missing --codex-home")?,
     );
     let id = matches
-        .get_one::<String>("thread")
+        .text("thread")
         .filter(|s| super::is_uuid(s))
         .ok_or("invalid --thread UUID")?
         .to_ascii_lowercase();

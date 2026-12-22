@@ -1,51 +1,12 @@
+mod execute;
 mod completions;
 mod diagnostics;
 mod help;
 
 use crate::{
-    core::{Binding, Interface, Output, Result, process},
-    harnesses::{antigravity, claude, codex},
+    core::{Interface, Result},
+    harnesses::{Harness, HARNESSES},
 };
-
-pub(super) type Execute = fn(
-    &Interface,
-    &Binding,
-    &[String],
-    Option<Box<dyn std::io::Write>>,
-    Option<&clap::ArgMatches>,
-) -> Result<Output>;
-
-pub(super) struct Harness {
-    pub(super) name: &'static str,
-    pub(super) summary: &'static str,
-    pub(super) help: &'static str,
-    pub(super) interfaces: &'static [Interface],
-    pub(super) execute: Execute,
-}
-
-pub(super) const HARNESSES: &[Harness] = &[
-    Harness {
-        name: claude::NAME,
-        summary: "Claude Code harness",
-        help: claude::HELP,
-        interfaces: claude::INTERFACES,
-        execute: claude::execute,
-    },
-    Harness {
-        name: codex::NAME,
-        summary: "Codex CLI harness",
-        help: codex::HELP,
-        interfaces: codex::INTERFACES,
-        execute: codex::execute,
-    },
-    Harness {
-        name: antigravity::NAME,
-        summary: "Antigravity CLI harness",
-        help: antigravity::HELP,
-        interfaces: antigravity::INTERFACES,
-        execute: antigravity::execute,
-    },
-];
 
 enum TraceTarget<'a> {
     None,
@@ -160,19 +121,29 @@ pub fn run() -> Result<()> {
         }
     };
 
+    check_syntax(harness.name, spec.path, params)?;
     let trace = trace_target.open()?;
-    match (harness.execute)(interface, op, params, trace, Some(&matches))? {
-        Output::Json(value) => {
-            println!("{}", serde_json::to_string_pretty(&value)?);
-            Ok(())
-        }
-        Output::Streamed => Ok(()),
-        Output::Exec(command) => process::replace(command),
+    execute::run(harness, interface, op, matches.into(), trace)
+}
+
+fn check_syntax(name: &str, path: &str, args: &[String]) -> Result<()> {
+    if name == "claude" && matches!(path, "cli plugin tag preview" | "cli plugin validate")
+        && args.iter().any(|arg| arg == "--")
+    {
+        return Err("unexpected -- before plugin path".into());
     }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn rejects_plugin_path_separator() {
+        for path in ["cli plugin tag preview", "cli plugin validate"] {
+            assert!(super::check_syntax("claude", path, &["--".into(), "./plugin".into()]).is_err());
+        }
+    }
+
     use super::*;
     use std::collections::BTreeMap;
 
@@ -225,5 +196,3 @@ mod tests {
 
 #[cfg(test)]
 mod catalog;
-#[cfg(test)]
-mod contracts;

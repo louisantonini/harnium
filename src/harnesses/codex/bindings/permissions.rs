@@ -20,7 +20,8 @@ use super::pending::{
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::app_server::RequestId as AppRequestId;
 use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Map, Value, json};
 use std::fmt;
 
@@ -269,32 +270,32 @@ fn parse_decision_arg(raw: &str) -> std::result::Result<TurnPermissionDecision, 
     }
 }
 
-pub fn parse_reply_command(matches: &ArgMatches) -> Result<ReplyCommand> {
-    if !matches.get_flag("attach") {
+pub fn parse_reply_command(matches: &Inputs) -> Result<ReplyCommand> {
+    if !matches.enabled("attach") {
         return Err(PermissionsError::AttachRequired.into());
     }
     let thread_id = matches
-        .get_one::<String>("thread")
+        .text("thread")
         .ok_or("missing --thread THREAD_ID")?;
     validate_identifier("thread", thread_id)?;
     let raw_id = matches
-        .get_one::<String>("request-id")
+        .text("request-id")
         .ok_or("missing --request-id ID")?;
     let request_id = parse_request_id_arg(raw_id)?;
     let turn_id = matches
-        .get_one::<String>("turn")
+        .text("turn")
         .ok_or("missing --turn TURN_ID")?;
     validate_identifier("turn", turn_id)?;
     let item_id = matches
-        .get_one::<String>("item")
+        .text("item")
         .ok_or("missing --item ITEM_ID")?;
     validate_identifier("item", item_id)?;
     let raw_decision = matches
-        .get_one::<String>("decision")
+        .text("decision")
         .ok_or("missing --decision grant|decline")?;
     let decision = parse_decision_arg(raw_decision)?;
     let payload_sha256 = matches
-        .get_one::<String>("payload-sha256")
+        .text("payload-sha256")
         .map(|s| parse_payload_sha256_arg(s))
         .transpose()?;
     Ok(ReplyCommand {
@@ -307,7 +308,7 @@ pub fn parse_reply_command(matches: &ArgMatches) -> Result<ReplyCommand> {
     })
 }
 
-pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+pub fn validate_args(selector: &str, matches: &Inputs) -> Result<()> {
     if selector != SELECTOR {
         return Err(format!("unsupported permissions approval selector `{selector}`").into());
     }
@@ -687,7 +688,7 @@ pub fn reply_exact(
     result
 }
 
-pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+pub fn execute(client: &mut DaemonClient, selector: &str, matches: &Inputs) -> Result<Output> {
     if selector != SELECTOR {
         return Err(format!("unsupported permissions approval selector `{selector}`").into());
     }
@@ -711,14 +712,14 @@ pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) 
 mod tests {
     use super::*;
 
-    fn parse_args(args: &[&str]) -> Result<ArgMatches> {
+    fn parse_args(args: &[&str]) -> Result<Inputs> {
         Ok(PERMISSIONS
             .contract
             .unwrap()
             .parser()
             .try_get_matches_from(
                 std::iter::once("app-server approval permissions").chain(args.iter().copied()),
-            )?)
+            ).map(crate::core::Inputs::from)?)
     }
 
     #[test]

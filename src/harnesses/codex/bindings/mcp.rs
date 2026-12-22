@@ -3,7 +3,8 @@ use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, codex_stdio_command,
 };
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -52,7 +53,7 @@ const MCP_SERVER_STATUS_LIST_RESPONSE: Shape = Shape::Object(&[
     ("nextCursor", Shape::Nullable(&Shape::String)),
 ]);
 
-const APP_SERVER_LIST: &Target = &Target::Library(list);
+const APP_SERVER_LIST: &Target = &Target::Call(list);
 
 fn list_args() -> Vec<Arg> {
     vec![
@@ -93,10 +94,10 @@ struct ListQuery {
 }
 
 impl ListQuery {
-    fn from_matches(args: &ArgMatches) -> Result<Self> {
+    fn from_matches(args: &Inputs) -> Result<Self> {
         let project = parse_project(args)?;
 
-        let limit = match args.get_one::<String>("limit") {
+        let limit = match args.text("limit") {
             Some(raw) => {
                 let parsed: u32 = raw
                     .parse()
@@ -109,7 +110,7 @@ impl ListQuery {
             None => None,
         };
 
-        let cursor = match args.get_one::<String>("cursor") {
+        let cursor = match args.text("cursor") {
             Some(raw) => {
                 if raw.is_empty() || raw.chars().any(char::is_control) {
                     return Err("expected non-empty --cursor without control characters".into());
@@ -119,7 +120,7 @@ impl ListQuery {
             None => None,
         };
 
-        let detail = match args.get_one::<String>("detail") {
+        let detail = match args.text("detail") {
             Some(raw) => {
                 if !DETAIL_VALUES.contains(&raw.as_str()) {
                     return Err(format!("unsupported --detail `{raw}`").into());
@@ -129,7 +130,7 @@ impl ListQuery {
             None => None,
         };
 
-        let server_name = match args.get_one::<String>("server") {
+        let server_name = match args.text("server") {
             Some(raw) => {
                 if raw.is_empty() || raw.trim() != raw || raw.chars().any(char::is_control) {
                     return Err(
@@ -142,7 +143,7 @@ impl ListQuery {
             None => None,
         };
 
-        let connector_id = match args.get_one::<String>("connector") {
+        let connector_id = match args.text("connector") {
             Some(raw) => {
                 if raw.is_empty() || raw.trim() != raw || raw.chars().any(char::is_control) {
                     return Err(
@@ -186,7 +187,7 @@ impl ListQuery {
     }
 }
 
-pub fn list(args: &ArgMatches) -> Result<Output> {
+pub fn list(args: &Inputs) -> Result<Output> {
     let query = ListQuery::from_matches(args)?;
     let mut cmd = codex_stdio_command(super::super::NAME);
     cmd.current_dir(&query.project);
@@ -212,9 +213,9 @@ where
     Ok(value)
 }
 
-fn parse_project(args: &ArgMatches) -> Result<PathBuf> {
+fn parse_project(args: &Inputs) -> Result<PathBuf> {
     let raw = args
-        .get_one::<String>("project")
+        .text("project")
         .ok_or("missing --project directory")?;
     if raw.is_empty() {
         return Err("expected non-empty --project directory".into());
@@ -628,7 +629,7 @@ mod tests {
         symlink(&real, &link).unwrap();
 
         let minimal = parser()
-            .try_get_matches_from(["app-server mcp status", "--project", link.to_str().unwrap()])
+            .try_get_matches_from(["app-server mcp status", "--project", link.to_str().unwrap()]).map(crate::core::Inputs::from)
             .unwrap();
         let q_min = ListQuery::from_matches(&minimal).unwrap();
         assert_eq!(q_min.project, real.canonicalize().unwrap());
@@ -649,7 +650,7 @@ mod tests {
                 "alpha",
                 "--connector",
                 "conn-1",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         let q_full = ListQuery::from_matches(&full).unwrap();
         assert_eq!(
@@ -764,7 +765,7 @@ mod tests {
                 " bad ",
             ],
         ] {
-            let matches = parser().try_get_matches_from(&bad).unwrap();
+            let matches = parser().try_get_matches_from(&bad).map(crate::core::Inputs::from).unwrap();
             assert!(
                 ListQuery::from_matches(&matches).is_err(),
                 "expected error for {bad:?}"

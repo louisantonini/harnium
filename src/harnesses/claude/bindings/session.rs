@@ -65,16 +65,13 @@ fn running(row: &Value) -> bool {
     background(row) && row["state"] != "stopped" && row["pid"].as_u64().is_some()
 }
 
-fn native_session(name: &str, args: &[String]) -> Result<Output> {
+fn native_session(name: &str, id: &str) -> Result<Output> {
     let mut cmd = Command::new(super::NAME);
-    cmd.args([name, &args[0]]);
+    cmd.args([name, id]);
     Ok(Output::Exec(cmd))
 }
 
-pub fn one(args: &[String], all: bool) -> Result<Value> {
-    let [id] = args else {
-        return Err("expected one session id".into());
-    };
+pub fn one(id: &str, all: bool) -> Result<Value> {
     validate_id(id)?;
     if session_store_provably_empty() {
         return Err("no listed session with that exact id".into());
@@ -175,14 +172,14 @@ const SESSION_MESSAGE: Shape = Shape::Object(&[
     ("parent_tool_use_id", Shape::Nullable(&Shape::String)),
     ("parent_agent_id", Shape::Nullable(&Shape::String)),
 ]);
-const SDK_LIST: &Target = &Target::Library(crate::harnesses::claude::interfaces::sdk::list);
-const SDK_INFO: &Target = &Target::Library(crate::harnesses::claude::interfaces::sdk::info);
+const SDK_LIST: &Target = &Target::Call(crate::harnesses::claude::interfaces::sdk::list);
+const SDK_INFO: &Target = &Target::Call(crate::harnesses::claude::interfaces::sdk::info);
 const SDK_MESSAGES: &Target =
-    &Target::Library(crate::harnesses::claude::interfaces::sdk::messages);
+    &Target::Call(crate::harnesses::claude::interfaces::sdk::messages);
 const SDK_SUBAGENTS: &Target =
-    &Target::Library(crate::harnesses::claude::interfaces::sdk::subagents);
+    &Target::Call(crate::harnesses::claude::interfaces::sdk::subagents);
 const SDK_SUBAGENT_MESSAGES: &Target =
-    &Target::Library(crate::harnesses::claude::interfaces::sdk::subagent_messages);
+    &Target::Call(crate::harnesses::claude::interfaces::sdk::subagent_messages);
 
 pub(super) fn sdk_inputs() -> Vec<clap::Arg> {
     vec![

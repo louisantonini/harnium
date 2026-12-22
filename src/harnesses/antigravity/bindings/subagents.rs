@@ -3,11 +3,12 @@ mod subagent_history;
 pub(super) use subagent_history::ROOT_TRANSCRIPT;
 
 use crate::core::{Binding, Output, Result, Target, contract::*};
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::fs::{self, OpenOptions};
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
@@ -83,7 +84,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "subagents.list",
         "List direct children recorded by a parent, including idle agents",
-        &Target::Library(list),
+        &Target::Call(list),
     )
     .bind(Contract::read(
         "conversation subagent list",
@@ -96,7 +97,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "subagents.activity",
         "Read the latest recorded steps of a registered child without message content",
-        &Target::Library(activity),
+        &Target::Call(activity),
     )
     .bind(Contract::read(
         "conversation subagent activity",
@@ -118,7 +119,7 @@ pub const BINDINGS: &[Binding] = &[
 pub const HOOKS: &[Binding] = &[Binding::new(
     "subagents.events",
     "Filter AGY hook payloads on stdin by root and emit descendant lifecycle events as NDJSON",
-    &Target::Library(events),
+    &Target::WithStreams(events),
 )
 .bind(Contract {
     path: "hooks subagent events",
@@ -133,8 +134,8 @@ pub const HOOKS: &[Binding] = &[Binding::new(
     response: Response::Stream(EVENT),
 })];
 
-pub(super) fn id<'a>(m: &'a ArgMatches, k: &str) -> Result<&'a str> {
-    m.get_one::<String>(k)
+pub(super) fn id<'a>(m: &'a Inputs, k: &str) -> Result<&'a str> {
+    m.text(k)
         .map(String::as_str)
         .filter(|s| super::valid_id(s))
         .ok_or_else(|| format!("invalid --{k} conversation ID").into())
@@ -173,8 +174,8 @@ pub(super) fn validate_opt_str<'a>(
     }
 }
 
-pub(super) fn parse_u64_arg(m: &ArgMatches, key: &str, default: u64) -> Result<u64> {
-    match m.get_one::<String>(key) {
+pub(super) fn parse_u64_arg(m: &Inputs, key: &str, default: u64) -> Result<u64> {
+    match m.text(key) {
         None => Ok(default),
         Some(raw) => raw
             .parse::<u64>()
@@ -311,20 +312,20 @@ fn child_info(dir: &Path, child: &str) -> Result<Value> {
     Ok(item)
 }
 
-pub(super) fn brain_dir(m: &ArgMatches) -> Result<PathBuf> {
+pub(super) fn brain_dir(m: &Inputs) -> Result<PathBuf> {
     let raw = m
-        .get_one::<String>("brain")
+        .text("brain")
         .ok_or("missing brain directory")?;
     super::acp::acp_child::validate_safe_dir_arg(raw, "brain")
 }
 
-fn inspect(m: &ArgMatches) -> Result<(PathBuf, PathBuf)> {
+fn inspect(m: &Inputs) -> Result<(PathBuf, PathBuf)> {
     let brain = brain_dir(m)?;
     let parent = directory(&brain, &[id(m, "parent")?, ".system_generated"])?;
     Ok((brain, parent))
 }
 
-fn list(m: &ArgMatches) -> Result<Output> {
+fn list(m: &Inputs) -> Result<Output> {
     let (_, parent) = inspect(m)?;
     let mut children = vec![];
     match parent.join("subagents").symlink_metadata() {
@@ -385,9 +386,9 @@ pub(super) fn records_bounded(
     }
 }
 
-pub(super) fn parse_limit(m: &ArgMatches) -> Result<usize> {
+pub(super) fn parse_limit(m: &Inputs) -> Result<usize> {
     let limit = m
-        .get_one::<String>("limit")
+        .text("limit")
         .map(|s| s.parse::<usize>())
         .transpose()?
         .unwrap_or(20);
@@ -527,7 +528,7 @@ pub(super) fn read_last_steps(logs_dir: &Path, limit: usize) -> Result<VecDeque<
     read_last_steps_with_total(logs_dir, limit).map(|(steps, _)| steps)
 }
 
-fn activity(m: &ArgMatches) -> Result<Output> {
+fn activity(m: &Inputs) -> Result<Output> {
     let limit = parse_limit(m)?;
     let child = id(m, "child")?;
     let (brain, parent) = inspect(m)?;
@@ -574,17 +575,12 @@ fn project_event(root: &str, v: &Value) -> Result<Option<Value>> {
     Ok(Some(event))
 }
 
-fn events(m: &ArgMatches) -> Result<Output> {
+fn events(m: &Inputs, streams: &mut crate::core::Streams<'_>) -> Result<Output> {
     let root = id(m, "root")?;
-    let mut out = io::stdout().lock();
-    records(io::stdin().lock(), |v| {
+    let input = streams.input.ok_or("missing input")?.try_clone_to_owned()?;
+    records(BufReader::new(std::fs::File::from(input)), |v| {
         if let Some(event) = project_event(root, &v)? {
-            writeln!(
-                out,
-                "{}",
-                json!({"meta":{"harness":"antigravity","namespace":"hooks","binding":"subagents.events","outcome":"observed"},"result":event})
-            )?;
-            out.flush()?;
+            (streams.event)(event)?;
         }
         Ok(())
     })?;

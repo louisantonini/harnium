@@ -8,7 +8,8 @@ use super::subagents::{
     reader, records,
 };
 use crate::core::{Binding, Output, Result, Target, contract::*};
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::io::ErrorKind;
 
@@ -44,7 +45,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.activity",
         "Read the latest recorded steps of a parent conversation without message content",
-        &Target::Library(activity),
+        &Target::Call(activity),
     )
     .bind(Contract::read(
         "conversation activity",
@@ -62,7 +63,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.metadata",
         "Read persisted transcript metadata of a parent conversation without message content",
-        &Target::Library(metadata),
+        &Target::Call(metadata),
     )
     .bind(Contract::read(
         "conversation metadata",
@@ -77,7 +78,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.resolve",
         "Resolve a scoped root or child conversation ID to its direct parent, root, and canonical project from authoritative HOME and ACP session/list without loading transcripts or inferring liveness",
-        &Target::Library(resolve),
+        &Target::Call(resolve),
     )
     .bind(Contract::read(
         "conversation resolve",
@@ -92,7 +93,7 @@ pub const BINDINGS: &[Binding] = &[
     super::subagents::ROOT_TRANSCRIPT,
 ];
 
-fn activity(m: &ArgMatches) -> Result<Output> {
+fn activity(m: &Inputs) -> Result<Output> {
     let limit = parse_limit(m)?;
     let session = id(m, "session")?;
     let brain = brain_dir(m)?;
@@ -111,7 +112,7 @@ fn activity(m: &ArgMatches) -> Result<Output> {
     })))
 }
 
-fn metadata(m: &ArgMatches) -> Result<Output> {
+fn metadata(m: &Inputs) -> Result<Output> {
     let session = id(m, "session")?;
     let brain = brain_dir(m)?;
     let logs = directory(&brain, &[session, ".system_generated", "logs"])?;
@@ -136,10 +137,10 @@ fn metadata(m: &ArgMatches) -> Result<Output> {
 }
 
 /// Resolve a scoped root or child conversation ID under authoritative `$HOME` and `--project`.
-fn resolve(m: &ArgMatches) -> Result<Output> {
+fn resolve(m: &Inputs) -> Result<Output> {
     let session = id(m, "session")?;
     let raw_project = m
-        .get_one::<String>("project")
+        .text("project")
         .ok_or("missing --project directory")?;
     let (project, ws, neutral) = verify_project_and_neutral(raw_project)?;
     let (home, brain) = resolve_authoritative_profile()?;

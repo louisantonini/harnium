@@ -1,26 +1,4 @@
-use super::{Result, contract::Contract};
-use serde_json::Value;
-use std::process::Command;
-
-pub enum Output {
-    Json(Value),
-    Streamed,
-    Exec(Command),
-}
-
-type Handler = fn(&[String]) -> Result<Output>;
-
-#[derive(Clone, Copy)]
-pub enum Target {
-    Global(Handler),
-    Library(fn(&clap::ArgMatches) -> Result<Output>),
-    Session {
-        include_stopped: bool,
-        accepts: fn(&Value) -> bool,
-        handle: fn(&[String], Value) -> Result<Output>,
-    },
-    Socket(&'static str),
-}
+use super::{Inputs, Target, contract::Contract};
 
 pub struct Interface {
     pub name: &'static str,
@@ -29,10 +7,7 @@ pub struct Interface {
 }
 
 impl Interface {
-    pub const fn new(
-        name: &'static str,
-        entries: &'static [&'static [Binding]],
-    ) -> Self {
+    pub const fn new(name: &'static str, entries: &'static [&'static [Binding]]) -> Self {
         Self {
             name,
             summary: "",
@@ -64,16 +39,12 @@ pub struct Binding {
     pub usage: &'static str,
     pub contract: Option<Contract>,
     pub parameter: Option<&'static str>,
-    pub target: &'static Target,
+    pub(crate) target: &'static Target,
     pub parent: Option<&'static str>,
 }
 
 impl Binding {
-    pub const fn new(
-        name: &'static str,
-        usage: &'static str,
-        target: &'static Target,
-    ) -> Self {
+    pub const fn new(name: &'static str, usage: &'static str, target: &'static Target) -> Self {
         Self {
             target,
             name,
@@ -84,8 +55,27 @@ impl Binding {
         }
     }
 
+    pub fn needs_streams(&self) -> bool {
+        matches!(self.target, Target::WithStreams(_))
+    }
+
+    pub(crate) fn check(&self, output: super::Output) -> super::Result<super::Output> {
+        use super::{Output, contract::Response};
+        match (self.contract.ok_or("missing contract")?.response, &output) {
+            (Response::Json(shape), Output::Json(value)) if shape.accepts(value) => Ok(output),
+            (Response::Stream(_), Output::Streamed) | (Response::Native(_), Output::Exec(_)) => {
+                Ok(output)
+            }
+            _ => Err(format!("{} returned an unexpected response shape", self.name).into()),
+        }
+    }
+
     pub fn namespace(&self) -> &'static str {
-        self.command().unwrap().split_once(' ').expect("missing interface prefix").0
+        self.command()
+            .unwrap()
+            .split_once(' ')
+            .expect("missing interface prefix")
+            .0
     }
 
     pub const fn bind(mut self, contract: Contract) -> Self {
@@ -119,15 +109,12 @@ impl Binding {
     pub fn controls<'a>(
         &self,
         bindings: impl Iterator<Item = &'a Binding>,
-        matches: &clap::ArgMatches,
+        matches: &Inputs,
     ) -> Vec<&'static str> {
         let path = self.contract.expect("command binding").path;
         bindings
             .filter(|item| item.parent == Some(path))
-            .filter(|item| {
-                matches.value_source(item.parameter.unwrap())
-                    == Some(clap::parser::ValueSource::CommandLine)
-            })
+            .filter(|item| matches.contains(item.parameter.unwrap()))
             .map(|item| item.name)
             .collect()
     }

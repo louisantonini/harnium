@@ -1,6 +1,6 @@
 use super::session::sdk_inputs;
 use crate::core::contract::*;
-use crate::core::{Binding,  Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use serde_json::{Value, json};
 use std::io::Write;
 
@@ -11,7 +11,7 @@ const QUERY: Binding = Binding::new(
         "Send NDJSON user messages or control_request records with request_id and request.subtype listed under each control. ",
         "Wait for control_response before sending the next prompt. Initial responses in order: initial-startup, initial-settings, initial-plugins, initial-skills, initial-commands, initial-reinitialize, initial-context."
     ),
-    &Target::Library(super::super::interfaces::sdk::query),
+    &Target::Call(super::super::interfaces::sdk::query),
 ).bind(Contract {
     path: "sdk query",
     args: || {
@@ -106,7 +106,7 @@ pub const STREAM: &[Binding] = &[
         "Write a reload_skills request to stdout. Pipe to the running client's stdin and match its control_response by ID.",
         "stream-json reload-skills",
         || vec![request_id_arg()],
-        &Target::Global(reload),
+        &Target::WithStreams(reload),
     ),
     control(
         "apply_flag_settings",
@@ -118,7 +118,7 @@ pub const STREAM: &[Binding] = &[
                 positional("JSON").help("JSON settings object string to merge via apply_flag_settings"),
             ]
         },
-        &Target::Global(apply),
+        &Target::WithStreams(apply),
     ),
     control(
         "stop_task",
@@ -132,7 +132,7 @@ pub const STREAM: &[Binding] = &[
                 ),
             ]
         },
-        &Target::Global(stop_task),
+        &Target::WithStreams(stop_task),
     ),
 ];
 
@@ -145,12 +145,12 @@ pub(crate) fn settings(raw: &str) -> Result<Value> {
     Ok(v)
 }
 
-fn emit(id: &str, request: Value) -> Result<Output> {
+fn write_request(out: &mut dyn Write, id: &str, request: Value) -> Result<Output> {
     if id.trim().is_empty() || id.chars().any(char::is_control) {
         return Err("expected a nonempty request ID".into());
     }
     let frame = json!({"type":"control_request","request_id":id,"request":request});
-    writeln!(std::io::stdout().lock(), "{frame}")?;
+    writeln!(out, "{frame}")?;
     Ok(Output::Streamed)
 }
 pub(crate) fn valid_task_id(id: &str) -> bool {
@@ -161,29 +161,40 @@ pub(crate) fn valid_task_id(id: &str) -> bool {
         && id.bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':' | b'.'))
 }
-fn reload(args: &[String]) -> Result<Output> {
-    let [id] = args else {
-        return Err("expected REQUEST_ID".into());
-    };
-    emit(id, json!({"subtype":"reload_skills"}))
+fn reload(args: &crate::core::Inputs, streams: &mut crate::core::Streams<'_>) -> Result<Output> {
+    let id = args
+        .text("REQUEST_ID")
+        .ok_or("expected REQUEST_ID")?;
+    write_request(streams.output, id, json!({"subtype":"reload_skills"}))
 }
-fn apply(args: &[String]) -> Result<Output> {
-    let [id, raw] = args else {
-        return Err("expected REQUEST_ID JSON".into());
-    };
-    emit(
+fn apply(args: &crate::core::Inputs, streams: &mut crate::core::Streams<'_>) -> Result<Output> {
+    let id = args
+        .text("REQUEST_ID")
+        .ok_or("expected REQUEST_ID JSON")?;
+    let raw = args
+        .text("JSON")
+        .ok_or("expected REQUEST_ID JSON")?;
+    write_request(
+        streams.output,
         id,
         json!({"subtype":"apply_flag_settings","settings":settings(raw)?}),
     )
 }
-fn stop_task(args: &[String]) -> Result<Output> {
-    let [id, task_id] = args else {
-        return Err("expected REQUEST_ID TASK_ID".into());
-    };
+fn stop_task(args: &crate::core::Inputs, streams: &mut crate::core::Streams<'_>) -> Result<Output> {
+    let id = args
+        .text("REQUEST_ID")
+        .ok_or("expected REQUEST_ID TASK_ID")?;
+    let task_id = args
+        .text("TASK_ID")
+        .ok_or("expected REQUEST_ID TASK_ID")?;
     if !valid_task_id(task_id) {
         return Err("expected a valid task ID".into());
     }
-    emit(id, json!({"subtype":"stop_task","task_id":task_id}))
+    write_request(
+        streams.output,
+        id,
+        json!({"subtype":"stop_task","task_id":task_id}),
+    )
 }
 
 #[cfg(test)]
@@ -191,19 +202,65 @@ mod tests {
     use super::*;
 
     #[test]
+    fn writes_native_frame_to_caller() {
+        let mut bytes = Vec::new();
+        let request = json!({"subtype":"reload_skills"});
+        write_request(&mut bytes, "test", request.clone()).unwrap();
+        assert_eq!(bytes.last(), Some(&b'\n'));
+        assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap(),
+                   json!({"type":"control_request","request_id":"test","request":request}));
+    }
+
+    fn matches_for(arg_names: &[&str], values: &[&str]) -> crate::core::Inputs {
+        let mut inputs = crate::core::Inputs::default();
+        for (name, value) in arg_names.iter().zip(values) {
+            inputs.values.insert(name.to_string(), vec![value.to_string()]);
+        }
+        inputs
+    }
+
+    fn call_stream(
+        f: fn(&crate::core::Inputs, &mut crate::core::Streams<'_>) -> Result<Output>,
+        matches: &crate::core::Inputs,
+    ) -> (Result<Output>, Vec<u8>) {
+        let mut out = Vec::new();
+        let mut event = |_| Ok(());
+        let disconnected = || Ok(false);
+        let mut streams = crate::core::Streams {
+            supervisor: None,
+            input: None,
+            output: &mut out,
+            event: &mut event,
+            disconnected: &disconnected,
+        };
+        let res = f(matches, &mut streams);
+        (res, out)
+    }
+
+    #[test]
     fn rejects_invalid_control_requests_before_emitting_anything() {
         for raw in ["null", "[]", "true", "1", "{", ""] {
-            assert!(apply(&["key".into(), raw.into()]).is_err());
+            let m = matches_for(&["REQUEST_ID", "JSON"], &["key", raw]);
+            let (res, out) = call_stream(apply, &m);
+            assert!(res.is_err());
+            assert!(out.is_empty());
         }
-        assert!(reload(&["   ".into()]).is_err());
-        assert!(reload(&["req\n".into()]).is_err());
-        assert!(apply(&["".into(), "{}".into()]).is_err());
-        assert!(reload(&[]).is_err());
-        assert!(apply(&["key".into()]).is_err());
-        assert!(stop_task(&[]).is_err());
-        assert!(stop_task(&["req".into()]).is_err());
-        assert!(stop_task(&["   ".into(), "a123".into()]).is_err());
-        assert!(stop_task(&["req\n".into(), "a123".into()]).is_err());
+        for (handler, names, values) in [
+            (reload as fn(&crate::core::Inputs, &mut crate::core::Streams<'_>) -> Result<Output>, &["REQUEST_ID"][..], &["   "][..]),
+            (reload, &["REQUEST_ID"], &["req\n"]),
+            (reload, &["REQUEST_ID"], &[]),
+            (apply, &["REQUEST_ID", "JSON"], &["", "{}"]),
+            (apply, &["REQUEST_ID", "JSON"], &["key"]),
+            (stop_task, &["REQUEST_ID", "TASK_ID"], &[]),
+            (stop_task, &["REQUEST_ID", "TASK_ID"], &["req"]),
+            (stop_task, &["REQUEST_ID", "TASK_ID"], &["   ", "a123"]),
+            (stop_task, &["REQUEST_ID", "TASK_ID"], &["req\n", "a123"]),
+        ] {
+            let m = matches_for(names, values);
+            let (res, out) = call_stream(handler, &m);
+            assert!(res.is_err(), "expected {values:?} to be rejected");
+            assert!(out.is_empty());
+        }
         for bad_task in [
             "",
             "   ",
@@ -215,10 +272,10 @@ mod tests {
             "has space",
             "a\nb",
         ] {
-            assert!(
-                stop_task(&["req".into(), bad_task.into()]).is_err(),
-                "expected {bad_task:?} to be rejected"
-            );
+            let m = matches_for(&["REQUEST_ID", "TASK_ID"], &["req", bad_task]);
+            let (res, out) = call_stream(stop_task, &m);
+            assert!(res.is_err(), "expected {bad_task:?} to be rejected");
+            assert!(out.is_empty());
         }
         assert!(valid_task_id("abdbb821bae7835b6"));
         assert!(valid_task_id("task_1:sub-0.ok"));

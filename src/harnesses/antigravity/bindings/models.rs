@@ -7,7 +7,7 @@ use std::process::Command;
 pub const BINDINGS: &[Binding] = &[Binding::new(
     "models.list",
     "List available models",
-    &Target::Global(list_models),
+    &Target::Call(list_models),
 )
 .bind(Contract {
     path: "cli model list",
@@ -25,8 +25,8 @@ pub(crate) fn model_list_command(args: &[String]) -> Result<Command> {
     Ok(cmd)
 }
 
-fn list_models(args: &[String]) -> Result<Output> {
-    Ok(Output::Exec(model_list_command(args)?))
+fn list_models(_: &crate::core::Inputs) -> Result<Output> {
+    Ok(Output::Exec(model_list_command(&[])?))
 }
 
 #[cfg(test)]

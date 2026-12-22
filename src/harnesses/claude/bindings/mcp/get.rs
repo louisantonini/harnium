@@ -25,7 +25,7 @@ const MCP_GET_SHAPE: Shape = Shape::Object(&[
 pub(super) const BINDING: Binding = Binding::new(
     "mcp.get",
     "<NAME> [--project DIR] [--scope local|project|user]  Read redacted local configuration for a named MCP server without connecting or executing commands",
-    &Target::Global(handle),
+    &Target::Call(handle),
 )
 .bind(Contract::read(
     "config mcp get",
@@ -66,64 +66,6 @@ impl Scope {
             Self::User => "user",
         }
     }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-struct ParsedArgs {
-    name: String,
-    project: Option<String>,
-    scope: Option<Scope>,
-}
-
-fn parse_args(args: &[String]) -> Result<ParsedArgs> {
-    let mut name: Option<String> = None;
-    let mut project: Option<String> = None;
-    let mut scope: Option<Scope> = None;
-
-    let mut i = 0;
-    while i < args.len() {
-        let arg = args[i].as_str();
-        if arg == "--project" {
-            if project.is_some() {
-                return Err("duplicate --project option".into());
-            }
-            i += 1;
-            let value = args.get(i).ok_or("missing value for --project")?;
-            project = Some(value.clone());
-        } else if let Some(value) = arg.strip_prefix("--project=") {
-            if project.is_some() {
-                return Err("duplicate --project option".into());
-            }
-            project = Some(value.to_owned());
-        } else if arg == "--scope" {
-            if scope.is_some() {
-                return Err("duplicate --scope option".into());
-            }
-            i += 1;
-            let value = args.get(i).ok_or("missing value for --scope")?;
-            scope = Some(Scope::parse(value)?);
-        } else if let Some(value) = arg.strip_prefix("--scope=") {
-            if scope.is_some() {
-                return Err("duplicate --scope option".into());
-            }
-            scope = Some(Scope::parse(value)?);
-        } else if arg.starts_with('-') {
-            return Err(format!("unexpected option {arg:?}").into());
-        } else if name.is_some() {
-            return Err("unexpected extra argument".into());
-        } else {
-            validate_server_name(arg)?;
-            name = Some(arg.to_owned());
-        }
-        i += 1;
-    }
-
-    let name = name.ok_or("expected config mcp get <NAME>")?;
-    Ok(ParsedArgs {
-        name,
-        project,
-        scope,
-    })
 }
 
 fn validate_server_name(name: &str) -> Result<()> {
@@ -382,9 +324,18 @@ fn project_approval(name: &str, choices: &ProjectChoices) -> &'static str {
     }
 }
 
-fn handle(args: &[String]) -> Result<Output> {
-    let parsed = parse_args(args)?;
-    let project_dir = resolve_project_dir(parsed.project.as_deref())?;
+fn handle(matches: &crate::core::Inputs) -> Result<Output> {
+    let name = matches
+        .text("NAME")
+        .map(String::as_str)
+        .ok_or("expected config mcp get <NAME>")?;
+    validate_server_name(name)?;
+    let project = matches.text("project").map(String::as_str);
+    let scope = matches
+        .text("scope")
+        .map(|s| Scope::parse(s))
+        .transpose()?;
+    let project_dir = resolve_project_dir(project)?;
     let (claude_json_path, home_dir) = resolve_claude_json_path()?;
 
     let claude_json = read_json_object_if_exists(&claude_json_path)?;
@@ -395,23 +346,23 @@ fn handle(args: &[String]) -> Result<Output> {
     let choices = load_project_choices(project_entry, &project_dir)?;
 
     let local_match = match project_entry {
-        Some(entry) => lookup_server_in_map(entry, &parsed.name, "local config")?
+        Some(entry) => lookup_server_in_map(entry, name, "local config")?
             .map(|cfg| (Scope::Local, claude_json_path.clone(), cfg)),
         None => None,
     };
     let user_match = match claude_json.as_ref() {
-        Some(doc) => lookup_server_in_map(doc, &parsed.name, "user config")?
+        Some(doc) => lookup_server_in_map(doc, name, "user config")?
             .map(|cfg| (Scope::User, claude_json_path.clone(), cfg)),
         None => None,
     };
-    let project_match = if matches!(parsed.scope, None | Some(Scope::Project)) {
-        find_project_mcp_server(&project_dir, home_dir.as_deref(), &parsed.name)?
+    let project_match = if matches!(scope, None | Some(Scope::Project)) {
+        find_project_mcp_server(&project_dir, home_dir.as_deref(), name)?
             .map(|(path, cfg)| (Scope::Project, path, cfg))
     } else {
         None
     };
 
-    let selected = match parsed.scope {
+    let selected = match scope {
         Some(Scope::Local) => local_match,
         Some(Scope::Project) => project_match,
         Some(Scope::User) => user_match,
@@ -419,7 +370,7 @@ fn handle(args: &[String]) -> Result<Output> {
             if let Some(found) = local_match {
                 Some(found)
             } else if let Some(found) = project_match {
-                let approval = project_approval(&parsed.name, &choices);
+                let approval = project_approval(name, &choices);
                 if approval == "approved" || user_match.is_none() {
                     Some(found)
                 } else {
@@ -431,33 +382,33 @@ fn handle(args: &[String]) -> Result<Output> {
         }
     };
 
-    let Some((scope, source_path, raw_config)) = selected else {
-        return Err(match parsed.scope {
+    let Some((selected_scope, source_path, raw_config)) = selected else {
+        return Err(match scope {
             Some(scope) => format!(
                 "MCP server {:?} not found in {} scope",
-                parsed.name,
+                name,
                 scope.as_str()
             )
             .into(),
             None => format!(
                 "MCP server {:?} not found in local, project, or user configuration",
-                parsed.name
+                name
             )
             .into(),
         });
     };
 
-    let approval = match scope {
-        Scope::Project => project_approval(&parsed.name, &choices),
+    let approval = match selected_scope {
+        Scope::Project => project_approval(name, &choices),
         Scope::Local | Scope::User => "not_applicable",
     };
-    let enabled = !choices.disabled_servers.contains(&parsed.name) && approval != "rejected";
+    let enabled = !choices.disabled_servers.contains(name) && approval != "rejected";
 
     let (transport, redacted_config, redacted_fields) = redact_server_config(&raw_config)?;
 
     Ok(Output::Json(json!({
-        "name": parsed.name,
-        "scope": scope.as_str(),
+        "name": name,
+        "scope": selected_scope.as_str(),
         "source_path": source_path.to_string_lossy(),
         "project": project_dir.to_string_lossy(),
         "transport": transport,
@@ -916,61 +867,63 @@ fn redact_server_config(raw: &Map<String, Value>) -> Result<(String, Value, Vec<
 mod tests {
     use super::*;
 
-    fn vec_args(items: &[&str]) -> Vec<String> {
-        items.iter().map(|s| (*s).to_owned()).collect()
-    }
-
     #[test]
     fn parses_valid_arguments() {
-        let parsed = parse_args(&vec_args(&["my-server"])).unwrap();
-        assert_eq!(
-            parsed,
-            ParsedArgs {
-                name: "my-server".into(),
-                project: None,
-                scope: None,
-            }
-        );
+        let parser = BINDING.contract.unwrap().parser();
 
-        let parsed = parse_args(&vec_args(&[
-            "--scope",
-            "local",
-            "--project=/tmp/proj",
-            "srv",
-        ]))
-        .unwrap();
-        assert_eq!(
-            parsed,
-            ParsedArgs {
-                name: "srv".into(),
-                project: Some("/tmp/proj".into()),
-                scope: Some(Scope::Local),
-            }
-        );
+        let basic = parser
+            .clone()
+            .try_get_matches_from(["config mcp get", "my-server"])
+            .map(crate::core::Inputs::from)
+            .unwrap();
+        assert_eq!(basic.text("NAME").map(String::as_str), Some("my-server"));
+        assert_eq!(basic.text("project").map(String::as_str), None);
+        assert_eq!(basic.text("scope").map(String::as_str), None);
+
+        let full = parser
+            .try_get_matches_from([
+                "config mcp get",
+                "--scope",
+                "local",
+                "--project=/tmp/proj",
+                "srv",
+            ])
+            .map(crate::core::Inputs::from)
+            .unwrap();
+        assert_eq!(full.text("NAME").map(String::as_str), Some("srv"));
+        assert_eq!(full.text("project").map(String::as_str), Some("/tmp/proj"));
+        assert_eq!(full.text("scope").map(String::as_str), Some("local"));
+        assert_eq!(Scope::parse("local").unwrap(), Scope::Local);
     }
 
     #[test]
     fn rejects_invalid_arguments() {
+        let parser = BINDING.contract.unwrap().parser();
         for raw in [
-            &[][..],
-            &[""],
-            &["   "],
-            &["-h"],
-            &["--help"],
-            &["--unknown"],
-            &["srv", "extra"],
-            &["srv", "--scope"],
-            &["srv", "--scope", "global"],
-            &["srv", "--scope", "local", "--scope=user"],
-            &["srv", "--project"],
-            &["srv", "--project", "/a", "--project=/b"],
-            &["bad\nname"],
+            &["config mcp get"][..],
+            &["config mcp get", "-h"],
+            &["config mcp get", "--help"],
+            &["config mcp get", "--unknown"],
+            &["config mcp get", "srv", "extra"],
+            &["config mcp get", "srv", "--scope"],
+            &["config mcp get", "srv", "--scope", "global"],
+            &["config mcp get", "srv", "--scope", "local", "--scope=user"],
+            &["config mcp get", "srv", "--project"],
+            &["config mcp get", "srv", "--project", "/a", "--project=/b"],
         ] {
             assert!(
-                parse_args(&vec_args(raw)).is_err(),
+                parser.clone().try_get_matches_from(raw).is_err(),
                 "expected error for {raw:?}"
             );
         }
+
+        for bad_name in ["", "   ", "bad\nname", "-flag"] {
+            assert!(
+                validate_server_name(bad_name).is_err(),
+                "expected invalid server name error for {bad_name:?}"
+            );
+        }
+        assert!(Scope::parse("global").is_err());
     }
 
     #[test]

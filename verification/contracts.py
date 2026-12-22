@@ -34,7 +34,7 @@ def cargo_env(extra_env=None):
 def run_cargo_test(test_name, extra_env=None, *, check=True):
     """Run an ignored harnctl binary test with local toolchain fallback."""
     return subprocess.run(
-        ["cargo", "test", "--locked", "--quiet", "--bin", "harnctl", test_name, "--", "--ignored", "--exact"],
+        ["cargo", "test", "--locked", "--quiet", "--lib", test_name, "--", "--ignored", "--exact"],
         cwd=ROOT, check=check, stdout=subprocess.DEVNULL, env=cargo_env(extra_env),
     )
 
@@ -52,7 +52,7 @@ def declarations():
     """Export the current Rust declarations once per development process."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "contracts.json"
-        run_cargo_test("cli::contracts::export", {"HARNCTL_CONTRACTS_OUTPUT": str(path)})
+        run_cargo_test("harnesses::contracts::export", {"HARNCTL_CONTRACTS_OUTPUT": str(path)})
         loaded = json.loads(path.read_text(), object_pairs_hook=unique)
         for caps in loaded.values():
             validate_contracts(caps)

@@ -12,7 +12,8 @@ use crate::core::contract::{ArgContractExt, flag};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config as AppServerConfig, codex_stdio_command,
 };
-use clap::{Arg, ArgAction, ArgMatches};
+use clap::{Arg, ArgAction};
+use crate::core::Inputs;
 use serde_json::{Map, Value, json};
 use std::fmt::Write as _;
 use std::path::Path;
@@ -115,12 +116,10 @@ pub fn trust_hooks_argument() -> Arg {
         .help("Explicitly resolve and apply session-only trusted_hash for requested --on hooks via inline hooks.state")
 }
 
-pub fn parse_temp_hooks(matches: &ArgMatches) -> Result<TempHooksConfig> {
+pub fn parse_temp_hooks(matches: &Inputs) -> Result<TempHooksConfig> {
     let mut hooks = Vec::new();
     for mut pair in matches
-        .get_occurrences::<String>("on")
-        .into_iter()
-        .flatten()
+        .pairs("on")
     {
         let raw_event = pair.next().ok_or("missing EVENT for --on")?;
         let raw_command = pair.next().ok_or("missing COMMAND for --on")?;
@@ -136,7 +135,7 @@ pub fn parse_temp_hooks(matches: &ArgMatches) -> Result<TempHooksConfig> {
             command: raw_command.clone(),
         });
     }
-    let trust_hooks = matches.get_flag("trust-hooks");
+    let trust_hooks = matches.enabled("trust-hooks");
     if trust_hooks && hooks.is_empty() {
         return Err("--trust-hooks requires at least one --on EVENT COMMAND".into());
     }
@@ -468,7 +467,7 @@ mod tests {
         let cmd = clap::Command::new("test")
             .arg(on_argument())
             .arg(trust_hooks_argument());
-        let m = cmd.try_get_matches_from(std::iter::once("test").chain(argv.iter().copied()))?;
+        let m = cmd.try_get_matches_from(std::iter::once("test").chain(argv.iter().copied())).map(crate::core::Inputs::from)?;
         parse_temp_hooks(&m)
     }
 

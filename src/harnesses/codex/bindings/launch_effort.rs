@@ -20,8 +20,8 @@ pub(super) fn argument() -> Arg {
         .help("Select initial reasoning effort via `-c model_reasoning_effort=<LEVEL>`")
 }
 
-pub(super) fn parse(matches: &clap::ArgMatches) -> Option<&str> {
-    matches.get_one::<String>("effort").map(String::as_str)
+pub(super) fn parse(matches: &crate::core::Inputs) -> Option<&str> {
+    matches.text("effort").map(String::as_str)
 }
 
 fn config_override_targets_effort(raw: &str) -> bool {
@@ -66,7 +66,7 @@ mod tests {
         for level in LEVELS {
             let matches = cmd
                 .clone()
-                .try_get_matches_from(["cli launch", "--effort", level])
+                .try_get_matches_from(["cli launch", "--effort", level]).map(crate::core::Inputs::from)
                 .unwrap();
             assert_eq!(parse(&matches), Some(level));
         }

@@ -1,6 +1,7 @@
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 
 const IMPLEMENTATION: &Target = &Target::Socket(include_str!("agent_details.js"));
@@ -121,19 +122,19 @@ pub fn execute(
     conn: &mut Inspector,
     op: &Binding,
     script: &str,
-    options: &ArgMatches,
+    options: &Inputs,
 ) -> Result<Output> {
     if op.name != INSPECT.name {
         return Err(format!("unsupported subagent details operation {}", op.name).into());
     }
-    let id = match options.get_one::<String>("id") {
+    let id = match options.text("id") {
         Some(raw) => {
             validate_agent_id(raw)?;
             Some(raw.as_str())
         }
         None => None,
     };
-    let status = options.get_one::<String>("status").map(String::as_str);
+    let status = options.text("status").map(String::as_str);
 
     invoke(
         conn,

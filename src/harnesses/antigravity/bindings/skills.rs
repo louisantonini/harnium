@@ -5,7 +5,7 @@ use std::process::Command;
 pub const DISCOVER: Binding = Binding::new(
     "skill.discover",
     "List skills discovered by Antigravity for a project (requires authentication)",
-    &Target::Library(discover),
+    &Target::Call(discover),
 )
 .bind(Contract {
     path: "extensions skill discover",
@@ -26,8 +26,8 @@ pub const DISCOVER: Binding = Binding::new(
     ])),
 });
 
-fn discover(m: &clap::ArgMatches) -> Result<Output> {
-    let path = std::path::Path::new(m.get_one::<String>("project").ok_or("missing project")?)
+fn discover(m: &crate::core::Inputs) -> Result<Output> {
+    let path = std::path::Path::new(m.text("project").ok_or("missing project")?)
         .canonicalize()?;
     if !path.is_dir() {
         return Err("project is not a directory".into());

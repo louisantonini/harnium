@@ -18,7 +18,8 @@
 
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::fmt;
 
@@ -251,28 +252,28 @@ fn validate_identifier(
     Ok(())
 }
 
-pub fn parse_switch_model_request(matches: &ArgMatches) -> Result<SwitchModelRequest> {
+pub fn parse_switch_model_request(matches: &Inputs) -> Result<SwitchModelRequest> {
     let socket = matches
-        .get_one::<String>("socket")
+        .text("socket")
         .ok_or("missing --socket PATH")?;
     if socket.trim().is_empty() || socket.contains('\0') {
         return Err("invalid `--socket`: must be a non-empty path without NUL bytes".into());
     }
     let thread_id = matches
-        .get_one::<String>("thread")
+        .text("thread")
         .ok_or("missing --thread THREAD_ID")?;
     let model = matches
-        .get_one::<String>("model")
+        .text("model")
         .ok_or("missing --model MODEL")?;
     let mut request = SwitchModelRequest::new(thread_id.clone(), model.clone());
-    if let Some(expected) = matches.get_one::<String>("expect") {
+    if let Some(expected) = matches.text("expect") {
         request = request.with_expected_model(expected.clone());
     }
     request.validate()?;
     Ok(request)
 }
 
-pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+pub fn validate_args(selector: &str, matches: &Inputs) -> Result<()> {
     if selector != SELECTOR {
         return Err(format!("unsupported daemon model-switch selector `{selector}`").into());
     }
@@ -499,7 +500,7 @@ fn daemon_metadata(client: &DaemonClient) -> Value {
     })
 }
 
-pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+pub fn execute(client: &mut DaemonClient, selector: &str, matches: &Inputs) -> Result<Output> {
     if selector != SELECTOR {
         return Err(format!("unsupported daemon model-switch selector `{selector}`").into());
     }
@@ -522,14 +523,14 @@ pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) 
 mod tests {
     use super::*;
 
-    fn parse(args: &[&str]) -> Result<ArgMatches> {
+    fn parse(args: &[&str]) -> Result<Inputs> {
         Ok(SWITCH_MODEL
             .contract
             .unwrap()
             .parser()
             .try_get_matches_from(
                 std::iter::once("app-server session model").chain(args.iter().copied()),
-            )?)
+            ).map(crate::core::Inputs::from)?)
     }
 
     #[test]

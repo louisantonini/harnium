@@ -5,7 +5,8 @@
 
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::DaemonClient;
-use clap::{Arg, ArgAction, ArgMatches};
+use clap::{Arg, ArgAction};
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -92,7 +93,7 @@ pub fn handles(selector: &str) -> bool {
     matches!(selector, SELECTOR_CONFIG_WRITE | SELECTOR_EXTRA_ROOTS_SET)
 }
 
-pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+pub fn validate_args(selector: &str, matches: &Inputs) -> Result<()> {
     validate_non_empty_socket(matches)?;
     match selector {
         SELECTOR_CONFIG_WRITE => {
@@ -107,7 +108,7 @@ pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
     }
 }
 
-pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+pub fn execute(client: &mut DaemonClient, selector: &str, matches: &Inputs) -> Result<Output> {
     match selector {
         SELECTOR_CONFIG_WRITE => {
             let params = parse_config_write_params(matches)?;
@@ -133,9 +134,9 @@ pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) 
     }
 }
 
-fn validate_non_empty_socket(matches: &ArgMatches) -> Result<()> {
+fn validate_non_empty_socket(matches: &Inputs) -> Result<()> {
     let raw = matches
-        .get_one::<String>("socket")
+        .text("socket")
         .ok_or("missing --socket path")?;
     if raw.trim().is_empty() {
         return Err("expected non-empty --socket path".into());
@@ -143,25 +144,25 @@ fn validate_non_empty_socket(matches: &ArgMatches) -> Result<()> {
     Ok(())
 }
 
-fn parse_config_write_params(matches: &ArgMatches) -> Result<Value> {
-    let enabled = matches.get_flag("enable");
-    if let Some(path) = matches.get_one::<String>("path") {
+fn parse_config_write_params(matches: &Inputs) -> Result<Value> {
+    let enabled = matches.enabled("enable");
+    if let Some(path) = matches.text("path") {
         if !Path::new(path).is_absolute() {
             return Err("expected absolute --path".into());
         }
         Ok(json!({"path": path, "enabled": enabled}))
     } else {
         let name = matches
-            .get_one::<String>("name")
+            .text("name")
             .filter(|s| !s.trim().is_empty())
             .ok_or("expected non-empty --name")?;
         Ok(json!({"name": name, "enabled": enabled}))
     }
 }
 
-fn parse_extra_roots_params(matches: &ArgMatches) -> Result<(Vec<&str>, bool)> {
+fn parse_extra_roots_params(matches: &Inputs) -> Result<(Vec<&str>, bool)> {
     let roots: Vec<_> = matches
-        .get_many::<String>("root")
+        .many("root")
         .into_iter()
         .flatten()
         .map(String::as_str)
@@ -169,10 +170,10 @@ fn parse_extra_roots_params(matches: &ArgMatches) -> Result<(Vec<&str>, bool)> {
     if roots.iter().any(|root| !Path::new(root).is_absolute()) {
         return Err("expected absolute --root directories".into());
     }
-    if roots.is_empty() && !matches.get_flag("clear") {
+    if roots.is_empty() && !matches.enabled("clear") {
         return Err("expected --root DIR or --clear".into());
     }
-    Ok((roots, matches.get_flag("clear")))
+    Ok((roots, matches.enabled("clear")))
 }
 
 fn validate_config_write_response(raw: Value) -> Result<bool> {
@@ -204,24 +205,24 @@ fn validate_extra_roots_response(raw: Value) -> Result<()> {
 mod tests {
     use super::*;
 
-    fn parse_config_write(args: &[&str]) -> Result<ArgMatches> {
+    fn parse_config_write(args: &[&str]) -> Result<Inputs> {
         Ok(SKILLS_CONFIG_WRITE
             .contract
             .unwrap()
             .parser()
             .try_get_matches_from(
                 std::iter::once("app-server skills config write").chain(args.iter().copied()),
-            )?)
+            ).map(crate::core::Inputs::from)?)
     }
 
-    fn parse_extra_roots(args: &[&str]) -> Result<ArgMatches> {
+    fn parse_extra_roots(args: &[&str]) -> Result<Inputs> {
         Ok(SKILLS_EXTRA_ROOTS_SET
             .contract
             .unwrap()
             .parser()
             .try_get_matches_from(
                 std::iter::once("app-server skills extra-roots set").chain(args.iter().copied()),
-            )?)
+            ).map(crate::core::Inputs::from)?)
     }
 
     #[test]

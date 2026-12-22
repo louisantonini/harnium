@@ -30,7 +30,8 @@ use crate::core::{Output, Result, contract::*};
 
 use crate::harnesses::codex::interfaces::app_server::RequestId as AppRequestId;
 use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 
 use std::fmt;
@@ -278,8 +279,8 @@ fn validate_identifier(
     Ok(())
 }
 
-fn require_attach(matches: &ArgMatches) -> std::result::Result<(), DaemonApprovalError> {
-    if !matches.get_flag("attach") {
+fn require_attach(matches: &Inputs) -> std::result::Result<(), DaemonApprovalError> {
+    if !matches.enabled("attach") {
         return Err(DaemonApprovalError::AttachRequired);
     }
     Ok(())
@@ -314,10 +315,10 @@ fn parse_once_only_decision(
     }
 }
 
-pub fn parse_pending_query(matches: &ArgMatches) -> Result<PendingQuery> {
+pub fn parse_pending_query(matches: &Inputs) -> Result<PendingQuery> {
     require_attach(matches)?;
     let thread_id = matches
-        .get_one::<String>("thread")
+        .text("thread")
         .ok_or("missing --thread THREAD_ID")?;
     validate_identifier("thread", thread_id)?;
     Ok(PendingQuery {
@@ -327,23 +328,23 @@ pub fn parse_pending_query(matches: &ArgMatches) -> Result<PendingQuery> {
 
 pub fn parse_decide_command(
     expected_kind: ExpectedApprovalKind,
-    matches: &ArgMatches,
+    matches: &Inputs,
 ) -> Result<DecideCommand> {
     require_attach(matches)?;
     let thread_id = matches
-        .get_one::<String>("thread")
+        .text("thread")
         .ok_or("missing --thread THREAD_ID")?;
     validate_identifier("thread", thread_id)?;
     let raw_id = matches
-        .get_one::<String>("request-id")
+        .text("request-id")
         .ok_or("missing --request-id ID")?;
     let request_id = parse_request_id_arg(raw_id)?;
     let raw_sha = matches
-        .get_one::<String>("payload-sha256")
+        .text("payload-sha256")
         .ok_or("missing --payload-sha256 SHA256")?;
     let payload_sha256 = parse_payload_sha256_arg(raw_sha)?;
     let raw_decision = matches
-        .get_one::<String>("decision")
+        .text("decision")
         .ok_or("missing --decision accept|decline")?;
     let decision = parse_once_only_decision(raw_decision)?;
     Ok(DecideCommand {
@@ -355,7 +356,7 @@ pub fn parse_decide_command(
     })
 }
 
-pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+pub fn validate_args(selector: &str, matches: &Inputs) -> Result<()> {
     match selector {
         PENDING_SELECTOR => {
             let _ = parse_pending_query(matches)?;
@@ -617,7 +618,7 @@ fn approval_to_json(
     }
 }
 
-pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+pub fn execute(client: &mut DaemonClient, selector: &str, matches: &Inputs) -> Result<Output> {
     match selector {
         PENDING_SELECTOR => {
             let query = parse_pending_query(matches)?;
@@ -668,26 +669,26 @@ mod tests {
     use super::super::{COMMAND, FILE_CHANGE, PENDING};
     use super::*;
 
-    fn parse_pending(args: &[&str]) -> Result<ArgMatches> {
+    fn parse_pending(args: &[&str]) -> Result<Inputs> {
         Ok(PENDING.contract.unwrap().parser().try_get_matches_from(
             std::iter::once("app-server approval pending").chain(args.iter().copied()),
-        )?)
+        ).map(crate::core::Inputs::from)?)
     }
 
-    fn parse_command(args: &[&str]) -> Result<ArgMatches> {
+    fn parse_command(args: &[&str]) -> Result<Inputs> {
         Ok(COMMAND.contract.unwrap().parser().try_get_matches_from(
             std::iter::once("app-server approval command").chain(args.iter().copied()),
-        )?)
+        ).map(crate::core::Inputs::from)?)
     }
 
-    fn parse_file_change(args: &[&str]) -> Result<ArgMatches> {
+    fn parse_file_change(args: &[&str]) -> Result<Inputs> {
         Ok(FILE_CHANGE
             .contract
             .unwrap()
             .parser()
             .try_get_matches_from(
                 std::iter::once("app-server approval file-change").chain(args.iter().copied()),
-            )?)
+            ).map(crate::core::Inputs::from)?)
     }
 
     #[test]

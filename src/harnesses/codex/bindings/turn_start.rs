@@ -17,7 +17,8 @@
 
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Map, Value, json};
 use std::fmt;
 
@@ -322,21 +323,19 @@ fn validate_identifier(
     Ok(())
 }
 
-pub fn parse_start_request(matches: &ArgMatches) -> Result<TurnStartRequest> {
+pub fn parse_start_request(matches: &Inputs) -> Result<TurnStartRequest> {
     let thread_id = matches
-        .get_one::<String>("thread")
+        .text("thread")
         .ok_or("missing --thread THREAD_ID")?;
     let input = matches
-        .get_one::<String>("INPUT")
+        .text("INPUT")
         .ok_or("missing turn start INPUT")?;
     let mut request = TurnStartRequest::text(thread_id.clone(), input.clone());
-    if let Some(client_id) = matches.get_one::<String>("client-message-id") {
+    if let Some(client_id) = matches.text("client-message-id") {
         request = request.with_client_user_message_id(client_id.clone());
     }
     for mut pair in matches
-        .get_occurrences::<String>("skill")
-        .into_iter()
-        .flatten()
+        .pairs("skill")
     {
         let name = pair.next().ok_or("missing skill name")?;
         let path = pair.next().ok_or("missing skill path")?;
@@ -346,7 +345,7 @@ pub fn parse_start_request(matches: &ArgMatches) -> Result<TurnStartRequest> {
     Ok(request)
 }
 
-pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+pub fn validate_args(selector: &str, matches: &Inputs) -> Result<()> {
     if selector != SELECTOR {
         return Err(format!("unsupported daemon turn start selector `{selector}`").into());
     }
@@ -522,7 +521,7 @@ fn daemon_metadata(client: &DaemonClient) -> Value {
     })
 }
 
-pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+pub fn execute(client: &mut DaemonClient, selector: &str, matches: &Inputs) -> Result<Output> {
     if selector != SELECTOR {
         return Err(format!("unsupported daemon turn start selector `{selector}`").into());
     }
@@ -542,10 +541,10 @@ pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) 
 mod tests {
     use super::*;
 
-    fn parse(args: &[&str]) -> Result<ArgMatches> {
+    fn parse(args: &[&str]) -> Result<Inputs> {
         Ok(TURN_START.contract.unwrap().parser().try_get_matches_from(
             std::iter::once("app-server turn start").chain(args.iter().copied()),
-        )?)
+        ).map(crate::core::Inputs::from)?)
     }
 
     #[test]
@@ -880,7 +879,7 @@ mod tests {
                 "--skill",
                 "two",
                 "/tmp/two/SKILL.md",
-            ]))
+            ])).map(crate::core::Inputs::from)
             .unwrap();
         let parsed = parse_start_request(&args).unwrap();
         assert_eq!(parsed.skills.len(), 2);

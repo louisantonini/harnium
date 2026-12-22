@@ -80,7 +80,7 @@ fn arguments() -> Vec<Arg> {
 pub const LAUNCH: Binding = Binding::new(
     "launch.interactive",
     "Launch the interactive Codex TUI session with an optional initial prompt",
-    &Target::Global(|args| Ok(Output::Exec(launch(args)?))),
+    &Target::Call(|matches| Ok(Output::Exec(launch(matches)?))),
 )
 .bind(Contract {
     path: "cli launch",
@@ -126,15 +126,16 @@ pub const CONTROLS: &[Binding] = &[
     ),
 ];
 
-fn parse(args: &[String]) -> Result<clap::ArgMatches> {
+#[cfg(test)]
+fn parse(args: &[String]) -> Result<crate::core::Inputs> {
     Ok(LAUNCH.contract.unwrap().parser().try_get_matches_from(
         std::iter::once("cli launch").chain(args.iter().map(String::as_str)),
-    )?)
+    ).map(crate::core::Inputs::from)?)
 }
 
 #[cfg(test)]
-fn annotate(receipt: &mut Value, args: &[String]) -> Result<()> {
-    receipt["controls"] = json!(LAUNCH.controls(CONTROLS.iter(), &parse(args)?));
+fn annotate(receipt: &mut Value, matches: &crate::core::Inputs) -> Result<()> {
+    receipt["controls"] = json!(LAUNCH.controls(CONTROLS.iter(), matches));
     Ok(())
 }
 
@@ -191,17 +192,16 @@ fn config_override_conflicts_with_temp_hooks(raw: &str) -> bool {
     })
 }
 
-fn launch(args: &[String]) -> Result<Command> {
-    let matches = parse(args)?;
+fn launch(matches: &crate::core::Inputs) -> Result<Command> {
     let mut cmd = Command::new(super::super::NAME);
     let forwarded: Vec<_> = matches
-        .get_many::<String>("native")
+        .many("native")
         .into_iter()
         .flatten()
         .map(String::as_str)
         .collect();
 
-    let model = matches.get_one::<String>("model");
+    let model = matches.text("model");
     if let Some(value) = model
         && (value.is_empty()
             || value.starts_with('-')
@@ -209,10 +209,10 @@ fn launch(args: &[String]) -> Result<Command> {
     {
         return Err("invalid --model".into());
     }
-    let effort = effort::parse(&matches);
-    let session = resume::parse_target(&matches)?;
-    let policy = policy::parse(&matches);
-    let temp_hooks = parse_temp_hooks(&matches)?;
+    let effort = effort::parse(matches);
+    let session = resume::parse_target(matches)?;
+    let policy = policy::parse(matches);
+    let temp_hooks = parse_temp_hooks(matches)?;
 
     let mut i = 0;
     let mut saw_positional = false;
@@ -384,6 +384,14 @@ mod tests {
 
     fn args(s: &str) -> Vec<String> {
         s.split_whitespace().map(str::to_owned).collect()
+    }
+
+    fn launch(args: &[String]) -> Result<Command> {
+        super::launch(&parse(args)?)
+    }
+
+    fn annotate(receipt: &mut Value, args: &[String]) -> Result<()> {
+        super::annotate(receipt, &parse(args)?)
     }
 
     #[test]

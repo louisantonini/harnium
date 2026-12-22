@@ -45,12 +45,10 @@ pub mod acp_runtime;
 pub mod interfaces;
 
 use crate::core::{
-    Binding, Output, Result, Target,
-    contract::{Effect, Response},
+    Binding, Result, Target,
     process::capture,
 };
 use bindings::{acp, extensions, launch, models, print, session};
-use serde_json::json;
 
 pub const NAME: &str = "antigravity";
 pub const TARGET: &str = interfaces::acp::ANTIGRAVITY_REQUIREMENT;
@@ -100,54 +98,21 @@ pub const INTERFACES: &[Interface] = &[
 fn installed() -> Result<String> {
     Ok(capture("agy", &["--version"])?.trim().to_owned())
 }
-pub fn execute(
-    interface: &Interface,
+pub(super) fn execute(
     op: &Binding,
-    args: &[String],
-    trace: Option<Box<dyn std::io::Write>>,
-    matches: Option<&clap::ArgMatches>,
-) -> Result<Output> {
-    let route = op.target;
-    let spec = op.contract.ok_or("missing contract")?;
-    let result: Result<Output> = (|| {
-        crate::compatibility::check(TARGET, &installed()?, "unsupported Antigravity version")?;
-        let output = match *route {
-            Target::Global(f) => f(args)?,
-            Target::Library(f) => f(matches.ok_or("missing arguments")?)?,
-            _ => return Err("unsupported target".into()),
-        };
-        match (&output, spec.response) {
-            (Output::Json(v), Response::Json(shape)) if shape.accepts(v) => Ok(output),
-            (Output::Streamed, Response::Stream(_)) => Ok(output),
-            (Output::Exec(_), Response::Native(_)) => Ok(output),
-            _ => Err("unexpected Antigravity response".into()),
-        }
-    })();
-    let outcome = match &result {
-        Err(_) => "unknown",
-        Ok(Output::Exec(_)) => "handoff_requested",
-        Ok(Output::Streamed) => "streamed",
-        Ok(_) if matches!(spec.effect, Effect::Read | Effect::Observe) => "observed",
-        Ok(_) => "confirmed",
+    inputs: &crate::core::Inputs,
+    streams: &mut crate::core::Streams<'_>,
+) -> Result<super::Execution> {
+    let version = installed().and_then(|v| {
+        crate::compatibility::check(TARGET, &v, "unsupported Antigravity version").map_err(Into::into)
+    });
+    if let Err(error) = version {
+        return Ok(super::Execution { result: Err(error) });
+    }
+    let output = match *op.target {
+        Target::Call(f) => f(inputs),
+        Target::WithStreams(f) => f(inputs, streams),
+        _ => Err("unsupported target".into()),
     };
-    let mut meta = json!({"harness":NAME,"namespace":interface.name,"binding":op.name,"outcome":outcome});
-    if result.is_ok()
-        && let Some(m) = matches
-    {
-        let controls = op.controls(interface.bindings(), m);
-        if !controls.is_empty()
-            || interface
-                .bindings()
-                .any(|entry| entry.parent == Some(spec.path))
-        {
-            meta["controls"] = json!(controls);
-        }
-    }
-    if let Some(mut out) = trace {
-        out.write_all(format!("{meta}\n").as_bytes())?;
-    }
-    Ok(match result? {
-        Output::Json(v) => Output::Json(json!({"meta":meta,"result":v})),
-        other => other,
-    })
+    Ok(super::Execution { result: output })
 }

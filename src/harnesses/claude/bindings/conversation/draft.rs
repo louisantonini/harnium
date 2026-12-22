@@ -1,7 +1,7 @@
 use super::control::{IMPLEMENTATION, invoke, target};
 use crate::core::{Binding, Output, Result, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
-use clap::ArgMatches;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -118,16 +118,16 @@ pub fn execute(
     conn: &mut Inspector,
     op: &Binding,
     script: &str,
-    options: &ArgMatches,
+    options: &Inputs,
 ) -> Result<Output> {
     if op.name == CURSOR.name {
         let expected = options
-            .get_one::<String>("expect")
+            .text("expect")
             .ok_or("missing expect")?;
         let expected_cursor = *options
-            .get_one::<usize>("expect-cursor")
+            .number("expect-cursor")
             .ok_or("missing expect-cursor")?;
-        let offset = *options.get_one::<usize>("offset").ok_or("missing offset")?;
+        let offset = *options.number("offset").ok_or("missing offset")?;
         utf16_to_byte_index(expected, expected_cursor)?;
         utf16_to_byte_index(expected, offset)?;
         let edit = invoke(
@@ -147,12 +147,12 @@ pub fn execute(
         return confirm_draft(conn, expected, offset).map(Output::Json);
     }
     if op.name == INSERT.name {
-        let insertion = options.get_one::<String>("text").ok_or("missing text")?;
+        let insertion = options.text("text").ok_or("missing text")?;
         let expected = options
-            .get_one::<String>("expect")
+            .text("expect")
             .ok_or("missing expect")?;
         let expected_cursor = *options
-            .get_one::<usize>("expect-cursor")
+            .number("expect-cursor")
             .ok_or("missing expect-cursor")?;
         let (next_text, next_cursor) = insert_at_utf16(expected, expected_cursor, insertion)?;
         let edit = invoke(

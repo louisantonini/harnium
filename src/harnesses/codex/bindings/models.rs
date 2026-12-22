@@ -3,7 +3,8 @@ use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, codex_stdio_command,
 };
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -33,7 +34,7 @@ const MODEL_LIST_RESPONSE: Shape = Shape::Object(&[
     ("nextCursor", Shape::Nullable(&Shape::String)),
 ]);
 
-const APP_SERVER_LIST: &Target = &Target::Library(list);
+const APP_SERVER_LIST: &Target = &Target::Call(list);
 
 fn list_args() -> Vec<Arg> {
     vec![
@@ -64,10 +65,10 @@ struct ListQuery {
 }
 
 impl ListQuery {
-    fn from_matches(args: &ArgMatches) -> Result<Self> {
+    fn from_matches(args: &Inputs) -> Result<Self> {
         let project = parse_optional_project(args)?;
 
-        let provider = match args.get_one::<String>("provider") {
+        let provider = match args.text("provider") {
             Some(raw) => {
                 if raw.is_empty()
                     || raw
@@ -84,7 +85,7 @@ impl ListQuery {
             None => None,
         };
 
-        let limit = match args.get_one::<String>("limit") {
+        let limit = match args.text("limit") {
             Some(raw) => {
                 let parsed: u32 = raw
                     .parse()
@@ -97,7 +98,7 @@ impl ListQuery {
             None => None,
         };
 
-        let cursor = match args.get_one::<String>("cursor") {
+        let cursor = match args.text("cursor") {
             Some(raw) => {
                 if raw.is_empty() || raw.chars().any(char::is_control) {
                     return Err("expected non-empty --cursor without control characters".into());
@@ -107,7 +108,7 @@ impl ListQuery {
             None => None,
         };
 
-        let include_hidden = args.get_flag("include-hidden");
+        let include_hidden = args.enabled("include-hidden");
 
         Ok(Self {
             project,
@@ -136,7 +137,7 @@ impl ListQuery {
     }
 }
 
-pub fn list(args: &ArgMatches) -> Result<Output> {
+pub fn list(args: &Inputs) -> Result<Output> {
     let query = ListQuery::from_matches(args)?;
     let mut cmd = codex_stdio_command(super::super::NAME);
     if let Some(project) = &query.project {
@@ -164,8 +165,8 @@ where
     Ok(value)
 }
 
-fn parse_optional_project(args: &ArgMatches) -> Result<Option<PathBuf>> {
-    let Some(raw) = args.get_one::<String>("project") else {
+fn parse_optional_project(args: &Inputs) -> Result<Option<PathBuf>> {
+    let Some(raw) = args.text("project") else {
         return Ok(None);
     };
     if raw.is_empty() {
@@ -313,13 +314,13 @@ mod tests {
     use std::fs;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    fn parse_matches(argv: &[&str]) -> ArgMatches {
+    fn parse_matches(argv: &[&str]) -> Inputs {
         let contract = BINDINGS[0].contract.expect("model list contract");
         contract
             .parser()
             .try_get_matches_from(
                 std::iter::once("app-server model list").chain(argv.iter().copied()),
-            )
+            ).map(crate::core::Inputs::from)
             .expect("valid CLI args")
     }
 

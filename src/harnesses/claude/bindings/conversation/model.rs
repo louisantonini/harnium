@@ -1,6 +1,7 @@
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -117,7 +118,7 @@ pub fn execute(
     conn: &mut Inspector,
     op: &Binding,
     script: &str,
-    options: &ArgMatches,
+    options: &Inputs,
 ) -> Result<Output> {
     if op.name == INSPECT.name {
         return invoke(conn, script, json!({"kind": "inspect"})).map(Output::Json);
@@ -126,19 +127,19 @@ pub fn execute(
         return Err(format!("unsupported model operation {}", op.name).into());
     }
 
-    let target_model = if options.get_flag("clear") {
+    let target_model = if options.enabled("clear") {
         None
     } else {
-        let model = options.get_one::<String>("model").ok_or("missing model")?;
+        let model = options.text("model").ok_or("missing model")?;
         validate_model_name(model)?;
         Some(model.as_str())
     };
 
-    let expected = if options.get_flag("expect-default") {
+    let expected = if options.enabled("expect-default") {
         None
     } else {
         let current = options
-            .get_one::<String>("expect")
+            .text("expect")
             .ok_or("missing expected model")?;
         validate_model_name(current)?;
         Some(current.as_str())

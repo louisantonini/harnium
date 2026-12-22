@@ -76,7 +76,7 @@ fn command(root: &str, action: &str, request: &Value) -> Result<Command> {
     Ok(cmd)
 }
 
-pub fn query(args: &clap::ArgMatches) -> Result<Output> {
+pub fn query(args: &crate::core::Inputs) -> Result<Output> {
     let version = super::super::installed()?;
     crate::compatibility::check(
         super::super::REQUIREMENT,
@@ -85,19 +85,19 @@ pub fn query(args: &clap::ArgMatches) -> Result<Output> {
     )?;
     let (root, dir) = parse_sdk_project(args)?;
     let settings = args
-        .get_one::<String>("apply-flag-settings")
+        .text("apply-flag-settings")
         .map(|raw| super::super::bindings::query::settings(raw))
         .transpose()?;
     let request = json!({
         "dir":dir,
-        "warm":args.get_flag("startup"),
-        "reloadPlugins":args.get_flag("reload-plugins"),
-        "reinitialize":args.get_flag("reinitialize"),
-        "context":args.get_one::<String>("context"),
-        "projectSettings":args.get_flag("project-settings"),
+        "warm":args.enabled("startup"),
+        "reloadPlugins":args.enabled("reload-plugins"),
+        "reinitialize":args.enabled("reinitialize"),
+        "context":args.text("context"),
+        "projectSettings":args.enabled("project-settings"),
         "settings":settings,
-        "reload":args.get_flag("reload-skills"),
-        "listSkills":args.get_flag("list-skills"),
+        "reload":args.enabled("reload-skills"),
+        "listSkills":args.enabled("list-skills"),
     });
     Ok(Output::Exec(command(root, "query", &request)?))
 }
@@ -116,12 +116,12 @@ pub fn available(root: &str) -> bool {
     invoke(root, "probe", &json!({})).is_ok_and(|value| value == true)
 }
 
-fn parse_sdk_project(args: &clap::ArgMatches) -> Result<(&str, String)> {
+fn parse_sdk_project(args: &crate::core::Inputs) -> Result<(&str, String)> {
     let root = args
-        .get_one::<String>("sdk")
+        .text("sdk")
         .ok_or("missing SDK package directory")?;
     let project =
-        Path::new(args.get_one::<String>("project").ok_or("missing project")?).canonicalize()?;
+        Path::new(args.text("project").ok_or("missing project")?).canonicalize()?;
     if !project.is_dir() {
         return Err("expected project directory".into());
     }
@@ -132,9 +132,9 @@ fn parse_sdk_project(args: &clap::ArgMatches) -> Result<(&str, String)> {
     Ok((root.as_str(), dir))
 }
 
-fn parse_session_id(args: &clap::ArgMatches) -> Result<&str> {
+fn parse_session_id(args: &crate::core::Inputs) -> Result<&str> {
     let id = args
-        .get_one::<String>("SESSION_ID")
+        .text("SESSION_ID")
         .ok_or("missing session ID")?;
     if !super::super::launch::uuid(id) {
         return Err("expected session UUID".into());
@@ -142,8 +142,8 @@ fn parse_session_id(args: &clap::ArgMatches) -> Result<&str> {
     Ok(id.as_str())
 }
 
-fn parse_pagination(args: &clap::ArgMatches) -> Result<(Option<usize>, Option<usize>)> {
-    let limit = match args.try_get_one::<String>("limit").ok().flatten() {
+fn parse_pagination(args: &crate::core::Inputs) -> Result<(Option<usize>, Option<usize>)> {
+    let limit = match args.text("limit") {
         Some(raw) => {
             let n: usize = raw
                 .parse()
@@ -155,7 +155,7 @@ fn parse_pagination(args: &clap::ArgMatches) -> Result<(Option<usize>, Option<us
         }
         None => None,
     };
-    let offset = match args.try_get_one::<String>("offset").ok().flatten() {
+    let offset = match args.text("offset") {
         Some(raw) => Some(
             raw.parse::<usize>()
                 .map_err(|_| "expected non-negative integer for --offset")?,
@@ -165,7 +165,7 @@ fn parse_pagination(args: &clap::ArgMatches) -> Result<(Option<usize>, Option<us
     Ok((limit, offset))
 }
 
-fn list_request(dir: String, args: &clap::ArgMatches) -> Result<Value> {
+fn list_request(dir: String, args: &crate::core::Inputs) -> Result<Value> {
     let (limit, offset) = parse_pagination(args)?;
     let mut request = Map::new();
     request.insert("dir".into(), Value::String(dir));
@@ -175,23 +175,23 @@ fn list_request(dir: String, args: &clap::ArgMatches) -> Result<Value> {
     if let Some(offset) = offset {
         request.insert("offset".into(), json!(offset));
     }
-    if args.get_flag("include-worktrees") {
+    if args.enabled("include-worktrees") {
         request.insert("includeWorktrees".into(), Value::Bool(true));
     }
-    if args.get_flag("exclude-programmatic") {
+    if args.enabled("exclude-programmatic") {
         request.insert("includeProgrammatic".into(), Value::Bool(false));
     }
     Ok(Value::Object(request))
 }
 
-pub fn list(args: &clap::ArgMatches) -> Result<Output> {
+pub fn list(args: &crate::core::Inputs) -> Result<Output> {
     let (root, dir) = parse_sdk_project(args)?;
     let request = list_request(dir, args)?;
     let value = invoke(root, "list", &request)?;
     Ok(Output::Json(value))
 }
 
-pub fn info(args: &clap::ArgMatches) -> Result<Output> {
+pub fn info(args: &crate::core::Inputs) -> Result<Output> {
     let (root, dir) = parse_sdk_project(args)?;
     let id = parse_session_id(args)?;
     let value = invoke(root, "info", &json!({ "dir": dir, "id": id }))?;
@@ -201,7 +201,7 @@ pub fn info(args: &clap::ArgMatches) -> Result<Output> {
     Ok(Output::Json(value))
 }
 
-pub fn messages(args: &clap::ArgMatches) -> Result<Output> {
+pub fn messages(args: &crate::core::Inputs) -> Result<Output> {
     let (root, dir) = parse_sdk_project(args)?;
     let id = parse_session_id(args)?;
     let (limit, offset) = parse_pagination(args)?;
@@ -214,7 +214,7 @@ pub fn messages(args: &clap::ArgMatches) -> Result<Output> {
     if let Some(offset) = offset {
         request.insert("offset".into(), json!(offset));
     }
-    if args.get_flag("include-system-messages") {
+    if args.enabled("include-system-messages") {
         request.insert("includeSystemMessages".into(), Value::Bool(true));
     }
     let value = invoke(root, "messages", &Value::Object(request))?;
@@ -233,9 +233,9 @@ fn valid_agent_id(id: &str) -> bool {
         && !id.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
-fn parse_agent_id(args: &clap::ArgMatches) -> Result<&str> {
+fn parse_agent_id(args: &crate::core::Inputs) -> Result<&str> {
     let id = args
-        .get_one::<String>("AGENT_ID")
+        .text("AGENT_ID")
         .ok_or("missing subagent ID")?;
     if !valid_agent_id(id) {
         return Err("expected subagent ID".into());
@@ -243,7 +243,7 @@ fn parse_agent_id(args: &clap::ArgMatches) -> Result<&str> {
     Ok(id.as_str())
 }
 
-pub fn subagents(args: &clap::ArgMatches) -> Result<Output> {
+pub fn subagents(args: &crate::core::Inputs) -> Result<Output> {
     let (root, dir) = parse_sdk_project(args)?;
     let id = parse_session_id(args)?;
     let value = invoke(root, "subagents", &json!({ "dir": dir, "id": id }))?;
@@ -253,7 +253,7 @@ pub fn subagents(args: &clap::ArgMatches) -> Result<Output> {
     Ok(Output::Json(value))
 }
 
-pub fn subagent_messages(args: &clap::ArgMatches) -> Result<Output> {
+pub fn subagent_messages(args: &crate::core::Inputs) -> Result<Output> {
     let (root, dir) = parse_sdk_project(args)?;
     let id = parse_session_id(args)?;
     let agent_id = parse_agent_id(args)?;
@@ -344,7 +344,7 @@ mod tests {
 
         let default_matches = parser
             .clone()
-            .try_get_matches_from(["sdk listSessions", "--sdk", "/sdk", "--project", "/proj"])
+            .try_get_matches_from(["sdk listSessions", "--sdk", "/sdk", "--project", "/proj"]).map(crate::core::Inputs::from)
             .unwrap();
         assert_eq!(
             list_request("/proj".into(), &default_matches).unwrap(),
@@ -365,7 +365,7 @@ mod tests {
                 "2",
                 "--include-worktrees",
                 "--exclude-programmatic",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         assert_eq!(
             list_request("/proj".into(), &full_matches).unwrap(),
@@ -387,7 +387,7 @@ mod tests {
         ] {
             let mut argv = vec!["sdk listSessions", "--sdk", "/sdk", "--project", "/proj"];
             argv.extend(bad);
-            let matches = parser.clone().try_get_matches_from(argv).unwrap();
+            let matches = parser.clone().try_get_matches_from(argv).map(crate::core::Inputs::from).unwrap();
             assert!(list_request("/proj".into(), &matches).is_err());
         }
     }

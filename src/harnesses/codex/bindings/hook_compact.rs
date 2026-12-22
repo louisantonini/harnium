@@ -13,9 +13,10 @@ use super::{
 };
 use crate::core::contract::*;
 use crate::core::{Binding, Output, Result, Target};
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 
-pub const APP_SERVER_PRE_COMPACT: &Target = &Target::Library(register_pre_compact);
+pub const APP_SERVER_PRE_COMPACT: &Target = &Target::Call(register_pre_compact);
 
 pub fn pre_compact_args() -> Vec<Arg> {
     hook_registration_args(true)
@@ -33,7 +34,7 @@ pub const PRE_COMPACT_VETO: Binding = Binding::new(
     response: Response::Json(HOOK_REGISTRATION_RESPONSE),
 });
 
-pub fn register_pre_compact(args: &ArgMatches) -> Result<Output> {
+pub fn register_pre_compact(args: &Inputs) -> Result<Output> {
     let spec = RegistrationSpec::from_matches(HookEvent::PreCompact, args)?;
     run_registration(&spec)
 }
@@ -51,7 +52,7 @@ mod tests {
             .parser()
             .try_get_matches_from(
                 std::iter::once("app-server hooks pre-compact").chain(argv.iter().copied()),
-            )?;
+            ).map(crate::core::Inputs::from)?;
         RegistrationSpec::from_matches(HookEvent::PreCompact, &matches)
     }
 

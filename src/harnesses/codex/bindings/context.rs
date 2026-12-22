@@ -3,9 +3,10 @@ use super::{
     events::{DAEMON_SHAPE, daemon_info_json},
     status::parse_thread_id,
 };
-use crate::core::{Binding,  Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::DaemonClient;
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -14,6 +15,7 @@ const THREAD: &str = "thread/settings/update";
 const TURN: &str = "turn/settings/update";
 const READ: &str = "plugin/skill/read";
 const CHANGED: &str = "skills/changed";
+const DEFAULT_TIMEOUT: &str = "30";
 
 
 fn settings() -> Arg {
@@ -121,7 +123,7 @@ pub const BINDINGS: &[Binding] = &[
             vec![
                 super::socket_arg(),
                 option("timeout", "SECONDS")
-                    .default_value("30")
+                    .default_value(DEFAULT_TIMEOUT)
                     .help("Maximum seconds to wait for a skills/changed notification (1..=3600)"),
             ]
         },
@@ -145,16 +147,16 @@ pub enum Request {
     Watch(Duration),
 }
 
-pub fn parse(selector: &str, m: &ArgMatches) -> Result<Request> {
+pub fn parse(selector: &str, m: &Inputs) -> Result<Request> {
     let arg = |k: &str| {
-        m.get_one::<String>(k)
+        m.text(k)
             .filter(|v| !v.trim().is_empty())
             .ok_or_else(|| format!("expected non-empty --{k}"))
     };
     arg("socket")?;
     let params = match selector {
         CHANGED => {
-            let seconds = arg("timeout")?.parse::<u64>()?;
+            let seconds = m.text("timeout").map(String::as_str).unwrap_or(DEFAULT_TIMEOUT).parse::<u64>()?;
             if !(1..=3600).contains(&seconds) {
                 return Err("expected --timeout between 1 and 3600 seconds".into());
             }
@@ -269,7 +271,7 @@ mod tests {
             ["cmd", "--socket", "/tmp/test.sock"]
                 .into_iter()
                 .chain(options.iter().copied()),
-        )?;
+        ).map(crate::core::Inputs::from)?;
         parse(selector, &m)
     }
     #[test]

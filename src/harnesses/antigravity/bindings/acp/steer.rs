@@ -6,7 +6,7 @@ use super::{
     arg, configure, optional_session_arg, project_args, prompt_text_arg, turn_option_args,
 };
 use crate::core::{Binding, Output, Target, Result, contract::*};
-use clap::ArgMatches;
+use crate::core::Inputs;
 use serde_json::json;
 
 const MAX_STEER_TEXT_BYTES: usize = 4 * 1024 * 1024;
@@ -15,7 +15,7 @@ const MAX_STEER_UPDATES: usize = 65_536;
 pub(super) const BINDING: Binding = Binding::new(
     "turn.steer",
     "Steer a prompt once on its first assistant thought or message. Both prompts share one connection and output stream.",
-    &Target::Library(run),
+    &Target::Call(run),
 )
 .bind(Contract {
     path: "acp turn steer",
@@ -106,11 +106,11 @@ fn push_bounded_text(
     slice.len() < chunk.len()
 }
 
-fn run(m: &ArgMatches) -> Result<Output> {
+fn run(m: &Inputs) -> Result<Output> {
     let text = arg(m, "text")?;
     let steer = arg(m, "steer")?;
     let mut c = Connection::open(m)?;
-    let (id, options, session_state) = if m.contains_id("session") {
+    let (id, options, session_state) = if m.contains("session") {
         let id = arg(m, "session")?;
         c.require_session(id)?;
         let r = c

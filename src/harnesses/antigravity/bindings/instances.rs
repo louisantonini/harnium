@@ -54,7 +54,7 @@ fn terminate_args() -> Vec<clap::Arg> {
 pub const TERMINATE: Binding = Binding::new(
  "instance.terminate",
  "Request exit by project, conversation, PID, tty and completed step. The caller must verify live inactivity.",
- &Target::Library(terminate),
+ &Target::Call(terminate),
 ).bind(Contract{
  path:"process instance terminate",
  args:terminate_args,
@@ -62,12 +62,12 @@ pub const TERMINATE: Binding = Binding::new(
  response:signal::RESPONSE
 });
 
-fn terminate(m: &clap::ArgMatches) -> Result<Output> {
+fn terminate(m: &crate::core::Inputs) -> Result<Output> {
     use super::subagents::{brain_dir, directory, id, read_last_steps};
     let pid = signal::pid(m)?;
     let sid = id(m, "session")?;
-    let tty = m.get_one::<String>("terminal").unwrap();
-    let step = m.get_one::<String>("expect-step").unwrap().parse::<u64>()?;
+    let tty = m.text("terminal").unwrap();
+    let step = m.text("expect-step").unwrap().parse::<u64>()?;
     let logs = directory(&brain_dir(m)?, &[sid, ".system_generated", "logs"])?;
     let Output::Json(result) = discover(m)? else {
         return Err("missing process list".into());
@@ -96,7 +96,7 @@ fn terminate(m: &clap::ArgMatches) -> Result<Output> {
 pub const DISCOVER: Binding = Binding::new(
     "instance.terminal.list",
     "List same-user AGY processes in the exact working directory and IDs from open presence files (macOS). Some clients have no presence file.",
-    &Target::Library(discover),
+    &Target::Call(discover),
 )
 .bind(Contract::read(
     "process instance list",
@@ -138,12 +138,12 @@ fn presence_ids(fields: &[u8]) -> BTreeSet<String> {
     ids
 }
 
-fn discover(m: &clap::ArgMatches) -> Result<Output> {
+fn discover(m: &crate::core::Inputs) -> Result<Output> {
     if !cfg!(target_os = "macos") {
         return Err("process discovery requires macOS".into());
     }
     let project =
-        Path::new(m.get_one::<String>("project").ok_or("missing project")?).canonicalize()?;
+        Path::new(m.text("project").ok_or("missing project")?).canonicalize()?;
     if !project.is_dir() {
         return Err("project is not a directory".into());
     }

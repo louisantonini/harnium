@@ -4,7 +4,7 @@ use crate::core::{Binding, Output, Result, Target};
 pub(super) const BINDING: Binding = Binding::new(
     "plugin.marketplace.list",
     "List registered marketplaces as JSON",
-    &Target::Global(handle),
+    &Target::Call(handle),
 )
 .bind(Contract::read(
     "cli plugin marketplace list",
@@ -12,10 +12,7 @@ pub(super) const BINDING: Binding = Binding::new(
     Shape::Array(&Shape::Any),
 ));
 
-fn handle(args: &[String]) -> Result<Output> {
-    if !args.is_empty() {
-        return Err("expected no arguments".into());
-    }
+fn handle(_matches: &crate::core::Inputs) -> Result<Output> {
     crate::harnesses::claude::interfaces::native::json(&["plugin", "marketplace", "list", "--json"])
 }
 
@@ -26,14 +23,20 @@ mod tests {
     #[test]
     fn rejects_invalid_args() {
         for args in [
-            vec!["--json".into()],
-            vec!["--help".into()],
-            vec!["extra".into()],
-            vec!["".into()],
-            vec!["a".into(), "b".into()],
+            vec!["--json"],
+            vec!["--help"],
+            vec!["extra"],
+            vec![""],
+            vec!["a", "b"],
         ] {
             assert!(
-                crate::harnesses::claude::dispatch(&BINDING, &args).is_err(),
+                BINDING
+                    .contract
+                    .unwrap()
+                    .parser()
+                    .no_binary_name(true)
+                    .try_get_matches_from(args.clone())
+                    .is_err(),
                 "expected error for args {args:?}"
             );
         }

@@ -9,7 +9,8 @@ use super::temp_hooks::{
 };
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::DaemonClient;
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 
@@ -118,19 +119,19 @@ fn validate_model(value: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn parse_request(matches: &ArgMatches) -> Result<SessionStartRequest> {
+pub fn parse_request(matches: &Inputs) -> Result<SessionStartRequest> {
     let socket = matches
-        .get_one::<String>("socket")
+        .text("socket")
         .map(String::as_str)
         .unwrap_or("");
     if socket.trim().is_empty() {
         return Err("--socket must be a non-empty path".into());
     }
     let raw_project = matches
-        .get_one::<String>("project")
+        .text("project")
         .ok_or("missing --project DIR")?;
     let project = parse_project_dir(raw_project)?;
-    let model = matches.get_one::<String>("model").cloned();
+    let model = matches.text("model").cloned();
     if let Some(m) = model.as_deref() {
         validate_model(m)?;
     }
@@ -142,7 +143,7 @@ pub fn parse_request(matches: &ArgMatches) -> Result<SessionStartRequest> {
     })
 }
 
-pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+pub fn validate_args(selector: &str, matches: &Inputs) -> Result<()> {
     if selector != SELECTOR {
         return Err(format!("unsupported daemon session start selector `{selector}`").into());
     }
@@ -186,7 +187,7 @@ fn parse_thread_start_response(raw: &Value, expected_project: &Path) -> Result<S
     Ok(thread_id)
 }
 
-pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+pub fn execute(client: &mut DaemonClient, selector: &str, matches: &Inputs) -> Result<Output> {
     if selector != SELECTOR {
         return Err(format!("unsupported daemon session start selector `{selector}`").into());
     }
@@ -256,10 +257,10 @@ pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) 
 mod tests {
     use super::*;
 
-    fn parse(argv: &[&str]) -> Result<ArgMatches> {
+    fn parse(argv: &[&str]) -> Result<Inputs> {
         Ok(SESSION_START.contract.unwrap().parser().try_get_matches_from(
             std::iter::once("app-server session start").chain(argv.iter().copied()),
-        )?)
+        ).map(crate::core::Inputs::from)?)
     }
 
     #[test]

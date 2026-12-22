@@ -1,11 +1,12 @@
 //! Read-only inspection of persisted Codex rollout metadata and event logs.
 
 use super::SensitiveCategory;
-use crate::core::{Binding,  Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, NeutralWorkdir, codex_stdio_command,
 };
-use clap::{Arg, ArgAction, ArgMatches};
+use clap::{Arg, ArgAction};
+use crate::core::Inputs;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
@@ -115,7 +116,7 @@ fn events_arguments() -> Vec<Arg> {
 pub const IDENTITY: Binding = Binding::new(
     "session.rollout.identity",
     "Read the persisted thread ID from rollout metadata",
-    &Target::Library(read_identity),
+    &Target::Call(read_identity),
 )
 .bind(Contract::read(
     "rollout session identity",
@@ -126,7 +127,7 @@ pub const IDENTITY: Binding = Binding::new(
 pub const EVENTS: Binding = Binding::new(
     "session.rollout.events",
     "Read bounded chronological persisted rollout records for a project-scoped root or parent-verified child thread, recovering inter-agent messages, roles, IDs, lifecycle events, and tool records with explicit protected-content exclusions",
-    &Target::Library(read_events),
+    &Target::Call(read_events),
 )
 .bind(Contract::read(
     "rollout session events",
@@ -154,9 +155,9 @@ struct VerifiedThread {
     thread_obj: Map<String, Value>,
 }
 
-fn read_identity(matches: &ArgMatches) -> Result<Output> {
+fn read_identity(matches: &Inputs) -> Result<Output> {
     let file_arg = matches
-        .get_one::<String>("file")
+        .text("file")
         .ok_or("missing --file PATH")?;
     let path = Path::new(file_arg);
     let thread_id = extract_rollout_thread_id(path)?;
@@ -199,7 +200,7 @@ fn read_header(reader: impl BufRead) -> Result<String> {
     Ok(id.to_owned())
 }
 
-fn read_events(matches: &ArgMatches) -> Result<Output> {
+fn read_events(matches: &Inputs) -> Result<Output> {
     let query = parse_events_query(matches)?;
     let workdir = NeutralWorkdir::new()?;
     let mut cmd = codex_stdio_command(super::super::NAME);
@@ -274,30 +275,30 @@ fn verify_thread_and_resolve_rollout(
     Ok(verified)
 }
 
-fn parse_events_query(matches: &ArgMatches) -> Result<EventsQuery> {
+fn parse_events_query(matches: &Inputs) -> Result<EventsQuery> {
     let raw_project = matches
-        .get_one::<String>("project")
+        .text("project")
         .ok_or("missing --project directory")?;
     let project = super::parse_project_dir(raw_project)?;
-    let thread_id = parse_uuid_arg(matches.get_one::<String>("THREAD_ID"), "THREAD_ID")?;
+    let thread_id = parse_uuid_arg(matches.text("THREAD_ID"), "THREAD_ID")?;
     let parent_id = matches
-        .get_one::<String>("parent")
+        .text("parent")
         .map(|raw| parse_uuid_arg(Some(raw), "--parent"))
         .transpose()?;
     if parent_id.as_deref() == Some(thread_id.as_str()) {
         return Err("--parent must differ from target THREAD_ID".into());
     }
     let turn_id = matches
-        .get_one::<String>("turn")
+        .text("turn")
         .map(|raw| parse_opaque_token(raw, "--turn"))
         .transpose()?;
-    let types = parse_token_list(matches.get_many::<String>("type"), "--type")?;
-    let payload_types = parse_token_list(matches.get_many::<String>("payload-type"), "--payload-type")?;
-    let start_line = match matches.get_one::<String>("cursor") {
+    let types = parse_token_list(matches.many("type"), "--type")?;
+    let payload_types = parse_token_list(matches.many("payload-type"), "--payload-type")?;
+    let start_line = match matches.text("cursor") {
         None => 0,
         Some(raw) => parse_line_cursor(raw)?,
     };
-    let limit = match matches.get_one::<String>("limit") {
+    let limit = match matches.text("limit") {
         None => DEFAULT_EVENTS_LIMIT,
         Some(raw) => {
             let parsed: usize = raw
@@ -324,7 +325,7 @@ fn parse_events_query(matches: &ArgMatches) -> Result<EventsQuery> {
 }
 
 fn parse_token_list<'a>(
-    vals: Option<clap::parser::ValuesRef<'a, String>>,
+    vals: Option<std::slice::Iter<'a, String>>,
     flag_name: &str,
 ) -> Result<Option<Vec<String>>> {
     let Some(vals) = vals else {
@@ -1248,7 +1249,7 @@ mod tests {
 
         let minimal = parser
             .clone()
-            .try_get_matches_from(["rollout session events", "--project", proj, ROOT_TID])
+            .try_get_matches_from(["rollout session events", "--project", proj, ROOT_TID]).map(crate::core::Inputs::from)
             .unwrap();
         let q = parse_events_query(&minimal).unwrap();
         assert_eq!(q.thread_id, ROOT_TID);
@@ -1277,7 +1278,7 @@ mod tests {
                 "--limit",
                 "25",
                 CHILD_TID,
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         let q = parse_events_query(&full).unwrap();
         assert_eq!(q.parent_id.as_deref(), Some(ROOT_TID));
@@ -1304,7 +1305,7 @@ mod tests {
         ] {
             let mut argv = vec!["rollout session events"];
             argv.extend(bad.iter().copied());
-            let m = parser.clone().try_get_matches_from(argv).unwrap();
+            let m = parser.clone().try_get_matches_from(argv).map(crate::core::Inputs::from).unwrap();
             assert!(parse_events_query(&m).is_err(), "expected error for {bad:?}");
         }
     }

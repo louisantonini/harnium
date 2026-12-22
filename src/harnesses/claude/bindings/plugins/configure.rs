@@ -4,7 +4,7 @@ use crate::core::{Binding, Output, Result, Target};
 pub(super) const BINDING: Binding = Binding::new(
     "plugin.configure",
     "<PLUGIN>  Inspect plugin options and unset values",
-    &Target::Global(handle),
+    &Target::Call(handle),
 )
 .bind(Contract::read(
     "cli plugin configure",
@@ -16,32 +16,45 @@ pub(super) const BINDING: Binding = Binding::new(
     Shape::Object(&[]),
 ));
 
-fn handle(args: &[String]) -> Result<Output> {
-    let id = parse_plugin_id(args)?;
+fn handle(matches: &crate::core::Inputs) -> Result<Output> {
+    let id = matches
+        .text("PLUGIN")
+        .map(String::as_str)
+        .ok_or("expected cli plugin configure <PLUGIN>")?;
+    validate_plugin_id(id)?;
     crate::harnesses::claude::interfaces::native::json(&["plugin", "configure", "--json", id])
 }
 
-fn parse_plugin_id(args: &[String]) -> Result<&str> {
-    let [id] = args else {
-        return Err("expected cli plugin configure <PLUGIN>".into());
-    };
+fn validate_plugin_id(id: &str) -> Result<&str> {
     if id.trim().is_empty() || id.starts_with('-') {
         return Err("expected a plugin id".into());
     }
-    Ok(id.as_str())
+    Ok(id)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn args(items: &[&str]) -> Vec<String> {
-        items.iter().map(|s| (*s).to_owned()).collect()
+    fn parse_plugin_id(raw: &[&str]) -> Result<String> {
+        let inputs = BINDING
+            .contract
+            .unwrap()
+            .parser()
+            .no_binary_name(true)
+            .try_get_matches_from(raw)
+            .map(crate::core::Inputs::from)
+            .map_err(|err| err.to_string())?;
+        let id = inputs
+            .text("PLUGIN")
+            .map(String::as_str)
+            .ok_or("expected cli plugin configure <PLUGIN>")?;
+        validate_plugin_id(id).map(str::to_owned)
     }
 
     #[test]
     fn accepts_single_plugin_id() {
-        assert_eq!(parse_plugin_id(&args(&["iris@test"])).unwrap(), "iris@test");
+        assert_eq!(parse_plugin_id(&["iris@test"]).unwrap(), "iris@test");
     }
 
     #[test]
@@ -59,7 +72,7 @@ mod tests {
             &["iris@test", "--values-stdin"],
         ] {
             assert!(
-                crate::harnesses::claude::dispatch(&BINDING, &args(raw)).is_err(),
+                parse_plugin_id(raw).is_err(),
                 "expected error for {raw:?}"
             );
         }

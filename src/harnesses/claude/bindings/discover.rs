@@ -54,7 +54,7 @@ use crate::harnesses::terminate as signal;
 pub const TERMINATE: Binding = Binding::new(
     "instance.terminate",
     "Request exit of one idle interactive Claude process by project, session, PID and start time",
-    &Target::Global(terminate),
+    &Target::Call(terminate),
 )
 .bind(Contract {
     path: "process instance terminate",
@@ -85,17 +85,11 @@ pub const TERMINATE: Binding = Binding::new(
     response: signal::RESPONSE,
 });
 
-fn terminate(args: &[String]) -> Result<Output> {
-    let m = TERMINATE
-        .contract
-        .unwrap()
-        .parser()
-        .no_binary_name(true)
-        .try_get_matches_from(args)?;
-    let pid = signal::pid(&m)?;
-    let sid = m.get_one::<String>("session").unwrap();
-    let started = m.get_one::<String>("started-at").unwrap().parse::<i64>()?;
-    let project = validate_project_dir(m.get_one::<String>("project").unwrap())?;
+fn terminate(m: &crate::core::Inputs) -> Result<Output> {
+    let pid = signal::pid(m)?;
+    let sid = m.text("session").unwrap();
+    let started = m.text("started-at").unwrap().parse::<i64>()?;
+    let project = validate_project_dir(m.text("project").unwrap())?;
     let (sessions, _) = scan_registry(
         &resolve_sessions_dir()?,
         None,
@@ -121,7 +115,7 @@ fn terminate(args: &[String]) -> Result<Output> {
 pub const DISCOVER: Binding = Binding::new(
     "session.discover",
     "[--project DIR] [--instance ID] [--socket PATH | --discover-inspector]  Discover registered Claude processes. Status applies to one process. Several processes may share a session ID.",
-    &Target::Global(handle),
+    &Target::Call(handle),
 )
 .bind(Contract::read(
     "registry session discover",
@@ -150,7 +144,7 @@ const PEER_FEATURES_SHAPE: Shape = Shape::Object(&[
 pub const PEER_FEATURES: Binding = Binding::new(
     "session.peer.features",
     "Read advertised peer protocol and features for one live registry instance",
-    &Target::Global(peer_features),
+    &Target::Call(peer_features),
 )
 .bind(Contract::read(
     "registry session peer-features",
@@ -186,14 +180,10 @@ fn peer_features_from_sessions(sessions: Vec<DiscoveredSession>, id: &str) -> Re
     }))
 }
 
-fn peer_features(args: &[String]) -> Result<Output> {
-    let id = match args {
-        [key, value] if key == "--instance" => value.as_str(),
-        [arg] => arg
-            .strip_prefix("--instance=")
-            .ok_or("expected --instance ID")?,
-        _ => return Err("expected --instance ID".into()),
-    };
+fn peer_features(matches: &crate::core::Inputs) -> Result<Output> {
+    let id = matches
+        .text("instance")
+        .ok_or("expected --instance ID")?;
     if id.trim().is_empty() || id.chars().any(char::is_control) {
         return Err("invalid --instance ID".into());
     }
@@ -208,72 +198,18 @@ fn peer_features(args: &[String]) -> Result<Output> {
     peer_features_from_sessions(sessions, id).map(Output::Json)
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
-struct DiscoverArgs {
-    project: Option<String>,
-    instance: Option<String>,
-    socket: Option<String>,
-    discover_inspector: bool,
-}
-
-fn take_opt_value<'a>(
-    args: &'a [String],
-    i: &mut usize,
-    flag_name: &str,
-    slot: &mut Option<String>,
-) -> Result<bool> {
-    let arg = args[*i].as_str();
-    let eq_prefix = format!("{flag_name}=");
-    if let Some(val) = arg.strip_prefix(&eq_prefix) {
-        if slot.is_some() {
-            return Err(format!("duplicate {flag_name} option").into());
-        }
-        *slot = Some(val.to_owned());
-        *i += 1;
-        return Ok(true);
-    }
-    if arg == flag_name {
-        if slot.is_some() {
-            return Err(format!("duplicate {flag_name} option").into());
-        }
-        let val = args
-            .get(*i + 1)
-            .ok_or_else(|| format!("missing value for {flag_name}"))?;
-        *slot = Some(val.to_owned());
-        *i += 2;
-        return Ok(true);
-    }
-    Ok(false)
-}
-
-fn parse_args(args: &[String]) -> Result<DiscoverArgs> {
-    let mut parsed = DiscoverArgs::default();
-    let mut i = 0;
-    while i < args.len() {
-        let arg = args[i].as_str();
-        if take_opt_value(args, &mut i, "--project", &mut parsed.project)?
-            || take_opt_value(args, &mut i, "--instance", &mut parsed.instance)?
-            || take_opt_value(args, &mut i, "--socket", &mut parsed.socket)?
-        {
-            continue;
-        }
-        if arg == "--discover-inspector" {
-            if parsed.discover_inspector {
-                return Err("duplicate --discover-inspector option".into());
-            }
-            parsed.discover_inspector = true;
-            i += 1;
-        } else {
-            return Err(format!("unexpected argument: {arg}").into());
-        }
-    }
-    if parsed.discover_inspector && parsed.socket.is_some() {
+fn validate_discover_flags(matches: &crate::core::Inputs) -> Result<()> {
+    let project = matches.text("project").map(String::as_str);
+    let instance = matches.text("instance").map(String::as_str);
+    let socket = matches.text("socket").map(String::as_str);
+    let discover_inspector = matches.enabled("discover-inspector");
+    if discover_inspector && socket.is_some() {
         return Err("--discover-inspector conflicts with --socket".into());
     }
-    if parsed.discover_inspector && parsed.project.is_none() && parsed.instance.is_none() {
+    if discover_inspector && project.is_none() && instance.is_none() {
         return Err("--discover-inspector requires --project DIR or --instance ID".into());
     }
-    Ok(parsed)
+    Ok(())
 }
 
 fn validate_instance_id(raw: &str) -> Result<String> {
@@ -1204,22 +1140,18 @@ fn attach_discovered_inspectors(
     Ok(())
 }
 
-fn handle(args: &[String]) -> Result<Output> {
-    let parsed = parse_args(args)?;
-    if parsed.discover_inspector && !cfg!(target_os = "macos") {
+fn handle(matches: &crate::core::Inputs) -> Result<Output> {
+    validate_discover_flags(matches)?;
+    let project = matches.text("project").map(String::as_str);
+    let instance = matches.text("instance").map(String::as_str);
+    let socket = matches.text("socket").map(String::as_str);
+    let discover_inspector = matches.enabled("discover-inspector");
+    if discover_inspector && !cfg!(target_os = "macos") {
         return Err("--discover-inspector is supported on macOS only".into());
     }
-    let project_filter = parsed
-        .project
-        .as_deref()
-        .map(validate_project_dir)
-        .transpose()?;
-    let instance_filter = parsed
-        .instance
-        .as_deref()
-        .map(validate_instance_id)
-        .transpose()?;
-    let socket_target = match parsed.socket.as_deref() {
+    let project_filter = project.map(validate_project_dir).transpose()?;
+    let instance_filter = instance.map(validate_instance_id).transpose()?;
+    let socket_target = match socket {
         Some(raw_socket) => {
             if raw_socket.trim().is_empty() || raw_socket.chars().any(char::is_control) {
                 return Err("invalid --socket path".into());
@@ -1238,7 +1170,7 @@ fn handle(args: &[String]) -> Result<Output> {
         project_filter.as_deref(),
         instance_filter.as_deref(),
         socket_target.as_ref(),
-        parsed.discover_inspector,
+        discover_inspector,
         current_uid(),
         MAX_DISCOVER_PROBE_BUDGET,
         query_live_process,
@@ -1281,24 +1213,36 @@ mod tests {
         fs::write(dir.join(format!("{pid}.json")), value.to_string()).unwrap();
     }
 
+    fn parse_discover_inputs(raw: &[String]) -> Result<crate::core::Inputs> {
+        let mut argv = vec!["discover"];
+        argv.extend(raw.iter().map(String::as_str));
+        let inputs = DISCOVER
+            .contract
+            .expect("discover contract")
+            .parser()
+            .try_get_matches_from(argv).map(crate::core::Inputs::from)
+            .map_err(|e| e.to_string())?;
+        validate_discover_flags(&inputs)?;
+        Ok(inputs)
+    }
+
     #[test]
     fn parses_and_rejects_discover_args() {
-        let parsed = parse_args(&[
+        let parsed = parse_discover_inputs(&[
             "--project".into(),
             "/tmp/a".into(),
             "--socket=/tmp/s.sock".into(),
         ])
         .unwrap();
+        assert_eq!(parsed.text("project").map(String::as_str), Some("/tmp/a"));
+        assert_eq!(parsed.text("instance"), None);
         assert_eq!(
-            parsed,
-            DiscoverArgs {
-                project: Some("/tmp/a".into()),
-                instance: None,
-                socket: Some("/tmp/s.sock".into()),
-                discover_inspector: false,
-            }
+            parsed.text("socket").map(String::as_str),
+            Some("/tmp/s.sock")
         );
-        let parsed_optin = parse_args(&[
+        assert!(!parsed.enabled("discover-inspector"));
+
+        let parsed_optin = parse_discover_inputs(&[
             "--project=/tmp/a".into(),
             "--instance".into(),
             "interactive:1001:11111111-1111-4111-8111-111111111111".into(),
@@ -1306,15 +1250,23 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(
-            parsed_optin,
-            DiscoverArgs {
-                project: Some("/tmp/a".into()),
-                instance: Some("interactive:1001:11111111-1111-4111-8111-111111111111".into()),
-                socket: None,
-                discover_inspector: true,
-            }
+            parsed_optin.text("project").map(String::as_str),
+            Some("/tmp/a")
         );
-        assert!(parse_args(&["--instance=interactive:1:u".into(), "--discover-inspector".into()]).is_ok());
+        assert_eq!(
+            parsed_optin.text("instance").map(String::as_str),
+            Some("interactive:1001:11111111-1111-4111-8111-111111111111")
+        );
+        assert_eq!(parsed_optin.text("socket"), None);
+        assert!(parsed_optin.enabled("discover-inspector"));
+
+        assert!(
+            parse_discover_inputs(&[
+                "--instance=interactive:1:u".into(),
+                "--discover-inspector".into()
+            ])
+            .is_ok()
+        );
         for bad in [
             vec!["--project".into()],
             vec!["--instance".into()],
@@ -1348,7 +1300,10 @@ mod tests {
             ],
             vec!["--socket".into(), "/a".into(), "--socket=/b".into()],
         ] {
-            assert!(parse_args(&bad).is_err(), "expected error for {bad:?}");
+            assert!(
+                parse_discover_inputs(&bad).is_err(),
+                "expected error for {bad:?}"
+            );
         }
     }
 

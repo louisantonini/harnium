@@ -8,7 +8,8 @@
 
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Map, Value, json};
 use std::fmt;
 
@@ -281,20 +282,20 @@ pub struct ListQuery<'a> {
     pub limit: Option<u32>,
 }
 
-pub fn parse_query(matches: &ArgMatches) -> Result<ListQuery<'_>> {
+pub fn parse_query(matches: &Inputs) -> Result<ListQuery<'_>> {
     let raw_thread = matches
-        .get_one::<String>("thread")
+        .text("thread")
         .ok_or("missing --thread THREAD_ID")?;
     let thread_id = validate_thread_id(raw_thread)?;
 
-    let cursor = matches.get_one::<String>("cursor").map(String::as_str);
+    let cursor = matches.text("cursor").map(String::as_str);
     if let Some(c) = cursor
         && (c.is_empty() || c.chars().any(|ch| ch.is_whitespace() || ch.is_control()))
     {
         return Err(BackgroundTerminalsError::InvalidQuery("invalid --cursor".into()).into());
     }
 
-    let limit = match matches.get_one::<String>("limit") {
+    let limit = match matches.text("limit") {
         None => None,
         Some(raw) => {
             let parsed = raw.parse::<u32>().map_err(|_| {
@@ -319,7 +320,7 @@ pub fn parse_query(matches: &ArgMatches) -> Result<ListQuery<'_>> {
     })
 }
 
-pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+pub fn validate_args(selector: &str, matches: &Inputs) -> Result<()> {
     if selector != SELECTOR {
         return Err(
             format!("unsupported daemon background terminals selector `{selector}`").into(),
@@ -367,7 +368,7 @@ pub fn list_background_terminals(
     BackgroundTerminalsPage::from_json(&raw)
 }
 
-pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+pub fn execute(client: &mut DaemonClient, selector: &str, matches: &Inputs) -> Result<Output> {
     if selector != SELECTOR {
         return Err(
             format!("unsupported daemon background terminals selector `{selector}`").into(),
@@ -397,7 +398,7 @@ pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) 
 mod tests {
     use super::*;
 
-    fn parse(args: &[&str]) -> Result<ArgMatches> {
+    fn parse(args: &[&str]) -> Result<Inputs> {
         Ok(BACKGROUND_TERMINALS_LIST
             .contract
             .unwrap()
@@ -405,7 +406,7 @@ mod tests {
             .try_get_matches_from(
                 std::iter::once("app-server session background-terminals list")
                     .chain(args.iter().copied()),
-            )?)
+            ).map(crate::core::Inputs::from)?)
     }
 
     #[test]

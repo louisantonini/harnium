@@ -1,6 +1,7 @@
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -128,7 +129,7 @@ pub fn execute(
     conn: &mut Inspector,
     op: &Binding,
     script: &str,
-    options: &ArgMatches,
+    options: &Inputs,
 ) -> Result<Output> {
     if op.name == INSPECT.name {
         return invoke(conn, script, json!({"kind": "inspect"}))
@@ -139,13 +140,13 @@ pub fn execute(
         return Err("unsupported approval operation".into());
     }
     let id = options
-        .get_one::<String>("id")
+        .text("id")
         .ok_or("missing permission prompt id")?;
     if id.trim().is_empty() || id.trim() != id {
         return Err("invalid permission prompt id".into());
     }
     let decision = options
-        .get_one::<String>("decision")
+        .text("decision")
         .ok_or("missing permission decision")?;
     if decision != "allow" && decision != "deny" {
         return Err("decision must be allow or deny".into());

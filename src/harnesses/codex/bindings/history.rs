@@ -11,7 +11,8 @@ use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, InitializeCapabilities, NeutralWorkdir, codex_stdio_command,
 };
-use clap::{Arg, ArgAction, ArgMatches};
+use clap::{Arg, ArgAction};
+use crate::core::Inputs;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -69,9 +70,9 @@ const ITEMS_READ_RESPONSE: Shape = Shape::Object(&[
 ]);
 
 
-const APP_SERVER_TURNS_LIST: &Target = &Target::Library(list_turns);
-const APP_SERVER_ITEMS_LIST: &Target = &Target::Library(list_items);
-const APP_SERVER_ITEMS_READ: &Target = &Target::Library(read_items);
+const APP_SERVER_TURNS_LIST: &Target = &Target::Call(list_turns);
+const APP_SERVER_ITEMS_LIST: &Target = &Target::Call(list_items);
+const APP_SERVER_ITEMS_READ: &Target = &Target::Call(read_items);
 
 fn thread_id_arg() -> Arg {
     positional("THREAD_ID")
@@ -214,7 +215,7 @@ struct ItemsReadQuery {
     experimental_api: bool,
 }
 
-pub fn list_turns(args: &ArgMatches) -> Result<Output> {
+pub fn list_turns(args: &Inputs) -> Result<Output> {
     let project = parse_project(args)?;
     let query = build_turns_query(args)?;
     let workdir = NeutralWorkdir::new()?;
@@ -229,7 +230,7 @@ pub fn list_turns(args: &ArgMatches) -> Result<Output> {
     Ok(Output::Json(response))
 }
 
-pub fn list_items(args: &ArgMatches) -> Result<Output> {
+pub fn list_items(args: &Inputs) -> Result<Output> {
     let project = parse_project(args)?;
     let query = build_items_list_query(args)?;
     let workdir = NeutralWorkdir::new()?;
@@ -244,7 +245,7 @@ pub fn list_items(args: &ArgMatches) -> Result<Output> {
     Ok(Output::Json(response))
 }
 
-pub fn read_items(args: &ArgMatches) -> Result<Output> {
+pub fn read_items(args: &Inputs) -> Result<Output> {
     let project = parse_project(args)?;
     let query = build_items_read_query(args)?;
     let workdir = NeutralWorkdir::new()?;
@@ -369,9 +370,9 @@ fn read_items_with_command(
     })
 }
 
-fn parse_project(args: &ArgMatches) -> Result<PathBuf> {
+fn parse_project(args: &Inputs) -> Result<PathBuf> {
     let raw = args
-        .get_one::<String>("project")
+        .text("project")
         .ok_or("missing --project directory")?;
     if raw.is_empty() {
         return Err("expected non-empty --project directory".into());
@@ -405,9 +406,9 @@ fn valid_thread_id(id: &str) -> bool {
     true
 }
 
-fn parse_thread_id(args: &ArgMatches) -> Result<String> {
+fn parse_thread_id(args: &Inputs) -> Result<String> {
     let id = args
-        .get_one::<String>("THREAD_ID")
+        .text("THREAD_ID")
         .ok_or("missing thread ID")?;
     if !valid_thread_id(id) {
         return Err("expected exact lowercase UUID thread ID".into());
@@ -422,8 +423,8 @@ fn parse_opaque_token(raw: &str, flag_name: &str) -> Result<String> {
     Ok(raw.to_owned())
 }
 
-fn parse_limit(args: &ArgMatches) -> Result<Option<u32>> {
-    match args.get_one::<String>("limit") {
+fn parse_limit(args: &Inputs) -> Result<Option<u32>> {
+    match args.text("limit") {
         None => Ok(None),
         Some(raw) => {
             let limit: u32 = raw
@@ -451,10 +452,10 @@ fn build_defer_output(defer_command: bool, defer_mcp: bool) -> Option<Value> {
     Some(Value::Object(map))
 }
 
-fn build_turns_query(args: &ArgMatches) -> Result<TurnsQuery> {
+fn build_turns_query(args: &Inputs) -> Result<TurnsQuery> {
     let thread_id = parse_thread_id(args)?;
-    let experimental_api = args.get_flag("experimental");
-    let defer_images = args.get_flag("defer-images");
+    let experimental_api = args.enabled("experimental");
+    let defer_images = args.enabled("defer-images");
     if defer_images && !experimental_api {
         return Err("--defer-images requires --experimental (experimentalApi capability)".into());
     }
@@ -464,7 +465,7 @@ fn build_turns_query(args: &ArgMatches) -> Result<TurnsQuery> {
     if defer_images {
         map.insert("deferImages".into(), Value::Bool(true));
     }
-    if let Some(cursor) = args.get_one::<String>("cursor") {
+    if let Some(cursor) = args.text("cursor") {
         map.insert(
             "cursor".into(),
             Value::String(parse_opaque_token(cursor, "--cursor")?),
@@ -473,10 +474,10 @@ fn build_turns_query(args: &ArgMatches) -> Result<TurnsQuery> {
     if let Some(limit) = parse_limit(args)? {
         map.insert("limit".into(), json!(limit));
     }
-    if let Some(direction) = args.get_one::<String>("sort-direction") {
+    if let Some(direction) = args.text("sort-direction") {
         map.insert("sortDirection".into(), Value::String(direction.clone()));
     }
-    if let Some(items_view) = args.get_one::<String>("items-view") {
+    if let Some(items_view) = args.text("items-view") {
         map.insert("itemsView".into(), Value::String(items_view.clone()));
     }
 
@@ -487,12 +488,12 @@ fn build_turns_query(args: &ArgMatches) -> Result<TurnsQuery> {
     })
 }
 
-fn build_items_list_query(args: &ArgMatches) -> Result<ItemsListQuery> {
+fn build_items_list_query(args: &Inputs) -> Result<ItemsListQuery> {
     let thread_id = parse_thread_id(args)?;
-    let experimental_api = args.get_flag("experimental");
-    let defer_images = args.get_flag("defer-images");
-    let defer_command = args.get_flag("defer-command-output");
-    let defer_mcp = args.get_flag("defer-mcp-output");
+    let experimental_api = args.enabled("experimental");
+    let defer_images = args.enabled("defer-images");
+    let defer_command = args.enabled("defer-command-output");
+    let defer_mcp = args.enabled("defer-mcp-output");
 
     if defer_images && !experimental_api {
         return Err("--defer-images requires --experimental (experimentalApi capability)".into());
@@ -504,7 +505,7 @@ fn build_items_list_query(args: &ArgMatches) -> Result<ItemsListQuery> {
         );
     }
 
-    let turn_id = match args.get_one::<String>("turn") {
+    let turn_id = match args.text("turn") {
         Some(raw) => Some(parse_opaque_token(raw, "--turn")?),
         None => None,
     };
@@ -515,11 +516,11 @@ fn build_items_list_query(args: &ArgMatches) -> Result<ItemsListQuery> {
         );
     }
 
-    let cursor = match args.get_one::<String>("cursor") {
+    let cursor = match args.text("cursor") {
         Some(raw) => Some(parse_opaque_token(raw, "--cursor")?),
         None => None,
     };
-    let anchor_item = match args.get_one::<String>("anchor-item") {
+    let anchor_item = match args.text("anchor-item") {
         Some(raw) => Some(parse_opaque_token(raw, "--anchor-item")?),
         None => None,
     };
@@ -553,7 +554,7 @@ fn build_items_list_query(args: &ArgMatches) -> Result<ItemsListQuery> {
     if let Some(limit) = parse_limit(args)? {
         map.insert("limit".into(), json!(limit));
     }
-    if let Some(direction) = args.get_one::<String>("sort-direction") {
+    if let Some(direction) = args.text("sort-direction") {
         map.insert("sortDirection".into(), Value::String(direction.clone()));
     }
     if let Some(defer_output) = build_defer_output(defer_command, defer_mcp) {
@@ -568,9 +569,9 @@ fn build_items_list_query(args: &ArgMatches) -> Result<ItemsListQuery> {
     })
 }
 
-fn build_items_read_query(args: &ArgMatches) -> Result<ItemsReadQuery> {
+fn build_items_read_query(args: &Inputs) -> Result<ItemsReadQuery> {
     let thread_id = parse_thread_id(args)?;
-    let experimental_api = args.get_flag("experimental");
+    let experimental_api = args.enabled("experimental");
     if !experimental_api {
         return Err(
             "app-server session items read uses experimental thread/items/read and requires --experimental"
@@ -579,13 +580,13 @@ fn build_items_read_query(args: &ArgMatches) -> Result<ItemsReadQuery> {
     }
 
     let turn_id = parse_opaque_token(
-        args.get_one::<String>("turn")
+        args.text("turn")
             .ok_or("missing --turn <TURN_ID>")?,
         "--turn",
     )?;
 
     let raw_items: Vec<String> = args
-        .get_many::<String>("item")
+        .many("item")
         .ok_or("missing --item <ITEM_ID>")?
         .cloned()
         .collect();
@@ -597,9 +598,9 @@ fn build_items_read_query(args: &ArgMatches) -> Result<ItemsReadQuery> {
         item_ids.push(parse_opaque_token(&raw, "--item")?);
     }
 
-    let defer_images = args.get_flag("defer-images");
-    let defer_command = args.get_flag("defer-command-output");
-    let defer_mcp = args.get_flag("defer-mcp-output");
+    let defer_images = args.enabled("defer-images");
+    let defer_command = args.enabled("defer-command-output");
+    let defer_mcp = args.enabled("defer-mcp-output");
 
     let mut map = Map::new();
     map.insert("threadId".into(), Value::String(thread_id.clone()));
@@ -871,7 +872,7 @@ mod tests {
 
         let minimal = parser
             .clone()
-            .try_get_matches_from(["app-server session turns", "--project", "/tmp", TID_A])
+            .try_get_matches_from(["app-server session turns", "--project", "/tmp", TID_A]).map(crate::core::Inputs::from)
             .unwrap();
         let q = build_turns_query(&minimal).unwrap();
         assert!(!q.experimental_api);
@@ -894,7 +895,7 @@ mod tests {
                 "notLoaded",
                 "--defer-images",
                 "--experimental",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         let q = build_turns_query(&full).unwrap();
         assert!(q.experimental_api);
@@ -919,7 +920,7 @@ mod tests {
                 "/tmp",
                 TID_A,
                 "--defer-images",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         let err = build_turns_query(&un_gated).unwrap_err().to_string();
         assert!(err.contains("--experimental"), "{err}");
@@ -932,7 +933,7 @@ mod tests {
         ] {
             let mut argv = vec!["app-server session turns", "--project", "/tmp", TID_A];
             argv.extend(bad);
-            let m = parser.clone().try_get_matches_from(argv).unwrap();
+            let m = parser.clone().try_get_matches_from(argv).map(crate::core::Inputs::from).unwrap();
             assert!(build_turns_query(&m).is_err());
         }
 
@@ -943,7 +944,7 @@ mod tests {
                 "--project",
                 "/tmp",
                 "NOT-A-UUID",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         assert!(build_turns_query(&bad_tid).is_err());
     }
@@ -954,7 +955,7 @@ mod tests {
 
         let minimal = parser
             .clone()
-            .try_get_matches_from(["app-server session items", "--project", "/tmp", TID_A])
+            .try_get_matches_from(["app-server session items", "--project", "/tmp", TID_A]).map(crate::core::Inputs::from)
             .unwrap();
         let q = build_items_list_query(&minimal).unwrap();
         assert!(!q.experimental_api);
@@ -981,7 +982,7 @@ mod tests {
                 "--defer-command-output",
                 "--defer-mcp-output",
                 "--experimental",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         let q = build_items_list_query(&anchored).unwrap();
         assert!(q.experimental_api);
@@ -1032,7 +1033,7 @@ mod tests {
         ] {
             let mut argv = vec!["app-server session items", "--project", "/tmp", TID_A];
             argv.extend(bad.iter().copied());
-            let m = parser.clone().try_get_matches_from(argv).unwrap();
+            let m = parser.clone().try_get_matches_from(argv).map(crate::core::Inputs::from).unwrap();
             assert!(
                 build_items_list_query(&m).is_err(),
                 "expected error for {bad:?}"
@@ -1062,7 +1063,7 @@ mod tests {
                 "turn-1",
                 "--item",
                 "item-1",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         let err = build_items_read_query(&without_exp)
             .unwrap_err()
@@ -1086,7 +1087,7 @@ mod tests {
                 "--defer-images",
                 "--defer-command-output",
                 "--experimental",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         let q = build_items_read_query(&valid).unwrap();
         assert!(q.experimental_api);
@@ -1119,7 +1120,7 @@ mod tests {
             too_many.push("--item".to_string());
             too_many.push(format!("item-{i}"));
         }
-        let m = parser.clone().try_get_matches_from(too_many).unwrap();
+        let m = parser.clone().try_get_matches_from(too_many).map(crate::core::Inputs::from).unwrap();
         assert!(build_items_read_query(&m).is_err());
     }
 

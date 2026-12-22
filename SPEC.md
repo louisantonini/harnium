@@ -2,6 +2,10 @@
 
 ## Execution
 
+- The [CLI](src/cli) is a client of the [Rust library](src/lib.rs). The library must compile without the CLI module.
+- The CLI parses arguments, formats results and traces, replaces its process on handoff and sets the exit status.
+- A Rust caller supplies [inputs and streams](src/core/execution.rs) directly to [Harness::execute](src/harnesses/mod.rs).
+- Callers of supervised operations supply the supervisor executable and any output descriptor to monitor.
 - Native handoff gives the original interactive client direct access to the caller’s terminal.
 - Resumption continues a saved conversation in a new client process.
 - Attachment connects to a running client or daemon.
@@ -19,10 +23,12 @@
 | [Members](catalog/members.csv) | Contracts exposed by the harness |
 | [Bindings](catalog/bindings.csv) | Contracts exposed by harnctl |
 | [Dependencies](catalog/dependencies.csv) | Version requirements, artifact digests and CLI verification platforms |
-| [Rust](src) | Commands, arguments, validation, compatibility evaluation and execution |
+| [Contracts](src/core/contract.rs) | Command paths, input constraints, effects and response shapes |
+| [Harnesses](src/harnesses) | Binding implementations and native interfaces |
 | [Verification suites](verification) | Expected behavior and the bindings each check exercises |
 
-- Keep the catalog and verification tools outside the executable.
+- Read dependency requirements and digests at build time. Execution must work without the catalog files or verification tools.
+- Use the same input declarations for CLI parsing and direct Rust validation.
 - Derive dispatch, help and shell completions from the same binding and parser declarations.
 - Document each command, input and validation constraint in help.
 - Generate help and completions without invoking a harness.
@@ -40,6 +46,10 @@
 
 ## Bindings
 
+- Each command binding must run without CLI arguments, parser state or terminal capture.
+- Reject invalid inputs and bindings from another harness before invoking the target.
+- Return data without a CLI envelope. Send native bytes and structured events to the caller’s respective sinks.
+- Return a prepared command for native handoff. The caller decides whether to execute it.
 - Keep independently callable native interfaces separately addressable.
 - Bindings must not invoke other bindings.
 - Bindings that share a native operation must reuse its implementation.
@@ -68,6 +78,7 @@
 
 ## Verification
 
+- [Direct execution tests](tests/library.rs) invoke the library from a separate Rust crate without CLI arguments or terminal capture.
 - [Catalog checks](src/cli/catalog.rs) require identical binding keys in the [catalog](catalog/) and Rust within each harness and interface.
 - [Conformance](verification/conformance) checks native [fidelity](#fidelity) and counts observed events separately from bindings.
 - [Derived binding checks](verification/bindings) must exercise every derived binding.

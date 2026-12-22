@@ -1,6 +1,7 @@
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -77,15 +78,15 @@ pub fn execute(
     conn: &mut Inspector,
     op: &Binding,
     script: &str,
-    options: &ArgMatches,
+    options: &Inputs,
 ) -> Result<Output> {
     if op.name != STEER.name {
         return Err("unsupported steer operation".into());
     }
-    let text = options.get_one::<String>("text").ok_or("missing text")?;
+    let text = options.text("text").ok_or("missing text")?;
     validate_plain_text(text)?;
     let expected_generation = options
-        .get_one::<String>("generation")
+        .text("generation")
         .map(|raw| parse_generation(raw))
         .transpose()?;
 
@@ -136,13 +137,13 @@ mod tests {
                 "/tmp/s.sock",
                 "--text",
                 "adjust",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         assert_eq!(
-            basic.get_one::<String>("text").map(String::as_str),
+            basic.text("text").map(String::as_str),
             Some("adjust")
         );
-        assert_eq!(basic.get_one::<String>("generation"), None);
+        assert_eq!(basic.text("generation"), None);
 
         let with_gen = parser
             .clone()
@@ -156,14 +157,14 @@ mod tests {
                 "3",
                 "--text",
                 "adjust",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         assert_eq!(
-            with_gen.get_one::<String>("generation").map(String::as_str),
+            with_gen.text("generation").map(String::as_str),
             Some("3")
         );
         assert_eq!(
-            with_gen.get_one::<String>("instance").map(String::as_str),
+            with_gen.text("instance").map(String::as_str),
             Some("inst-1")
         );
 

@@ -13,7 +13,8 @@ use crate::harnesses::codex::bindings::events::{
 };
 use crate::harnesses::codex::bindings::status::ThreadStatus;
 use crate::harnesses::codex::interfaces::daemon::DaemonClient;
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 
 pub const SELECTOR: &str = "session/token-usage";
@@ -165,7 +166,7 @@ pub struct TokenUsageObservation {
     pub truncated: bool,
 }
 
-pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+pub fn validate_args(selector: &str, matches: &Inputs) -> Result<()> {
     if selector != SELECTOR {
         return Err(format!("unsupported daemon token-usage selector `{selector}`").into());
     }
@@ -208,7 +209,7 @@ pub fn observe_token_usage(
     })
 }
 
-pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+pub fn execute(client: &mut DaemonClient, selector: &str, matches: &Inputs) -> Result<Output> {
     if selector != SELECTOR {
         return Err(format!("unsupported daemon token-usage selector `{selector}`").into());
     }

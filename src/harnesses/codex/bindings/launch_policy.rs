@@ -22,11 +22,11 @@ pub(super) fn arguments() -> [Arg; 2] {
     ]
 }
 
-pub(super) fn parse(matches: &clap::ArgMatches) -> PolicySelection<'_> {
+pub(super) fn parse(matches: &crate::core::Inputs) -> PolicySelection<'_> {
     PolicySelection {
-        sandbox: matches.get_one::<String>("sandbox").map(String::as_str),
+        sandbox: matches.text("sandbox").map(String::as_str),
         approval_policy: matches
-            .get_one::<String>("approval-policy")
+            .text("approval-policy")
             .map(String::as_str),
     }
 }

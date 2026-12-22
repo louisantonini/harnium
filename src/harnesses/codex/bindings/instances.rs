@@ -11,7 +11,8 @@ use crate::harnesses::codex::interfaces::daemon::{
     Config as DaemonConfig, DaemonClient, Error as DaemonError, ServerRequestPolicy,
     validate_socket_path,
 };
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::json;
 use std::collections::BTreeSet;
 use std::fs;
@@ -105,7 +106,7 @@ fn arguments() -> Vec<Arg> {
 pub const LIST: Binding = Binding::new(
     "instance.process.list",
     "List running same-user Codex CLI and daemon process instances matching explicit selectors",
-    &Target::Library(discover),
+    &Target::Call(discover),
 )
 .bind(Contract::read("process instance list", arguments, RESPONSE_SHAPE));
 
@@ -175,8 +176,8 @@ fn parse_pid(raw: &str) -> Result<u32> {
     Ok(pid as u32)
 }
 
-fn parse_selectors(matches: &ArgMatches) -> Result<Selectors> {
-    let project = match matches.get_one::<String>("project") {
+fn parse_selectors(matches: &Inputs) -> Result<Selectors> {
+    let project = match matches.text("project") {
         None => None,
         Some(raw) => {
             validate_non_empty_path(raw, "--project")?;
@@ -188,7 +189,7 @@ fn parse_selectors(matches: &ArgMatches) -> Result<Selectors> {
         }
     };
 
-    let codex_home = match matches.get_one::<String>("codex-home") {
+    let codex_home = match matches.text("codex-home") {
         None => None,
         Some(raw) => {
             validate_non_empty_path(raw, "--codex-home")?;
@@ -206,7 +207,7 @@ fn parse_selectors(matches: &ArgMatches) -> Result<Selectors> {
         }
     };
 
-    let socket = match matches.get_one::<String>("socket") {
+    let socket = match matches.text("socket") {
         None => None,
         Some(raw) => {
             validate_non_empty_path(raw, "--socket")?;
@@ -218,7 +219,7 @@ fn parse_selectors(matches: &ArgMatches) -> Result<Selectors> {
     };
 
     let pid = matches
-        .get_one::<String>("pid")
+        .text("pid")
         .map(|raw| parse_pid(raw))
         .transpose()?;
 
@@ -651,7 +652,7 @@ fn probe_daemon_socket(
     }
 }
 
-fn discover(matches: &ArgMatches) -> Result<Output> {
+fn discover(matches: &Inputs) -> Result<Output> {
     if !cfg!(target_os = "macos") {
         return Err("Codex process instance discovery currently requires macOS".into());
     }
@@ -769,10 +770,10 @@ fn discover(matches: &ArgMatches) -> Result<Output> {
 mod tests {
     use super::*;
 
-    fn parse(args: &[&str]) -> Result<clap::ArgMatches> {
+    fn parse(args: &[&str]) -> Result<crate::core::Inputs> {
         Ok(LIST.contract.unwrap().parser().try_get_matches_from(
             std::iter::once("process instance list").chain(args.iter().copied()),
-        )?)
+        ).map(crate::core::Inputs::from)?)
     }
 
     #[test]

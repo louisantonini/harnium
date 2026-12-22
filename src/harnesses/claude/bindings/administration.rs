@@ -33,7 +33,7 @@ const AUTH_STATUS_SHAPE: Shape = Shape::Object(&[
 const AUTH_STATUS: Binding = Binding::new(
     "auth.status",
     "Report read-only authentication status without identifying data",
-    &Target::Global(auth_status),
+    &Target::Call(auth_status),
 )
 .bind(Contract::read(
     "cli auth status",
@@ -43,10 +43,7 @@ const AUTH_STATUS: Binding = Binding::new(
 
 pub const BINDINGS: &[Binding] = &[AUTH_STATUS];
 
-fn auth_status(args: &[String]) -> Result<Output> {
-    if !args.is_empty() {
-        return Err("expected no arguments".into());
-    }
+fn auth_status(_matches: &crate::core::Inputs) -> Result<Output> {
     let output = Command::new(super::NAME)
         .args(["auth", "status", "--json"])
         .stdin(Stdio::null())
@@ -387,14 +384,21 @@ mod tests {
     #[test]
     fn rejects_extra_arguments() {
         for args in [
-            vec!["--json".into()],
-            vec!["--text".into()],
-            vec!["--help".into()],
-            vec!["extra".into()],
-            vec!["".into()],
+            vec!["--json"],
+            vec!["--text"],
+            vec!["--help"],
+            vec!["extra"],
+            vec![""],
         ] {
+            let mut argv = vec!["auth-status"];
+            argv.extend_from_slice(&args);
             assert!(
-                crate::harnesses::claude::dispatch(&AUTH_STATUS, &args).is_err(),
+                AUTH_STATUS
+                    .contract
+                    .expect("auth status contract")
+                    .parser()
+                    .try_get_matches_from(argv)
+                    .is_err(),
                 "expected error for args {args:?}"
             );
         }

@@ -5,7 +5,7 @@ use std::process::Command;
 pub(super) const BINDING: Binding = Binding::new(
     "plugin.validate",
     "PATH [--strict] [--profile NAME]  Validate manifests or a directory of plugin components as JSON",
-    &Target::Global(handle),
+    &Target::Call(handle),
 )
 .bind(Contract {
     path: "cli plugin validate",
@@ -22,58 +22,30 @@ pub(super) const BINDING: Binding = Binding::new(
     response: Response::Native("JSON and validation exit status"),
 });
 
-fn handle(args: &[String]) -> Result<Output> {
-    let native_args = build_args(args)?;
+fn handle(matches: &crate::core::Inputs) -> Result<Output> {
+    let path = matches
+        .text("PATH")
+        .map(String::as_str)
+        .ok_or("expected cli plugin validate PATH [--strict] [--profile NAME]")?;
+    let strict = matches.enabled("strict");
+    let profile = matches.text("profile").map(String::as_str);
+    let native_args = build_args_from_parts(path, strict, profile)?;
     let mut cmd = Command::new("claude");
     cmd.args(native_args);
     Ok(Output::Exec(cmd))
 }
 
-fn build_args(args: &[String]) -> Result<Vec<&str>> {
-    let mut path: Option<&str> = None;
-    let mut strict = false;
-    let mut profile: Option<&str> = None;
-
-    let mut i = 0;
-    while i < args.len() {
-        let arg = args[i].as_str();
-        if arg == "--strict" {
-            if strict {
-                return Err("duplicate --strict option".into());
-            }
-            strict = true;
-        } else if arg == "--profile" {
-            if profile.is_some() {
-                return Err("duplicate --profile option".into());
-            }
-            i += 1;
-            let Some(value) = args.get(i).map(String::as_str) else {
-                return Err("missing value for --profile".into());
-            };
-            validate_value(value, "--profile")?;
-            profile = Some(value);
-        } else if let Some(value) = arg.strip_prefix("--profile=") {
-            if profile.is_some() {
-                return Err("duplicate --profile option".into());
-            }
-            validate_value(value, "--profile")?;
-            profile = Some(value);
-        } else if arg.starts_with('-') {
-            return Err(format!("unexpected option {arg:?}").into());
-        } else if arg.is_empty() {
-            return Err("expected a non-empty PATH".into());
-        } else if path.is_some() {
-            return Err("unexpected extra argument".into());
-        } else {
-            path = Some(arg);
-        }
-        i += 1;
+fn build_args_from_parts<'a>(
+    path: &'a str,
+    strict: bool,
+    profile: Option<&'a str>,
+) -> Result<Vec<&'a str>> {
+    if path.is_empty() || path.starts_with('-') {
+        return Err("expected a non-empty PATH".into());
     }
-
-    let Some(path) = path else {
-        return Err("expected cli plugin validate PATH [--strict] [--profile NAME]".into());
-    };
-
+    if let Some(name) = profile {
+        validate_value(name, "--profile")?;
+    }
     let mut native = vec!["plugin", "validate", "--json", path];
     if strict {
         native.push("--strict");
@@ -95,22 +67,37 @@ fn validate_value(value: &str, flag: &str) -> Result<()> {
 mod tests {
     use super::*;
 
-    fn args(items: &[&str]) -> Vec<String> {
-        items.iter().map(|s| (*s).to_owned()).collect()
+    fn parse_and_build(raw: &[&str]) -> Result<Vec<String>> {
+        let inputs = BINDING
+            .contract
+            .unwrap()
+            .parser()
+            .no_binary_name(true)
+            .try_get_matches_from(raw)
+            .map(crate::core::Inputs::from)
+            .map_err(|err| err.to_string())?;
+        let path = inputs
+            .text("PATH")
+            .map(String::as_str)
+            .ok_or("expected cli plugin validate PATH [--strict] [--profile NAME]")?;
+        let strict = inputs.enabled("strict");
+        let profile = inputs.text("profile").map(String::as_str);
+        build_args_from_parts(path, strict, profile)
+            .map(|v| v.into_iter().map(str::to_owned).collect())
     }
 
     #[test]
     fn builds_valid_native_arguments() {
         assert_eq!(
-            build_args(&args(&["./plugin"])).unwrap(),
+            parse_and_build(&["./plugin"]).unwrap(),
             ["plugin", "validate", "--json", "./plugin"]
         );
         assert_eq!(
-            build_args(&args(&["./plugin", "--strict"])).unwrap(),
+            parse_and_build(&["./plugin", "--strict"]).unwrap(),
             ["plugin", "validate", "--json", "./plugin", "--strict"]
         );
         assert_eq!(
-            build_args(&args(&["./plugin", "--profile", "prod"])).unwrap(),
+            parse_and_build(&["./plugin", "--profile", "prod"]).unwrap(),
             [
                 "plugin",
                 "validate",
@@ -121,7 +108,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            build_args(&args(&["--strict", "--profile=prod", "./plugin"])).unwrap(),
+            parse_and_build(&["--strict", "--profile=prod", "./plugin"]).unwrap(),
             [
                 "plugin",
                 "validate",
@@ -136,13 +123,13 @@ mod tests {
 
     #[test]
     fn rejects_invalid_args() {
+        assert!(build_args_from_parts("--strict", false, None).is_err());
         for raw in [
             &[][..],
             &[""],
             &["--strict"],
             &["-p"],
             &["--json"],
-            &["--", "./plugin"],
             &["./a", "./b"],
             &["./plugin", "--unknown"],
             &["./plugin", "--strict", "--strict"],
@@ -155,7 +142,7 @@ mod tests {
             &["./plugin", "--profile=a", "--profile=b"],
         ] {
             assert!(
-                crate::harnesses::claude::dispatch(&BINDING, &args(raw)).is_err(),
+                parse_and_build(raw).is_err(),
                 "expected error for {raw:?}"
             );
         }

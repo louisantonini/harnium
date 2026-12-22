@@ -9,7 +9,7 @@ use super::super::{
 };
 use super::*;
 use serde_json::{Map, Value, json};
-use std::collections::HashSet;
+use std::{collections::HashSet, os::fd::AsRawFd};
 
 const MAX_ELICITATIONS_PER_TURN: usize = 64;
 
@@ -319,13 +319,12 @@ fn reply(event: &Value, answer: Value) -> Result<Value> {
     Ok(Value::Object(out))
 }
 
-fn emit(v: Value) -> Result<()> {
+fn emit(streams: &mut crate::core::Streams<'_>, v: Value) -> Result<()> {
     if !STREAM_SHAPE.accepts(&v) {
         return Err("internal question stream event violated declared output shape".into());
     }
-    let mut out = std::io::stdout().lock();
-    writeln!(out, "{v}")?;
-    out.flush()?;
+    writeln!(streams.output, "{v}")?;
+    streams.output.flush()?;
     Ok(())
 }
 
@@ -437,13 +436,19 @@ fn parse_question_event(session: &str, request: &ClientRequest) -> Result<Value>
     }))
 }
 
-fn ask(session: &str, request: ClientRequest, timeout: Duration) -> Result<(Value, Value)> {
+fn ask(
+    session: &str,
+    request: ClientRequest,
+    timeout: Duration,
+    streams: &mut crate::core::Streams<'_>,
+) -> Result<(Value, Value)> {
     let event = parse_question_event(session, &request)?;
-    if input::has_premature_buffered_input(0) {
+    let input_fd = streams.input.ok_or("missing input")?.as_raw_fd();
+    if input::has_premature_buffered_input(input_fd) {
         return Err("premature question answer".into());
     }
-    emit(event.clone())?;
-    let line = input::read_decision_line_with_timeout(0, timeout)?;
+    emit(streams, event.clone())?;
+    let line = input::read_decision_line_with_timeout(input_fd, timeout)?;
     let answer_payload = reply(&event, serde_json::from_str(&line)?)?;
     let record = json!({
         "request_id": event["request_id"],
@@ -468,7 +473,7 @@ fn notification_frame(notification: &super::super::super::interfaces::acp::Notif
     Value::Object(map)
 }
 
-pub(super) fn run(m: &ArgMatches) -> Result<Output> {
+pub(super) fn run(m: &Inputs, streams: &mut crate::core::Streams<'_>) -> Result<Output> {
     let timeout = input::parse_timeout_ms(arg(m, "timeout-ms")?)?;
     let text = arg(m, "text")?;
     let (ws, cmd) = workspace(m)?;
@@ -482,7 +487,7 @@ pub(super) fn run(m: &ArgMatches) -> Result<Output> {
         ws,
         runtime: AcpSessionRuntime::connect(cmd, config)?,
     };
-    let (id, config_options) = if m.contains_id("session") {
+    let (id, config_options) = if m.contains("session") {
         let id = arg(m, "session")?;
         c.require_session(id)?;
         let resumed = c
@@ -519,7 +524,7 @@ pub(super) fn run(m: &ArgMatches) -> Result<Output> {
                 failure = Some(format!("duplicate ACP question request id {}", request.id).into());
                 return ClientRequestAction::Refuse;
             }
-            match ask(&id, request, timeout) {
+            match ask(&id, request, timeout, streams) {
                 Ok((answer, mut record)) => {
                     if let Some(obj) = record.as_object_mut() {
                         obj.insert("index".into(), json!(elicitations.len()));
@@ -571,7 +576,7 @@ pub(super) fn run(m: &ArgMatches) -> Result<Output> {
     completed.insert("answered".into(), Value::Bool(!elicitations.is_empty()));
     completed.insert("answered_count".into(), json!(elicitations.len()));
     completed.insert("elicitations".into(), Value::Array(elicitations));
-    emit(Value::Object(completed))?;
+    emit(streams, Value::Object(completed))?;
     Ok(Output::Streamed)
 }
 

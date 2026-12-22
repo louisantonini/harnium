@@ -2,7 +2,7 @@ use super::control::{invoke, target};
 use super::draft::confirm_draft;
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
-use clap::ArgMatches;
+use crate::core::Inputs;
 use serde_json::json;
 
 const QUEUE_SUBMIT_IMPLEMENTATION: &Target = &Target::Socket(include_str!("queue_submit.js"));
@@ -50,15 +50,15 @@ pub fn execute(
     conn: &mut Inspector,
     op: &Binding,
     script: &str,
-    options: &ArgMatches,
+    options: &Inputs,
 ) -> Result<Output> {
     if op.name != SUBMIT.name {
         return Err("unsupported queue operation".into());
     }
-    let text = options.get_one::<String>("text").ok_or("missing text")?;
+    let text = options.text("text").ok_or("missing text")?;
     validate_plain_text(text)?;
     let expected_queue_length = options
-        .get_one::<usize>("expect-queue-length")
+        .number("expect-queue-length")
         .copied()
         .unwrap_or(0);
     let prepared = invoke(
@@ -108,14 +108,14 @@ mod tests {
                 "/tmp/s",
                 "--text",
                 "follow-up",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         assert_eq!(
-            parsed.get_one::<String>("text").map(String::as_str),
+            parsed.text("text").map(String::as_str),
             Some("follow-up")
         );
         assert_eq!(
-            parsed.get_one::<usize>("expect-queue-length").copied(),
+            parsed.number("expect-queue-length").copied(),
             None
         );
 
@@ -129,10 +129,10 @@ mod tests {
                 "follow-up",
                 "--expect-queue-length",
                 "2",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         assert_eq!(
-            with_len.get_one::<usize>("expect-queue-length").copied(),
+            with_len.number("expect-queue-length").copied(),
             Some(2)
         );
 

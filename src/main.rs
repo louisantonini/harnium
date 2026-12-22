@@ -1,7 +1,5 @@
 mod cli;
-mod compatibility;
-mod core;
-mod harnesses;
+use harnctl::{core, harnesses};
 
 use std::process::ExitCode;
 

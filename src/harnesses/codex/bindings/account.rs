@@ -3,7 +3,7 @@ use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, NeutralWorkdir, codex_stdio_command,
 };
-use clap::ArgMatches;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::process::Command;
 
@@ -44,7 +44,7 @@ const ACCOUNT_READ_RESPONSE: Shape = Shape::Object(&[
     ),
 ]);
 
-const APP_SERVER_READ: &Target = &Target::Library(read);
+const APP_SERVER_READ: &Target = &Target::Call(read);
 
 pub const BINDINGS: &[Binding] = &[Binding::new(
     "protocol.account.read",
@@ -57,7 +57,7 @@ pub const BINDINGS: &[Binding] = &[Binding::new(
     ACCOUNT_READ_RESPONSE,
 ))];
 
-pub fn read(_args: &ArgMatches) -> Result<Output> {
+pub fn read(_args: &Inputs) -> Result<Output> {
     let workdir = NeutralWorkdir::new()?;
     let mut cmd = codex_stdio_command(super::super::NAME);
     cmd.current_dir(workdir.path());

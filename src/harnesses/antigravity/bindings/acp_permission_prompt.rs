@@ -32,7 +32,8 @@ use crate::core::{
     Binding, Output, Result, Target,
     contract::{Contract, Effect, Response, Shape, option},
 };
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Map, Value, json};
 use std::{
     collections::HashSet,
@@ -58,7 +59,7 @@ const STREAM_SHAPE: Shape =
 pub const BINDINGS: &[Binding] = &[Binding::new(
     "permission.prompt",
     "Submit a caller-owned ACP prompt with one-time explicit stdin permission interaction",
-    &Target::Library(run_cli),
+    &Target::WithStreams(run),
 )
 .bind(Contract {
     path: "acp permission prompt",
@@ -80,9 +81,9 @@ fn permission_prompt_args() -> Vec<Arg> {
     args
 }
 
-fn required_arg<'a>(matches: &'a ArgMatches, key: &str) -> Result<&'a str> {
+fn required_arg<'a>(matches: &'a Inputs, key: &str) -> Result<&'a str> {
     matches
-        .get_one::<String>(key)
+        .text(key)
         .map(String::as_str)
         .filter(|v| !v.trim().is_empty())
         .ok_or_else(|| format!("missing --{key}").into())
@@ -623,6 +624,20 @@ pub(crate) fn read_decision_line_with_timeout(
     })
 }
 
+fn exchange_decision(
+    input: RawFd,
+    output: &mut dyn Write,
+    timeout: Duration,
+    request: &PermissionRequest,
+) -> std::result::Result<ExplicitPermissionDecision, PermissionClientError> {
+    if has_premature_buffered_input(input) {
+        return Err(PermissionClientError::PrematureDecisionInput);
+    }
+    let timeout_ms = timeout.as_millis().min(u64::MAX as u128) as u64;
+    emit_stream_event(output, &format_permission_request_event(request, timeout_ms))?;
+    parse_stdin_decision(&read_decision_line_with_timeout(input, timeout)?)
+}
+
 /// Execute a caller-owned ACP `session/prompt` with one-time explicit stdin permission
 /// interaction using [`prompt_with_one_shot_permission_interaction`].
 pub fn run_interactive_permission_prompt_with_fd(
@@ -634,22 +649,13 @@ pub fn run_interactive_permission_prompt_with_fd(
     stdout: &mut dyn Write,
     settings: Option<&Value>,
 ) -> std::result::Result<PermissionPromptOutcome, PermissionClientError> {
-    let timeout_ms = permission_timeout.as_millis().min(u64::MAX as u128) as u64;
     let rpc_timeout = turn_timeout.saturating_add(permission_timeout);
 
     let outcome = prompt_with_one_shot_permission_interaction(
         runtime.client_mut(),
         prompt,
         rpc_timeout,
-        |request| {
-            if has_premature_buffered_input(stdin_fd) {
-                return Err(PermissionClientError::PrematureDecisionInput);
-            }
-            let event = format_permission_request_event(request, timeout_ms);
-            emit_stream_event(stdout, &event)?;
-            let line = read_decision_line_with_timeout(stdin_fd, permission_timeout)?;
-            parse_stdin_decision(&line)
-        },
+        |request| exchange_decision(stdin_fd, stdout, permission_timeout, request),
     )?;
 
     if outcome
@@ -677,7 +683,7 @@ fn configure_session_options(
     runtime: &mut AcpSessionRuntime,
     id: &str,
     mut options: Vec<SessionConfigOption>,
-    matches: &ArgMatches,
+    matches: &Inputs,
 ) -> Result<Value> {
     let mut applied = json!({});
     // Model changes can replace both the allowed levels and the default effort.
@@ -686,7 +692,7 @@ fn configure_session_options(
         ("effort", "thought_level"),
         ("mode", "mode"),
     ] {
-        let Some(raw) = matches.get_one::<String>(input).map(String::as_str) else {
+        let Some(raw) = matches.text(input).map(String::as_str) else {
             continue;
         };
         if raw.trim().is_empty() {
@@ -749,7 +755,7 @@ fn require_session_in_workspace(
     Err("session search exceeded page limit".into())
 }
 
-fn run_cli(matches: &ArgMatches) -> Result<Output> {
+fn run(matches: &Inputs, streams: &mut crate::core::Streams<'_>) -> Result<Output> {
     let project = required_arg(matches, "project")?;
     let text = required_arg(matches, "text")?;
     let permission_timeout = parse_timeout_ms(required_arg(matches, "timeout-ms")?)?;
@@ -762,7 +768,7 @@ fn run_cli(matches: &ArgMatches) -> Result<Output> {
     };
     let mut runtime = AcpSessionRuntime::connect(cmd, config)?;
 
-    let (session_id, config_options) = if matches.contains_id("session") {
+    let (session_id, config_options) = if matches.contains("session") {
         let id = required_arg(matches, "session")?;
         require_session_in_workspace(&mut runtime, &workspace, id)?;
         let resumed = runtime.session_resume(&SessionResumeRequest::new(id, workspace.path()))?;
@@ -783,15 +789,14 @@ fn run_cli(matches: &ArgMatches) -> Result<Output> {
     let _ = runtime.client_mut().take_dropped_notifications();
 
     let prompt = PromptRequest::text(&session_id, text)?;
-    let stdin = io::stdin();
-    let mut stdout = io::stdout().lock();
+
     run_interactive_permission_prompt_with_fd(
         &mut runtime,
         &prompt,
         permission_timeout,
         BASE_TURN_TIMEOUT,
-        stdin.as_raw_fd(),
-        &mut stdout,
+        streams.input.ok_or("missing input")?.as_raw_fd(),
+        streams.output,
         Some(&settings),
     )?;
 
@@ -865,6 +870,30 @@ mod tests {
         assert!(parse_timeout_ms("-5").is_err());
         assert!(parse_timeout_ms("600001").is_err());
         assert!(parse_timeout_ms("abc").is_err());
+    }
+
+    #[test]
+    fn exchanges_permission_over_caller_socket() {
+        use std::{io::{BufRead, BufReader}, os::unix::net::UnixStream};
+        let request = PermissionRequest::from_jsonrpc_request(&json!({
+            "jsonrpc":"2.0", "id":42, "method":"session/request_permission",
+            "params":{"sessionId":"sess-1", "toolCall":{"toolCallId":"tc-1","title":"test"},
+                      "options":[{"optionId":"yes","name":"Allow","kind":"allow_once"}]}
+        })).unwrap();
+        let (mut client, mut peer) = UnixStream::pair().unwrap();
+        let timeout = Duration::from_secs(3);
+        peer.set_read_timeout(Some(timeout)).unwrap();
+        let responder = std::thread::spawn(move || {
+            let mut line = String::new();
+            BufReader::new(&peer).read_line(&mut line).unwrap();
+            let frame: Value = serde_json::from_str(&line).unwrap();
+            let reply = json!({"request_id":frame["request_id"], "session_id":frame["session_id"],
+                               "tool_call_id":frame["tool_call_id"], "decision":"allow_once"});
+            writeln!(peer, "{reply}").unwrap();
+        });
+        let result = exchange_decision(client.as_raw_fd(), &mut client, timeout, &request).unwrap();
+        responder.join().unwrap();
+        assert_eq!(result.decision(), &PermissionDecision::AllowOnce);
     }
 
     #[test]

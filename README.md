@@ -52,4 +52,10 @@ duckdb -bail -cmd '.output /dev/null' -cmd '.read catalog/schema.sql' -cmd '.out
 
 ## Architecture
 
-![Architecture diagram of interactive exec launch and direct JSON commands.](architecture.svg)
+The CLI calls the [Rust library](src/lib.rs). A binding can return data, stream events or prepare a native command.
+
+![Callers, bindings and harness interfaces](architecture.svg)
+
+### Interactive handoff
+
+![The harnctl CLI uses exec to replace itself with the original client in the same terminal.](handoff.svg)

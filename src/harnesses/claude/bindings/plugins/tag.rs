@@ -5,7 +5,7 @@ use serde_json::json;
 pub(super) const BINDING: Binding = Binding::new(
     "plugin.tag.preview",
     "[PATH] [--force] [--message MSG] [--remote NAME]  Preview a plugin release tag",
-    &Target::Global(handle),
+    &Target::Call(handle),
 )
 .bind(Contract::read(
     "cli plugin tag preview",
@@ -27,71 +27,32 @@ pub(super) const BINDING: Binding = Binding::new(
     Shape::Object(&[("output", Shape::String)]),
 ));
 
-fn handle(args: &[String]) -> Result<Output> {
-    let native_args = build_args(args)?;
+fn handle(matches: &crate::core::Inputs) -> Result<Output> {
+    let path = matches.text("PATH").map(String::as_str);
+    let force = matches.enabled("force");
+    let message = matches.text("message").map(String::as_str);
+    let remote = matches.text("remote").map(String::as_str);
+    let native_args = build_args_from_parts(path, force, message, remote)?;
     Ok(Output::Json(json!({
         "output": crate::harnesses::claude::interfaces::native::capture(&native_args)?,
     })))
 }
 
-fn build_args(args: &[String]) -> Result<Vec<&str>> {
-    let mut path: Option<&str> = None;
-    let mut force = false;
-    let mut message: Option<&str> = None;
-    let mut remote: Option<&str> = None;
-
-    let mut i = 0;
-    while i < args.len() {
-        let arg = args[i].as_str();
-        if arg == "--force" || arg == "-f" {
-            if force {
-                return Err("duplicate --force option".into());
-            }
-            force = true;
-        } else if arg == "--message" || arg == "-m" {
-            if message.is_some() {
-                return Err("duplicate --message option".into());
-            }
-            i += 1;
-            let Some(value) = args.get(i).map(String::as_str) else {
-                return Err("missing value for --message".into());
-            };
-            validate_value(value, "--message")?;
-            message = Some(value);
-        } else if let Some(value) = arg.strip_prefix("--message=") {
-            if message.is_some() {
-                return Err("duplicate --message option".into());
-            }
-            validate_value(value, "--message")?;
-            message = Some(value);
-        } else if arg == "--remote" {
-            if remote.is_some() {
-                return Err("duplicate --remote option".into());
-            }
-            i += 1;
-            let Some(value) = args.get(i).map(String::as_str) else {
-                return Err("missing value for --remote".into());
-            };
-            validate_value(value, "--remote")?;
-            remote = Some(value);
-        } else if let Some(value) = arg.strip_prefix("--remote=") {
-            if remote.is_some() {
-                return Err("duplicate --remote option".into());
-            }
-            validate_value(value, "--remote")?;
-            remote = Some(value);
-        } else if arg.starts_with('-') {
-            return Err(format!("unexpected option {arg:?}").into());
-        } else if arg.is_empty() {
-            return Err("expected a non-empty PATH".into());
-        } else if path.is_some() {
-            return Err("unexpected extra argument".into());
-        } else {
-            path = Some(arg);
-        }
-        i += 1;
+fn build_args_from_parts<'a>(
+    path: Option<&'a str>,
+    force: bool,
+    message: Option<&'a str>,
+    remote: Option<&'a str>,
+) -> Result<Vec<&'a str>> {
+    if let Some(msg) = message {
+        validate_value(msg, "--message")?;
     }
-
+    if let Some(name) = remote {
+        validate_value(name, "--remote")?;
+    }
+    if path.is_some_and(|dir| dir.is_empty() || dir.starts_with('-')) {
+        return Err("expected a non-empty plugin path, starting with a directory or file name".into());
+    }
     let mut native = vec!["plugin", "tag", "--dry-run"];
     if force {
         native.push("--force");
@@ -119,27 +80,36 @@ fn validate_value(value: &str, flag: &str) -> Result<()> {
 mod tests {
     use super::*;
 
-    fn args(items: &[&str]) -> Vec<String> {
-        items.iter().map(|s| (*s).to_owned()).collect()
+    fn parse_and_build(raw: &[&str]) -> Result<Vec<String>> {
+        let inputs = BINDING
+            .contract
+            .unwrap()
+            .parser()
+            .no_binary_name(true)
+            .try_get_matches_from(raw)
+            .map(crate::core::Inputs::from)
+            .map_err(|err| err.to_string())?;
+        let path = inputs.text("PATH").map(String::as_str);
+        let force = inputs.enabled("force");
+        let message = inputs.text("message").map(String::as_str);
+        let remote = inputs.text("remote").map(String::as_str);
+        build_args_from_parts(path, force, message, remote)
+            .map(|v| v.into_iter().map(str::to_owned).collect())
     }
 
     #[test]
     fn builds_valid_native_args() {
-        assert_eq!(build_args(&[]).unwrap(), ["plugin", "tag", "--dry-run"]);
         assert_eq!(
-            build_args(&args(&["./plugin"])).unwrap(),
+            parse_and_build(&[]).unwrap(),
+            ["plugin", "tag", "--dry-run"]
+        );
+        assert_eq!(
+            parse_and_build(&["./plugin"]).unwrap(),
             ["plugin", "tag", "--dry-run", "./plugin"]
         );
         assert_eq!(
-            build_args(&args(&[
-                "-f",
-                "-m",
-                "Release %s",
-                "--remote",
-                "upstream",
-                "./plugin",
-            ]))
-            .unwrap(),
+            parse_and_build(&["-f", "-m", "Release %s", "--remote", "upstream", "./plugin"])
+                .unwrap(),
             [
                 "plugin",
                 "tag",
@@ -153,13 +123,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            build_args(&args(&[
-                "./plugin",
-                "--force",
-                "--message=v%s",
-                "--remote=origin",
-            ]))
-            .unwrap(),
+            parse_and_build(&["./plugin", "--force", "--message=v%s", "--remote=origin"]).unwrap(),
             [
                 "plugin",
                 "tag",
@@ -176,6 +140,7 @@ mod tests {
 
     #[test]
     fn rejects_invalid_args() {
+        assert!(build_args_from_parts(Some("--push"), false, None, None).is_err());
         for raw in [
             &[""][..],
             &["--dry-run"],
@@ -183,7 +148,6 @@ mod tests {
             &["-h"],
             &["--help"],
             &["--unknown"],
-            &["--", "./plugin"],
             &["./a", "./b"],
             &["--force", "-f"],
             &["--message"],
@@ -203,7 +167,7 @@ mod tests {
             &["./plugin", "--push"],
         ] {
             assert!(
-                crate::harnesses::claude::dispatch(&BINDING, &args(raw)).is_err(),
+                parse_and_build(raw).is_err(),
                 "expected error for {raw:?}"
             );
         }

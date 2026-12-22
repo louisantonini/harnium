@@ -3,7 +3,8 @@ use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, codex_stdio_command,
 };
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -29,7 +30,7 @@ const SKILLS_ENTRY: Shape = Shape::Object(&[
 
 const SKILLS_LIST_RESPONSE: Shape = Shape::Object(&[("data", Shape::Array(&SKILLS_ENTRY))]);
 
-const APP_SERVER_LIST: &Target = &Target::Library(list);
+const APP_SERVER_LIST: &Target = &Target::Call(list);
 
 fn list_args() -> Vec<Arg> {
     vec![
@@ -48,7 +49,7 @@ pub const BINDINGS: &[Binding] = &[Binding::new(
 )
 .bind(Contract::read("app-server skills list", list_args, SKILLS_LIST_RESPONSE))];
 
-pub fn list(args: &ArgMatches) -> Result<Output> {
+pub fn list(args: &Inputs) -> Result<Output> {
     let project = parse_project(args)?;
     let params = build_list_params(&project, args)?;
     let mut cmd = codex_stdio_command(super::super::NAME);
@@ -79,9 +80,9 @@ where
     Ok(value)
 }
 
-fn parse_project(args: &ArgMatches) -> Result<PathBuf> {
+fn parse_project(args: &Inputs) -> Result<PathBuf> {
     let raw = args
-        .get_one::<String>("project")
+        .text("project")
         .ok_or("missing --project directory")?;
     if raw.is_empty() {
         return Err("expected non-empty --project directory".into());
@@ -98,14 +99,14 @@ fn parse_project(args: &ArgMatches) -> Result<PathBuf> {
     Ok(canonical)
 }
 
-fn build_list_params(project: &Path, args: &ArgMatches) -> Result<Value> {
+fn build_list_params(project: &Path, args: &Inputs) -> Result<Value> {
     let project_str = project.to_str().ok_or("expected UTF-8 --project path")?;
     let mut map = Map::new();
     map.insert(
         "cwds".into(),
         Value::Array(vec![Value::String(project_str.to_owned())]),
     );
-    if args.get_flag("force-reload") {
+    if args.enabled("force-reload") {
         map.insert("forceReload".into(), Value::Bool(true));
     }
     Ok(Value::Object(map))
@@ -235,7 +236,7 @@ mod tests {
                 "app-server skills list",
                 "--project",
                 link.to_str().unwrap(),
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         assert_eq!(
             parse_project(&matches).unwrap(),
@@ -247,7 +248,7 @@ mod tests {
                 "app-server skills list",
                 "--project",
                 file.to_str().unwrap(),
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         assert!(parse_project(&file_matches).is_err());
 
@@ -257,12 +258,12 @@ mod tests {
                 "app-server skills list",
                 "--project",
                 missing.to_str().unwrap(),
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         assert!(parse_project(&missing_matches).is_err());
 
         let empty_matches = list_parser()
-            .try_get_matches_from(["app-server skills list", "--project", ""])
+            .try_get_matches_from(["app-server skills list", "--project", ""]).map(crate::core::Inputs::from)
             .unwrap();
         assert!(parse_project(&empty_matches).is_err());
 
@@ -281,7 +282,7 @@ mod tests {
                 "app-server skills list",
                 "--project",
                 tmp.path().to_str().unwrap(),
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         let params = build_list_params(tmp.path(), &matches).unwrap();
         assert_eq!(
@@ -297,7 +298,7 @@ mod tests {
                 "--project",
                 tmp.path().to_str().unwrap(),
                 "--force-reload",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         let reload_params = build_list_params(tmp.path(), &reload_matches).unwrap();
         assert_eq!(

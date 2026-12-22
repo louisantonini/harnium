@@ -3,7 +3,8 @@ use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, InitializeCapabilities, NeutralWorkdir, codex_stdio_command,
 };
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -20,7 +21,7 @@ const COLLABORATION_MODE_MASK: Shape = Shape::Object(&[
 const COLLABORATION_MODE_LIST_RESPONSE: Shape =
     Shape::Object(&[("data", Shape::Array(&COLLABORATION_MODE_MASK))]);
 
-const APP_SERVER_LIST: &Target = &Target::Library(list);
+const APP_SERVER_LIST: &Target = &Target::Call(list);
 
 fn list_args() -> Vec<Arg> {
     vec![
@@ -46,7 +47,7 @@ struct ListQuery {
 }
 
 impl ListQuery {
-    fn from_matches(args: &ArgMatches) -> Result<Self> {
+    fn from_matches(args: &Inputs) -> Result<Self> {
         let project = parse_optional_project(args)?;
         Ok(Self { project })
     }
@@ -62,7 +63,7 @@ fn app_server_config() -> Config {
     }
 }
 
-pub fn list(args: &ArgMatches) -> Result<Output> {
+pub fn list(args: &Inputs) -> Result<Output> {
     let query = ListQuery::from_matches(args)?;
     let neutral_workdir = if query.project.is_none() {
         Some(NeutralWorkdir::new()?)
@@ -87,8 +88,8 @@ fn list_with_command(command: Command, config: Config) -> Result<Value> {
     Ok(validated)
 }
 
-fn parse_optional_project(args: &ArgMatches) -> Result<Option<PathBuf>> {
-    let Some(raw) = args.get_one::<String>("project") else {
+fn parse_optional_project(args: &Inputs) -> Result<Option<PathBuf>> {
+    let Some(raw) = args.text("project") else {
         return Ok(None);
     };
     if raw.is_empty() {
@@ -201,7 +202,7 @@ mod tests {
     use std::fs;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    fn parse_matches(argv: &[&str]) -> ArgMatches {
+    fn parse_matches(argv: &[&str]) -> Inputs {
         let contract = BINDINGS[0]
             .contract
             .expect("collaboration-mode list contract");
@@ -209,7 +210,7 @@ mod tests {
             .parser()
             .try_get_matches_from(
                 std::iter::once("app-server collaboration-mode list").chain(argv.iter().copied()),
-            )
+            ).map(crate::core::Inputs::from)
             .expect("valid CLI args")
     }
 

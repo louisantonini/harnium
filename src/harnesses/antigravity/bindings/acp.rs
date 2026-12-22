@@ -112,7 +112,7 @@ const LOAD_STATE_SHAPE: Shape = Shape::Object(&[
 const TURN_START: Binding = Binding::new(
         "turn.prompt",
         "Submit a prompt and receive the turn stop reason (cancels own in-flight prompt via session/cancel on local SIGINT)",
-        &Target::Library(prompt),
+        &Target::Call(prompt),
     )
     .bind(Contract {
         path: "acp turn start",
@@ -182,7 +182,7 @@ const TURN_START: Binding = Binding::new(
 const TURN_EVENTS: Binding = Binding::new(
     "turn.events",
     "Submit a prompt and emit session, turn and usage events without message content",
-    &Target::Library(events),
+    &Target::WithStreams(events),
 )
 .bind(Contract {
     path: "acp turn events",
@@ -206,7 +206,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.new",
         "Create an ACP session in a disposable connection. Empty sessions may not persist",
-        &Target::Library(create),
+        &Target::Call(create),
     )
     .bind(Contract {
         path: "acp session new",
@@ -230,7 +230,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.list",
         "List one page of stored sessions matching the exact project directory",
-        &Target::Library(list),
+        &Target::Call(list),
     )
     .bind(Contract {
         path: "acp session list",
@@ -263,7 +263,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.load",
         "Replay stored updates by ID in native order with explicit redaction markers and response metadata (supports persisted partial snapshots of verified running children with --parent). Fails closed if replay limits are exceeded. Use session list for discovery.",
-        &Target::Library(load),
+        &Target::Call(load),
     )
     .bind(Contract {
         path: "acp session load",
@@ -279,7 +279,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.fork",
         "Fork a session by ID (supports persisted partial snapshots of verified running children with --parent)",
-        &Target::Library(fork),
+        &Target::Call(fork),
     )
     .bind(Contract {
         path: "acp session fork",
@@ -310,7 +310,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.mode",
         "Select the mode for the active ACP session",
-        &Target::Library(mode),
+        &Target::Call(mode),
     )
     .bind(Contract {
         path: "acp session mode",
@@ -343,13 +343,13 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.model",
         "Set the ACP model configuration option with same-connection readback",
-        &Target::Library(|m| model(m, ModelSelectionMethod::model_config())),
+        &Target::Call(|m| model(m, ModelSelectionMethod::model_config())),
     )
     .bind(model_contract::<false>("acp session model")),
     Binding::new(
         "session.set-model",
         "Select an advertised models entry with same-connection readback",
-        &Target::Library(|m| model(m, ModelSelectionMethod::SetModel)),
+        &Target::Call(|m| model(m, ModelSelectionMethod::SetModel)),
     )
     .bind(model_contract::<true>("acp session set-model")),
     TURN_START.input(
@@ -371,7 +371,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "turn.text",
         "Submit a prompt and stream assistant text chunks as NDJSON before completion",
-        &Target::Library(stream_text),
+        &Target::WithStreams(stream_text),
     )
     .bind(Contract {
         path: "acp turn stream",
@@ -420,7 +420,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "elicitation.question",
         "Submit a prompt and answer one ACP string-valued form via a request-bound stdin reply",
-        &Target::Library(questions::run),
+        &Target::WithStreams(questions::run),
     )
     .bind(Contract {
         path: "acp question prompt",
@@ -450,9 +450,10 @@ use super::{
     },
 };
 use crate::core::{Output, Result, Target, contract::*};
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::json;
-use std::{collections::HashSet, io::Write, path::Path, process::Command, time::Duration};
+use std::{collections::HashSet, path::Path, process::Command, time::Duration};
 
 pub(super) fn project_args() -> Vec<Arg> {
     vec![
@@ -516,13 +517,13 @@ fn load_session_args() -> Vec<Arg> {
     );
     a
 }
-fn arg<'a>(m: &'a ArgMatches, k: &str) -> Result<&'a str> {
-    m.get_one::<String>(k)
+fn arg<'a>(m: &'a Inputs, k: &str) -> Result<&'a str> {
+    m.text(k)
         .map(String::as_str)
         .filter(|v| !v.trim().is_empty())
         .ok_or_else(|| format!("missing --{k}").into())
 }
-fn workspace(m: &ArgMatches) -> Result<(WorkspaceFilter, Command)> {
+fn workspace(m: &Inputs) -> Result<(WorkspaceFilter, Command)> {
     workspace_command(arg(m, "project")?)
 }
 
@@ -565,7 +566,7 @@ fn workspace_command_with_neutral(
 }
 
 fn verify_acp_target(
-    m: &ArgMatches,
+    m: &Inputs,
     session_id: Option<&str>,
     access: acp_child::ChildAccess,
 ) -> Result<(WorkspaceFilter, Command, Option<String>)> {
@@ -594,15 +595,15 @@ struct Connection {
     runtime: AcpSessionRuntime,
 }
 impl Connection {
-    fn open(m: &ArgMatches) -> Result<Self> {
-        let timeout = if m.try_contains_id("text").unwrap_or(false) {
+    fn open(m: &Inputs) -> Result<Self> {
+        let timeout = if m.contains("text") {
             Duration::from_secs(120)
         } else {
             Duration::from_secs(15)
         };
         Self::open_with_timeout(m, timeout)
     }
-    fn open_with_timeout(m: &ArgMatches, timeout: Duration) -> Result<Self> {
+    fn open_with_timeout(m: &Inputs, timeout: Duration) -> Result<Self> {
         Self::open_with_config(
             m,
             Config {
@@ -611,7 +612,7 @@ impl Connection {
             },
         )
     }
-    fn open_with_config(m: &ArgMatches, config: Config) -> Result<Self> {
+    fn open_with_config(m: &Inputs, config: Config) -> Result<Self> {
         let (ws, cmd) = workspace(m)?;
         Self::open_with(ws, cmd, config)
     }
@@ -622,7 +623,7 @@ impl Connection {
         })
     }
     fn open_for_target_with_config(
-        m: &ArgMatches,
+        m: &Inputs,
         session_id: Option<&str>,
         config: Config,
         access: acp_child::ChildAccess,
@@ -671,11 +672,11 @@ pub(super) fn verify_root_session_in_project(
     let _ = conn.runtime.shutdown();
     Ok(canonical_project)
 }
-fn list(m: &ArgMatches) -> Result<Output> {
+fn list(m: &Inputs) -> Result<Output> {
     let mut c = Connection::open(m)?;
     let page = c
         .runtime
-        .session_list_for_workspace(&c.ws, m.get_one::<String>("cursor").cloned())?;
+        .session_list_for_workspace(&c.ws, m.text("cursor").cloned())?;
     let sessions = page
         .sessions
         .iter()
@@ -697,7 +698,7 @@ fn list(m: &ArgMatches) -> Result<Output> {
         "meta": page.meta,
     })))
 }
-fn create(m: &ArgMatches) -> Result<Output> {
+fn create(m: &Inputs) -> Result<Output> {
     let mut c = Connection::open(m)?;
     let created = c
         .runtime
@@ -1036,7 +1037,7 @@ fn loaded_session_json(
     })
 }
 
-fn load(m: &ArgMatches) -> Result<Output> {
+fn load(m: &Inputs) -> Result<Output> {
     let id = arg(m, "session")?;
     let max_updates = match parse_optional_usize(m, "max-updates")? {
         Some(0) => return Err("invalid --max-updates: must be at least 1".into()),
@@ -1049,7 +1050,7 @@ fn load(m: &ArgMatches) -> Result<Output> {
         Some(n) => n,
         None => DEFAULT_MAX_REPLAY_UPDATES,
     };
-    let parent_id = m.get_one::<String>("parent").cloned();
+    let parent_id = m.text("parent").cloned();
     let load_config = Config {
         timeout: Duration::from_secs(15),
         max_notifications: max_updates,
@@ -1074,7 +1075,7 @@ fn load(m: &ArgMatches) -> Result<Output> {
         c.runtime.client().config(),
     )))
 }
-fn fork(m: &ArgMatches) -> Result<Output> {
+fn fork(m: &Inputs) -> Result<Output> {
     let id = arg(m, "session")?;
     let (ws, cmd, verified_root) =
         verify_acp_target(m, Some(id), acp_child::ChildAccess::Snapshot)?;
@@ -1103,7 +1104,7 @@ fn configure(
     c: &mut Connection,
     id: &str,
     mut options: Vec<super::acp_session::SessionConfigOption>,
-    m: &ArgMatches,
+    m: &Inputs,
 ) -> Result<serde_json::Value> {
     use super::acp_session::SessionConfigOption;
     let mut applied = json!({});
@@ -1113,7 +1114,7 @@ fn configure(
         ("effort", "thought_level"),
         ("mode", "mode"),
     ] {
-        if !m.contains_id(input) {
+        if !m.contains(input) {
             continue;
         }
         let value = arg(m, input)?;
@@ -1181,14 +1182,14 @@ enum TurnSessionSelector<'a> {
     Load(&'a str),
 }
 
-fn prompt(m: &ArgMatches) -> Result<Output> {
+fn prompt(m: &Inputs) -> Result<Output> {
     let text = arg(m, "text")?;
-    let append_instructions = if m.contains_id("append-system-prompt") {
+    let append_instructions = if m.contains("append-system-prompt") {
         Some(arg(m, "append-system-prompt")?)
     } else {
         None
     };
-    let cancel_config = match m.get_one::<String>("cancel-grace-ms") {
+    let cancel_config = match m.text("cancel-grace-ms") {
         Some(raw) => {
             let ms = raw.trim().parse::<u64>().map_err(
                 |_| "invalid --cancel-grace-ms (expected positive integer milliseconds)",
@@ -1198,14 +1199,14 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
         None => CancelConfig::default(),
     };
     let mut blocks = Vec::new();
-    for mut pair in m.get_occurrences::<String>("context").into_iter().flatten() {
+    for mut pair in m.pairs("context") {
         let uri = pair.next().ok_or("missing context URI")?;
         let text = pair.next().ok_or("missing context text")?;
         let resource = ContentBlock::resource_text(uri, text);
         resource.validate_for_prompt()?;
         blocks.push(resource);
     }
-    let selector = match (m.contains_id("session"), m.contains_id("load-session")) {
+    let selector = match (m.contains("session"), m.contains("load-session")) {
         (true, true) => return Err("--session and --load-session conflict".into()),
         (true, false) => TurnSessionSelector::Resume(arg(m, "session")?),
         (false, true) => TurnSessionSelector::Load(arg(m, "load-session")?),
@@ -1215,7 +1216,7 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
         TurnSessionSelector::New => None,
         TurnSessionSelector::Resume(id) | TurnSessionSelector::Load(id) => Some(id),
     };
-    let parent_id = m.get_one::<String>("parent").cloned();
+    let parent_id = m.text("parent").cloned();
     let prompt_config = Config {
         timeout: Duration::from_secs(120),
         max_notifications: DEFAULT_MAX_UPDATES_PER_PHASE,
@@ -1362,7 +1363,7 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
         }
         None => return Err("ACP turn has no successful terminal result".into()),
     };
-    let include_context = m.get_flag("include-context");
+    let include_context = m.enabled("include-context");
     let context = report
         .turn
         .live
@@ -1414,8 +1415,8 @@ fn prompt(m: &ArgMatches) -> Result<Output> {
         "load": load_state,
     })))
 }
-fn parse_optional_usize(m: &ArgMatches, k: &str) -> Result<Option<usize>> {
-    match m.get_one::<String>(k) {
+fn parse_optional_usize(m: &Inputs, k: &str) -> Result<Option<usize>> {
+    match m.text(k) {
         None => Ok(None),
         Some(raw) => {
             Ok(Some(raw.parse::<usize>().map_err(|_| {
@@ -1424,8 +1425,8 @@ fn parse_optional_usize(m: &ArgMatches, k: &str) -> Result<Option<usize>> {
         }
     }
 }
-fn parse_optional_u64(m: &ArgMatches, k: &str) -> Result<Option<u64>> {
-    match m.get_one::<String>(k) {
+fn parse_optional_u64(m: &Inputs, k: &str) -> Result<Option<u64>> {
+    match m.text(k) {
         None => Ok(None),
         Some(raw) => {
             Ok(Some(raw.parse::<u64>().map_err(|_| {
@@ -1434,7 +1435,7 @@ fn parse_optional_u64(m: &ArgMatches, k: &str) -> Result<Option<u64>> {
         }
     }
 }
-fn events(m: &ArgMatches) -> Result<Output> {
+fn events(m: &Inputs, streams: &mut crate::core::Streams<'_>) -> Result<Output> {
     use super::super::interfaces::acp::{StreamControl, StreamRequestOutcome};
     use super::{
         acp_session::SessionCloseRequest,
@@ -1450,11 +1451,11 @@ fn events(m: &ArgMatches) -> Result<Output> {
             ..Config::default()
         },
     )?;
-    let close = m.get_flag("close");
+    let close = m.enabled("close");
     if close && !c.runtime.capabilities().supports(SessionCapability::Close) {
         return Err("session close unsupported".into());
     }
-    let (id, started) = if m.contains_id("session") {
+    let (id, started) = if m.contains("session") {
         let id = arg(m, "session")?;
         c.require_session(id)?;
         c.runtime
@@ -1468,20 +1469,14 @@ fn events(m: &ArgMatches) -> Result<Output> {
             "session_created",
         )
     };
-    let emit = |mut event: serde_json::Value| -> Result<()> {
+    let mut emit = |mut event: serde_json::Value| -> Result<()> {
         event["session_id"] = json!(id);
-        let mut out = std::io::stdout().lock();
-        writeln!(
-            out,
-            "{}",
-            json!({"meta":{"harness":super::super::NAME,"namespace":"acp","binding":"turn.events","outcome":"observed"},"result":event})
-        )?;
-        out.flush()?;
+        (streams.event)(event)?;
         Ok(())
     };
     emit(json!({"event":started}))?;
     let request = PromptRequest::text(&id, text)?;
-    let tools = m.get_flag("tools");
+    let tools = m.enabled("tools");
     let mut failure = None;
     let mut active = false;
     let mut update_seq = 0usize;
@@ -1625,7 +1620,7 @@ fn events(m: &ArgMatches) -> Result<Output> {
     Ok(Output::Streamed)
 }
 
-fn stream_text(m: &ArgMatches) -> Result<Output> {
+fn stream_text(m: &Inputs, streams: &mut crate::core::Streams<'_>) -> Result<Output> {
     let text = arg(m, "text")?;
     let mut limits = StreamLimits::default();
     if let Some(max_chunks) = parse_optional_usize(m, "max-chunks")? {
@@ -1648,7 +1643,7 @@ fn stream_text(m: &ArgMatches) -> Result<Output> {
             ..Config::default()
         },
     )?;
-    let id = if m.contains_id("session") {
+    let id = if m.contains("session") {
         let id = arg(m, "session")?;
         c.require_session(id)?;
         c.runtime
@@ -1665,18 +1660,7 @@ fn stream_text(m: &ArgMatches) -> Result<Output> {
         if !STREAM_SHAPE.accepts(&item) {
             return Err("unexpected ACP stream event".into());
         }
-        let record = json!({
-            "meta": {
-                "harness": super::super::NAME,
-                "namespace":"acp","binding": "turn.text",
-
-                "outcome": "observed"
-            },
-            "result": item
-        });
-        let mut out = std::io::stdout().lock();
-        writeln!(out, "{record}").map_err(|err| err.to_string())?;
-        out.flush().map_err(|err| err.to_string())?;
+        (streams.event)(item).map_err(|err| err.to_string())?;
         Ok(())
     })?;
     Ok(Output::Streamed)
@@ -1703,7 +1687,7 @@ fn options_state_fields(options: &AcpOptionsRuntime) -> (serde_json::Value, serd
     (models, modes, config_options)
 }
 
-fn mode(m: &ArgMatches) -> Result<Output> {
+fn mode(m: &Inputs) -> Result<Output> {
     let id = arg(m, "session")?;
     let target = arg(m, "mode")?;
     let guard = SetModeGuard::expect_current(arg(m, "expect")?);
@@ -1771,11 +1755,11 @@ const fn model_contract<const SET_MODEL: bool>(path: &'static str) -> Contract {
         ])),
     }
 }
-fn model(m: &ArgMatches, method: ModelSelectionMethod) -> Result<Output> {
+fn model(m: &Inputs, method: ModelSelectionMethod) -> Result<Output> {
     let id = arg(m, "session")?;
     let target = arg(m, "model")?;
     let mut guard = SetModelGuard::new(method);
-    if m.contains_id("expect") {
+    if m.contains("expect") {
         guard = guard.with_expected_current(arg(m, "expect")?);
     }
     let mut c = Connection::open(m)?;
@@ -1851,13 +1835,13 @@ mod tests {
                 "ag-sess-1",
                 "--model",
                 "gemini-2.5-pro",
-            ])
+            ]).map(crate::core::Inputs::from)
             .expect("required args accepted without --expect");
         assert_eq!(
-            matched.get_one::<String>("model").map(String::as_str),
+            matched.text("model").map(String::as_str),
             Some("gemini-2.5-pro")
         );
-        assert!(matched.get_one::<String>("expect").is_none());
+        assert!(matched.text("expect").is_none());
 
         let guarded = parser
             .clone()
@@ -1871,10 +1855,10 @@ mod tests {
                 "gemini-2.5-flash",
                 "--model",
                 "gemini-2.5-pro",
-            ])
+            ]).map(crate::core::Inputs::from)
             .expect("optional --expect accepted");
         assert_eq!(
-            guarded.get_one::<String>("expect").map(String::as_str),
+            guarded.text("expect").map(String::as_str),
             Some("gemini-2.5-flash")
         );
 

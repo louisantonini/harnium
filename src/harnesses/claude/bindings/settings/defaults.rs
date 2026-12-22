@@ -1,12 +1,10 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 
 pub(super) const BINDING: Binding = Binding::new(
     "auto-mode.defaults",
     "[--label PREFIX]  Print default auto mode rules as JSON",
-    &Target::Global(|args| {
-        crate::harnesses::claude::interfaces::native::json(&command_args(args)?)
-    }),
+    &Target::Call(handle),
 )
 .bind(Contract::read(
     "cli auto-mode defaults",
@@ -17,16 +15,12 @@ pub(super) const BINDING: Binding = Binding::new(
     Shape::Any,
 ));
 
-fn command_args(args: &[String]) -> Result<Vec<&str>> {
-    let label = match args {
-        [] => None,
-        [flag, prefix] if flag == "--label" => Some(prefix.as_str()),
-        [arg] => Some(
-            arg.strip_prefix("--label=")
-                .ok_or("expected [--label PREFIX]")?,
-        ),
-        _ => return Err("expected [--label PREFIX]".into()),
-    };
+fn handle(matches: &crate::core::Inputs) -> Result<Output> {
+    let label = matches.text("label").map(String::as_str);
+    crate::harnesses::claude::interfaces::native::json(&command_args_from_label(label)?)
+}
+
+fn command_args_from_label(label: Option<&str>) -> Result<Vec<&str>> {
     match label {
         None => Ok(vec!["auto-mode", "defaults"]),
         Some("") => Err("--label requires a non-empty value".into()),
@@ -38,19 +32,28 @@ fn command_args(args: &[String]) -> Result<Vec<&str>> {
 mod tests {
     use super::*;
 
-    fn args(items: &[&str]) -> Vec<String> {
-        items.iter().map(|s| (*s).to_owned()).collect()
+    fn parse_and_build(raw: &[&str]) -> Result<Vec<String>> {
+        let inputs = BINDING
+            .contract
+            .unwrap()
+            .parser()
+            .no_binary_name(true)
+            .try_get_matches_from(raw)
+            .map(crate::core::Inputs::from)
+            .map_err(|err| err.to_string())?;
+        let label = inputs.text("label").map(String::as_str);
+        command_args_from_label(label).map(|v| v.into_iter().map(str::to_owned).collect())
     }
 
     #[test]
     fn builds_valid_command_args() {
-        assert_eq!(command_args(&[]).unwrap(), ["auto-mode", "defaults"]);
+        assert_eq!(parse_and_build(&[]).unwrap(), ["auto-mode", "defaults"]);
         assert_eq!(
-            command_args(&args(&["--label", "p:"])).unwrap(),
+            parse_and_build(&["--label", "p:"]).unwrap(),
             ["auto-mode", "defaults", "--label", "p:"]
         );
         assert_eq!(
-            command_args(&args(&["--label=p:"])).unwrap(),
+            parse_and_build(&["--label=p:"]).unwrap(),
             ["auto-mode", "defaults", "--label", "p:"]
         );
     }
@@ -66,7 +69,7 @@ mod tests {
             &["--label", "a", "b"][..],
             &["--label=a", "--label=b"][..],
         ] {
-            assert!(command_args(&args(bad)).is_err(), "{bad:?}");
+            assert!(parse_and_build(bad).is_err(), "{bad:?}");
         }
     }
 }

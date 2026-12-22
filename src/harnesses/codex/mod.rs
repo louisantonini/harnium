@@ -1,7 +1,7 @@
 mod bindings;
 mod interfaces;
 
-use crate::core::{Binding, Output, Result, Target};
+use crate::core::{Binding, Result, Target};
 use interfaces::native::capture_version;
 
 pub const NAME: &str = "codex";
@@ -90,21 +90,19 @@ pub fn installed() -> Result<String> {
     parse_version(&capture_version()?)
 }
 
-pub fn execute(
-    interface: &Interface,
+pub(super) fn execute(
     op: &Binding,
-    args: &[String],
-    trace: Option<Box<dyn std::io::Write>>,
-    matches: Option<&clap::ArgMatches>,
-) -> Result<Output> {
+    inputs: &crate::core::Inputs,
+    streams: &mut crate::core::Streams<'_>,
+) -> Result<super::Execution> {
     if !matches!(op.target, Target::Socket(_)) {
         crate::compatibility::check(TARGET, &installed()?, "unsupported Codex revision")?;
     }
-    let outcome = match *op.target {
-        Target::Global(handle) => handle(args),
-        Target::Library(handle) => handle(matches.ok_or("missing library options")?),
+    let output = match *op.target {
+        Target::WithStreams(handle) => handle(inputs, streams),
+        Target::Call(handle) => handle(inputs),
         Target::Socket(selector) => {
-            let parsed = matches.ok_or("missing daemon options")?;
+            let parsed = inputs;
             let context = bindings::context::handles(selector)
                 .then(|| bindings::context::parse(selector, parsed))
                 .transpose()?;
@@ -153,7 +151,7 @@ pub fn execute(
             let socket = match &discovered {
                 Some(path) => path.to_str().ok_or("non-UTF8 Codex home")?,
                 None => parsed
-                    .get_one::<String>("socket")
+                    .text("socket")
                     .ok_or("expected --socket PATH")?,
             };
             crate::compatibility::check(TARGET, &installed()?, "unsupported Codex revision")?;
@@ -205,7 +203,7 @@ pub fn execute(
             } else if bindings::status::handles(selector) {
                 bindings::status::execute(&mut client, selector, parsed)
             } else if bindings::events::handles(selector) {
-                bindings::events::execute(&mut client, selector, parsed)
+                bindings::events::execute(&mut client, selector, parsed, streams)
             } else if bindings::token_usage::handles(selector) {
                 bindings::token_usage::execute(&mut client, selector, parsed)
             } else if bindings::subagents::activity::handles(selector) {
@@ -226,74 +224,7 @@ pub fn execute(
         }
         Target::Session { .. } => Err("runtime target is not implemented for codex".into()),
     };
-    let outcome = outcome.and_then(|value| {
-        use crate::core::contract::Response;
-        match (op.contract.map(|c| c.response), &value) {
-            (Some(Response::Json(shape)), Output::Json(result)) if shape.accepts(result) => {
-                Ok(value)
-            }
-            (Some(Response::Stream(_)), Output::Streamed)
-            | (Some(Response::Native(_)), Output::Exec(_))
-            | (None, _) => Ok(value),
-            _ => Err(format!("{} returned an unexpected response shape", op.name).into()),
-        }
-    });
-    let status = match &outcome {
-        Ok(Output::Streamed) => "streamed",
-        Ok(Output::Json(v))
-            if op.name == "protocol.turn.settings.update" && v["status"] == "targetUnavailable" =>
-        {
-            "observed"
-        }
-        Ok(Output::Json(_)) => match op.contract.map(|c| c.effect) {
-            Some(crate::core::contract::Effect::Edit | crate::core::contract::Effect::Stop) => {
-                "confirmed"
-            }
-            Some(crate::core::contract::Effect::Submit) => "dispatched",
-            _ => "observed",
-        },
-        Ok(Output::Exec(_)) => "handoff_requested",
-        Err(_) => "unknown",
-    };
-    let meta = serde_json::json!({"harness":NAME,"namespace":interface.name,"binding":op.name,"outcome":status});
-    if let Some(mut trace) = trace {
-        let mut receipt = meta.clone();
-        if outcome.is_ok()
-            && let Some(m) = matches
-        {
-            let controls = op.controls(interface.bindings(), m);
-            if !controls.is_empty()
-                || interface
-                    .bindings()
-                    .any(|entry| entry.parent == op.command())
-            {
-                receipt["controls"] = serde_json::json!(controls);
-            }
-        }
-        // Concurrent clients can append to the same trace. Keep the newline with the JSON.
-        trace.write_all(format!("{receipt}\n").as_bytes())?;
-    }
-    match outcome {
-        Ok(Output::Json(value)) => Ok(Output::Json(serde_json::json!({"meta":meta,"result":value}))),
-        Ok(native) => Ok(native),
-        Err(err) => {
-            if let Some(failure) = err.downcast_ref::<bindings::exec::ExecFailure>()
-                && op.contract.is_some_and(|c| {
-                    matches!(
-                        c.response,
-                        crate::core::contract::Response::Json(shape) if shape.accepts(&failure.result)
-                    )
-                })
-            {
-                let envelope = serde_json::json!({"meta": meta, "result": failure.result});
-                if let Ok(text) = serde_json::to_string_pretty(&envelope) {
-                    use std::io::Write;
-                    let mut out = std::io::stdout().lock();
-                    let _ = writeln!(out, "{text}");
-                    let _ = out.flush();
-                }
-            }
-            Err(err)
-        }
-    }
+    Ok(super::Execution { result: output })
 }
+
+pub use bindings::exec::ExecFailure;

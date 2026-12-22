@@ -130,7 +130,7 @@ fn session_id_arg() -> clap::Arg {
 pub const MESSAGE_LINEAGE: Binding = Binding::new(
     "session.message.lineage",
     "--file PATH  Read recorded message ancestry, including siblings sharing a parent",
-    &Target::Global(handle_lineage),
+    &Target::Call(handle_lineage),
 )
 .bind(Contract::read(
     "transcript message lineage",
@@ -141,7 +141,7 @@ pub const MESSAGE_LINEAGE: Binding = Binding::new(
 pub const TURN_SETTINGS: Binding = Binding::new(
     "session.turn.settings",
     "--file PATH  Read historical settings recorded in a session transcript where present",
-    &Target::Global(handle_turn_settings),
+    &Target::Call(handle_turn_settings),
 )
 .bind(Contract::read(
     "transcript turn settings",
@@ -152,7 +152,7 @@ pub const TURN_SETTINGS: Binding = Binding::new(
 pub const MESSAGE_ORIGIN: Binding = Binding::new(
     "session.message.origin",
     "--file PATH  Read recorded message provenance, including peer and coordinator delivery",
-    &Target::Global(handle_origin),
+    &Target::Call(handle_origin),
 )
 .bind(Contract::read(
     "transcript message origin",
@@ -163,7 +163,7 @@ pub const MESSAGE_ORIGIN: Binding = Binding::new(
 pub const SESSION_MESSAGES: Binding = Binding::new(
     "session.messages",
     "--project DIR [--agent AGENT_ID] [--limit COUNT] [--offset COUNT] [--type TYPE]... SESSION_ID  Read persisted root or subagent transcript records in chronological order",
-    &Target::Global(handle_session_messages),
+    &Target::Call(handle_session_messages),
 )
 .bind(Contract::read(
     "transcript session messages",
@@ -186,7 +186,7 @@ pub const SESSION_MESSAGES: Binding = Binding::new(
 pub const SUBAGENT_METADATA: Binding = Binding::new(
     "session.subagent.metadata",
     "--project DIR [--agent AGENT_ID] SESSION_ID  Read persisted subagent metadata (parentage, depth, model, completion) scoped to a project and session",
-    &Target::Global(handle_subagent_metadata),
+    &Target::Call(handle_subagent_metadata),
 )
 .bind(Contract::read(
     "transcript subagent metadata",
@@ -210,35 +210,15 @@ pub const BINDINGS: &[Binding] = &[
     SUBAGENT_METADATA,
 ];
 
-fn parse_file_arg(args: &[String]) -> Result<String> {
-    let mut file: Option<String> = None;
-    let mut i = 0;
-    while i < args.len() {
-        let arg = args[i].as_str();
-        if let Some(val) = arg.strip_prefix("--file=") {
-            if file.is_some() {
-                return Err("duplicate --file option".into());
-            }
-            if val.is_empty() {
-                return Err("empty --file path".into());
-            }
-            file = Some(val.to_owned());
-            i += 1;
-        } else if arg == "--file" {
-            if file.is_some() {
-                return Err("duplicate --file option".into());
-            }
-            let val = args.get(i + 1).ok_or("missing value for --file")?;
-            if val.is_empty() {
-                return Err("empty --file path".into());
-            }
-            file = Some(val.to_owned());
-            i += 2;
-        } else {
-            return Err(format!("unexpected argument: {arg}").into());
-        }
+fn file_from_matches(matches: &crate::core::Inputs) -> Result<&str> {
+    let val = matches
+        .text("file")
+        .map(String::as_str)
+        .ok_or("missing required --file PATH")?;
+    if val.is_empty() {
+        return Err("empty --file path".into());
     }
-    file.ok_or_else(|| "missing required --file PATH".into())
+    Ok(val)
 }
 
 fn open_regular_nofollow(
@@ -352,12 +332,12 @@ where
     .map(|_| ())
 }
 
-fn handle_lineage(args: &[String]) -> Result<Output> {
-    let path = parse_file_arg(args)?;
+fn handle_lineage(matches: &crate::core::Inputs) -> Result<Output> {
+    let path = file_from_matches(matches)?;
     let mut messages = Vec::new();
     let mut children_by_parent: BTreeMap<Option<String>, Vec<String>> = BTreeMap::new();
 
-    stream_jsonl(Path::new(&path), |obj| {
+    stream_jsonl(Path::new(path), |obj| {
         let Some(uuid) = obj.get("uuid").and_then(Value::as_str) else {
             return Ok(());
         };
@@ -393,11 +373,11 @@ fn handle_lineage(args: &[String]) -> Result<Output> {
     })))
 }
 
-fn handle_turn_settings(args: &[String]) -> Result<Output> {
-    let path = parse_file_arg(args)?;
+fn handle_turn_settings(matches: &crate::core::Inputs) -> Result<Output> {
+    let path = file_from_matches(matches)?;
     let mut entries = Vec::new();
 
-    stream_jsonl(Path::new(&path), |obj| {
+    stream_jsonl(Path::new(path), |obj| {
         let kind = obj.get("type").and_then(Value::as_str).unwrap_or("");
         let uuid = obj.get("uuid").and_then(Value::as_str);
 
@@ -492,11 +472,11 @@ fn sanitize_origin(
     (Value::Object(out), body_omitted)
 }
 
-fn handle_origin(args: &[String]) -> Result<Output> {
-    let path = parse_file_arg(args)?;
+fn handle_origin(matches: &crate::core::Inputs) -> Result<Output> {
+    let path = file_from_matches(matches)?;
     let mut entries = Vec::new();
 
-    stream_jsonl(Path::new(&path), |obj| {
+    stream_jsonl(Path::new(path), |obj| {
         let Some(origin_val) = obj.get("origin") else {
             return Ok(());
         };
@@ -754,15 +734,9 @@ fn read_subagent_meta(path: &Path, agent_id: &str, expected_uid: u32) -> Result<
     }))
 }
 
-fn handle_subagent_metadata(args: &[String]) -> Result<Output> {
-    let matches = SUBAGENT_METADATA
-        .contract
-        .unwrap()
-        .parser()
-        .no_binary_name(true)
-        .try_get_matches_from(args)?;
-    let session_id = matches.get_one::<String>("SESSION_ID").unwrap();
-    let agent_filter = matches.get_one::<String>("agent").map(String::as_str);
+fn handle_subagent_metadata(matches: &crate::core::Inputs) -> Result<Output> {
+    let session_id = matches.text("SESSION_ID").unwrap();
+    let agent_filter = matches.text("agent").map(String::as_str);
     if let Some(agent_id) = agent_filter
         && !valid_agent_id(agent_id)
     {
@@ -770,7 +744,7 @@ fn handle_subagent_metadata(args: &[String]) -> Result<Output> {
     }
 
     let (uid, project_store, _) =
-        resolve_session_store(matches.get_one::<String>("project").unwrap(), session_id)?;
+        resolve_session_store(matches.text("project").unwrap(), session_id)?;
 
     let session_dir = project_store.join(session_id);
     match fs::symlink_metadata(&session_dir) {
@@ -833,8 +807,8 @@ fn handle_subagent_metadata(args: &[String]) -> Result<Output> {
     })))
 }
 
-fn parse_messages_pagination(matches: &clap::ArgMatches) -> Result<(usize, usize)> {
-    let limit = match matches.get_one::<String>("limit") {
+fn parse_messages_pagination(matches: &crate::core::Inputs) -> Result<(usize, usize)> {
+    let limit = match matches.text("limit") {
         Some(raw) => {
             let n: usize = raw
                 .parse()
@@ -849,7 +823,7 @@ fn parse_messages_pagination(matches: &clap::ArgMatches) -> Result<(usize, usize
         }
         None => DEFAULT_MESSAGES_LIMIT,
     };
-    let offset = match matches.get_one::<String>("offset") {
+    let offset = match matches.text("offset") {
         Some(raw) => raw
             .parse::<usize>()
             .map_err(|_| "expected non-negative integer for --offset")?,
@@ -858,8 +832,8 @@ fn parse_messages_pagination(matches: &clap::ArgMatches) -> Result<(usize, usize
     Ok((limit, offset))
 }
 
-fn parse_type_filter(matches: &clap::ArgMatches) -> Result<Option<Vec<String>>> {
-    let Some(values) = matches.get_many::<String>("type") else {
+fn parse_type_filter(matches: &crate::core::Inputs) -> Result<Option<Vec<String>>> {
+    let Some(values) = matches.many("type") else {
         return Ok(None);
     };
     let mut types = Vec::new();
@@ -1251,25 +1225,19 @@ fn scan_session_jsonl(
     })
 }
 
-fn handle_session_messages(args: &[String]) -> Result<Output> {
-    let matches = SESSION_MESSAGES
-        .contract
-        .unwrap()
-        .parser()
-        .no_binary_name(true)
-        .try_get_matches_from(args)?;
-    let session_id = matches.get_one::<String>("SESSION_ID").unwrap();
-    let agent_filter = matches.get_one::<String>("agent").map(String::as_str);
+fn handle_session_messages(matches: &crate::core::Inputs) -> Result<Output> {
+    let session_id = matches.text("SESSION_ID").unwrap();
+    let agent_filter = matches.text("agent").map(String::as_str);
     if let Some(agent_id) = agent_filter
         && !valid_agent_id(agent_id)
     {
         return Err("expected subagent ID".into());
     }
-    let (limit, offset) = parse_messages_pagination(&matches)?;
-    let type_filter = parse_type_filter(&matches)?;
+    let (limit, offset) = parse_messages_pagination(matches)?;
+    let type_filter = parse_type_filter(matches)?;
 
     let (uid, project_store, parent_transcript) =
-        resolve_session_store(matches.get_one::<String>("project").unwrap(), session_id)?;
+        resolve_session_store(matches.text("project").unwrap(), session_id)?;
 
     let (target_path, missing_err) = if let Some(agent_id) = agent_filter {
         let session_dir = project_store.join(session_id);

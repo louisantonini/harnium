@@ -1,11 +1,11 @@
 use super::{HOOK_REGISTRATION_RESPONSE, HookEvent, register_event, session_start_args};
 use crate::core::contract::*;
 use crate::core::{Binding, Output, Result, Target};
-use clap::ArgMatches;
+use crate::core::Inputs;
 
-const APP_SERVER_PRE_TOOL_USE: &Target = &Target::Library(register_pre_tool_use);
+const APP_SERVER_PRE_TOOL_USE: &Target = &Target::Call(register_pre_tool_use);
 
-const APP_SERVER_SESSION_END: &Target = &Target::Library(register_session_end);
+const APP_SERVER_SESSION_END: &Target = &Target::Call(register_session_end);
 
 pub const PRE_TOOL_USE_VETO: Binding = Binding::new(
     "hooks.pre_tool_use.veto",
@@ -31,11 +31,11 @@ pub const SESSION_END_OBSERVE: Binding = Binding::new(
     response: Response::Json(HOOK_REGISTRATION_RESPONSE),
 });
 
-pub fn register_pre_tool_use(args: &ArgMatches) -> Result<Output> {
+pub fn register_pre_tool_use(args: &Inputs) -> Result<Output> {
     register_event(HookEvent::PreToolUse, args)
 }
 
-pub fn register_session_end(args: &ArgMatches) -> Result<Output> {
+pub fn register_session_end(args: &Inputs) -> Result<Output> {
     register_event(HookEvent::SessionEnd, args)
 }
 
@@ -51,7 +51,7 @@ mod tests {
             .parser()
             .try_get_matches_from(
                 std::iter::once("app-server hooks pre-tool-use").chain(argv.iter().copied()),
-            )?;
+            ).map(crate::core::Inputs::from)?;
         RegistrationSpec::from_matches(HookEvent::PreToolUse, &matches)
     }
 
@@ -62,7 +62,7 @@ mod tests {
             .parser()
             .try_get_matches_from(
                 std::iter::once("app-server hooks session-end").chain(argv.iter().copied()),
-            )?;
+            ).map(crate::core::Inputs::from)?;
         RegistrationSpec::from_matches(HookEvent::SessionEnd, &matches)
     }
 

@@ -4,7 +4,7 @@ use crate::core::{Binding, Output, Result, Target};
 pub(super) const BINDING: Binding = Binding::new(
     "plugin.list",
     "[--data-size [PLUGIN]]  List installed plugins as JSON",
-    &Target::Global(list),
+    &Target::Call(list),
 )
 .bind(Contract::read(
     "cli plugin list",
@@ -16,28 +16,20 @@ pub(super) const BINDING: Binding = Binding::new(
     Shape::Any,
 ));
 
-fn list(args: &[String]) -> Result<Output> {
-    let native_args = build_args(args)?;
-    crate::harnesses::claude::interfaces::native::json(&native_args)
+fn list(matches: &crate::core::Inputs) -> Result<Output> {
+    let native = build_native_args(matches)?;
+    crate::harnesses::claude::interfaces::native::json(&native)
 }
 
-fn build_args(args: &[String]) -> Result<Vec<&str>> {
+fn build_native_args(inputs: &crate::core::Inputs) -> Result<Vec<&str>> {
     let mut native = vec!["plugin", "list", "--json"];
-    match args {
-        [] => {}
-        [flag] if flag == "--data-size" => native.push("--data-size"),
-        [flag, plugin] if flag == "--data-size" => {
-            validate_plugin(plugin)?;
-            native.extend(["--data-size", plugin.as_str()]);
-        }
-        [flag] => {
-            let Some(plugin) = flag.strip_prefix("--data-size=") else {
-                return Err("expected cli plugin list [--data-size [PLUGIN]]".into());
-            };
+    match inputs.text("data-size").map(String::as_str) {
+        None if inputs.contains("data-size") => native.push("--data-size"),
+        None => {}
+        Some(plugin) => {
             validate_plugin(plugin)?;
             native.extend(["--data-size", plugin]);
         }
-        _ => return Err("expected cli plugin list [--data-size [PLUGIN]]".into()),
     }
     Ok(native)
 }
@@ -53,26 +45,31 @@ fn validate_plugin(plugin: &str) -> Result<()> {
 mod tests {
     use super::*;
 
-    fn args(items: &[&str]) -> Vec<String> {
-        items.iter().map(|s| (*s).to_owned()).collect()
+    fn parse_and_build(raw: &[&str]) -> Result<Vec<String>> {
+        let inputs = BINDING
+            .contract
+            .unwrap()
+            .parser()
+            .no_binary_name(true)
+            .try_get_matches_from(raw)
+            .map(crate::core::Inputs::from)
+            .map_err(|err| err.to_string())?;
+        build_native_args(&inputs).map(|v| v.into_iter().map(str::to_owned).collect())
     }
 
     #[test]
     fn builds_valid_native_arguments() {
+        assert_eq!(parse_and_build(&[]).unwrap(), ["plugin", "list", "--json"]);
         assert_eq!(
-            build_args(&args(&[])).unwrap(),
-            ["plugin", "list", "--json"]
-        );
-        assert_eq!(
-            build_args(&args(&["--data-size"])).unwrap(),
+            parse_and_build(&["--data-size"]).unwrap(),
             ["plugin", "list", "--json", "--data-size"]
         );
         assert_eq!(
-            build_args(&args(&["--data-size", "demo@market"])).unwrap(),
+            parse_and_build(&["--data-size", "demo@market"]).unwrap(),
             ["plugin", "list", "--json", "--data-size", "demo@market"]
         );
         assert_eq!(
-            build_args(&args(&["--data-size=demo@market"])).unwrap(),
+            parse_and_build(&["--data-size=demo@market"]).unwrap(),
             ["plugin", "list", "--json", "--data-size", "demo@market"]
         );
     }
@@ -93,7 +90,7 @@ mod tests {
             &["--data-size=a", "b"],
         ] {
             assert!(
-                crate::harnesses::claude::dispatch(&BINDING, &args(raw)).is_err(),
+                parse_and_build(raw).is_err(),
                 "expected error for {raw:?}"
             );
         }

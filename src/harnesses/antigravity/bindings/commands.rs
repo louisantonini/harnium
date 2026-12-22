@@ -7,7 +7,8 @@ use super::{
 };
 use crate::core::contract::{Contract, Effect, Response, Shape};
 use crate::core::{Binding, Output, Target, Result};
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Map, Value, json};
 use std::time::Duration;
 
@@ -20,7 +21,7 @@ fn command_args() -> Vec<Arg> {
 pub(super) const BINDING: Binding = Binding::new(
     "session.available-commands",
     "Create or resume an ACP session and list its advertised commands, inputs, and session configuration",
-    &Target::Library(run),
+    &Target::Call(run),
 )
 .bind(Contract {
     path: "acp session commands",
@@ -89,10 +90,10 @@ fn validate_command(item: &Value) -> Result<Value> {
     Ok(item.clone())
 }
 
-fn run(m: &ArgMatches) -> Result<Output> {
+fn run(m: &Inputs) -> Result<Output> {
     let mut c = Connection::open(m)?;
     let mut out = Map::new();
-    let session_id = if m.contains_id("session") {
+    let session_id = if m.contains("session") {
         let id = arg(m, "session")?;
         c.require_session(id)?;
         let resumed = c

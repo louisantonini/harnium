@@ -1,5 +1,6 @@
 use crate::core::{Binding, Output, Result, Target, contract::*};
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use std::process::Command;
 
 const OUTPUT_FORMATS: [&str; 3] = ["text", "json", "stream-json"];
@@ -7,7 +8,7 @@ const OUTPUT_FORMATS: [&str; 3] = ["text", "json", "stream-json"];
 const PRINT: Binding = Binding::new(
     "launch.print",
     "Run a single prompt non-interactively and print the response",
-    &Target::Library(print),
+    &Target::Call(print),
 )
 .bind(Contract {
     path: "cli print",
@@ -135,13 +136,13 @@ fn build_command(
     Ok(cmd)
 }
 
-fn print(m: &ArgMatches) -> Result<Output> {
+fn print(m: &Inputs) -> Result<Output> {
     let text = m
-        .get_one::<String>("text")
+        .text("text")
         .map(String::as_str)
         .ok_or("missing --text")?;
-    let output_format = m.get_one::<String>("output-format").map(String::as_str);
-    let timeout = m.get_one::<String>("timeout").map(String::as_str);
+    let output_format = m.text("output-format").map(String::as_str);
+    let timeout = m.text("timeout").map(String::as_str);
     Ok(Output::Exec(build_command(text, output_format, timeout)?))
 }
 
@@ -149,12 +150,12 @@ fn print(m: &ArgMatches) -> Result<Output> {
 mod tests {
     use super::*;
 
-    fn parse(args: &[&str]) -> std::result::Result<ArgMatches, clap::Error> {
+    fn parse(args: &[&str]) -> std::result::Result<Inputs, clap::Error> {
         BINDINGS[0]
             .contract
             .expect("launch.print contract")
             .parser()
-            .try_get_matches_from(std::iter::once("cli print").chain(args.iter().copied()))
+            .try_get_matches_from(std::iter::once("cli print").chain(args.iter().copied())).map(crate::core::Inputs::from)
     }
 
     fn argv(cmd: &Command) -> Vec<String> {

@@ -87,7 +87,7 @@ fn arguments() -> Vec<Arg> {
 pub const LAUNCH: Binding = Binding::new(
     "launch",
     "Launch Claude with composable session controls",
-    &Target::Global(|args| Ok(Output::Exec(launch(args)?))),
+    &Target::Call(|matches| Ok(Output::Exec(launch_with_version(matches, None)?))),
 )
 .bind(Contract {
     path: "cli launch",
@@ -375,10 +375,11 @@ fn has_prompt_conflict(forwarded: &[&str], flags: &[&str]) -> bool {
     false
 }
 
-fn parse(args: &[String]) -> Result<clap::ArgMatches> {
+#[cfg(test)]
+fn parse(args: &[String]) -> Result<crate::core::Inputs> {
     Ok(LAUNCH.contract.unwrap().parser().try_get_matches_from(
         std::iter::once(LAUNCH.contract.unwrap().path).chain(args.iter().map(String::as_str)),
-    )?)
+    ).map(crate::core::Inputs::from)?)
 }
 
 const SYSTEM_PROMPT_FLAGS: &[(&str, bool)] = &[
@@ -414,14 +415,15 @@ fn validate_prompt_file(name: &str, raw: &str) -> Result<std::path::PathBuf> {
     Ok(path)
 }
 
-pub fn annotate(receipt: &mut Value, matches: &clap::ArgMatches) {
+pub fn annotate(receipt: &mut Value, matches: &crate::core::Inputs) {
     receipt["controls"] = json!(LAUNCH.controls(CONTROLS.iter(), matches));
     receipt["hooks"] = json!(
         matches
-            .get_occurrences::<String>("on")
+            .many("on")
             .into_iter()
             .flatten()
-            .filter_map(|mut pair| pair.next())
+            .step_by(2)
+            .map(String::as_str)
             .collect::<Vec<_>>()
     );
 }
@@ -432,15 +434,18 @@ fn annotate_args(receipt: &mut Value, args: &[String]) -> Result<()> {
     Ok(())
 }
 
+#[cfg(test)]
 fn launch(args: &[String]) -> Result<Command> {
-    launch_with_version(args, None)
+    launch_with_version(&parse(args)?, None)
 }
 
-pub fn launch_with_version(args: &[String], observed_version: Option<&str>) -> Result<Command> {
-    let matches = parse(args)?;
+pub fn launch_with_version(
+    matches: &crate::core::Inputs,
+    observed_version: Option<&str>,
+) -> Result<Command> {
     let mut cmd = Command::new(super::NAME);
     let forwarded: Vec<_> = matches
-        .get_many::<String>("native")
+        .many("native")
         .into_iter()
         .flatten()
         .map(String::as_str)
@@ -451,7 +456,7 @@ pub fn launch_with_version(args: &[String], observed_version: Option<&str>) -> R
         .take_while(|a| *a != "--")
         .map(|a| a.split('=').next().unwrap())
         .collect::<Vec<_>>();
-    let prompt = if let Some(prompt) = matches.get_one::<String>("prompt") {
+    let prompt = if let Some(prompt) = matches.text("prompt") {
         validate_prompt_text("prompt", prompt)?;
         if has_prompt_conflict(&forwarded, &flags) {
             return Err("conflicting initial prompt options".into());
@@ -461,7 +466,7 @@ pub fn launch_with_version(args: &[String], observed_version: Option<&str>) -> R
         None
     };
     for name in ["model", "effort", "resume"] {
-        if let Some(value) = matches.get_one::<String>(name) {
+        if let Some(value) = matches.text(name) {
             if value.is_empty() || value.chars().any(|c| c.is_control() || c.is_whitespace()) {
                 return Err(format!("invalid --{name}").into());
             }
@@ -490,13 +495,13 @@ pub fn launch_with_version(args: &[String], observed_version: Option<&str>) -> R
             cmd.arg(format!("--{name}")).arg(value);
         }
     }
-    if matches.get_flag("fork-session") {
+    if matches.enabled("fork-session") {
         cmd.arg("--fork-session");
     }
-    if let Some(id) = matches.get_one::<String>("session-id") {
+    if let Some(id) = matches.text("session-id") {
         if !uuid(id)
             || matches
-                .get_one::<String>("resume")
+                .text("resume")
                 .is_some_and(|s| s.eq_ignore_ascii_case(id))
         {
             return Err("expected a distinct session UUID".into());
@@ -504,7 +509,7 @@ pub fn launch_with_version(args: &[String], observed_version: Option<&str>) -> R
         cmd.args(["--session-id", id]);
     }
     for &(name, is_file) in SYSTEM_PROMPT_FLAGS {
-        if let Some(value) = matches.get_one::<String>(name) {
+        if let Some(value) = matches.text(name) {
             let arg_value: std::ffi::OsString = if is_file {
                 validate_prompt_file(name, value)?.into_os_string()
             } else {
@@ -525,7 +530,7 @@ pub fn launch_with_version(args: &[String], observed_version: Option<&str>) -> R
             cmd.arg(own_flag).arg(arg_value);
         }
     }
-    let permission_mode = if let Some(mode) = matches.get_one::<String>("permission-mode") {
+    let permission_mode = if let Some(mode) = matches.text("permission-mode") {
         if !PERMISSION_MODES.contains(&mode.as_str()) {
             return Err("invalid --permission-mode".into());
         }
@@ -545,7 +550,7 @@ pub fn launch_with_version(args: &[String], observed_version: Option<&str>) -> R
         None
     };
     let permissive_mode = permission_mode.is_some_and(|m| matches!(m, "auto" | "acceptEdits"));
-    let enabled_tools = if let Some(tools) = matches.get_one::<String>("tools") {
+    let enabled_tools = if let Some(tools) = matches.text("tools") {
         let parsed = parse_tools(tools)?;
         if flags.contains(&"--tools") {
             return Err("cannot override --tools".into());
@@ -558,7 +563,7 @@ pub fn launch_with_version(args: &[String], observed_version: Option<&str>) -> R
     } else {
         None
     };
-    if let Some(disallowed) = matches.get_one::<String>("disallowed-tools") {
+    if let Some(disallowed) = matches.text("disallowed-tools") {
         let denied = parse_disallowed_tools(disallowed)?;
         if flags
             .iter()
@@ -582,7 +587,7 @@ pub fn launch_with_version(args: &[String], observed_version: Option<&str>) -> R
     if let Some(mode) = permission_mode {
         cmd.args(["--permission-mode", mode]);
     }
-    if let Some(sources) = matches.get_one::<String>("setting-sources") {
+    if let Some(sources) = matches.text("setting-sources") {
         let mut seen = std::collections::BTreeSet::new();
         if !sources.is_empty() {
             for source in sources.split(',') {
@@ -596,7 +601,7 @@ pub fn launch_with_version(args: &[String], observed_version: Option<&str>) -> R
         }
         cmd.args(["--setting-sources", sources]);
     }
-    if let Some(path) = matches.get_one::<String>("inspect-socket") {
+    if let Some(path) = matches.text("inspect-socket") {
         let version = match observed_version {
             Some(v) => v.to_owned(),
             None => super::super::installed()?,
@@ -605,14 +610,9 @@ pub fn launch_with_version(args: &[String], observed_version: Option<&str>) -> R
             .env("HARNCTL_CLAUDE_REVISION", version);
     }
     let mut hooks = std::collections::BTreeMap::<String, Vec<Value>>::new();
-    for pair in matches
-        .get_occurrences::<String>("on")
-        .into_iter()
-        .flatten()
-    {
-        let mut pair = pair;
-        let event = pair.next().unwrap();
-        let path = Path::new(pair.next().unwrap()).canonicalize()?;
+    let mut on_iter = matches.many("on").into_iter().flatten();
+    while let (Some(event), Some(raw_path)) = (on_iter.next(), on_iter.next()) {
+        let path = Path::new(raw_path).canonicalize()?;
         if event.is_empty() || !event.bytes().all(|b| b.is_ascii_alphanumeric()) {
             return Err("invalid hook event".into());
         }
@@ -626,7 +626,7 @@ pub fn launch_with_version(args: &[String], observed_version: Option<&str>) -> R
             .or_default()
             .push(json!({"type":"command","command":command}));
     }
-    if let Some(raw) = matches.get_one::<String>("settings") {
+    if let Some(raw) = matches.text("settings") {
         if raw.is_empty() || raw.chars().any(char::is_control) {
             return Err("invalid --settings".into());
         }

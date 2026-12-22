@@ -2,10 +2,15 @@ use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, Instant};
+
+pub struct Supervisor<'a> {
+    pub executable: PathBuf,
+    pub output: Option<std::os::fd::BorrowedFd<'a>>,
+}
 
 #[derive(Clone, Copy)]
 pub struct SupervisorSpec {
@@ -148,20 +153,17 @@ fn dup_fd_above_stdio(fd: OwnedFd) -> std::io::Result<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(new_fd) })
 }
 
-fn stdout_is_disconnectable() -> bool {
+fn fd_is_disconnectable(fd: RawFd) -> bool {
     let mut st: libc::stat = unsafe { std::mem::zeroed() };
-    if unsafe { libc::fstat(libc::STDOUT_FILENO, &mut st) } != 0 {
+    if unsafe { libc::fstat(fd, &mut st) } != 0 {
         return false;
     }
     matches!(st.st_mode & libc::S_IFMT, libc::S_IFIFO | libc::S_IFSOCK)
 }
 
-fn stdout_disconnected_now(disconnectable: bool) -> bool {
-    if !disconnectable {
-        return false;
-    }
+fn fd_disconnected_now(fd: RawFd) -> bool {
     let mut pfd = libc::pollfd {
-        fd: libc::STDOUT_FILENO,
+        fd,
         events: libc::POLLERR | libc::POLLHUP,
         revents: 0,
     };
@@ -260,21 +262,33 @@ impl Drop for SupervisorGuard {
 }
 
 pub fn drive_supervised(
+    supervisor: &Supervisor<'_>,
     spec: &SupervisorSpec,
     native_args: &[String],
     on_stdout: impl FnMut(&[u8]) -> crate::core::Result<()>,
 ) -> crate::core::Result<(ExitStatus, String)> {
-    drive_supervised_with(spec, native_args, SupervisorOptions::default(), on_stdout)
+    drive_supervised_with(
+        supervisor,
+        spec,
+        native_args,
+        SupervisorOptions::default(),
+        on_stdout,
+    )
 }
 
 pub fn drive_supervised_with(
+    supervisor: &Supervisor<'_>,
     spec: &SupervisorSpec,
     native_args: &[String],
     opts: SupervisorOptions<'_>,
     mut on_stdout: impl FnMut(&[u8]) -> crate::core::Result<()>,
 ) -> crate::core::Result<(ExitStatus, String)> {
-    let disconnectable = stdout_is_disconnectable();
-    if stdout_disconnected_now(disconnectable) {
+    let monitored_out = supervisor
+        .output
+        .as_ref()
+        .map(AsRawFd::as_raw_fd)
+        .filter(|&fd| fd_is_disconnectable(fd));
+    if monitored_out.is_some_and(fd_disconnected_now) {
         return Err("stdout disconnected".into());
     }
     let sig_guard = SignalGuard::install()?;
@@ -289,7 +303,7 @@ pub fn drive_supervised_with(
         None
     };
 
-    let mut cmd = Command::new(std::env::current_exe()?);
+    let mut cmd = Command::new(&supervisor.executable);
     cmd.arg(spec.internal_arg);
     if let Some((ref in_r, _)) = stdin_pipe {
         cmd.arg(format!("--stdin-fd={}", in_r.as_raw_fd()));
@@ -379,8 +393,7 @@ pub fn drive_supervised_with(
         let out_idx = (!out_eof).then(|| push(sup_out.as_raw_fd(), libc::POLLIN));
         let err_idx = (!err_eof).then(|| push(sup_err.as_raw_fd(), libc::POLLIN));
         let sig_idx = push(sig_guard.read_end.as_raw_fd(), libc::POLLIN);
-        let stdout_idx =
-            disconnectable.then(|| push(libc::STDOUT_FILENO, libc::POLLERR | libc::POLLHUP));
+        let stdout_idx = monitored_out.map(|fd| push(fd, libc::POLLERR | libc::POLLHUP));
 
         let poll_timeout_ms = match deadline {
             Some(dl) => {

@@ -2,7 +2,7 @@ use super::super::subagents::{directory, parse_step, reader, records};
 use super::super::acp_session::WorkspaceFilter;
 use super::arg;
 use crate::core::Result;
-use clap::ArgMatches;
+use crate::core::Inputs;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::ffi::OsStr;
@@ -106,10 +106,10 @@ pub(in super::super) fn verify_project_and_neutral(
 }
 
 pub(super) fn parse_child_target<'a>(
-    m: &'a ArgMatches,
+    m: &'a Inputs,
     session_id: Option<&str>,
 ) -> Result<Option<ChildTarget<'a>>> {
-    if !m.contains_id("parent") {
+    if !m.contains("parent") {
         return Ok(None);
     }
     let session = session_id.ok_or("--parent requires --session or --load-session")?;

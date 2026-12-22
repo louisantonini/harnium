@@ -7,7 +7,8 @@
 
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::DaemonClient;
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 
 pub const SELECTOR: &str = "config/batchWrite";
@@ -44,12 +45,12 @@ pub fn handles(selector: &str) -> bool {
     selector == SELECTOR
 }
 
-pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+pub fn validate_args(selector: &str, matches: &Inputs) -> Result<()> {
     if selector != SELECTOR {
         return Err(format!("unsupported config reload selector `{selector}`").into());
     }
     let socket = matches
-        .get_one::<String>("socket")
+        .text("socket")
         .map(String::as_str)
         .unwrap_or("");
     if socket.trim().is_empty() {
@@ -70,7 +71,7 @@ fn validate_response(raw: &Value) -> Result<()> {
     Ok(())
 }
 
-pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+pub fn execute(client: &mut DaemonClient, selector: &str, matches: &Inputs) -> Result<Output> {
     validate_args(selector, matches)?;
     let raw = client.request_raw(
         SELECTOR,
@@ -90,14 +91,14 @@ pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) 
 mod tests {
     use super::*;
 
-    fn parse(args: &[&str]) -> Result<ArgMatches> {
+    fn parse(args: &[&str]) -> Result<Inputs> {
         Ok(CONFIG_RELOAD
             .contract
             .unwrap()
             .parser()
             .try_get_matches_from(
                 std::iter::once("app-server config reload").chain(args.iter().copied()),
-            )?)
+            ).map(crate::core::Inputs::from)?)
     }
 
     #[test]

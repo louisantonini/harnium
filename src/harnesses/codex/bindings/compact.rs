@@ -16,7 +16,8 @@
 
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::fmt;
 
@@ -203,22 +204,22 @@ fn validate_identifier(
     Ok(())
 }
 
-pub fn parse_compact_request(matches: &ArgMatches) -> Result<CompactStartRequest> {
+pub fn parse_compact_request(matches: &Inputs) -> Result<CompactStartRequest> {
     let socket = matches
-        .get_one::<String>("socket")
+        .text("socket")
         .ok_or("missing --socket PATH")?;
     if socket.trim().is_empty() || socket.contains('\0') {
         return Err("invalid `--socket`: must be a non-empty path without NUL bytes".into());
     }
     let thread_id = matches
-        .get_one::<String>("thread")
+        .text("thread")
         .ok_or("missing --thread THREAD_ID")?;
     let request = CompactStartRequest::new(thread_id.clone());
     request.validate()?;
     Ok(request)
 }
 
-pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+pub fn validate_args(selector: &str, matches: &Inputs) -> Result<()> {
     if selector != SELECTOR {
         return Err(format!("unsupported daemon compact selector `{selector}`").into());
     }
@@ -359,7 +360,7 @@ fn daemon_metadata(client: &DaemonClient) -> Value {
     })
 }
 
-pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+pub fn execute(client: &mut DaemonClient, selector: &str, matches: &Inputs) -> Result<Output> {
     if selector != SELECTOR {
         return Err(format!("unsupported daemon compact selector `{selector}`").into());
     }
@@ -377,14 +378,14 @@ pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) 
 mod tests {
     use super::*;
 
-    fn parse(args: &[&str]) -> Result<ArgMatches> {
+    fn parse(args: &[&str]) -> Result<Inputs> {
         Ok(COMPACT_START
             .contract
             .unwrap()
             .parser()
             .try_get_matches_from(
                 std::iter::once("app-server session compact").chain(args.iter().copied()),
-            )?)
+            ).map(crate::core::Inputs::from)?)
     }
 
     #[test]

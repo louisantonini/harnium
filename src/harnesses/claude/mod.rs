@@ -78,104 +78,57 @@ pub fn installed() -> Result<String> {
         .to_owned())
 }
 
-fn resolve(args: &[String]) -> Result<(Option<serde_json::Value>, Option<&str>)> {
-    let (row, rest) = match args {
-        [flag, id, tail @ ..] if flag == "--instance" => {
-            (Some(session::one(std::slice::from_ref(id), true)?), tail)
-        }
-        _ => (None, args),
-    };
-    let path = match rest {
-        [] => None,
-        [flag, path] if flag == "--socket" => Some(path.as_str()),
-        _ => return Err("expected --instance ID or --socket PATH".into()),
-    };
-    if path.is_some()
-        && row
-            .as_ref()
-            .is_some_and(|r| r["pid"].as_u64().is_none() || r["state"] == "stopped")
-    {
+fn resolve(inputs: &crate::core::Inputs) -> Result<(Option<serde_json::Value>, &str)> {
+    let row = inputs.text("instance").map(|id| session::one(id, true)).transpose()?;
+    let path = inputs.text("socket").ok_or("expected --socket PATH")?;
+    if row.as_ref().is_some_and(|r| r["pid"].as_u64().is_none() || r["state"] == "stopped") {
         return Err("instance has no live process".into());
     }
     Ok((row, path))
 }
 
-#[cfg(test)]
-pub fn dispatch(op: &Binding, args: &[String]) -> Result<Output> {
-    execute(
-        INTERFACES
-            .iter()
-            .find(|i| i.name == op.namespace())
-            .unwrap(),
-        op,
-        args,
-        None,
-        None,
-    )
-}
+pub use bindings::launch::annotate;
 
-pub fn execute(
-    interface: &Interface,
+pub(super) fn execute(
     op: &Binding,
-    args: &[String],
-    trace: Option<Box<dyn std::io::Write>>,
-    matches: Option<&clap::ArgMatches>,
-) -> Result<Output> {
-    let observed_version = if interface.name == "sdk" {
+    inputs: &crate::core::Inputs,
+    streams: &mut crate::core::Streams<'_>,
+) -> Result<super::Execution> {
+    let observed_version = if op.namespace() == "sdk" {
         None
     } else {
         let version = installed()?;
         crate::compatibility::check(REQUIREMENT, &version, "unsupported Claude revision")?;
         Some(version)
     };
-    let mut selectors = Vec::new();
-    if let Some(parsed) = matches {
-        for key in ["instance", "socket", "sdk"] {
-            if let Ok(Some(value)) = parsed.try_get_one::<String>(key) {
-                selectors.extend([format!("--{key}"), value.to_owned()]);
-            }
-        }
-    }
-    let target_args = if matches.is_some() {
-        selectors.as_slice()
-    } else {
-        args
-    };
-    let outcome = match *op.target {
-        Target::Session {
-            handle,
-            include_stopped,
-            accepts,
-        } => {
-            let row = session::one(args, include_stopped)?;
+    let output = match *op.target {
+        Target::Session { handle, include_stopped, accepts } => {
+            let id = inputs.text("ID").ok_or("expected one session id")?;
+            let row = session::one(id, include_stopped)?;
             if !accepts(&row) {
                 return Err("unsupported instance state".into());
             }
-            handle(args, row)
+            handle(id, row)
         }
-        Target::Library(handle) => {
-            let options = matches.ok_or("missing SDK options")?;
-            let dir = options
-                .get_one::<String>("sdk")
-                .ok_or("missing SDK directory")?;
-            if !interfaces::sdk::available(dir) {
-                return Err("Node or pinned SDK unavailable".into());
+        Target::Call(handle) => {
+            if op.namespace() == "sdk" {
+                let dir = inputs.text("sdk").ok_or("missing SDK directory")?;
+                if !interfaces::sdk::available(dir) {
+                    return Err("Node or pinned SDK unavailable".into());
+                }
             }
-            handle(options)
-        }
-        Target::Global(handle) => {
-            if interface.name == "cli" && op.command() == launch::LAUNCH.command() {
-                launch::launch_with_version(args, observed_version.as_deref()).map(Output::Exec)
+            if op.command() == launch::LAUNCH.command() {
+                launch::launch_with_version(inputs, observed_version.as_deref()).map(Output::Exec)
             } else {
-                handle(args)
+                handle(inputs)
             }
         }
+        Target::WithStreams(handle) => handle(inputs, streams),
         Target::Socket(selector) => {
-            let (target, path) = resolve(target_args)?;
-            let path = path.ok_or("expected --socket PATH")?;
+            let (target, path) = resolve(inputs)?;
             if bindings::conversation::subagent::handles(op) {
                 bindings::conversation::subagent::validate_request(
-                    matches.ok_or("missing options")?,
+                    inputs,
                     target.as_ref(),
                 )?;
             }
@@ -185,35 +138,35 @@ pub fn execute(
                 bindings::conversation::interrupt::execute(
                     &mut connection,
                     selector,
-                    matches.ok_or("missing options")?,
+                    inputs,
                 )
             } else if bindings::steer::handles(op) {
                 bindings::steer::execute(
                     &mut connection,
                     op,
                     selector,
-                    matches.ok_or("missing options")?,
+                    inputs,
                 )
             } else if bindings::approval::handles(op) {
                 bindings::approval::execute(
                     &mut connection,
                     op,
                     selector,
-                    matches.ok_or("missing options")?,
+                    inputs,
                 )
             } else if bindings::conversation::question::handles(op) {
                 bindings::conversation::question::execute(
                     &mut connection,
                     op,
                     selector,
-                    matches.ok_or("missing options")?,
+                    inputs,
                 )
             } else if bindings::conversation::model::handles(op) {
                 bindings::conversation::model::execute(
                     &mut connection,
                     op,
                     selector,
-                    matches.ok_or("missing options")?,
+                    inputs,
                 )
             } else if bindings::conversation::runtime::handles(op) {
                 bindings::conversation::runtime::execute(&mut connection, op, selector)
@@ -222,7 +175,7 @@ pub fn execute(
                     &mut connection,
                     op,
                     selector,
-                    matches.ok_or("missing options")?,
+                    inputs,
                     target.as_ref(),
                 )
             } else if bindings::conversation::agent_details::handles(op) {
@@ -230,7 +183,7 @@ pub fn execute(
                     &mut connection,
                     op,
                     selector,
-                    matches.ok_or("missing options")?,
+                    inputs,
                 )
             } else if bindings::conversation::account_usage::handles(op) {
                 bindings::conversation::account_usage::execute(&mut connection, selector)
@@ -245,57 +198,13 @@ pub fn execute(
                     &mut connection,
                     op,
                     selector,
-                    matches.ok_or("missing options")?,
+                    inputs,
+                    streams,
                 )
             } else {
                 connection.read(selector).map(Output::Json)
             }
         }
     };
-    let outcome = outcome.and_then(|value| {
-        use crate::core::contract::Response;
-        match (op.contract.map(|c| c.response), &value) {
-            (Some(Response::Json(shape)), Output::Json(result)) if shape.accepts(result) => {
-                Ok(value)
-            }
-            (Some(Response::Stream(_)), Output::Streamed)
-            | (Some(Response::Native(_)), Output::Exec(_))
-            | (None, _) => Ok(value),
-            _ => Err(format!("{} returned an unexpected response shape", op.name).into()),
-        }
-    });
-    let status = match &outcome {
-        Ok(Output::Streamed) => "streamed",
-        Ok(Output::Json(_)) => match op.contract.map(|c| c.effect) {
-            Some(crate::core::contract::Effect::Edit | crate::core::contract::Effect::Stop) => {
-                "confirmed"
-            }
-            Some(crate::core::contract::Effect::Submit) => "dispatched",
-            Some(crate::core::contract::Effect::Queue) => "queued",
-            _ => "observed",
-        },
-        Ok(Output::Exec(_)) => "handoff_requested",
-        Err(_) => "unknown",
-    };
-    let meta = serde_json::json!({"harness":NAME,"namespace":interface.name,"binding":op.name,"outcome":status});
-    if let Some(mut trace) = trace {
-        let mut receipt = meta.clone();
-        if op.command() == launch::LAUNCH.command() && outcome.is_ok() {
-            launch::annotate(&mut receipt, matches.ok_or("missing arguments")?);
-        } else if outcome.is_ok()
-            && interface
-                .bindings()
-                .any(|b| b.parameter.is_some() && b.command() == op.command())
-        {
-            receipt["controls"] = serde_json::json!(
-                op.controls(interface.bindings(), matches.ok_or("missing arguments")?,)
-            );
-        }
-        // Concurrent clients can append to the same trace. Keep the newline with the JSON.
-        trace.write_all(format!("{receipt}\n").as_bytes())?;
-    }
-    Ok(match outcome? {
-        Output::Json(value) => Output::Json(serde_json::json!({"meta":meta,"result":value})),
-        native => native,
-    })
+    Ok(super::Execution { result: output })
 }

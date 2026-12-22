@@ -109,7 +109,7 @@ fn arguments() -> Vec<Arg> {
 pub const EXEC: Binding = Binding::new(
     "launch.exec",
     "Run a non-interactive Codex prompt via native exec JSON and return a structured assistant result",
-    &Target::Global(run),
+    &Target::WithStreams(run),
 )
 .bind(Contract {
     path: "cli exec",
@@ -165,17 +165,18 @@ pub const CONTROLS: &[Binding] = &[
 ];
 
 #[cfg(test)]
-fn annotate(receipt: &mut Value, args: &[String]) -> Result<()> {
-    receipt["controls"] = json!(EXEC.controls(CONTROLS.iter(), &parse(args)?));
+fn annotate(receipt: &mut Value, matches: &crate::core::Inputs) -> Result<()> {
+    receipt["controls"] = json!(EXEC.controls(CONTROLS.iter(), matches));
     Ok(())
 }
 
-fn parse(args: &[String]) -> Result<clap::ArgMatches> {
+#[cfg(test)]
+fn parse(args: &[String]) -> Result<crate::core::Inputs> {
     Ok(EXEC
         .contract
         .unwrap()
         .parser()
-        .try_get_matches_from(std::iter::once("cli exec").chain(args.iter().map(String::as_str)))?)
+        .try_get_matches_from(std::iter::once("cli exec").chain(args.iter().map(String::as_str))).map(crate::core::Inputs::from)?)
 }
 
 fn validate_prompt(prompt: &str) -> Result<()> {
@@ -264,59 +265,58 @@ fn validate_instructions_file(raw: &str) -> Result<String> {
     Ok(resolved.to_owned())
 }
 
-fn build_exec_args_with_target(args: &[String]) -> Result<(Vec<String>, Option<String>)> {
-    let matches = parse(args)?;
+fn build_exec_args_with_target(matches: &crate::core::Inputs) -> Result<(Vec<String>, Option<String>)> {
     let prompt = matches
-        .get_one::<String>("PROMPT")
+        .text("PROMPT")
         .ok_or("missing PROMPT")?;
     validate_prompt(prompt)?;
 
-    let resume = matches.get_one::<String>("resume").cloned();
+    let resume = matches.text("resume").cloned();
     if resume.as_deref().is_some_and(|id| !super::is_uuid(id)) {
         return Err("expected session UUID for --resume".into());
     }
-    let temp_hooks = parse_temp_hooks(&matches)?;
+    let temp_hooks = parse_temp_hooks(matches)?;
 
     let mut native_args = vec!["exec".to_owned(), "--json".to_owned()];
 
     let mut dry_cwd: Option<&str> = None;
     let mut extra_cli_flags: Vec<String> = Vec::new();
 
-    if let Some(model) = matches.get_one::<String>("model") {
+    if let Some(model) = matches.text("model") {
         validate_model(model)?;
         native_args.extend(["--model".to_owned(), model.to_owned()]);
     }
-    if let Some(sandbox) = matches.get_one::<String>("sandbox") {
+    if let Some(sandbox) = matches.text("sandbox") {
         native_args.extend(["--sandbox".to_owned(), sandbox.to_owned()]);
     }
-    if let Some(dir) = matches.get_one::<String>("cd") {
+    if let Some(dir) = matches.text("cd") {
         validate_dir(dir)?;
         dry_cwd = Some(dir.as_str());
         native_args.extend(["--cd".to_owned(), dir.to_owned()]);
     }
-    if let Some(schema) = matches.get_one::<String>("output-schema") {
+    if let Some(schema) = matches.text("output-schema") {
         validate_output_schema(schema)?;
         native_args.extend(["--output-schema".to_owned(), schema.to_owned()]);
     }
-    if let Some(instructions) = matches.get_one::<String>("instructions") {
+    if let Some(instructions) = matches.text("instructions") {
         validate_instructions(instructions)?;
         let val = format!("instructions={}", toml_basic_string(instructions));
         native_args.extend(["-c".to_owned(), val.clone()]);
         extra_cli_flags.extend(["-c".to_owned(), val]);
     }
-    if let Some(path) = matches.get_one::<String>("instructions-file") {
+    if let Some(path) = matches.text("instructions-file") {
         let resolved = validate_instructions_file(path)?;
         let val = format!("model_instructions_file={}", toml_basic_string(&resolved));
         native_args.extend(["-c".to_owned(), val.clone()]);
         extra_cli_flags.extend(["-c".to_owned(), val]);
     }
-    if matches.get_flag("ephemeral") {
+    if matches.enabled("ephemeral") {
         native_args.push("--ephemeral".to_owned());
     }
-    if matches.get_flag("skip-git-repo-check") {
+    if matches.enabled("skip-git-repo-check") {
         native_args.push("--skip-git-repo-check".to_owned());
     }
-    if matches.get_flag("strict-config") {
+    if matches.enabled("strict-config") {
         native_args.push("--strict-config".to_owned());
         extra_cli_flags.push("--strict-config".to_owned());
     }
@@ -354,7 +354,7 @@ fn build_exec_args_with_target(args: &[String]) -> Result<(Vec<String>, Option<S
 
 #[cfg(test)]
 fn build_command_with_target(args: &[String]) -> Result<(std::process::Command, Option<String>)> {
-    let (native_args, resume) = build_exec_args_with_target(args)?;
+    let (native_args, resume) = build_exec_args_with_target(&parse(args)?)?;
     let mut cmd = std::process::Command::new(super::super::NAME);
     cmd.args(&native_args);
     cmd.stdin(std::process::Stdio::null());
@@ -735,10 +735,15 @@ fn validate_resumed_thread_id(result: &Value, expected: &str) -> Result<()> {
     Ok(())
 }
 
-fn run(args: &[String]) -> Result<Output> {
-    let (native_args, resume_id) = build_exec_args_with_target(args)?;
+fn run(
+    matches: &crate::core::Inputs,
+    streams: &mut crate::core::Streams<'_>,
+) -> Result<Output> {
+    let (native_args, resume_id) = build_exec_args_with_target(matches)?;
+    let supervisor = streams.supervisor.ok_or("missing supervisor")?;
     let mut stdout_buf = Vec::new();
     let (status, stderr) = crate::core::supervisor::drive_supervised(
+        supervisor,
         &super::super::EXEC_SUPERVISOR,
         &native_args,
         |chunk| {
@@ -811,6 +816,10 @@ mod tests {
 
     fn s(items: &[&str]) -> Vec<String> {
         items.iter().map(|v| (*v).to_owned()).collect()
+    }
+
+    fn annotate(receipt: &mut Value, args: &[String]) -> Result<()> {
+        super::annotate(receipt, &parse(args)?)
     }
 
     #[test]

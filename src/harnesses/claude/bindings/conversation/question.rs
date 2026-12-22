@@ -1,6 +1,7 @@
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
-use clap::{Arg, ArgAction, ArgMatches};
+use clap::{Arg, ArgAction};
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
@@ -232,16 +233,16 @@ fn wait_cleared(conn: &mut Inspector, script: &str, answered_id: &str) -> Result
 fn execute_multi_answer(
     conn: &mut Inspector,
     script: &str,
-    options: &ArgMatches,
+    options: &Inputs,
 ) -> Result<Output> {
     let request_id = options
-        .get_one::<String>("request-id")
+        .text("request-id")
         .ok_or("missing request-id")?;
     let expected = options
-        .get_one::<String>("expect")
+        .text("expect")
         .ok_or("missing expected prompt")?;
     let choices: Vec<String> = options
-        .get_many::<String>("choice")
+        .many("choice")
         .ok_or("missing choice")?
         .cloned()
         .collect();
@@ -332,7 +333,7 @@ pub fn execute(
     conn: &mut Inspector,
     op: &Binding,
     script: &str,
-    options: &ArgMatches,
+    options: &Inputs,
 ) -> Result<Output> {
     if op.name == INSPECT.name {
         let value = invoke(conn, script, json!({"kind": "inspect"})).and_then(checked_inspect)?;
@@ -345,13 +346,13 @@ pub fn execute(
         return Err(format!("unsupported question operation {}", op.name).into());
     }
     let request_id = options
-        .get_one::<String>("request-id")
+        .text("request-id")
         .ok_or("missing request-id")?;
     let expected = options
-        .get_one::<String>("expect")
+        .text("expect")
         .ok_or("missing expected prompt")?;
     let choice = options
-        .get_one::<String>("choice")
+        .text("choice")
         .ok_or("missing choice")?;
     validate_answer_inputs(expected, choice, request_id)?;
 
@@ -495,10 +496,10 @@ mod tests {
                 "Metrics",
                 "--choice",
                 "Logging",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         let choices: Vec<&str> = parsed
-            .get_many::<String>("choice")
+            .many("choice")
             .unwrap()
             .map(String::as_str)
             .collect();

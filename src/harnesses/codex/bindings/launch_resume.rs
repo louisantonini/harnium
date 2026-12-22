@@ -36,14 +36,14 @@ pub(super) fn arguments() -> [Arg; 2] {
 
 use super::super::is_uuid;
 
-pub(super) fn parse_target<'a>(matches: &'a clap::ArgMatches) -> Result<Option<SessionTarget<'a>>> {
-    if let Some(id) = matches.get_one::<String>("resume") {
+pub(super) fn parse_target<'a>(matches: &'a crate::core::Inputs) -> Result<Option<SessionTarget<'a>>> {
+    if let Some(id) = matches.text("resume") {
         if !is_uuid(id) {
             return Err("expected session UUID for --resume".into());
         }
         return Ok(Some(SessionTarget::Resume(id.as_str())));
     }
-    if let Some(id) = matches.get_one::<String>("fork") {
+    if let Some(id) = matches.text("fork") {
         if !is_uuid(id) {
             return Err("expected session UUID for --fork".into());
         }

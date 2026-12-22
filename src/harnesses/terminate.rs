@@ -1,5 +1,6 @@
 use crate::core::{Output, Result, contract::*};
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::json;
 
 pub(super) fn arguments() -> Vec<Arg> {
@@ -17,9 +18,9 @@ pub(super) const RESPONSE: Response = Response::Json(Shape::Object(&[
     ("exited", Shape::Boolean),
 ]));
 
-pub(super) fn pid(m: &ArgMatches) -> Result<i32> {
+pub(super) fn pid(m: &Inputs) -> Result<i32> {
     let pid = m
-        .get_one::<String>("pid")
+        .text("pid")
         .ok_or("missing pid")?
         .parse::<i32>()?;
     if pid <= 1 {

@@ -1,5 +1,6 @@
 use crate::core::{Binding, Output, Result, Target, contract::*};
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::process::{Command, Stdio};
 
@@ -28,7 +29,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.conversations.list",
         "List account-wide saved conversations via native CLI (read-only)",
-        &Target::Library(list_conversations),
+        &Target::Call(list_conversations),
     )
     .bind(Contract::read(
         "cli conversations list",
@@ -89,8 +90,8 @@ pub fn parse_limit_value(raw: &str) -> Result<u32> {
         .map_err(|_| "expected non-negative integer for --limit (0 for all)".into())
 }
 
-fn parse_request(matches: &ArgMatches) -> Result<ConversationsListRequest> {
-    let limit = match matches.get_one::<String>("limit") {
+fn parse_request(matches: &Inputs) -> Result<ConversationsListRequest> {
+    let limit = match matches.text("limit") {
         None => DEFAULT_CONVERSATIONS_LIMIT,
         Some(raw) => parse_limit_value(raw)?,
     };
@@ -144,7 +145,7 @@ pub fn list_conversations_with_program(
     Ok(format_conversations_list_response(request, &stdout))
 }
 
-fn list_conversations(matches: &ArgMatches) -> Result<Output> {
+fn list_conversations(matches: &Inputs) -> Result<Output> {
     let request = parse_request(matches)?;
     Ok(Output::Json(list_conversations_with_program(
         "agy", request,

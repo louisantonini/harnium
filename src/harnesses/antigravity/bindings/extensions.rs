@@ -6,7 +6,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "extensions.plugin.list",
         "List installed plugins as JSON",
-        &Target::Library(plugin_list),
+        &Target::Call(plugin_list),
     )
     .bind(Contract {
         path: "cli plugin list",
@@ -17,7 +17,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "extensions.plugin.validate",
         "Validate a plugin manifest and files or marketplace catalog as JSON",
-        &Target::Library(plugin_validate),
+        &Target::Call(plugin_validate),
     )
     .bind(Contract {
         path: "cli plugin validate",
@@ -35,7 +35,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "extensions.agent.list",
         "List available agents",
-        &Target::Global(list_agents),
+        &Target::Call(list_agents),
     )
     .bind(Contract {
         path: "cli agent list",
@@ -45,15 +45,15 @@ pub const BINDINGS: &[Binding] = &[
     }),
 ];
 
-fn plugin_list(_: &clap::ArgMatches) -> Result<Output> {
+fn plugin_list(_: &crate::core::Inputs) -> Result<Output> {
     Ok(Output::Exec(build_plugin_list_command()))
 }
 
-fn plugin_validate(matches: &clap::ArgMatches) -> Result<Output> {
+fn plugin_validate(matches: &crate::core::Inputs) -> Result<Output> {
     let target = matches
-        .get_one::<String>("TARGET")
+        .text("TARGET")
         .ok_or("missing TARGET")?;
-    let strict = matches.get_flag("strict");
+    let strict = matches.enabled("strict");
     Ok(Output::Exec(build_plugin_validate_command(target, strict)?))
 }
 
@@ -104,8 +104,8 @@ pub(crate) fn agent_list_command(args: &[String]) -> Result<Command> {
     Ok(cmd)
 }
 
-fn list_agents(args: &[String]) -> Result<Output> {
-    Ok(Output::Exec(agent_list_command(args)?))
+fn list_agents(_: &crate::core::Inputs) -> Result<Output> {
+    Ok(Output::Exec(agent_list_command(&[])?))
 }
 
 #[cfg(test)]
@@ -214,33 +214,33 @@ mod tests {
 
         let m1 = validate_spec
             .parser()
-            .try_get_matches_from(["cli plugin validate", "./plugin"])
+            .try_get_matches_from(["cli plugin validate", "./plugin"]).map(crate::core::Inputs::from)
             .unwrap();
         assert_eq!(
-            m1.get_one::<String>("TARGET").map(String::as_str),
+            m1.text("TARGET").map(String::as_str),
             Some("./plugin")
         );
-        assert!(!m1.get_flag("strict"));
+        assert!(!m1.enabled("strict"));
 
         let m2 = validate_spec
             .parser()
-            .try_get_matches_from(["cli plugin validate", "--strict", "./plugin"])
+            .try_get_matches_from(["cli plugin validate", "--strict", "./plugin"]).map(crate::core::Inputs::from)
             .unwrap();
         assert_eq!(
-            m2.get_one::<String>("TARGET").map(String::as_str),
+            m2.text("TARGET").map(String::as_str),
             Some("./plugin")
         );
-        assert!(m2.get_flag("strict"));
+        assert!(m2.enabled("strict"));
 
         let m3 = validate_spec
             .parser()
-            .try_get_matches_from(["cli plugin validate", "./plugin", "--strict"])
+            .try_get_matches_from(["cli plugin validate", "./plugin", "--strict"]).map(crate::core::Inputs::from)
             .unwrap();
         assert_eq!(
-            m3.get_one::<String>("TARGET").map(String::as_str),
+            m3.text("TARGET").map(String::as_str),
             Some("./plugin")
         );
-        assert!(m3.get_flag("strict"));
+        assert!(m3.enabled("strict"));
 
         for bad in [
             &["cli plugin validate"][..],

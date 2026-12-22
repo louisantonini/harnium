@@ -20,10 +20,10 @@ use crate::harnesses::codex::bindings::status::ThreadStatus;
 use crate::harnesses::codex::interfaces::daemon::{
     DaemonClient, Error as DaemonError, Notification,
 };
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::fmt;
-use std::io::Write;
 use std::time::{Duration, Instant};
 
 pub const SELECTOR: &str = "turn/events";
@@ -201,9 +201,9 @@ const THREAD_SETTINGS: Binding = Binding::new(
     response: Response::Json(THREAD_SETTINGS_RESPONSE_SHAPE),
 });
 
-fn settings_thread(matches: &ArgMatches) -> Result<&str> {
+fn settings_thread(matches: &Inputs) -> Result<&str> {
     let id = matches
-        .get_one::<String>("thread")
+        .text("thread")
         .ok_or("missing --thread")?;
     Ok(validate_identifier("--thread", id)?)
 }
@@ -483,11 +483,11 @@ pub(crate) fn validate_identifier<'a>(
 }
 
 fn parse_timeout_ms_arg(
-    matches: &ArgMatches,
+    matches: &Inputs,
     min_ms: u64,
     max_ms: u64,
 ) -> std::result::Result<Option<u64>, EventsError> {
-    let Some(raw) = matches.get_one::<String>("timeout-ms") else {
+    let Some(raw) = matches.text("timeout-ms") else {
         return Ok(None);
     };
     let parsed = raw.parse::<u64>().map_err(|_| {
@@ -503,18 +503,18 @@ fn parse_timeout_ms_arg(
     Ok(Some(parsed))
 }
 
-pub fn parse_query(matches: &ArgMatches) -> std::result::Result<ObserveQuery, EventsError> {
+pub fn parse_query(matches: &Inputs) -> std::result::Result<ObserveQuery, EventsError> {
     let raw_thread = matches
-        .get_one::<String>("thread")
+        .text("thread")
         .ok_or_else(|| EventsError::InvalidArgument("missing --thread THREAD_ID".into()))?;
     let thread_id = validate_identifier("--thread", raw_thread)?.to_owned();
 
-    let turn_id = match matches.get_one::<String>("turn") {
+    let turn_id = match matches.text("turn") {
         Some(raw) => Some(validate_identifier("--turn", raw)?.to_owned()),
         None => None,
     };
 
-    let limit = match matches.get_one::<String>("limit") {
+    let limit = match matches.text("limit") {
         Some(raw) => {
             let parsed = raw.parse::<usize>().map_err(|_| {
                 EventsError::InvalidArgument(format!(
@@ -534,7 +534,7 @@ pub fn parse_query(matches: &ArgMatches) -> std::result::Result<ObserveQuery, Ev
     let timeout_ms = parse_timeout_ms_arg(matches, MIN_TIMEOUT_MS, MAX_TIMEOUT_MS)?
         .unwrap_or(DEFAULT_TIMEOUT_MS);
 
-    let until_turn_end = matches.get_flag("until-turn-end");
+    let until_turn_end = matches.enabled("until-turn-end");
 
     Ok(ObserveQuery {
         thread_id,
@@ -545,14 +545,14 @@ pub fn parse_query(matches: &ArgMatches) -> std::result::Result<ObserveQuery, Ev
     })
 }
 
-pub fn parse_stream_query(matches: &ArgMatches) -> std::result::Result<StreamQuery, EventsError> {
+pub fn parse_stream_query(matches: &Inputs) -> std::result::Result<StreamQuery, EventsError> {
     let raw_thread = matches
-        .get_one::<String>("thread")
+        .text("thread")
         .ok_or_else(|| EventsError::InvalidArgument("missing --thread THREAD_ID".into()))?;
     let thread_id = validate_identifier("--thread", raw_thread)?.to_owned();
 
     let raw_turn = matches
-        .get_one::<String>("turn")
+        .text("turn")
         .ok_or_else(|| EventsError::InvalidArgument("missing --turn TURN_ID".into()))?;
     let turn_id = validate_identifier("--turn", raw_turn)?.to_owned();
 
@@ -565,7 +565,7 @@ pub fn parse_stream_query(matches: &ArgMatches) -> std::result::Result<StreamQue
     })
 }
 
-pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+pub fn validate_args(selector: &str, matches: &Inputs) -> Result<()> {
     if selector == SETTINGS {
         settings_thread(matches)?;
         return Ok(());
@@ -804,7 +804,12 @@ pub(crate) fn daemon_info_json(client: &DaemonClient) -> Value {
     })
 }
 
-pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+pub fn execute(
+    client: &mut DaemonClient,
+    selector: &str,
+    matches: &Inputs,
+    streams: &mut crate::core::Streams<'_>,
+) -> Result<Output> {
     if selector == SETTINGS {
         return settings(client, settings_thread(matches)?);
     }
@@ -833,35 +838,27 @@ pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) 
     }
     if selector == STREAM_SELECTOR {
         let query = parse_stream_query(matches)?;
-        stream_turn_events_stdout(client, &query)?;
+        stream_turn_events(client, &query, streams)?;
         return Ok(Output::Streamed);
     }
     Err(format!("unsupported daemon events selector `{selector}`").into())
 }
 
-fn stream_turn_events_stdout(
+fn stream_turn_events(
     client: &mut DaemonClient,
     query: &StreamQuery,
+    streams: &mut crate::core::Streams<'_>,
 ) -> std::result::Result<TurnStreamSummary, EventsError> {
-    stream_turn_events_with_sink(client, query, true, |item| {
-        let record = json!({
-            "meta": {
-                "harness": crate::harnesses::codex::NAME,
-                "namespace":"app-server","binding": TURN_EVENTS_STREAM.name,
-
-                "outcome": "observed",
-            },
-            "result": item,
-        });
-        let mut out = std::io::stdout().lock();
-        if let Err(err) = writeln!(out, "{record}").and_then(|()| out.flush()) {
+    let disconnected = streams.disconnected;
+    stream_turn_events_with_sink(client, query, disconnected, |item| {
+        if let Err(err) = (streams.event)(item) {
             return Err(if err.kind() == std::io::ErrorKind::BrokenPipe {
                 EventsError::OutputDisconnected
             } else {
                 EventsError::StreamInterrupted {
                     thread_id: query.thread_id.clone(),
                     turn_id: query.turn_id.clone(),
-                    detail: format!("stdout write failed: {err}"),
+                    detail: format!("event output failed: {err}"),
                 }
             });
         }
@@ -884,7 +881,7 @@ fn stream_turn_events_stdout(
 pub fn stream_turn_events_with_sink<F>(
     client: &mut DaemonClient,
     query: &StreamQuery,
-    check_stdout_disconnect: bool,
+    disconnected: &dyn Fn() -> std::io::Result<bool>,
     mut emit: F,
 ) -> std::result::Result<TurnStreamSummary, EventsError>
 where
@@ -1000,9 +997,7 @@ where
             match client.read_notification(slice) {
                 Ok(Some(notif)) => notif,
                 Ok(None) => {
-                    if check_stdout_disconnect
-                        && crate::core::process::output_disconnected().unwrap_or(false)
-                    {
+                    if disconnected().unwrap_or(false) {
                         let _ = best_effort_unsubscribe(client, thread_id);
                         return Err(EventsError::OutputDisconnected);
                     }
@@ -1558,7 +1553,7 @@ mod tests {
                 "--timeout-ms",
                 "1500",
                 "--until-turn-end",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         let query = parse_query(&ok).unwrap();
         assert_eq!(query.thread_id, "thr-1");
@@ -1628,7 +1623,7 @@ mod tests {
                 "60001",
             ],
         ] {
-            let matches = cmd.clone().try_get_matches_from(bad).unwrap();
+            let matches = cmd.clone().try_get_matches_from(bad).map(crate::core::Inputs::from).unwrap();
             assert!(parse_query(&matches).is_err());
         }
     }
@@ -1739,7 +1734,7 @@ mod tests {
                 "thr-1",
                 "--turn",
                 "turn-9",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         let query = parse_stream_query(&ok).unwrap();
         assert_eq!(query.thread_id, "thr-1");
@@ -1758,7 +1753,7 @@ mod tests {
                 "turn-9",
                 "--timeout-ms",
                 "120000",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         assert_eq!(
             parse_stream_query(&ok_timed).unwrap().timeout_ms,
@@ -1807,7 +1802,7 @@ mod tests {
                 "not-a-number",
             ],
         ] {
-            let matches = cmd.clone().try_get_matches_from(bad).unwrap();
+            let matches = cmd.clone().try_get_matches_from(bad).map(crate::core::Inputs::from).unwrap();
             assert!(parse_stream_query(&matches).is_err());
         }
     }

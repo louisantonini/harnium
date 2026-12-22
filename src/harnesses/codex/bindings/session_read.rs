@@ -3,7 +3,8 @@ use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, NeutralWorkdir, codex_stdio_command,
 };
-use clap::{Arg, ArgAction, ArgMatches};
+use clap::{Arg, ArgAction};
+use crate::core::Inputs;
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -44,8 +45,8 @@ const THREAD_LIST_RESPONSE: Shape = Shape::Object(&[
 const THREAD_READ_RESPONSE: Shape = Shape::Object(&[("thread", THREAD)]);
 
 
-const APP_SERVER_LIST: &Target = &Target::Library(list);
-const APP_SERVER_READ: &Target = &Target::Library(read);
+const APP_SERVER_LIST: &Target = &Target::Call(list);
+const APP_SERVER_READ: &Target = &Target::Call(read);
 
 fn list_args() -> Vec<Arg> {
     vec![
@@ -99,7 +100,7 @@ pub const BINDINGS: &[Binding] = &[
     .bind(Contract::read("app-server session read", read_args, THREAD_READ_RESPONSE)),
 ];
 
-pub fn list(args: &ArgMatches) -> Result<Output> {
+pub fn list(args: &Inputs) -> Result<Output> {
     let project = parse_project(args)?;
     let params = build_list_params(&project, args)?;
     let workdir = NeutralWorkdir::new()?;
@@ -114,10 +115,10 @@ pub fn list(args: &ArgMatches) -> Result<Output> {
     Ok(Output::Json(response))
 }
 
-pub fn read(args: &ArgMatches) -> Result<Output> {
+pub fn read(args: &Inputs) -> Result<Output> {
     let project = parse_project(args)?;
     let thread_id = parse_thread_id(args)?;
-    let include_turns = args.get_flag("include-turns");
+    let include_turns = args.enabled("include-turns");
     let workdir = NeutralWorkdir::new()?;
     let mut cmd = codex_stdio_command(super::super::NAME);
     cmd.current_dir(workdir.path());
@@ -182,9 +183,9 @@ where
     Ok(value)
 }
 
-fn parse_project(args: &ArgMatches) -> Result<PathBuf> {
+fn parse_project(args: &Inputs) -> Result<PathBuf> {
     let raw = args
-        .get_one::<String>("project")
+        .text("project")
         .ok_or("missing --project directory")?;
     if raw.is_empty() {
         return Err("expected non-empty --project directory".into());
@@ -218,9 +219,9 @@ fn valid_thread_id(id: &str) -> bool {
     true
 }
 
-fn parse_thread_id(args: &ArgMatches) -> Result<&str> {
+fn parse_thread_id(args: &Inputs) -> Result<&str> {
     let id = args
-        .get_one::<String>("THREAD_ID")
+        .text("THREAD_ID")
         .ok_or("missing thread ID")?;
     if !valid_thread_id(id) {
         return Err("expected exact lowercase UUID thread ID".into());
@@ -228,7 +229,7 @@ fn parse_thread_id(args: &ArgMatches) -> Result<&str> {
     Ok(id.as_str())
 }
 
-fn build_list_params(project: &Path, args: &ArgMatches) -> Result<Value> {
+fn build_list_params(project: &Path, args: &Inputs) -> Result<Value> {
     let project_str = project
         .to_str()
         .ok_or("expected UTF-8 --project path")?
@@ -236,7 +237,7 @@ fn build_list_params(project: &Path, args: &ArgMatches) -> Result<Value> {
     let mut map = Map::new();
     map.insert("cwd".into(), Value::String(project_str));
 
-    if let Some(raw_limit) = args.get_one::<String>("limit") {
+    if let Some(raw_limit) = args.text("limit") {
         let limit: u32 = raw_limit
             .parse()
             .map_err(|_| "expected positive integer for --limit")?;
@@ -246,47 +247,47 @@ fn build_list_params(project: &Path, args: &ArgMatches) -> Result<Value> {
         map.insert("limit".into(), json!(limit));
     }
 
-    if let Some(cursor) = args.get_one::<String>("cursor") {
+    if let Some(cursor) = args.text("cursor") {
         if cursor.is_empty() || cursor.chars().any(char::is_control) {
             return Err("expected non-empty --cursor without control characters".into());
         }
         map.insert("cursor".into(), Value::String(cursor.clone()));
     }
 
-    if let Some(sort_key) = args.get_one::<String>("sort-key") {
+    if let Some(sort_key) = args.text("sort-key") {
         map.insert("sortKey".into(), Value::String(sort_key.clone()));
     }
 
-    if let Some(sort_direction) = args.get_one::<String>("sort-direction") {
+    if let Some(sort_direction) = args.text("sort-direction") {
         map.insert(
             "sortDirection".into(),
             Value::String(sort_direction.clone()),
         );
     }
 
-    if let Some(kinds) = args.get_many::<String>("source-kind") {
+    if let Some(kinds) = args.many("source-kind") {
         let list: Vec<Value> = kinds.cloned().map(Value::String).collect();
         if !list.is_empty() {
             map.insert("sourceKinds".into(), Value::Array(list));
         }
     }
 
-    if let Some(search) = args.get_one::<String>("search") {
+    if let Some(search) = args.text("search") {
         if search.trim().is_empty() || search.chars().any(char::is_control) {
             return Err("expected non-empty --search without control characters".into());
         }
         map.insert("searchTerm".into(), Value::String(search.clone()));
     }
 
-    if args.get_flag("archived") {
+    if args.enabled("archived") {
         map.insert("archived".into(), Value::Bool(true));
     }
 
-    if args.get_flag("use-state-db-only") {
+    if args.enabled("use-state-db-only") {
         map.insert("useStateDbOnly".into(), Value::Bool(true));
     }
 
-    if args.get_flag("all-providers") {
+    if args.enabled("all-providers") {
         map.insert("modelProviders".into(), Value::Array(Vec::new()));
     }
 
@@ -456,7 +457,7 @@ mod tests {
 
         let minimal = parser
             .clone()
-            .try_get_matches_from(["app-server session list", "--project", proj])
+            .try_get_matches_from(["app-server session list", "--project", proj]).map(crate::core::Inputs::from)
             .unwrap();
         assert_eq!(
             build_list_params(dir.path(), &minimal).unwrap(),
@@ -485,7 +486,7 @@ mod tests {
                 "hello",
                 "--archived",
                 "--all-providers",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         assert_eq!(
             build_list_params(dir.path(), &full).unwrap(),
@@ -513,7 +514,7 @@ mod tests {
         ] {
             let mut argv = vec!["app-server session list", "--project", proj];
             argv.extend(bad);
-            let matches = parser.clone().try_get_matches_from(argv).unwrap();
+            let matches = parser.clone().try_get_matches_from(argv).map(crate::core::Inputs::from).unwrap();
             assert!(build_list_params(dir.path(), &matches).is_err());
         }
     }
@@ -548,14 +549,14 @@ mod tests {
                 "/tmp",
                 tid,
                 "--include-turns",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         assert_eq!(parse_thread_id(&matches).unwrap(), tid);
-        assert!(matches.get_flag("include-turns"));
+        assert!(matches.enabled("include-turns"));
 
         let bad_id = parser
             .clone()
-            .try_get_matches_from(["app-server session read", "--project", "/tmp", "not-a-uuid"])
+            .try_get_matches_from(["app-server session read", "--project", "/tmp", "not-a-uuid"]).map(crate::core::Inputs::from)
             .unwrap();
         assert!(parse_thread_id(&bad_id).is_err());
     }
@@ -571,7 +572,7 @@ mod tests {
         for bad in ["", missing.to_str().unwrap(), file.to_str().unwrap()] {
             let matches = parser
                 .clone()
-                .try_get_matches_from(["app-server session list", "--project", bad])
+                .try_get_matches_from(["app-server session list", "--project", bad]).map(crate::core::Inputs::from)
                 .unwrap();
             assert!(parse_project(&matches).is_err());
         }

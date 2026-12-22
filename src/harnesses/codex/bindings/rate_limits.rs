@@ -3,7 +3,8 @@ use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, codex_stdio_command,
 };
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -75,7 +76,7 @@ const ACCOUNT_RATE_LIMITS_RESPONSE: Shape = Shape::Object(&[
     ("rateLimitUpsell", Shape::Nullable(&Shape::Any)),
 ]);
 
-const APP_SERVER_READ: &Target = &Target::Library(read);
+const APP_SERVER_READ: &Target = &Target::Call(read);
 
 fn read_args() -> Vec<Arg> {
     vec![
@@ -107,10 +108,10 @@ struct ReadQuery {
 }
 
 impl ReadQuery {
-    fn from_matches(args: &ArgMatches) -> Result<Self> {
+    fn from_matches(args: &Inputs) -> Result<Self> {
         let project = parse_optional_project(args)?;
-        let exclude_reset_credit_details = args.get_flag("exclude-reset-credit-details");
-        let supports_luna_reserve = args.get_flag("supports-luna-reserve");
+        let exclude_reset_credit_details = args.enabled("exclude-reset-credit-details");
+        let supports_luna_reserve = args.enabled("supports-luna-reserve");
         Ok(Self {
             project,
             exclude_reset_credit_details,
@@ -134,7 +135,7 @@ impl ReadQuery {
     }
 }
 
-pub fn read(args: &ArgMatches) -> Result<Output> {
+pub fn read(args: &Inputs) -> Result<Output> {
     let query = ReadQuery::from_matches(args)?;
     let mut cmd = codex_stdio_command(super::super::NAME);
     if let Some(project) = &query.project {
@@ -162,8 +163,8 @@ where
     Ok(value)
 }
 
-fn parse_optional_project(args: &ArgMatches) -> Result<Option<PathBuf>> {
-    let Some(raw) = args.get_one::<String>("project") else {
+fn parse_optional_project(args: &Inputs) -> Result<Option<PathBuf>> {
+    let Some(raw) = args.text("project") else {
         return Ok(None);
     };
     if raw.is_empty() {
@@ -391,13 +392,13 @@ mod tests {
     use std::fs;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    fn parse_matches(argv: &[&str]) -> ArgMatches {
+    fn parse_matches(argv: &[&str]) -> Inputs {
         let contract = BINDINGS[0].contract.expect("account rate-limits contract");
         contract
             .parser()
             .try_get_matches_from(
                 std::iter::once("app-server account rate-limits").chain(argv.iter().copied()),
-            )
+            ).map(crate::core::Inputs::from)
             .expect("valid CLI args")
     }
 

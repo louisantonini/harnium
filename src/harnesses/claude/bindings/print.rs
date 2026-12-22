@@ -97,7 +97,7 @@ fn stream_arguments() -> Vec<Arg> {
 pub const PRINT: Binding = Binding::new(
     "print",
     "Run a prompt noninteractively and return the formatted result",
-    &Target::Global(run_print),
+    &Target::WithStreams(run_print),
 )
 .bind(Contract {
     path: "cli print",
@@ -109,7 +109,7 @@ pub const PRINT: Binding = Binding::new(
 pub const PRINT_STREAM: Binding = Binding::new(
     "print.stream",
     "Stream prompt events and partial responses noninteractively as NDJSON",
-    &Target::Global(run_stream),
+    &Target::WithStreams(run_stream),
 )
 .bind(Contract {
     path: "cli print stream",
@@ -213,11 +213,12 @@ pub const CONTROLS: &[Binding] = &[
     ),
 ];
 
-fn parse_for(op: &Binding, args: &[String]) -> Result<clap::ArgMatches> {
+#[cfg(test)]
+fn parse_for(op: &Binding, args: &[String]) -> Result<crate::core::Inputs> {
     let contract = op.contract.ok_or("missing print contract")?;
     Ok(contract.parser().try_get_matches_from(
         std::iter::once(contract.path).chain(args.iter().map(String::as_str)),
-    )?)
+    ).map(crate::core::Inputs::from)?)
 }
 
 fn validate_prompt(prompt: &str) -> Result<()> {
@@ -380,94 +381,92 @@ fn validate_setting_sources(raw: &str) -> Result<()> {
     Ok(())
 }
 
-fn push_common_args(matches: &clap::ArgMatches, native: &mut Vec<String>) -> Result<()> {
-    if let Some(model) = matches.get_one::<String>("model") {
+fn push_common_args(matches: &crate::core::Inputs, native: &mut Vec<String>) -> Result<()> {
+    if let Some(model) = matches.text("model") {
         validate_model(model)?;
         native.extend(["--model".into(), model.clone()]);
     }
-    if let Some(effort) = matches.get_one::<String>("effort") {
+    if let Some(effort) = matches.text("effort") {
         native.extend(["--effort".into(), effort.clone()]);
     }
-    if let Some(prompt) = matches.get_one::<String>("system-prompt") {
+    if let Some(prompt) = matches.text("system-prompt") {
         validate_text_arg("--system-prompt", prompt)?;
         native.extend(["--system-prompt".into(), prompt.clone()]);
     }
-    if let Some(prompt) = matches.get_one::<String>("append-system-prompt") {
+    if let Some(prompt) = matches.text("append-system-prompt") {
         validate_text_arg("--append-system-prompt", prompt)?;
         native.extend(["--append-system-prompt".into(), prompt.clone()]);
     }
-    if let Some(tools) = matches.get_one::<String>("tools") {
+    if let Some(tools) = matches.text("tools") {
         validate_tools(tools)?;
         native.extend(["--tools".into(), tools.clone()]);
     }
-    if let Some(rules) = matches.get_one::<String>("disallowed-tools") {
+    if let Some(rules) = matches.text("disallowed-tools") {
         validate_disallowed_tools(rules)?;
         native.extend(["--disallowed-tools".into(), rules.clone()]);
     }
-    if let Some(schema) = matches.get_one::<String>("json-schema") {
+    if let Some(schema) = matches.text("json-schema") {
         validate_json_schema(schema)?;
         native.extend(["--json-schema".into(), schema.clone()]);
     }
-    if let Some(budget) = matches.get_one::<String>("max-budget-usd") {
+    if let Some(budget) = matches.text("max-budget-usd") {
         validate_max_budget_usd(budget)?;
         native.extend(["--max-budget-usd".into(), budget.clone()]);
     }
-    if matches.get_flag("no-session-persistence") {
+    if matches.enabled("no-session-persistence") {
         native.push("--no-session-persistence".into());
     }
-    if let Some(resume) = matches.get_one::<String>("resume") {
+    if let Some(resume) = matches.text("resume") {
         if !uuid(resume) {
             return Err("invalid --resume: expected a UUID".into());
         }
         native.extend(["--resume".into(), resume.clone()]);
     }
-    if matches.get_flag("fork-session") {
+    if matches.enabled("fork-session") {
         native.push("--fork-session".into());
     }
-    if let Some(session_id) = matches.get_one::<String>("session-id") {
+    if let Some(session_id) = matches.text("session-id") {
         if !uuid(session_id) {
             return Err("invalid --session-id: expected a UUID".into());
         }
         native.extend(["--session-id".into(), session_id.clone()]);
     }
-    if let Some(sources) = matches.get_one::<String>("setting-sources") {
+    if let Some(sources) = matches.text("setting-sources") {
         validate_setting_sources(sources)?;
         native.extend(["--setting-sources".into(), sources.clone()]);
     }
-    if let Some(mode) = matches.get_one::<String>("permission-mode") {
+    if let Some(mode) = matches.text("permission-mode") {
         if !super::launch::PERMISSION_MODES.contains(&mode.as_str()) {
             return Err("invalid --permission-mode".into());
         }
         native.extend(["--permission-mode".into(), mode.clone()]);
     }
-    if let Some(target) = matches.get_one::<String>("permission-prompts") {
+    if let Some(target) = matches.text("permission-prompts") {
         native.extend(["--permission-prompts".into(), target.clone()]);
     }
     Ok(())
 }
 
-fn build_print_args(args: &[String]) -> Result<(String, Vec<String>)> {
-    let matches = parse_for(&PRINT, args)?;
+fn build_print_args(matches: &crate::core::Inputs) -> Result<(String, Vec<String>)> {
     let format = matches
-        .get_one::<String>("output-format")
+        .text("output-format")
         .map_or("json", String::as_str)
         .to_owned();
     let prompt = matches
-        .get_one::<String>("PROMPT")
+        .text("PROMPT")
         .ok_or("missing PROMPT")?;
     validate_prompt(prompt)?;
 
     let mut native = vec!["--print".into(), "--output-format".into(), format.clone()];
-    push_common_args(&matches, &mut native)?;
+    push_common_args(matches, &mut native)?;
     native.push("--".into());
     native.push(prompt.clone());
     Ok((format, native))
 }
 
-fn build_stream_args(args: &[String]) -> Result<Vec<String>> {
-    let matches = parse_for(&PRINT_STREAM, args)?;
+fn build_stream_args(matches: &crate::core::Inputs) -> Result<Vec<String>> {
     let prompt = matches
-        .get_one::<String>("PROMPT")
+        .text("PROMPT")
         .ok_or("missing PROMPT")?;
     validate_prompt(prompt)?;
 
@@ -477,16 +476,16 @@ fn build_stream_args(args: &[String]) -> Result<Vec<String>> {
         "stream-json".into(),
         "--verbose".into(),
     ];
-    if matches.get_flag("include-partial-messages") {
+    if matches.enabled("include-partial-messages") {
         native.push("--include-partial-messages".into());
     }
-    if matches.get_flag("include-hook-events") {
+    if matches.enabled("include-hook-events") {
         native.push("--include-hook-events".into());
     }
-    if matches.get_flag("forward-subagent-text") {
+    if matches.enabled("forward-subagent-text") {
         native.push("--forward-subagent-text".into());
     }
-    push_common_args(&matches, &mut native)?;
+    push_common_args(matches, &mut native)?;
     native.push("--".into());
     native.push(prompt.clone());
     Ok(native)
@@ -621,10 +620,15 @@ fn parse_print_output(format: &str, raw: &str, exit_code: i32, stderr: &str) -> 
     }
 }
 
-fn run_print(args: &[String]) -> Result<Output> {
-    let (format, native_args) = build_print_args(args)?;
+fn run_print(
+    matches: &crate::core::Inputs,
+    streams: &mut crate::core::Streams<'_>,
+) -> Result<Output> {
+    let (format, native_args) = build_print_args(matches)?;
+    let supervisor = streams.supervisor.ok_or("missing supervisor")?;
     let mut stdout_buf = Vec::new();
     let (status, stderr) = crate::core::supervisor::drive_supervised(
+        supervisor,
         &super::super::PRINT_SUPERVISOR,
         &native_args,
         |chunk| {
@@ -695,7 +699,7 @@ fn emit_stream_line(
     line: &str,
     saw_result: &mut bool,
     result_error: &mut Option<String>,
-    out: &mut impl Write,
+    out: &mut (impl Write + ?Sized),
 ) -> Result<()> {
     let trimmed = line.trim();
     if trimmed.is_empty() {
@@ -723,14 +727,18 @@ fn emit_stream_line(
     Ok(())
 }
 
-fn run_stream(args: &[String]) -> Result<Output> {
-    let native_args = build_stream_args(args)?;
+fn run_stream(
+    matches: &crate::core::Inputs,
+    streams: &mut crate::core::Streams<'_>,
+) -> Result<Output> {
+    let native_args = build_stream_args(matches)?;
+    let supervisor = streams.supervisor.ok_or("missing supervisor")?;
     let mut saw_result = false;
     let mut result_error: Option<String> = None;
     let mut line_buf: Vec<u8> = Vec::new();
-    let mut out = std::io::stdout().lock();
 
     let (status, stderr_text) = crate::core::supervisor::drive_supervised(
+        supervisor,
         &super::super::PRINT_SUPERVISOR,
         &native_args,
         |chunk| {
@@ -738,16 +746,15 @@ fn run_stream(args: &[String]) -> Result<Output> {
             while let Some(pos) = line_buf.iter().position(|&b| b == b'\n') {
                 let line_bytes: Vec<u8> = line_buf.drain(..=pos).collect();
                 let line = std::str::from_utf8(&line_bytes)?;
-                emit_stream_line(line, &mut saw_result, &mut result_error, &mut out)?;
+                emit_stream_line(line, &mut saw_result, &mut result_error, streams.output)?;
             }
             Ok(())
         },
     )?;
     if !line_buf.is_empty() {
         let line = std::str::from_utf8(&line_buf)?;
-        emit_stream_line(line, &mut saw_result, &mut result_error, &mut out)?;
+        emit_stream_line(line, &mut saw_result, &mut result_error, streams.output)?;
     }
-    drop(out);
 
     if !status.success() {
         if !stderr_text.trim().is_empty() || result_error.is_none() {
@@ -772,6 +779,14 @@ mod tests {
 
     fn args(items: &[&str]) -> Vec<String> {
         items.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    fn build_print_args(args: &[String]) -> Result<(String, Vec<String>)> {
+        super::build_print_args(&parse_for(&PRINT, args)?)
+    }
+
+    fn build_stream_args(args: &[String]) -> Result<Vec<String>> {
+        super::build_stream_args(&parse_for(&PRINT_STREAM, args)?)
     }
 
     #[test]

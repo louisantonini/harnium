@@ -1,8 +1,8 @@
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
-use std::io::Write;
 use std::time::{Duration, Instant};
 
 pub(super) const IMPLEMENTATION: &Target = &Target::Socket(include_str!("control.js"));
@@ -277,16 +277,19 @@ pub(super) fn invoke(
     }
 }
 
-fn emit(op: &Binding, shape: Shape, item: Value, allow_disconnect: bool) -> Result<bool> {
+fn emit(
+    shape: Shape,
+    item: Value,
+    allow_disconnect: bool,
+    streams: &mut crate::core::Streams<'_>,
+) -> Result<bool> {
     if !shape.accepts(&item) {
         return Err("unexpected live event".into());
     }
-    if allow_disconnect && crate::core::process::output_disconnected()? {
+    if allow_disconnect && (streams.disconnected)()? {
         return Ok(false);
     }
-    let record = json!({"meta":{"harness":crate::harnesses::claude::NAME,"namespace":"runtime","binding":op.name,"outcome":"observed"},"result":item});
-    let mut out = std::io::stdout().lock();
-    if let Err(err) = writeln!(out, "{record}").and_then(|_| out.flush()) {
+    if let Err(err) = (streams.event)(item) {
         if allow_disconnect && err.kind() == std::io::ErrorKind::BrokenPipe {
             return Ok(false);
         }
@@ -299,26 +302,27 @@ fn stream(
     conn: &mut Inspector,
     script: &str,
     op: &Binding,
-    options: &ArgMatches,
+    options: &Inputs,
     shape: Shape,
+    streams: &mut crate::core::Streams<'_>,
 ) -> Result<Output> {
     let hold = op.name == HOLD.name || op.name == HOLD_BACKSPACE.name;
     let (input, timeout, limit) = if hold {
         let timeout = options
-            .get_one::<String>("timeout-ms")
+            .text("timeout-ms")
             .unwrap()
             .parse::<u64>()?;
         if !(1..=10000).contains(&timeout) {
             return Err("timeout must be 1..10000 ms".into());
         }
-        let expected = options.get_one::<String>("expect").unwrap();
+        let expected = options.text("expect").unwrap();
         let (key, modifier) = if op.name == HOLD_BACKSPACE.name {
             ("backspace", "none")
         } else {
             (
                 "return",
                 options
-                    .get_one::<String>("modifier")
+                    .text("modifier")
                     .map_or("none", String::as_str),
             )
         };
@@ -329,7 +333,7 @@ fn stream(
         )
     } else {
         let limit = options
-            .get_one::<String>("limit")
+            .text("limit")
             .map(|v| v.parse::<usize>())
             .transpose()?
             .unwrap_or(usize::MAX);
@@ -343,7 +347,7 @@ fn stream(
         let ready=conn.call("Runtime.callFunctionOn",json!({"objectId":id,"functionDeclaration":"function(){return {error:this.error}}","returnByValue":true}))?;
         checked(ready["result"]["value"].clone())?;
         if hold {
-            emit(op, shape, json!({"event":"armed"}), false)?;
+            emit(shape, json!({"event":"armed"}), false, streams)?;
         }
         let mut count = 0;
         while count < limit {
@@ -357,12 +361,12 @@ fn stream(
             let item =
                 checked(conn.wait_for_event(json!(promise), Duration::from_millis(timeout))?)?;
             if item["heartbeat"] == true {
-                if crate::core::process::output_disconnected()? {
+                if (streams.disconnected)()? {
                     break;
                 }
                 continue;
             }
-            if !emit(op, shape, item, !hold)? {
+            if !emit(shape, item, !hold, streams)? {
                 break;
             }
             count += 1;
@@ -380,10 +384,11 @@ pub fn execute(
     conn: &mut Inspector,
     op: &Binding,
     script: &str,
-    options: &ArgMatches,
+    options: &Inputs,
+    streams: &mut crate::core::Streams<'_>,
 ) -> Result<Output> {
     if let Response::Stream(shape) = op.contract.unwrap().response {
-        return stream(conn, script, op, options, shape);
+        return stream(conn, script, op, options, shape, streams);
     }
     if super::draft::handles(op) {
         return super::draft::execute(conn, op, script, options);
@@ -391,7 +396,7 @@ pub fn execute(
     if super::queue::handles(op) {
         return super::queue::execute(conn, op, script, options);
     }
-    let text = options.get_one::<String>("text").ok_or("missing text")?;
+    let text = options.text("text").ok_or("missing text")?;
     let send = op.name == SEND.name;
     if send && (text.trim().is_empty() || text.trim_start().starts_with(['/', '!'])) {
         return Err("expected plain prompt text".into());
@@ -400,7 +405,7 @@ pub fn execute(
         ""
     } else {
         options
-            .get_one::<String>("expect")
+            .text("expect")
             .map_or("", String::as_str)
     };
     let kind = if send { "prepare" } else { "edit" };
@@ -454,9 +459,9 @@ mod tests {
             if let Some(m) = modifier {
                 argv.extend(["--modifier", m]);
             }
-            let parsed = parser.clone().try_get_matches_from(argv).unwrap();
+            let parsed = parser.clone().try_get_matches_from(argv).map(crate::core::Inputs::from).unwrap();
             assert_eq!(
-                parsed.get_one::<String>("modifier").map(String::as_str),
+                parsed.text("modifier").map(String::as_str),
                 modifier
             );
         }

@@ -16,7 +16,8 @@ use crate::harnesses::codex::interfaces::app_server::{
 use crate::harnesses::codex::interfaces::daemon::{
     DaemonClient, Error as DaemonError, Notification as DaemonNotification,
 };
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::fmt;
 use std::time::{Duration, Instant};
@@ -114,7 +115,7 @@ pub fn interrupt_args() -> Vec<Arg> {
     ]
 }
 
-pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+pub fn validate_args(selector: &str, matches: &Inputs) -> Result<()> {
     match selector {
         STEER_SELECTOR => {
             let _ = parse_steer_request(matches)?;
@@ -128,32 +129,32 @@ pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
     }
 }
 
-pub fn parse_steer_request(matches: &ArgMatches) -> Result<TurnSteerRequest> {
+pub fn parse_steer_request(matches: &Inputs) -> Result<TurnSteerRequest> {
     let target = parse_target(matches)?;
     let input = matches
-        .get_one::<String>("INPUT")
+        .text("INPUT")
         .ok_or("missing steering INPUT")?;
     let mut request = TurnSteerRequest::text(target, input.clone());
-    if let Some(client_id) = matches.get_one::<String>("client-message-id") {
+    if let Some(client_id) = matches.text("client-message-id") {
         request = request.with_client_user_message_id(client_id.clone());
     }
     request.validate()?;
     Ok(request)
 }
 
-pub fn parse_interrupt_request(matches: &ArgMatches) -> Result<TurnInterruptRequest> {
+pub fn parse_interrupt_request(matches: &Inputs) -> Result<TurnInterruptRequest> {
     let target = parse_target(matches)?;
     let request = TurnInterruptRequest::new(target);
     request.validate()?;
     Ok(request)
 }
 
-fn parse_target(matches: &ArgMatches) -> Result<TurnTarget> {
+fn parse_target(matches: &Inputs) -> Result<TurnTarget> {
     let thread_id = matches
-        .get_one::<String>("thread")
+        .text("thread")
         .ok_or("missing --thread THREAD_ID")?;
     let turn_id = matches
-        .get_one::<String>("turn")
+        .text("turn")
         .ok_or("missing --turn TURN_ID")?;
     Ok(TurnTarget::new(thread_id.clone(), turn_id.clone())?)
 }
@@ -347,7 +348,7 @@ fn daemon_metadata(client: &DaemonClient) -> Value {
     })
 }
 
-pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+pub fn execute(client: &mut DaemonClient, selector: &str, matches: &Inputs) -> Result<Output> {
     match selector {
         STEER_SELECTOR => {
             let request = parse_steer_request(matches)?;
@@ -377,20 +378,20 @@ mod tests {
     use super::super::{INTERRUPT, STEER};
     use super::*;
 
-    fn parse_steer(args: &[&str]) -> Result<ArgMatches> {
+    fn parse_steer(args: &[&str]) -> Result<Inputs> {
         Ok(STEER
             .contract
             .unwrap()
             .parser()
-            .try_get_matches_from(std::iter::once("app-server turn steer").chain(args.iter().copied()))?)
+            .try_get_matches_from(std::iter::once("app-server turn steer").chain(args.iter().copied())).map(crate::core::Inputs::from)?)
     }
 
-    fn parse_interrupt(args: &[&str]) -> Result<ArgMatches> {
+    fn parse_interrupt(args: &[&str]) -> Result<Inputs> {
         Ok(INTERRUPT
             .contract
             .unwrap()
             .parser()
-            .try_get_matches_from(std::iter::once("app-server turn interrupt").chain(args.iter().copied()))?)
+            .try_get_matches_from(std::iter::once("app-server turn interrupt").chain(args.iter().copied())).map(crate::core::Inputs::from)?)
     }
 
     #[test]

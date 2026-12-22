@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const ROUTE: Target = Target::Library(create);
+const ROUTE: Target = Target::Call(create);
 
 fn args() -> Vec<clap::Arg> {
     let mut args = vec![
@@ -73,16 +73,16 @@ pub const BINDINGS: &[Binding] = &[
 
 ];
 
-fn create(m: &clap::ArgMatches) -> Result<Output> {
+fn create(m: &crate::core::Inputs) -> Result<Output> {
     let project =
-        Path::new(m.get_one::<String>("project").ok_or("missing project")?).canonicalize()?;
+        Path::new(m.text("project").ok_or("missing project")?).canonicalize()?;
     if !project.is_dir() {
         return Err("expected a project directory".into());
     }
-    let matcher = m.get_one::<String>("matcher");
+    let matcher = m.text("matcher");
     if let Some(value) = matcher
         && (value.trim().is_empty()
-            || !(m.contains_id("pre-tool-use") || m.contains_id("post-tool-use")))
+            || !(m.contains("pre-tool-use") || m.contains("post-tool-use")))
     {
         return Err("a nonempty matcher requires a tool handler".into());
     }
@@ -90,7 +90,7 @@ fn create(m: &clap::ArgMatches) -> Result<Output> {
     let mut names = vec![];
     for op in BINDINGS {
         let Some(input) = op.parameter else { continue };
-        let Some(raw) = m.get_one::<String>(input) else {
+        let Some(raw) = m.text(input) else {
             continue;
         };
         let path = Path::new(raw).canonicalize()?;

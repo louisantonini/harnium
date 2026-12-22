@@ -35,8 +35,8 @@ fn arguments() -> Vec<Arg> {
 }
 
 /// Codex rust-v0.179.0 app-server-transport/src/transport/mod.rs::app_server_control_socket_path.
-pub fn home_target(matches: &clap::ArgMatches) -> Result<Option<std::path::PathBuf>> {
-    let Some(value) = matches.try_get_one::<String>("codex-home").ok().flatten() else {
+pub fn home_target(matches: &crate::core::Inputs) -> Result<Option<std::path::PathBuf>> {
+    let Some(value) = matches.text("codex-home") else {
         return Ok(None);
     };
     if value.trim().is_empty() {
@@ -89,14 +89,14 @@ const QUEUE_LIST: Binding = Binding::new(
 
 pub const BINDINGS: &[Binding] = &[LOADED_LIST, QUEUE_LIST];
 
-pub fn parse_query(matches: &clap::ArgMatches) -> Result<(Option<&str>, Option<u32>)> {
-    let cursor = matches.get_one::<String>("cursor").map(String::as_str);
+pub fn parse_query(matches: &crate::core::Inputs) -> Result<(Option<&str>, Option<u32>)> {
+    let cursor = matches.text("cursor").map(String::as_str);
     if let Some(c) = cursor
         && (c.is_empty() || c.chars().any(char::is_control))
     {
         return Err("invalid --cursor".into());
     }
-    let limit = match matches.get_one::<String>("limit") {
+    let limit = match matches.text("limit") {
         None => None,
         Some(raw) => {
             let parsed = raw
@@ -114,7 +114,7 @@ pub fn parse_query(matches: &clap::ArgMatches) -> Result<(Option<&str>, Option<u
 pub fn execute(
     client: &mut DaemonClient,
     selector: &str,
-    matches: &clap::ArgMatches,
+    matches: &crate::core::Inputs,
 ) -> Result<Output> {
     let (cursor, limit) = parse_query(matches)?;
     let mut payload = match selector {
@@ -150,14 +150,14 @@ pub fn execute(
 mod tests {
     use super::*;
 
-    fn parse(args: &[&str]) -> Result<clap::ArgMatches> {
+    fn parse(args: &[&str]) -> Result<crate::core::Inputs> {
         Ok(LOADED_LIST
             .contract
             .unwrap()
             .parser()
             .try_get_matches_from(
                 std::iter::once("app-server session loaded").chain(args.iter().copied()),
-            )?)
+            ).map(crate::core::Inputs::from)?)
     }
 
     #[test]

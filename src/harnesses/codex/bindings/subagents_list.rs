@@ -3,7 +3,8 @@ use crate::core::{Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, InitializeCapabilities, NeutralWorkdir, codex_stdio_command,
 };
-use clap::{Arg, ArgAction, ArgMatches};
+use clap::{Arg, ArgAction};
+use crate::core::Inputs;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -40,7 +41,7 @@ pub(super) const RESPONSE_SHAPE: Shape = Shape::Object(&[
     ("backwardsCursor", Shape::Nullable(&Shape::String)),
 ]);
 
-pub(super) const APP_SERVER_LIST: &Target = &Target::Library(list);
+pub(super) const APP_SERVER_LIST: &Target = &Target::Call(list);
 
 pub(super) fn args() -> Vec<Arg> {
     vec![
@@ -86,7 +87,7 @@ fn app_server_config() -> Config {
     }
 }
 
-pub fn list(args: &ArgMatches) -> Result<Output> {
+pub fn list(args: &Inputs) -> Result<Output> {
     let project = parse_project(args)?;
     let parent_thread_id = parse_parent_thread_id(args)?;
     let plan = build_list_plan(&project, parent_thread_id, args)?;
@@ -143,9 +144,9 @@ where
     Ok(value)
 }
 
-fn parse_project(args: &ArgMatches) -> Result<PathBuf> {
+fn parse_project(args: &Inputs) -> Result<PathBuf> {
     let raw = args
-        .get_one::<String>("project")
+        .text("project")
         .ok_or("missing --project directory")?;
     if raw.is_empty() {
         return Err("expected non-empty --project directory".into());
@@ -179,9 +180,9 @@ fn valid_thread_id(id: &str) -> bool {
     true
 }
 
-fn parse_parent_thread_id(args: &ArgMatches) -> Result<&str> {
+fn parse_parent_thread_id(args: &Inputs) -> Result<&str> {
     let id = args
-        .get_one::<String>("PARENT_THREAD_ID")
+        .text("PARENT_THREAD_ID")
         .ok_or("missing parent thread ID")?;
     if !valid_thread_id(id) {
         return Err("expected exact lowercase UUID parent thread ID".into());
@@ -189,12 +190,12 @@ fn parse_parent_thread_id(args: &ArgMatches) -> Result<&str> {
     Ok(id.as_str())
 }
 
-fn build_list_plan(project: &Path, parent_thread_id: &str, args: &ArgMatches) -> Result<QueryPlan> {
+fn build_list_plan(project: &Path, parent_thread_id: &str, args: &Inputs) -> Result<QueryPlan> {
     let project_str = project
         .to_str()
         .ok_or("expected UTF-8 --project path")?
         .to_owned();
-    let descendants = args.get_flag("descendants");
+    let descendants = args.enabled("descendants");
     let mut map = Map::new();
     map.insert("cwd".into(), Value::String(project_str));
     if descendants {
@@ -209,7 +210,7 @@ fn build_list_plan(project: &Path, parent_thread_id: &str, args: &ArgMatches) ->
         );
     }
 
-    if let Some(raw_limit) = args.get_one::<String>("limit") {
+    if let Some(raw_limit) = args.text("limit") {
         let limit: u32 = raw_limit
             .parse()
             .map_err(|_| "expected positive integer for --limit")?;
@@ -219,39 +220,39 @@ fn build_list_plan(project: &Path, parent_thread_id: &str, args: &ArgMatches) ->
         map.insert("limit".into(), json!(limit));
     }
 
-    if let Some(cursor) = args.get_one::<String>("cursor") {
+    if let Some(cursor) = args.text("cursor") {
         if cursor.is_empty() || cursor.chars().any(char::is_control) {
             return Err("expected non-empty --cursor without control characters".into());
         }
         map.insert("cursor".into(), Value::String(cursor.clone()));
     }
 
-    if let Some(sort_key) = args.get_one::<String>("sort-key") {
+    if let Some(sort_key) = args.text("sort-key") {
         map.insert("sortKey".into(), Value::String(sort_key.clone()));
     }
 
-    if let Some(sort_direction) = args.get_one::<String>("sort-direction") {
+    if let Some(sort_direction) = args.text("sort-direction") {
         map.insert(
             "sortDirection".into(),
             Value::String(sort_direction.clone()),
         );
     }
 
-    if let Some(kinds) = args.get_many::<String>("source-kind") {
+    if let Some(kinds) = args.many("source-kind") {
         let list: Vec<Value> = kinds.cloned().map(Value::String).collect();
         if !list.is_empty() {
             map.insert("sourceKinds".into(), Value::Array(list));
         }
     }
 
-    if let Some(search) = args.get_one::<String>("search") {
+    if let Some(search) = args.text("search") {
         if search.trim().is_empty() || search.chars().any(char::is_control) {
             return Err("expected non-empty --search without control characters".into());
         }
         map.insert("searchTerm".into(), Value::String(search.clone()));
     }
 
-    if args.get_flag("archived") {
+    if args.enabled("archived") {
         map.insert("archived".into(), Value::Bool(true));
     }
 
@@ -622,7 +623,7 @@ mod tests {
 
         let direct = cmd
             .clone()
-            .try_get_matches_from(["app-server subagents list", "--project", proj, parent])
+            .try_get_matches_from(["app-server subagents list", "--project", proj, parent]).map(crate::core::Inputs::from)
             .unwrap();
         let plan = build_list_plan(dir.path(), parent, &direct).unwrap();
         assert!(!plan.descendants);
@@ -657,7 +658,7 @@ mod tests {
                 "--search",
                 "worker",
                 "--archived",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         let plan = build_list_plan(dir.path(), parent, &desc).unwrap();
         assert!(plan.descendants);
@@ -698,7 +699,7 @@ mod tests {
         ] {
             let m = cmd
                 .clone()
-                .try_get_matches_from(["app-server subagents list", "--project", proj, bad_parent])
+                .try_get_matches_from(["app-server subagents list", "--project", proj, bad_parent]).map(crate::core::Inputs::from)
                 .unwrap();
             assert!(parse_parent_thread_id(&m).is_err());
         }
@@ -712,7 +713,7 @@ mod tests {
         ] {
             let mut argv = vec!["app-server subagents list", "--project", proj, parent];
             argv.extend(bad_opt);
-            let m = cmd.clone().try_get_matches_from(argv).unwrap();
+            let m = cmd.clone().try_get_matches_from(argv).map(crate::core::Inputs::from).unwrap();
             assert!(build_list_plan(dir.path(), parent, &m).is_err());
         }
     }

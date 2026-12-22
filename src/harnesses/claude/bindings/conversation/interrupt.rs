@@ -1,6 +1,7 @@
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -70,10 +71,10 @@ fn checked(value: Value) -> Result<Value> {
     Ok(value)
 }
 
-pub fn execute(conn: &mut Inspector, script: &str, options: &ArgMatches) -> Result<Output> {
+pub fn execute(conn: &mut Inspector, script: &str, options: &Inputs) -> Result<Output> {
     let generation = parse_generation(
         options
-            .get_one::<String>("generation")
+            .text("generation")
             .ok_or("missing generation")?,
     )?;
     let renderer = conn.renderer()?;

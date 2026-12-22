@@ -5,7 +5,7 @@ use std::path::Path;
 pub(crate) const BINDING: Binding = Binding::new(
     "agents",
     "[--all] [--cwd DIR]  List native agent sessions as JSON",
-    &Target::Global(handle),
+    &Target::Call(handle),
 )
 .bind(Contract::read(
     "cli agents",
@@ -31,47 +31,22 @@ pub const CONTROLS: &[Binding] = &[
     ),
 ];
 
-#[derive(Debug, Default, PartialEq, Eq)]
-struct AgentsArgs {
-    all: bool,
-    cwd: Option<String>,
-}
-
-fn handle(args: &[String]) -> Result<Output> {
-    let native_args = build_args(args)?;
-    let arg_refs: Vec<&str> = native_args.iter().map(String::as_str).collect();
-    crate::harnesses::claude::interfaces::native::json(&arg_refs)
-}
-
-fn parse_args(args: &[String]) -> Result<AgentsArgs> {
-    let mut parsed = AgentsArgs::default();
-    let mut i = 0;
-    while i < args.len() {
-        let arg = args[i].as_str();
-        if arg == "--all" {
-            if parsed.all {
-                return Err("duplicate --all flag".into());
-            }
-            parsed.all = true;
-            i += 1;
-        } else if let Some(raw) = arg.strip_prefix("--cwd=") {
-            if parsed.cwd.is_some() {
-                return Err("duplicate --cwd option".into());
-            }
-            parsed.cwd = Some(validate_cwd_dir(raw)?);
-            i += 1;
-        } else if arg == "--cwd" {
-            if parsed.cwd.is_some() {
-                return Err("duplicate --cwd option".into());
-            }
-            let raw = args.get(i + 1).ok_or("missing value for --cwd")?;
-            parsed.cwd = Some(validate_cwd_dir(raw)?);
-            i += 2;
-        } else {
-            return Err("expected cli agents [--all] [--cwd DIR]".into());
-        }
+fn build_native_args(matches: &crate::core::Inputs) -> Result<Vec<String>> {
+    let mut native = vec!["agents".to_owned(), "--json".to_owned()];
+    if matches.enabled("all") {
+        native.push("--all".to_owned());
     }
-    Ok(parsed)
+    if let Some(raw) = matches.text("cwd") {
+        native.push("--cwd".to_owned());
+        native.push(validate_cwd_dir(raw)?);
+    }
+    Ok(native)
+}
+
+fn handle(matches: &crate::core::Inputs) -> Result<Output> {
+    let native = build_native_args(matches)?;
+    let arg_refs: Vec<&str> = native.iter().map(String::as_str).collect();
+    crate::harnesses::claude::interfaces::native::json(&arg_refs)
 }
 
 fn validate_cwd_dir(raw: &str) -> Result<String> {
@@ -87,19 +62,6 @@ fn validate_cwd_dir(raw: &str) -> Result<String> {
     path.into_os_string()
         .into_string()
         .map_err(|_| "--cwd directory path is not valid UTF-8".into())
-}
-
-fn build_args(args: &[String]) -> Result<Vec<String>> {
-    let parsed = parse_args(args)?;
-    let mut native = vec!["agents".to_owned(), "--json".to_owned()];
-    if parsed.all {
-        native.push("--all".to_owned());
-    }
-    if let Some(cwd) = parsed.cwd {
-        native.push("--cwd".to_owned());
-        native.push(cwd);
-    }
-    Ok(native)
 }
 
 #[cfg(test)]
@@ -135,6 +97,18 @@ mod tests {
         items.iter().map(|s| (*s).to_owned()).collect()
     }
 
+    fn parse_and_build(raw: &[String]) -> Result<Vec<String>> {
+        let mut argv = vec!["agents"];
+        argv.extend(raw.iter().map(String::as_str));
+        let matches = BINDING
+            .contract
+            .expect("agents contract")
+            .parser()
+            .try_get_matches_from(argv).map(crate::core::Inputs::from)
+            .map_err(|e| e.to_string())?;
+        build_native_args(&matches)
+    }
+
     #[test]
     fn builds_valid_native_args_and_canonicalizes_cwd() {
         let tmp = TempDir::new("claude-agents-unit");
@@ -150,33 +124,33 @@ mod tests {
         let link_str = link.to_string_lossy().into_owned();
         let eq_flag = format!("--cwd={link_str}");
 
-        assert_eq!(build_args(&args(&[])).unwrap(), ["agents", "--json"]);
+        assert_eq!(parse_and_build(&args(&[])).unwrap(), ["agents", "--json"]);
         assert_eq!(
-            build_args(&args(&["--all"])).unwrap(),
+            parse_and_build(&args(&["--all"])).unwrap(),
             ["agents", "--json", "--all"]
         );
         assert_eq!(
-            build_args(&args(&["--cwd", &link_str])).unwrap(),
+            parse_and_build(&args(&["--cwd", &link_str])).unwrap(),
             ["agents", "--json", "--cwd", canonical.as_str()]
         );
         assert_eq!(
-            build_args(&args(&[&eq_flag])).unwrap(),
+            parse_and_build(&args(&[&eq_flag])).unwrap(),
             ["agents", "--json", "--cwd", canonical.as_str()]
         );
         assert_eq!(
-            build_args(&args(&["--all", "--cwd", &link_str])).unwrap(),
+            parse_and_build(&args(&["--all", "--cwd", &link_str])).unwrap(),
             ["agents", "--json", "--all", "--cwd", canonical.as_str()]
         );
         assert_eq!(
-            build_args(&args(&["--cwd", &link_str, "--all"])).unwrap(),
+            parse_and_build(&args(&["--cwd", &link_str, "--all"])).unwrap(),
             ["agents", "--json", "--all", "--cwd", canonical.as_str()]
         );
         assert_eq!(
-            build_args(&args(&["--all", &eq_flag])).unwrap(),
+            parse_and_build(&args(&["--all", &eq_flag])).unwrap(),
             ["agents", "--json", "--all", "--cwd", canonical.as_str()]
         );
         assert_eq!(
-            build_args(&args(&[&eq_flag, "--all"])).unwrap(),
+            parse_and_build(&args(&[&eq_flag, "--all"])).unwrap(),
             ["agents", "--json", "--all", "--cwd", canonical.as_str()]
         );
     }
@@ -235,7 +209,7 @@ mod tests {
             vec!["--setting-sources".into(), "user".into()],
         ] {
             assert!(
-                crate::harnesses::claude::dispatch(&BINDING, &raw).is_err(),
+                parse_and_build(&raw).is_err(),
                 "expected error for {raw:?}"
             );
         }

@@ -12,7 +12,8 @@ use crate::harnesses::codex::bindings::events::{
 };
 use crate::harnesses::codex::bindings::status::ThreadStatus;
 use crate::harnesses::codex::interfaces::daemon::DaemonClient;
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 
 pub const SELECTOR: &str = "subagents/activity";
@@ -189,13 +190,13 @@ pub struct SubAgentActivityObservation {
     pub truncated: bool,
 }
 
-pub fn parse_query(matches: &ArgMatches) -> std::result::Result<ActivityQuery, EventsError> {
+pub fn parse_query(matches: &Inputs) -> std::result::Result<ActivityQuery, EventsError> {
     let observe = events::parse_query(matches)?;
-    let agent_thread_id = match matches.get_one::<String>("agent") {
+    let agent_thread_id = match matches.text("agent") {
         Some(raw) => Some(events::validate_identifier("--agent", raw)?.to_owned()),
         None => None,
     };
-    let kind = match matches.get_one::<String>("kind") {
+    let kind = match matches.text("kind") {
         Some(raw) => Some(ActivityKind::parse(raw).ok_or_else(|| {
             EventsError::InvalidArgument(format!(
                 "invalid --kind `{raw}`: expected one of started, interacted, interrupted, completed"
@@ -210,7 +211,7 @@ pub fn parse_query(matches: &ArgMatches) -> std::result::Result<ActivityQuery, E
     })
 }
 
-pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+pub fn validate_args(selector: &str, matches: &Inputs) -> Result<()> {
     if selector != SELECTOR {
         return Err(format!("unsupported daemon subagent activity selector `{selector}`").into());
     }
@@ -270,7 +271,7 @@ pub fn observe_subagent_activity(
     })
 }
 
-pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+pub fn execute(client: &mut DaemonClient, selector: &str, matches: &Inputs) -> Result<Output> {
     if selector != SELECTOR {
         return Err(format!("unsupported daemon subagent activity selector `{selector}`").into());
     }
@@ -413,7 +414,7 @@ mod tests {
                 "--timeout-ms",
                 "2000",
                 "--until-turn-end",
-            ])
+            ]).map(crate::core::Inputs::from)
             .unwrap();
         let query = parse_query(&ok).unwrap();
         assert_eq!(query.observe.thread_id, "thr-parent");
@@ -462,7 +463,7 @@ mod tests {
                 "0",
             ],
         ] {
-            let matches = cmd.clone().try_get_matches_from(bad).unwrap();
+            let matches = cmd.clone().try_get_matches_from(bad).map(crate::core::Inputs::from).unwrap();
             assert!(parse_query(&matches).is_err());
         }
     }

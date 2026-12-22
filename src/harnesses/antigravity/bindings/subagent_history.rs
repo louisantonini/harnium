@@ -5,7 +5,8 @@ use super::super::acp::acp_child::{
 use super::super::acp::verify_root_session_in_project;
 use super::{LIMIT, directory, id, parse_u64_arg, reader, validate_opt_str};
 use crate::core::{Binding, Output, Target, Result, contract::*};
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -71,7 +72,7 @@ fn scoped_root_args() -> Vec<Arg> {
 pub(in super::super) const ROOT_TRANSCRIPT: Binding = Binding::new(
     "session.transcript",
     "Read scoped full transcript steps for a verified root conversation, preserving sanitized native step records and explicit exclusions",
-    &Target::Library(root_transcript),
+    &Target::Call(root_transcript),
 )
 .bind(Contract::read(
     "conversation transcript",
@@ -94,7 +95,7 @@ pub(in super::super) const ROOT_TRANSCRIPT: Binding = Binding::new(
 pub(super) const TRANSCRIPT: Binding = Binding::new(
     "subagents.transcript",
     "Read scoped full transcript steps for a verified child conversation, preserving sanitized native step records and verifiable coordinator messages",
-    &Target::Library(transcript),
+    &Target::Call(transcript),
 )
 .bind(Contract::read(
     "conversation subagent transcript",
@@ -120,7 +121,7 @@ pub(super) const TRANSCRIPT: Binding = Binding::new(
 pub(super) const MESSAGES: Binding = Binding::new(
     "subagents.messages",
     "Read scoped persisted inter-agent mailbox messages and read receipts for a verified child conversation",
-    &Target::Library(messages),
+    &Target::Call(messages),
 )
 .bind(Contract::read(
     "conversation subagent messages",
@@ -155,7 +156,7 @@ struct ScopedTarget<'a> {
     limit: usize,
 }
 
-fn parse_page_args(m: &ArgMatches) -> Result<(usize, usize)> {
+fn parse_page_args(m: &Inputs) -> Result<(usize, usize)> {
     let offset_u64 = parse_u64_arg(m, "offset", 0)?;
     let offset = usize::try_from(offset_u64).map_err(|_| "--offset out of range")?;
     let limit_u64 = parse_u64_arg(m, "limit", DEFAULT_PAGE_LIMIT as u64)?;
@@ -165,15 +166,15 @@ fn parse_page_args(m: &ArgMatches) -> Result<(usize, usize)> {
     Ok((offset, limit_u64 as usize))
 }
 
-fn verify_scoped_target(m: &ArgMatches) -> Result<ScopedTarget<'_>> {
+fn verify_scoped_target(m: &Inputs) -> Result<ScopedTarget<'_>> {
     let child = id(m, "child")?;
     let parent = id(m, "parent")?;
     if child == parent {
         return Err("child session ID cannot equal parent session ID".into());
     }
-    let brain = resolve_brain_profile(m.get_one::<String>("brain").map(String::as_str))?;
+    let brain = resolve_brain_profile(m.text("brain").map(String::as_str))?;
     let raw_project = m
-        .get_one::<String>("project")
+        .text("project")
         .ok_or("missing --project directory")?;
     let (project, ws, neutral) = verify_project_and_neutral(raw_project)?;
     let (offset, limit) = parse_page_args(m)?;
@@ -707,11 +708,11 @@ fn read_transcript_page(
     })
 }
 
-fn root_transcript(m: &ArgMatches) -> Result<Output> {
+fn root_transcript(m: &Inputs) -> Result<Output> {
     let session = id(m, "session")?;
     let (offset, limit) = parse_page_args(m)?;
     let raw_project = m
-        .get_one::<String>("project")
+        .text("project")
         .ok_or("missing --project directory")?;
     let (project, _, _) = verify_project_and_neutral(raw_project)?;
     let (home, brain) = resolve_authoritative_profile()?;
@@ -748,7 +749,7 @@ fn root_transcript(m: &ArgMatches) -> Result<Output> {
     })))
 }
 
-fn transcript(m: &ArgMatches) -> Result<Output> {
+fn transcript(m: &Inputs) -> Result<Output> {
     let scoped = verify_scoped_target(m)?;
     let logs = directory(&scoped.brain, &[scoped.child, ".system_generated", "logs"])?;
     let file_reader = reader(&logs.join("transcript_full.jsonl"))?;
@@ -1020,7 +1021,7 @@ fn read_messages_page(
     })
 }
 
-fn messages(m: &ArgMatches) -> Result<Output> {
+fn messages(m: &Inputs) -> Result<Output> {
     let scoped = verify_scoped_target(m)?;
     let sys_gen = directory(&scoped.brain, &[scoped.child, ".system_generated"])?;
     let res = read_messages_page(

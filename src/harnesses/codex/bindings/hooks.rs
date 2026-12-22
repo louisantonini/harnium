@@ -10,7 +10,8 @@ use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, codex_stdio_command,
 };
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -31,9 +32,9 @@ pub(super) const HOOK_REGISTRATION_RESPONSE: Shape = Shape::Object(&[
     ("trustStatus", Shape::String),
 ]);
 
-const APP_SERVER_SESSION_START: &Target = &Target::Library(register_session_start);
+const APP_SERVER_SESSION_START: &Target = &Target::Call(register_session_start);
 
-const APP_SERVER_USER_PROMPT_SUBMIT: &Target = &Target::Library(register_user_prompt_submit);
+const APP_SERVER_USER_PROMPT_SUBMIT: &Target = &Target::Call(register_user_prompt_submit);
 
 pub(super) fn hook_registration_args(supports_matcher: bool) -> Vec<Arg> {
     let mut args = vec![
@@ -181,7 +182,7 @@ pub(super) struct RegistrationSpec {
 }
 
 impl RegistrationSpec {
-    pub(super) fn from_matches(event: HookEvent, args: &ArgMatches) -> Result<Self> {
+    pub(super) fn from_matches(event: HookEvent, args: &Inputs) -> Result<Self> {
         let codex_home = parse_required_dir(args, "codex-home")?;
         let command = parse_command(args)?;
         let matcher = if event.supports_matcher() {
@@ -193,7 +194,7 @@ impl RegistrationSpec {
             parse_timeout(args, event.default_timeout_sec(), event.max_timeout_sec())?;
         let project = parse_project(args)?;
         let expected_version = parse_optional_expected_version(args)?;
-        let trust = args.get_flag("trust");
+        let trust = args.enabled("trust");
         Ok(Self {
             event,
             codex_home,
@@ -207,9 +208,9 @@ impl RegistrationSpec {
     }
 }
 
-fn parse_required_dir(args: &ArgMatches, name: &str) -> Result<PathBuf> {
+fn parse_required_dir(args: &Inputs, name: &str) -> Result<PathBuf> {
     let raw = args
-        .get_one::<String>(name)
+        .text(name)
         .ok_or_else(|| format!("missing --{name}"))?;
     if raw.trim().is_empty() || raw.chars().any(char::is_control) {
         return Err(format!("expected valid --{name} directory").into());
@@ -226,8 +227,8 @@ fn parse_required_dir(args: &ArgMatches, name: &str) -> Result<PathBuf> {
     Ok(canonical)
 }
 
-fn parse_optional_expected_version(args: &ArgMatches) -> Result<Option<String>> {
-    match args.get_one::<String>("expected-version") {
+fn parse_optional_expected_version(args: &Inputs) -> Result<Option<String>> {
+    match args.text("expected-version") {
         Some(raw) => {
             if raw.trim().is_empty() || raw.chars().any(char::is_control) {
                 return Err(
@@ -240,9 +241,9 @@ fn parse_optional_expected_version(args: &ArgMatches) -> Result<Option<String>> 
     }
 }
 
-fn parse_command(args: &ArgMatches) -> Result<String> {
+fn parse_command(args: &Inputs) -> Result<String> {
     let raw = args
-        .get_one::<String>("command")
+        .text("command")
         .ok_or("missing --command")?;
     if raw.trim().is_empty() {
         return Err("expected non-empty --command".into());
@@ -253,8 +254,8 @@ fn parse_command(args: &ArgMatches) -> Result<String> {
     Ok(raw.clone())
 }
 
-fn parse_optional_matcher(args: &ArgMatches) -> Result<Option<String>> {
-    match args.get_one::<String>("matcher") {
+fn parse_optional_matcher(args: &Inputs) -> Result<Option<String>> {
+    match args.text("matcher") {
         Some(raw) => {
             if raw.trim().is_empty() {
                 return Err("expected non-empty --matcher".into());
@@ -268,8 +269,8 @@ fn parse_optional_matcher(args: &ArgMatches) -> Result<Option<String>> {
     }
 }
 
-fn parse_timeout(args: &ArgMatches, default_sec: u64, max_sec: u64) -> Result<u64> {
-    match args.get_one::<String>("timeout") {
+fn parse_timeout(args: &Inputs, default_sec: u64, max_sec: u64) -> Result<u64> {
+    match args.text("timeout") {
         Some(raw) => {
             let parsed: u64 = raw
                 .parse()
@@ -283,8 +284,8 @@ fn parse_timeout(args: &ArgMatches, default_sec: u64, max_sec: u64) -> Result<u6
     }
 }
 
-fn parse_project(args: &ArgMatches) -> Result<PathBuf> {
-    let path = match args.get_one::<String>("project") {
+fn parse_project(args: &Inputs) -> Result<PathBuf> {
+    let path = match args.text("project") {
         Some(raw) => {
             if raw.trim().is_empty() || raw.chars().any(char::is_control) {
                 return Err("expected valid --project directory".into());
@@ -305,20 +306,20 @@ fn parse_project(args: &ArgMatches) -> Result<PathBuf> {
     Ok(canonical)
 }
 
-pub(super) fn register_event(event: HookEvent, args: &ArgMatches) -> Result<Output> {
+pub(super) fn register_event(event: HookEvent, args: &Inputs) -> Result<Output> {
     let spec = RegistrationSpec::from_matches(event, args)?;
     run_registration(&spec)
 }
 
-pub(super) fn register_hook_event(event: HookEvent, args: &ArgMatches) -> Result<Output> {
+pub(super) fn register_hook_event(event: HookEvent, args: &Inputs) -> Result<Output> {
     register_event(event, args)
 }
 
-pub fn register_session_start(args: &ArgMatches) -> Result<Output> {
+pub fn register_session_start(args: &Inputs) -> Result<Output> {
     register_event(HookEvent::SessionStart, args)
 }
 
-pub fn register_user_prompt_submit(args: &ArgMatches) -> Result<Output> {
+pub fn register_user_prompt_submit(args: &Inputs) -> Result<Output> {
     register_event(HookEvent::UserPromptSubmit, args)
 }
 
@@ -759,7 +760,7 @@ mod tests {
             .unwrap();
         let matches = op.contract.unwrap().parser().try_get_matches_from(
             std::iter::once("app-server hooks session-start").chain(argv.iter().copied()),
-        )?;
+        ).map(crate::core::Inputs::from)?;
         RegistrationSpec::from_matches(HookEvent::SessionStart, &matches)
     }
 
@@ -770,7 +771,7 @@ mod tests {
             .unwrap();
         let matches = op.contract.unwrap().parser().try_get_matches_from(
             std::iter::once("app-server hooks user-prompt-submit").chain(argv.iter().copied()),
-        )?;
+        ).map(crate::core::Inputs::from)?;
         RegistrationSpec::from_matches(HookEvent::UserPromptSubmit, &matches)
     }
 

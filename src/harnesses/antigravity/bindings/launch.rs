@@ -3,7 +3,7 @@ use crate::core::Binding;
 pub(super) const LAUNCH: Binding = Binding::new(
     "launch.interactive",
     "Launch the native interactive interface",
-    &Target::Library(launch),
+    &Target::Call(launch),
 )
 .bind(Contract {
     path: "cli launch",
@@ -43,7 +43,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "launch.acp",
         "Hand off stdin and stdout to the native ACP server",
-        &Target::Global(|_| {
+        &Target::Call(|_| {
             Ok(Output::Exec(
                 super::super::interfaces::acp::agy_acp_command("agy"),
             ))
@@ -59,7 +59,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "account.usage",
         "Read account quota windows and reset times",
-        &Target::Global(usage),
+        &Target::Call(usage),
     )
     .bind(Contract::read(
         "cli usage",
@@ -81,7 +81,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.remote-control.status",
         "Read the separate headless Remote Control daemon status",
-        &Target::Global(remote_status),
+        &Target::Call(remote_status),
     )
     .bind(Contract::read(
         "cli remote-control status",
@@ -134,13 +134,13 @@ use crate::core::{Output, Result, Target, contract::*};
 use serde_json::json;
 use std::process::Command;
 
-fn launch(m: &clap::ArgMatches) -> Result<Output> {
-    if m.get_flag("continue") && m.get_one::<String>("resume").is_some() {
+fn launch(m: &crate::core::Inputs) -> Result<Output> {
+    if m.enabled("continue") && m.text("resume").is_some() {
         return Err("cannot combine --resume and --continue".into());
     }
     let mut cmd = Command::new("agy");
     for key in ["model", "resume", "mode", "effort", "log-file", "project"] {
-        if let Some(value) = m.get_one::<String>(key) {
+        if let Some(value) = m.text(key) {
             if value.trim().is_empty()
                 || value.starts_with('-')
                 || value.chars().any(char::is_control)
@@ -150,19 +150,19 @@ fn launch(m: &clap::ArgMatches) -> Result<Output> {
             cmd.arg(format!("--{key}={value}"));
         }
     }
-    if m.get_flag("continue") {
+    if m.enabled("continue") {
         cmd.arg("--continue");
     }
-    if let Some(prompt) = m.get_one::<String>("prompt-interactive") {
+    if let Some(prompt) = m.text("prompt-interactive") {
         if prompt.trim().is_empty() || prompt.contains('\0') {
             return Err("invalid --prompt-interactive".into());
         }
         cmd.arg(format!("--prompt-interactive={prompt}"));
     }
-    if m.get_flag("sandbox") {
+    if m.enabled("sandbox") {
         cmd.arg("--sandbox");
     }
-    for value in m.get_many::<String>("native").into_iter().flatten() {
+    for value in m.many("native").into_iter().flatten() {
         let key = value
             .split('=')
             .next()
@@ -201,7 +201,7 @@ fn launch(m: &clap::ArgMatches) -> Result<Output> {
     Ok(Output::Exec(cmd))
 }
 
-fn remote_status(_: &[String]) -> Result<Output> {
+fn remote_status(_: &crate::core::Inputs) -> Result<Output> {
     let output = crate::core::process::capture("agy", &["remote-control", "status"])?;
     let status = output
         .lines()
@@ -214,7 +214,7 @@ fn remote_status(_: &[String]) -> Result<Output> {
     ))
 }
 
-fn usage(_: &[String]) -> Result<Output> {
+fn usage(_: &crate::core::Inputs) -> Result<Output> {
     let raw = crate::core::process::capture("agy", &["usage"])?;
     let mut rows = Vec::new();
     for line in raw.lines().filter(|l| !l.is_empty()) {

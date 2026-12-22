@@ -1,10 +1,12 @@
-use super::Interface;
+use super::{Inputs, Interface, Result};
 use clap::{Arg, ArgAction, Command, Id, builder::ArgExt};
 use serde_json::Value;
 #[cfg(test)]
 use serde_json::json;
+use std::any::TypeId;
+use std::collections::BTreeMap;
 #[cfg(test)]
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy)]
 pub enum Effect {
@@ -69,6 +71,116 @@ impl Contract {
                 arg
             }
         })
+    }
+
+    pub fn validate_inputs(self, inputs: &Inputs) -> Result<()> {
+        let mut parser = self.parser();
+        parser.build();
+        let args: Vec<&Arg> = parser
+            .get_arguments()
+            .filter(|a| a.get_id() != "help")
+            .collect();
+        let by_id: BTreeMap<&str, &Arg> = args.iter().map(|&a| (a.get_id().as_str(), a)).collect();
+
+        let lookup = |key: &str| -> Result<&Arg> {
+            by_id
+                .get(key)
+                .copied()
+                .ok_or_else(|| format!("unknown input '{key}' for '{}'", self.path).into())
+        };
+
+        for key in &inputs.flags {
+            let arg = lookup(key)?;
+            if arg.get_num_args().is_some_and(|a| a.takes_values()) {
+                return Err(format!("input '{key}' expects a value, not a flag").into());
+            }
+        }
+
+        for key in inputs.numbers.keys() {
+            let arg = lookup(key)?;
+            let arity = arg.get_num_args().unwrap();
+            if !arity.takes_values() || arg.get_value_parser().type_id() != TypeId::of::<usize>() {
+                return Err(format!("input '{key}' does not accept a number").into());
+            }
+        }
+
+        for (key, vals) in &inputs.values {
+            let arg = lookup(key)?;
+            let arity = arg.get_num_args().unwrap();
+            if !arity.takes_values() || arg.get_value_parser().type_id() == TypeId::of::<usize>() {
+                return Err(format!("input '{key}' does not accept string values").into());
+            }
+            let (min, max, len) = (arity.min_values(), arity.max_values(), vals.len());
+            let valid_len = if matches!(arg.get_action(), ArgAction::Append) {
+                if min == max && min > 0 {
+                    len > 0 && len.is_multiple_of(min)
+                } else {
+                    len >= min
+                }
+            } else {
+                len >= min && len <= max
+            };
+            if !valid_len {
+                return Err(format!("input '{key}' has invalid value count ({len})").into());
+            }
+            let possible = arg.get_possible_values();
+            if !possible.is_empty() {
+                for v in vals {
+                    if !possible.iter().any(|p| p.get_name() == v.as_str()) {
+                        return Err(format!("input '{key}' has invalid value '{v}'").into());
+                    }
+                }
+            }
+        }
+
+        for &arg in &args {
+            let id = arg.get_id().as_str();
+            let present = inputs.contains(id);
+            if present {
+                for other in parser.get_arg_conflicts_with(arg) {
+                    let other_id = other.get_id().as_str();
+                    if other_id != "help" && other_id != id && inputs.contains(other_id) {
+                        return Err(
+                            format!("input '{id}' conflicts with '{other_id}' for '{}'", self.path)
+                                .into(),
+                        );
+                    }
+                }
+            }
+            let meta = arg.get::<ArgContractMeta>();
+            if let Some(meta) = meta {
+                if present {
+                    for req in &meta.requires {
+                        if !inputs.contains(req.as_str()) {
+                            return Err(
+                                format!("input '{id}' requires '{req}' for '{}'", self.path).into(),
+                            );
+                        }
+                    }
+                }
+                let has_unless_any = !meta.required_unless_present_any.is_empty()
+                    && meta
+                        .required_unless_present_any
+                        .iter()
+                        .any(|other| inputs.contains(other.as_str()));
+                let has_unless_all = !meta.required_unless_present_all.is_empty()
+                    && meta
+                        .required_unless_present_all
+                        .iter()
+                        .all(|other| inputs.contains(other.as_str()));
+                let has_unless = !meta.required_unless_present_any.is_empty()
+                    || !meta.required_unless_present_all.is_empty();
+                if !present && (arg.is_required_set() || has_unless) && !has_unless_any && !has_unless_all {
+                    return Err(
+                        format!("missing required input '{id}' for '{}'", self.path).into(),
+                    );
+                }
+            } else if !present && arg.is_required_set() {
+                return Err(format!("missing required input '{id}' for '{}'", self.path).into());
+            }
+        }
+
+        Ok(())
     }
 
     #[cfg(test)]
@@ -331,7 +443,7 @@ mod tests {
     use super::*;
     use crate::core::{Binding, Target};
 
-    const TEST_IMPL: Target = Target::Global(|_| unreachable!());
+    const TEST_IMPL: Target = Target::Call(|_| unreachable!());
 
     const fn test_contract(args: fn() -> Vec<Arg>) -> Contract {
         Contract {
@@ -487,5 +599,122 @@ mod tests {
             by_name("three")["required_unless_present_all"],
             json!(["base", "alt"])
         );
+    }
+
+    #[test]
+    fn validate_inputs_checks_types_cardinality_choices_and_constraints() {
+        fn args() -> Vec<Arg> {
+            vec![
+                positional("target"),
+                flag("verbose").conflicts_with("quiet"),
+                flag("quiet"),
+                option("count", "N").value_parser(clap::value_parser!(usize)),
+                option("mode", "M").value_parser(["fast", "slow"]),
+                option("opt", "V").num_args(0..=1),
+                option("pair", "KV")
+                    .num_args(2)
+                    .value_names(["K", "V"])
+                    .action(ArgAction::Append),
+                flag("extra").requires_arg("mode"),
+                option("a", "V").required_unless_arg("b"),
+                option("b", "V").required_unless_all_args(["verbose", "extra"]),
+                Arg::new("native").last(true).num_args(0..),
+            ]
+        }
+        let spec = test_contract(args);
+        let base = || {
+            let mut inputs = Inputs::default();
+            inputs.values.insert("target".into(), vec!["t".into()]);
+            inputs.values.insert("a".into(), vec!["1".into()]);
+            inputs.values.insert("b".into(), vec!["2".into()]);
+            inputs
+        };
+
+        // Valid baseline
+        assert!(spec.validate_inputs(&base()).is_ok());
+
+        // Unknown input
+        let mut inp = base();
+        inp.flags.insert("unknown".into());
+        assert!(spec.validate_inputs(&inp).is_err());
+
+        // Wrong types
+        let mut inp = base();
+        inp.flags.insert("mode".into());
+        assert!(spec.validate_inputs(&inp).is_err());
+
+        let mut inp = base();
+        inp.numbers.insert("mode".into(), 1);
+        assert!(spec.validate_inputs(&inp).is_err());
+
+        let mut inp = base();
+        inp.values.insert("count".into(), vec!["3".into()]);
+        assert!(spec.validate_inputs(&inp).is_err());
+
+        let mut inp = base();
+        inp.numbers.insert("count".into(), 3);
+        assert!(spec.validate_inputs(&inp).is_ok());
+
+        let mut inp = base();
+        inp.values.insert("verbose".into(), vec!["true".into()]);
+        assert!(spec.validate_inputs(&inp).is_err());
+
+        // Cardinality: fixed pairs on Append, num_args(0..=1), trailing 0..
+        let mut inp = base();
+        inp.values.insert("pair".into(), vec!["k1".into(), "v1".into(), "k2".into()]);
+        assert!(spec.validate_inputs(&inp).is_err());
+
+        let mut inp = base();
+        inp.values.insert("pair".into(), vec!["k1".into(), "v1".into(), "k2".into(), "v2".into()]);
+        assert!(spec.validate_inputs(&inp).is_ok());
+
+        let mut inp = base();
+        inp.values.insert("opt".into(), vec![]);
+        inp.values.insert("native".into(), vec!["--raw".into(), "x".into()]);
+        assert!(spec.validate_inputs(&inp).is_ok());
+
+        let mut inp = base();
+        inp.values.insert("opt".into(), vec!["1".into(), "2".into()]);
+        assert!(spec.validate_inputs(&inp).is_err());
+
+        // possible_values
+        let mut inp = base();
+        inp.values.insert("mode".into(), vec!["turbo".into()]);
+        assert!(spec.validate_inputs(&inp).is_err());
+
+        let mut inp = base();
+        inp.values.insert("mode".into(), vec!["fast".into()]);
+        assert!(spec.validate_inputs(&inp).is_ok());
+
+        // Conflicts
+        let mut inp = base();
+        inp.flags.insert("verbose".into());
+        inp.flags.insert("quiet".into());
+        assert!(spec.validate_inputs(&inp).is_err());
+
+        // Requires
+        let mut inp = base();
+        inp.flags.insert("extra".into());
+        assert!(spec.validate_inputs(&inp).is_err());
+
+        inp.values.insert("mode".into(), vec!["slow".into()]);
+        assert!(spec.validate_inputs(&inp).is_ok());
+
+        // Required & required-unless
+        let mut inp = base();
+        inp.values.remove("target");
+        assert!(spec.validate_inputs(&inp).is_err());
+
+        let mut inp = base();
+        inp.values.remove("a");
+        assert!(spec.validate_inputs(&inp).is_ok()); // b satisfies a's required_unless_arg
+
+        let mut inp = base();
+        inp.values.remove("b");
+        assert!(spec.validate_inputs(&inp).is_err());
+        inp.flags.insert("verbose".into());
+        inp.flags.insert("extra".into());
+        inp.values.insert("mode".into(), vec!["fast".into()]);
+        assert!(spec.validate_inputs(&inp).is_ok()); // verbose + extra satisfy b's required_unless_all_args
     }
 }

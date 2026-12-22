@@ -20,7 +20,7 @@ pub const SHAPE: Shape = Shape::Object(&[
     ("extra", Shape::Object(&[])),
 ]);
 
-const IMPLEMENTATION: &Target = &Target::Global(handle);
+const IMPLEMENTATION: &Target = &Target::WithStreams(handle);
 
 fn quota_args() -> Vec<Arg> {
     vec![
@@ -36,53 +36,6 @@ pub const BINDING: Binding = Binding::new(
     IMPLEMENTATION,
 )
 .bind(Contract::read("stream-json account usage", quota_args, SHAPE));
-
-#[derive(Debug, PartialEq, Eq)]
-struct ParsedArgs {
-    project: Option<PathBuf>,
-    include_behaviors: bool,
-}
-
-fn parse_args(args: &[String]) -> Result<ParsedArgs> {
-    let mut project: Option<String> = None;
-    let mut include_behaviors = false;
-    let mut i = 0;
-    while i < args.len() {
-        let arg = args[i].as_str();
-        if arg == "--project" {
-            if project.is_some() {
-                return Err("duplicate --project option".into());
-            }
-            i += 1;
-            let value = args.get(i).ok_or("missing value for --project")?;
-            project = Some(value.clone());
-        } else if let Some(value) = arg.strip_prefix("--project=") {
-            if project.is_some() {
-                return Err("duplicate --project option".into());
-            }
-            project = Some(value.to_owned());
-        } else if arg == "--include-behaviors" {
-            if include_behaviors {
-                return Err("duplicate --include-behaviors option".into());
-            }
-            include_behaviors = true;
-        } else if arg.starts_with('-') {
-            return Err(format!("unexpected option {arg:?}").into());
-        } else {
-            return Err(format!("unexpected argument {arg:?}").into());
-        }
-        i += 1;
-    }
-
-    let project = match project {
-        None => None,
-        Some(raw) => Some(validate_project_dir(&raw)?),
-    };
-    Ok(ParsedArgs {
-        project,
-        include_behaviors,
-    })
-}
 
 fn validate_project_dir(raw: &str) -> Result<PathBuf> {
     if raw.is_empty() || raw.contains('\0') || raw.chars().any(char::is_control) {
@@ -114,10 +67,17 @@ const NATIVE_ARGS: &[&str] = &[
     "",
 ];
 
-pub fn handle(args: &[String]) -> Result<Output> {
-    let parsed = parse_args(args)?;
-    let skip_behaviors = !parsed.include_behaviors;
-    let raw_lines = run_get_usage(parsed.project.as_deref(), skip_behaviors, TIMEOUT)?;
+pub fn handle(
+    matches: &crate::core::Inputs,
+    streams: &mut crate::core::Streams<'_>,
+) -> Result<Output> {
+    let project = match matches.text("project") {
+        None => None,
+        Some(raw) => Some(validate_project_dir(raw)?),
+    };
+    let skip_behaviors = !matches.enabled("include-behaviors");
+    let supervisor = streams.supervisor.ok_or("missing supervisor")?;
+    let raw_lines = run_get_usage(supervisor, project.as_deref(), skip_behaviors, TIMEOUT)?;
     let response = extract_usage_response(&raw_lines)?;
     let validated = validate_and_preserve(response, skip_behaviors)?;
     Ok(Output::Json(validated))
@@ -138,6 +98,7 @@ fn control_payload(skip_behaviors: bool) -> String {
 }
 
 fn run_get_usage(
+    supervisor: &crate::core::supervisor::Supervisor,
     project: Option<&Path>,
     skip_behaviors: bool,
     timeout: Duration,
@@ -152,6 +113,7 @@ fn run_get_usage(
         timeout: Some(timeout),
     };
     let (status, _stderr) = crate::core::supervisor::drive_supervised_with(
+        supervisor,
         &super::super::super::PRINT_SUPERVISOR,
         &native_args,
         opts,
@@ -506,61 +468,68 @@ mod tests {
     #[test]
     fn contract_allows_optional_project_and_include_behaviors_and_rejects_invalid_args() {
         let parser = BINDING.contract.unwrap().parser();
-        assert!(
-            parser
-                .clone()
-                .try_get_matches_from(["stream-json account usage"])
-                .is_ok()
-        );
-        assert!(
-            parser
-                .clone()
-                .try_get_matches_from([
-                    "stream-json account usage",
-                    "--project",
-                    "/tmp",
-                    "--include-behaviors",
-                ])
-                .is_ok()
-        );
-        assert!(
-            parser
-                .try_get_matches_from(["stream-json account usage", "extra"])
-                .is_err()
-        );
 
-        assert_eq!(
-            parse_args(&[]).unwrap(),
-            ParsedArgs {
-                project: None,
-                include_behaviors: false,
-            }
-        );
-        assert_eq!(
-            parse_args(&["--include-behaviors".into()]).unwrap(),
-            ParsedArgs {
-                project: None,
-                include_behaviors: true,
-            }
-        );
-        assert!(parse_args(&["--unknown".into()]).is_err());
-        assert!(parse_args(&["extra".into()]).is_err());
-        assert!(parse_args(&["--project".into()]).is_err());
-        assert!(
-            parse_args(&["--include-behaviors".into(), "--include-behaviors".into()]).is_err()
-        );
-        assert!(
-            parse_args(&[
-                "--project".into(),
-                "/tmp".into(),
-                "--project".into(),
-                "/tmp".into()
+        let empty = parser
+            .clone()
+            .try_get_matches_from(["stream-json account usage"])
+            .map(crate::core::Inputs::from)
+            .unwrap();
+        assert_eq!(empty.text("project").map(String::as_str), None);
+        assert!(!empty.enabled("include-behaviors"));
+
+        let behaviors_only = parser
+            .clone()
+            .try_get_matches_from(["stream-json account usage", "--include-behaviors"])
+            .map(crate::core::Inputs::from)
+            .unwrap();
+        assert_eq!(behaviors_only.text("project").map(String::as_str), None);
+        assert!(behaviors_only.enabled("include-behaviors"));
+
+        let both = parser
+            .clone()
+            .try_get_matches_from([
+                "stream-json account usage",
+                "--project",
+                "/tmp",
+                "--include-behaviors",
             ])
-            .is_err()
-        );
-        assert!(
-            parse_args(&["--project".into(), "/nonexistent/harnctl/quota/dir".into()]).is_err()
-        );
+            .map(crate::core::Inputs::from)
+            .unwrap();
+        assert_eq!(both.text("project").map(String::as_str), Some("/tmp"));
+        assert!(both.enabled("include-behaviors"));
+
+        let eq_project = parser
+            .clone()
+            .try_get_matches_from(["stream-json account usage", "--project=/tmp"])
+            .map(crate::core::Inputs::from)
+            .unwrap();
+        assert_eq!(eq_project.text("project").map(String::as_str), Some("/tmp"));
+
+        for invalid in [
+            &["stream-json account usage", "--unknown"][..],
+            &["stream-json account usage", "extra"],
+            &["stream-json account usage", "--project"],
+            &[
+                "stream-json account usage",
+                "--include-behaviors",
+                "--include-behaviors",
+            ],
+            &[
+                "stream-json account usage",
+                "--project",
+                "/tmp",
+                "--project",
+                "/tmp",
+            ],
+        ] {
+            assert!(
+                parser.clone().try_get_matches_from(invalid).is_err(),
+                "expected error for {invalid:?}"
+            );
+        }
+
+        assert!(validate_project_dir("/nonexistent/harnctl/quota/dir").is_err());
+        assert!(validate_project_dir("").is_err());
     }
 
     #[test]

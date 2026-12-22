@@ -25,7 +25,8 @@ use super::rpc::{
 use crate::core::{Output, Result, contract::*};
 use crate::harnesses::codex::interfaces::app_server::RequestId as AppRequestId;
 use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
-use clap::{Arg, ArgMatches};
+use clap::Arg;
+use crate::core::Inputs;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -237,8 +238,8 @@ fn validate_identifier(
     Ok(())
 }
 
-fn require_attach(matches: &ArgMatches) -> std::result::Result<(), DaemonUserInputError> {
-    if !matches.get_flag("attach") {
+fn require_attach(matches: &Inputs) -> std::result::Result<(), DaemonUserInputError> {
+    if !matches.enabled("attach") {
         return Err(DaemonUserInputError::AttachRequired);
     }
     Ok(())
@@ -344,10 +345,10 @@ pub fn parse_answers_json(
     Ok(out)
 }
 
-pub fn parse_pending_query(matches: &ArgMatches) -> Result<PendingQuery> {
+pub fn parse_pending_query(matches: &Inputs) -> Result<PendingQuery> {
     require_attach(matches)?;
     let thread_id = matches
-        .get_one::<String>("thread")
+        .text("thread")
         .ok_or("missing --thread THREAD_ID")?;
     validate_identifier("thread", thread_id)?;
     Ok(PendingQuery {
@@ -355,22 +356,22 @@ pub fn parse_pending_query(matches: &ArgMatches) -> Result<PendingQuery> {
     })
 }
 
-pub fn parse_reply_command(matches: &ArgMatches) -> Result<ReplyCommand> {
+pub fn parse_reply_command(matches: &Inputs) -> Result<ReplyCommand> {
     require_attach(matches)?;
     let thread_id = matches
-        .get_one::<String>("thread")
+        .text("thread")
         .ok_or("missing --thread THREAD_ID")?;
     validate_identifier("thread", thread_id)?;
     let raw_id = matches
-        .get_one::<String>("request-id")
+        .text("request-id")
         .ok_or("missing --request-id ID")?;
     let request_id = parse_request_id_arg(raw_id)?;
     let raw_sha = matches
-        .get_one::<String>("payload-sha256")
+        .text("payload-sha256")
         .ok_or("missing --payload-sha256 SHA256")?;
     let payload_sha256 = parse_payload_sha256_arg(raw_sha)?;
     let raw_answers = matches
-        .get_one::<String>("answers-json")
+        .text("answers-json")
         .ok_or("missing --answers-json JSON")?;
     let answers = parse_answers_json(raw_answers)?;
     Ok(ReplyCommand {
@@ -381,7 +382,7 @@ pub fn parse_reply_command(matches: &ArgMatches) -> Result<ReplyCommand> {
     })
 }
 
-pub fn validate_args(selector: &str, matches: &ArgMatches) -> Result<()> {
+pub fn validate_args(selector: &str, matches: &Inputs) -> Result<()> {
     match selector {
         PENDING_SELECTOR => {
             let _ = parse_pending_query(matches)?;
@@ -589,7 +590,7 @@ pub fn reply_exact(
     result
 }
 
-pub fn execute(client: &mut DaemonClient, selector: &str, matches: &ArgMatches) -> Result<Output> {
+pub fn execute(client: &mut DaemonClient, selector: &str, matches: &Inputs) -> Result<Output> {
     match selector {
         PENDING_SELECTOR => {
             let query = parse_pending_query(matches)?;
@@ -637,16 +638,16 @@ mod tests {
     use super::super::{PENDING, REPLY};
     use super::*;
 
-    fn parse_pending(args: &[&str]) -> Result<ArgMatches> {
+    fn parse_pending(args: &[&str]) -> Result<Inputs> {
         Ok(PENDING.contract.unwrap().parser().try_get_matches_from(
             std::iter::once("app-server user-input pending").chain(args.iter().copied()),
-        )?)
+        ).map(crate::core::Inputs::from)?)
     }
 
-    fn parse_reply(args: &[&str]) -> Result<ArgMatches> {
+    fn parse_reply(args: &[&str]) -> Result<Inputs> {
         Ok(REPLY.contract.unwrap().parser().try_get_matches_from(
             std::iter::once("app-server user-input reply").chain(args.iter().copied()),
-        )?)
+        ).map(crate::core::Inputs::from)?)
     }
 
     #[test]

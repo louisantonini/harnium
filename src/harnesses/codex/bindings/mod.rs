@@ -197,10 +197,10 @@ fn frame_limit_arg() -> clap::Arg {
 }
 
 fn with_frame_limit(
-    args: &clap::ArgMatches,
+    args: &crate::core::Inputs,
     mut config: super::interfaces::app_server::Config,
 ) -> crate::core::Result<super::interfaces::app_server::Config> {
-    if let Some(raw) = args.get_one::<String>("max-frame-bytes") {
+    if let Some(raw) = args.text("max-frame-bytes") {
         config.max_line_bytes = raw
             .parse::<std::num::NonZeroUsize>()
             .map_err(|_| "expected positive --max-frame-bytes")?
