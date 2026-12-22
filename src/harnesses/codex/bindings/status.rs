@@ -278,13 +278,7 @@ pub fn inspect_turn_status(
 ) -> std::result::Result<ThreadTurnStatus, StatusError> {
     let thread_id = validate_thread_id(thread_id)?;
 
-    let raw_read = client.request_raw(
-        "thread/read",
-        Some(json!({
-            "threadId": thread_id,
-            "includeTurns": false,
-        })),
-    )?;
+    let raw_read = client.read_thread(thread_id, false)?;
     let mut snapshot = parse_thread_read(thread_id, &raw_read)?;
     if snapshot.thread_status.is_loaded() && !snapshot.ephemeral {
         snapshot.latest_turn = match client.request_raw(

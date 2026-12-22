@@ -1114,13 +1114,7 @@ fn read_loaded_thread_status(
     client: &mut DaemonClient,
     thread_id: &str,
 ) -> std::result::Result<(ThreadStatus, bool), EventsError> {
-    let raw_read = client.request_raw(
-        "thread/read",
-        Some(json!({
-            "threadId": thread_id,
-            "includeTurns": false,
-        })),
-    )?;
+    let raw_read = client.read_thread(thread_id, false)?;
     let (read_id, status, ephemeral) = parse_thread_read_status(&raw_read)?;
     if read_id != thread_id {
         return Err(EventsError::ThreadIdMismatch {

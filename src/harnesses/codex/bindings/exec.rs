@@ -192,16 +192,6 @@ fn validate_prompt(prompt: &str) -> Result<()> {
     Ok(())
 }
 
-fn validate_model(value: &str) -> Result<()> {
-    if value.is_empty()
-        || value.starts_with('-')
-        || value.chars().any(|c| c.is_control() || c.is_whitespace())
-    {
-        return Err("invalid --model".into());
-    }
-    Ok(())
-}
-
 fn validate_dir(raw: &str) -> Result<()> {
     if raw.trim().is_empty() || raw.chars().any(|c| c.is_control()) {
         return Err("invalid --cd".into());
@@ -283,8 +273,8 @@ fn build_exec_args_with_target(matches: &crate::core::Inputs) -> Result<(Vec<Str
     let mut extra_cli_flags: Vec<String> = Vec::new();
 
     if let Some(model) = matches.text("model") {
-        validate_model(model)?;
-        native_args.extend(["--model".to_owned(), model.to_owned()]);
+        super::validate_model(model)?;
+        native_args.extend(super::model_args(model).into_iter().map(str::to_owned));
     }
     if let Some(sandbox) = matches.text("sandbox") {
         native_args.extend(["--sandbox".to_owned(), sandbox.to_owned()]);

@@ -289,13 +289,7 @@ fn verify_thread_scope(
     expected_project: &Path,
     expected_thread_id: &str,
 ) -> Result<Option<String>> {
-    let raw = client.request_raw(
-        "thread/read",
-        Some(json!({
-            "threadId": expected_thread_id,
-            "includeTurns": false,
-        })),
-    )?;
+    let raw = client.read_thread(expected_thread_id, false)?;
     let thread = raw
         .get("thread")
         .and_then(Value::as_object)

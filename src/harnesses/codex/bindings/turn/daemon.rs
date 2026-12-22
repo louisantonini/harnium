@@ -208,13 +208,7 @@ pub fn interrupt_turn_daemon(
 
     let deadline = Instant::now() + INTERRUPT_READBACK_TIMEOUT;
     loop {
-        let raw_thread = client.request_raw(
-            "thread/read",
-            Some(json!({
-                "threadId": thread_id,
-                "includeTurns": true,
-            })),
-        )?;
+        let raw_thread = client.read_thread(thread_id, true)?;
         if let Some(status) =
             find_terminal_status(&client.drain_notifications(), thread_id, turn_id)
                 .map_err(TurnControlError::from)?

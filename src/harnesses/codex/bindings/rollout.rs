@@ -228,22 +228,10 @@ fn verify_thread_and_resolve_rollout(
     let result = (|| -> Result<VerifiedThread> {
         let init_home = client.initialize_response().codex_home.clone();
         if let Some(parent_id) = &query.parent_id {
-            let parent_raw = client.request_raw(
-                "thread/read",
-                Some(json!({
-                    "threadId": parent_id,
-                    "includeTurns": false,
-                })),
-            )?;
+            let parent_raw = client.read_thread(parent_id, false)?;
             validate_thread_object(&parent_raw, parent_id, &query.project, "parent thread")?;
         }
-        let thread_raw = client.request_raw(
-            "thread/read",
-            Some(json!({
-                "threadId": query.thread_id,
-                "includeTurns": false,
-            })),
-        )?;
+        let thread_raw = client.read_thread(&query.thread_id, false)?;
         let thread_obj = validate_thread_object(
             &thread_raw,
             &query.thread_id,

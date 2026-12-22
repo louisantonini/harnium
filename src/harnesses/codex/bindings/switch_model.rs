@@ -289,13 +289,7 @@ pub fn switch_model_daemon(
     request.validate()?;
 
     // 1. Pre-flight read-only check: verify exact thread ID, loaded state, and optional --expect.
-    let pre_raw = client.request_raw(
-        "thread/read",
-        Some(json!({
-            "threadId": request.thread_id,
-            "includeTurns": false,
-        })),
-    )?;
+    let pre_raw = client.read_thread(&request.thread_id, false)?;
     let pre_snapshot = parse_loaded_thread_snapshot(&request.thread_id, &pre_raw)?;
     if let Some(expected) = &request.expected_model
         && pre_snapshot.model.as_deref() != Some(expected.as_str())
@@ -337,13 +331,7 @@ pub fn switch_model_daemon(
     }
 
     // 3. Authoritative synchronous readback of the loaded thread's configured model.
-    let post_raw = client.request_raw(
-        "thread/read",
-        Some(json!({
-            "threadId": request.thread_id,
-            "includeTurns": false,
-        })),
-    )?;
+    let post_raw = client.read_thread(&request.thread_id, false)?;
     let post_snapshot = parse_loaded_thread_snapshot(&request.thread_id, &post_raw)?;
     let Some(effective_model) = post_snapshot.model else {
         return Err(SwitchModelError::ReadbackMismatch {

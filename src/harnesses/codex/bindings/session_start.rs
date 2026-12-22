@@ -233,7 +233,7 @@ pub fn execute(client: &mut DaemonClient, selector: &str, matches: &Inputs) -> R
     let confirmed_hooks: Vec<Value> = if req.temp_hooks.hooks.is_empty() {
         Vec::new()
     } else {
-        let list_raw = client.request_raw("hooks/list", Some(json!({ "threadId": thread_id })))?;
+        let list_raw = client.hooks_list_for_thread(&thread_id)?;
         let matched = extract_and_match_session_flags_hooks(
             &list_raw,
             &req.project,

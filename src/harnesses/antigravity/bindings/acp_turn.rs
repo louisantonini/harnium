@@ -174,6 +174,16 @@ impl ContentBlock {
         }
     }
 
+    pub fn block_type(&self) -> &str {
+        match self {
+            Self::Text { .. } => "text",
+            Self::Image { .. } => "image",
+            Self::ResourceLink { .. } => "resource_link",
+            Self::Resource { .. } => "resource",
+            Self::Other { block_type, .. } => block_type.as_str(),
+        }
+    }
+
     pub fn validate_for_prompt(&self) -> Result<(), TurnError> {
         match self {
             Self::Text { text } => {

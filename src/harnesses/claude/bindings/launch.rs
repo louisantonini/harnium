@@ -162,69 +162,8 @@ pub(crate) fn uuid(s: &str) -> bool {
         })
 }
 
-fn valid_tool_name(name: &str, allow_pattern_chars: bool) -> bool {
-    name.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
-        && name.bytes().all(|b| {
-            b.is_ascii_alphanumeric()
-                || matches!(b, b'_' | b'-')
-                || (allow_pattern_chars && matches!(b, b':' | b'*'))
-        })
-}
-
-fn parse_tools(raw: &str) -> Result<Option<Vec<&str>>> {
-    if raw.is_empty() {
-        return Ok(None);
-    }
-    if raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
-        return Err("invalid --tools".into());
-    }
-    let items: Vec<&str> = raw.split(',').collect();
-    if items == ["default"] {
-        return Ok(None);
-    }
-    let mut seen: Vec<&str> = Vec::with_capacity(items.len());
-    for &item in &items {
-        if item.eq_ignore_ascii_case("default") {
-            return Err("conflicting --tools value".into());
-        }
-        if !valid_tool_name(item, false) {
-            return Err("invalid --tools".into());
-        }
-        if seen.iter().any(|prev| prev.eq_ignore_ascii_case(item)) {
-            return Err("duplicate tool in --tools".into());
-        }
-        seen.push(item);
-    }
-    Ok(Some(seen))
-}
-
 fn parse_disallowed_tools(raw: &str) -> Result<Vec<Option<&str>>> {
-    if raw.is_empty() || raw.chars().any(char::is_control) {
-        return Err("invalid --disallowed-tools".into());
-    }
-    let mut rules = Vec::new();
-    let mut depth = 0usize;
-    let mut start = 0usize;
-    for (i, ch) in raw.char_indices() {
-        match ch {
-            '(' => depth += 1,
-            ')' => {
-                if depth == 0 {
-                    return Err("invalid --disallowed-tools".into());
-                }
-                depth -= 1;
-            }
-            ',' if depth == 0 => {
-                rules.push(&raw[start..i]);
-                start = i + 1;
-            }
-            _ => {}
-        }
-    }
-    if depth != 0 {
-        return Err("invalid --disallowed-tools".into());
-    }
-    rules.push(&raw[start..]);
+    let rules = super::split_tool_rules(raw)?;
 
     let mut seen_rules: Vec<&str> = Vec::with_capacity(rules.len());
     let mut bare_names: Vec<Option<&str>> = Vec::with_capacity(rules.len());
@@ -237,7 +176,7 @@ fn parse_disallowed_tools(raw: &str) -> Result<Vec<Option<&str>>> {
         }
         seen_rules.push(rule);
         if let Some((name, rest)) = rule.split_once('(') {
-            if !valid_tool_name(name, true) || !rest.ends_with(')') {
+            if !super::valid_tool_name(name, true) || !rest.ends_with(')') {
                 return Err("invalid --disallowed-tools".into());
             }
             let mut d = 1usize;
@@ -259,7 +198,7 @@ fn parse_disallowed_tools(raw: &str) -> Result<Vec<Option<&str>>> {
             }
             bare_names.push(None);
         } else {
-            if !valid_tool_name(rule, true) {
+            if !super::valid_tool_name(rule, true) {
                 return Err("invalid --disallowed-tools".into());
             }
             if bare_names
@@ -551,7 +490,7 @@ pub fn launch_with_version(
     };
     let permissive_mode = permission_mode.is_some_and(|m| matches!(m, "auto" | "acceptEdits"));
     let enabled_tools = if let Some(tools) = matches.text("tools") {
-        let parsed = parse_tools(tools)?;
+        let parsed = super::parse_tool_list(tools)?;
         if flags.contains(&"--tools") {
             return Err("cannot override --tools".into());
         }

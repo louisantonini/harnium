@@ -235,13 +235,7 @@ pub fn start_compact_daemon(
     request.validate()?;
 
     // Pre-flight read-only guard: verify exact thread identity and idle loaded state.
-    let raw_read = client.request_raw(
-        "thread/read",
-        Some(json!({
-            "threadId": request.thread_id,
-            "includeTurns": false,
-        })),
-    )?;
+    let raw_read = client.read_thread(&request.thread_id, false)?;
     ensure_thread_idle_and_loaded(&request.thread_id, &raw_read)?;
 
     // Dispatch thread/compact/start only after idle loaded state is verified.

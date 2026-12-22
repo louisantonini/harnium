@@ -219,23 +219,10 @@ fn validate_identifier(
     field: &'static str,
     value: &str,
 ) -> std::result::Result<(), DaemonUserInputError> {
-    if value.is_empty() {
-        return Err(DaemonUserInputError::InvalidIdentifier {
-            field,
-            detail: "must not be empty".into(),
-        });
-    }
-    if value != value.trim()
-        || value
-            .chars()
-            .any(|ch| ch.is_whitespace() || ch.is_control())
-    {
-        return Err(DaemonUserInputError::InvalidIdentifier {
-            field,
-            detail: "must not contain whitespace or control characters".into(),
-        });
-    }
-    Ok(())
+    pending::validate_identifier(value).map_err(|detail| DaemonUserInputError::InvalidIdentifier {
+        field,
+        detail: detail.into(),
+    })
 }
 
 fn require_attach(matches: &Inputs) -> std::result::Result<(), DaemonUserInputError> {
@@ -246,20 +233,15 @@ fn require_attach(matches: &Inputs) -> std::result::Result<(), DaemonUserInputEr
 }
 
 fn parse_request_id_arg(raw: &str) -> std::result::Result<AppRequestId, DaemonUserInputError> {
-    validate_identifier("request-id", raw)?;
-    pending::parse_id(raw).ok_or_else(|| DaemonUserInputError::InvalidIdentifier {
+    pending::parse_request_id(raw).map_err(|detail| DaemonUserInputError::InvalidIdentifier {
         field: "request-id",
-        detail: "invalid quoted JSON string".into(),
+        detail: detail.into(),
     })
 }
 
 fn parse_payload_sha256_arg(raw: &str) -> std::result::Result<String, DaemonUserInputError> {
-    if raw.len() != 64 || !raw.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
-        return Err(DaemonUserInputError::InvalidPayloadDigest(
-            "must be 64 lowercase hexadecimal characters".into(),
-        ));
-    }
-    Ok(raw.to_owned())
+    pending::parse_payload_sha256(raw)
+        .map_err(|detail| DaemonUserInputError::InvalidPayloadDigest(detail.into()))
 }
 
 pub fn parse_answers_json(
@@ -505,13 +487,7 @@ fn attach_and_collect_pending(
     thread_id: &str,
 ) -> std::result::Result<Vec<UserInputRequest>, DaemonUserInputError> {
     // 1. Pre-flight guard: must be already loaded AND actively waitingOnUserInput.
-    let raw_read = client.request_raw(
-        "thread/read",
-        Some(json!({
-            "threadId": thread_id,
-            "includeTurns": false,
-        })),
-    )?;
+    let raw_read = client.read_thread(thread_id, false)?;
     ensure_loaded_waiting_on_user_input(thread_id, &raw_read)?;
 
     // 2. Opt in to buffering server requests so unselected requests are NEVER implicitly rejected.

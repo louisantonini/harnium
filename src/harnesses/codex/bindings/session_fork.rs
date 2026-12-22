@@ -730,13 +730,7 @@ pub fn fork_session_daemon(
     request: &SessionForkRequest,
 ) -> std::result::Result<SessionForkOutcome, SessionForkError> {
     request.validate()?;
-    let raw_read = client.request_raw(
-        "thread/read",
-        Some(json!({
-            "threadId": request.thread_id,
-            "includeTurns": false,
-        })),
-    )?;
+    let raw_read = client.read_thread(&request.thread_id, false)?;
     verify_source_thread(request, &raw_read)?;
     let raw_fork = client.request_raw(SELECTOR, Some(request.params()))?;
     parse_fork_response(request, &raw_fork)

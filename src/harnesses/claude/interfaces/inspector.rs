@@ -213,12 +213,29 @@ impl Inspector {
         outcome
     }
 
-    pub fn read(&mut self, selector: &str) -> Result<Value> {
+    pub(crate) fn call_renderer(
+        &mut self,
+        function_declaration: &str,
+        input: Option<Value>,
+    ) -> Result<Value> {
         let renderer = self.renderer()?;
-        let mut reply=self.call("Runtime.callFunctionOn",json!({
-            "objectId":renderer, "functionDeclaration":include_str!("read.js").replace("SELECTOR",selector), "returnByValue":true
-        }))?;
-        let value = reply["result"]["value"].take();
+        let mut params = json!({
+            "objectId": renderer,
+            "functionDeclaration": function_declaration,
+            "returnByValue": true
+        });
+        if let Some(input) = input {
+            params["arguments"] = json!([{"value": input}]);
+        }
+        let reply = self.call("Runtime.callFunctionOn", params)?;
+        Ok(reply["result"]["value"].clone())
+    }
+
+    pub fn read(&mut self, selector: &str) -> Result<Value> {
+        let value = self.call_renderer(
+            &include_str!("read.js").replace("SELECTOR", selector),
+            None,
+        )?;
         if !value.is_object() {
             return Err("no unique match in the active UI".into());
         }

@@ -77,17 +77,7 @@ pub fn execute(conn: &mut Inspector, script: &str, options: &Inputs) -> Result<O
             .text("generation")
             .ok_or("missing generation")?,
     )?;
-    let renderer = conn.renderer()?;
-    let reply = conn.call(
-        "Runtime.callFunctionOn",
-        json!({
-            "objectId": renderer,
-            "functionDeclaration": script,
-            "arguments": [{"value": {"generation": generation}}],
-            "returnByValue": true
-        }),
-    )?;
-    let outcome = checked(reply["result"]["value"].clone())?;
+    let outcome = checked(conn.call_renderer(script, Some(json!({"generation": generation})))?)?;
     if outcome["cancelled"] != true || outcome["generation"].as_u64() != Some(generation) {
         return Err("turn interrupt outcome unknown, inspect before retrying".into());
     }

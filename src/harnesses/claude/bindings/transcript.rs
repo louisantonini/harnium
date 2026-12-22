@@ -519,23 +519,7 @@ fn valid_agent_id(id: &str) -> bool {
 }
 
 fn resolve_config_dir() -> Result<PathBuf> {
-    if let Ok(config_dir) = std::env::var("CLAUDE_CONFIG_DIR")
-        && !config_dir.trim().is_empty()
-    {
-        if config_dir.chars().any(char::is_control) {
-            return Err("invalid CLAUDE_CONFIG_DIR".into());
-        }
-        return Ok(PathBuf::from(config_dir));
-    }
-    if let Ok(home) = std::env::var("HOME")
-        && !home.trim().is_empty()
-    {
-        if home.chars().any(char::is_control) {
-            return Err("invalid HOME".into());
-        }
-        return Ok(PathBuf::from(home).join(".claude"));
-    }
-    Err("neither CLAUDE_CONFIG_DIR nor HOME is set".into())
+    crate::harnesses::claude::interfaces::native::config_dir()
 }
 
 fn validate_project_dir(raw: &str) -> Result<PathBuf> {

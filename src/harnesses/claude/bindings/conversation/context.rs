@@ -1,7 +1,7 @@
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::Arg;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 const IMPLEMENTATION: &Target = &Target::Socket(include_str!("context.js"));
 
@@ -108,21 +108,13 @@ fn validate(value: Value) -> Result<Value> {
 }
 
 pub fn execute(conn: &mut Inspector, script: &str) -> Result<Output> {
-    let renderer = conn.renderer()?;
-    let result = conn.call(
-        "Runtime.callFunctionOn",
-        json!({
-            "objectId": renderer,
-            "functionDeclaration": script,
-            "returnByValue": true
-        }),
-    )?;
-    validate(result["result"]["value"].clone()).map(Output::Json)
+    validate(conn.call_renderer(script, None)?).map(Output::Json)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn base_unavailable() -> Value {
         json!({

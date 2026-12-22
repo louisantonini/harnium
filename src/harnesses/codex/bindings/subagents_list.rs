@@ -114,13 +114,7 @@ fn list_with_command(
     params: Value,
 ) -> Result<Value> {
     with_app_server(command, config, |client| {
-        let parent_raw = client.request_raw(
-            "thread/read",
-            Some(json!({
-                "threadId": parent_thread_id,
-                "includeTurns": false,
-            })),
-        )?;
+        let parent_raw = client.read_thread(parent_thread_id, false)?;
         validate_parent_read(project, parent_thread_id, &parent_raw)?;
 
         let list_raw = client.request_raw("thread/list", Some(params))?;
@@ -314,13 +308,7 @@ fn validate_subagent_source(thread: &Map<String, Value>, recorded_parent_id: &st
 }
 
 fn read_ancestor_parent(client: &mut AppServerClient, ancestor_id: &str) -> Result<Option<String>> {
-    let raw = client.request_raw(
-        "thread/read",
-        Some(json!({
-            "threadId": ancestor_id,
-            "includeTurns": false,
-        })),
-    )?;
+    let raw = client.read_thread(ancestor_id, false)?;
     let thread = raw
         .get("thread")
         .and_then(Value::as_object)

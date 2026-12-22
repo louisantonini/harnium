@@ -511,6 +511,11 @@ impl AppServerClient {
         T::from_json(value)
     }
 
+    /// List hooks scoped to a single working directory (`hooks/list` with `{ "cwds": [cwd] }`).
+    pub fn hooks_list_for_cwd(&mut self, cwd: &str) -> Result<Value, Error> {
+        self.request_raw("hooks/list", Some(json!({ "cwds": [cwd] })))
+    }
+
     /// Send a JSON-RPC request with the next monotonic integer id and return the raw `result` JSON.
     pub fn request_raw(&mut self, method: &str, params: Option<Value>) -> Result<Value, Error> {
         if self.closed {

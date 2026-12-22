@@ -230,17 +230,7 @@ pub fn execute(conn: &mut Inspector, op: &Binding, script: &str) -> Result<Outpu
     } else {
         return Err(format!("unsupported runtime operation {}", op.name).into());
     };
-    let renderer = conn.renderer()?;
-    let result = conn.call(
-        "Runtime.callFunctionOn",
-        json!({
-            "objectId": renderer,
-            "functionDeclaration": script,
-            "arguments": [{"value": {"kind": kind}}],
-            "returnByValue": true
-        }),
-    )?;
-    let value = result["result"]["value"].clone();
+    let value = conn.call_renderer(script, Some(json!({"kind": kind})))?;
     if op.name == MODEL_CHOICES.name {
         validate_model_choices(value).map(Output::Json)
     } else {

@@ -267,7 +267,7 @@ pub fn resolve_session_flags_trust(
     cmd.args(hook_flags);
 
     let mut client = AppServerClient::connect(cmd, AppServerConfig::default())?;
-    let list_res = client.request_raw("hooks/list", Some(json!({ "cwds": [cwd_str] })));
+    let list_res = client.hooks_list_for_cwd(cwd_str);
     let shutdown_res = client.shutdown();
     let list_raw = list_res?;
     shutdown_res?;

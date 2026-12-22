@@ -733,6 +733,11 @@ impl DaemonClient {
         }
     }
 
+    /// List hooks scoped to a single thread (`hooks/list` with `{ "threadId": thread_id }`).
+    pub fn hooks_list_for_thread(&mut self, thread_id: &str) -> Result<Value, Error> {
+        self.request_raw("hooks/list", Some(json!({ "threadId": thread_id })))
+    }
+
     /// Send a JSON-RPC notification (no `id`, no response expected).
     pub fn notify(&mut self, method: &str, params: Option<Value>) -> Result<(), Error> {
         if self.closed {

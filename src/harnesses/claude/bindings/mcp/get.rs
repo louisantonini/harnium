@@ -101,31 +101,15 @@ fn resolve_project_dir(raw: Option<&str>) -> Result<PathBuf> {
 }
 
 fn resolve_claude_json_path() -> Result<(PathBuf, Option<PathBuf>)> {
-    let home = std::env::var("HOME")
-        .ok()
-        .filter(|v| !v.trim().is_empty())
-        .map(|v| -> Result<PathBuf> {
-            if v.chars().any(char::is_control) {
-                Err("invalid HOME".into())
-            } else {
-                Ok(PathBuf::from(v))
-            }
-        })
-        .transpose()?;
-
-    if let Ok(config_dir) = std::env::var("CLAUDE_CONFIG_DIR")
-        && !config_dir.trim().is_empty()
+    let home = crate::harnesses::claude::interfaces::native::env_dir_var("HOME")?;
+    if let Some(config_dir) =
+        crate::harnesses::claude::interfaces::native::env_dir_var("CLAUDE_CONFIG_DIR")?
     {
-        if config_dir.chars().any(char::is_control) {
-            return Err("invalid CLAUDE_CONFIG_DIR".into());
-        }
-        return Ok((PathBuf::from(config_dir).join(".claude.json"), home));
+        return Ok((config_dir.join(".claude.json"), home));
     }
-
     if let Some(ref home_dir) = home {
         return Ok((home_dir.join(".claude.json"), home));
     }
-
     Err("neither CLAUDE_CONFIG_DIR nor HOME is set".into())
 }
 

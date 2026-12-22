@@ -632,22 +632,36 @@ impl Connection {
         Ok((Self::open_with(ws, cmd, config)?, verified_root))
     }
     fn require_session(&mut self, id: &str) -> Result<()> {
-        const MAX_SESSION_LIST_PAGES: usize = 32;
-        let mut seen = HashSet::new();
-        let mut cursor = None;
-        for _ in 0..MAX_SESSION_LIST_PAGES {
-            let page = self.runtime.session_list_for_workspace(&self.ws, cursor)?;
-            if page.sessions.iter().any(|s| s.session_id == id) {
-                return Ok(());
-            }
-            match page.next_cursor {
-                None => return Err("session not found in requested project".into()),
-                Some(next) if seen.insert(next.clone()) => cursor = Some(next),
-                _ => return Err("repeated ACP session cursor".into()),
-            }
-        }
-        Err(format!("session search exceeded {MAX_SESSION_LIST_PAGES}-page limit").into())
+        require_session_in_workspace(
+            &mut self.runtime,
+            &self.ws,
+            id,
+            "session search exceeded 32-page limit",
+        )
     }
+}
+
+pub(super) fn require_session_in_workspace(
+    runtime: &mut AcpSessionRuntime,
+    ws: &WorkspaceFilter,
+    id: &str,
+    page_limit_error: &str,
+) -> Result<()> {
+    const MAX_SESSION_LIST_PAGES: usize = 32;
+    let mut seen = HashSet::new();
+    let mut cursor = None;
+    for _ in 0..MAX_SESSION_LIST_PAGES {
+        let page = runtime.session_list_for_workspace(ws, cursor)?;
+        if page.sessions.iter().any(|s| s.session_id == id) {
+            return Ok(());
+        }
+        match page.next_cursor {
+            None => return Err("session not found in requested project".into()),
+            Some(next) if seen.insert(next.clone()) => cursor = Some(next),
+            _ => return Err("repeated ACP session cursor".into()),
+        }
+    }
+    Err(page_limit_error.into())
 }
 
 /// Authorize a root conversation ID against an exact project directory using local ACP
@@ -714,14 +728,17 @@ fn create(m: &Inputs) -> Result<Output> {
     );
     Ok(Output::Json(redact::sanitize_json(&serde_json::Value::Object(out)).0))
 }
-fn content_block_type(block: &super::acp_turn::ContentBlock) -> &str {
-    match block {
-        super::acp_turn::ContentBlock::Text { .. } => "text",
-        super::acp_turn::ContentBlock::Image { .. } => "image",
-        super::acp_turn::ContentBlock::ResourceLink { .. } => "resource_link",
-        super::acp_turn::ContentBlock::Resource { .. } => "resource",
-        super::acp_turn::ContentBlock::Other { block_type, .. } => block_type.as_str(),
-    }
+pub(super) fn message_chunk_entry(
+    index_key: &str,
+    index: usize,
+    session_update: &str,
+    block: &ContentBlock,
+) -> serde_json::Value {
+    let mut map = serde_json::Map::new();
+    map.insert(index_key.to_owned(), json!(index));
+    map.insert("session_update".to_owned(), json!(session_update));
+    map.insert("content".to_owned(), redact::sanitize_json(&block.to_json()).0);
+    serde_json::Value::Object(map)
 }
 
 pub(self) struct LiveTurnUpdateCollector {
@@ -769,23 +786,19 @@ impl LiveTurnUpdateCollector {
             return;
         }
         let mut entry = match update {
-            SessionUpdate::AgentMessageChunk(block) => json!({
-                "seq": seq,
-                "session_update": "agent_message_chunk",
-                "content": redact::sanitize_json(&block.to_json()).0,
-            }),
-            SessionUpdate::UserMessageChunk(block) => json!({
-                "seq": seq,
-                "session_update": "user_message_chunk",
-                "content": redact::sanitize_json(&block.to_json()).0,
-            }),
+            SessionUpdate::AgentMessageChunk(block) => {
+                message_chunk_entry("seq", seq, "agent_message_chunk", block)
+            }
+            SessionUpdate::UserMessageChunk(block) => {
+                message_chunk_entry("seq", seq, "user_message_chunk", block)
+            }
             SessionUpdate::AgentThoughtChunk(block) => json!({
                 "seq": seq,
                 "session_update": "agent_thought_chunk",
                 "redacted": true,
                 "redacted_reason": "hidden_reasoning",
                 "redacted_fields": ["content"],
-                "content_type": content_block_type(block),
+                "content_type": block.block_type(),
                 "text_bytes": thought_bytes.unwrap_or(0),
             }),
             SessionUpdate::CurrentModeUpdate { current_mode_id } => json!({
@@ -1103,6 +1116,15 @@ fn fork(m: &Inputs) -> Result<Output> {
 fn configure(
     c: &mut Connection,
     id: &str,
+    options: Vec<super::acp_session::SessionConfigOption>,
+    m: &Inputs,
+) -> Result<serde_json::Value> {
+    configure_session_options(&mut c.runtime, id, options, m)
+}
+
+pub(super) fn configure_session_options(
+    runtime: &mut AcpSessionRuntime,
+    id: &str,
     mut options: Vec<super::acp_session::SessionConfigOption>,
     m: &Inputs,
 ) -> Result<serde_json::Value> {
@@ -1131,9 +1153,9 @@ fn configure(
         {
             return Err(format!("unavailable or ambiguous ACP --{input} value").into());
         }
-        let reply = c.runtime.client_mut().request(
+        let reply = runtime.client_mut().request(
             "session/set_config_option",
-            Some(json!({"sessionId":id,"configId":key,"value":value})),
+            Some(json!({"sessionId": id, "configId": key, "value": value})),
         )?;
         options = reply["configOptions"]
             .as_array()

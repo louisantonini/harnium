@@ -33,6 +33,20 @@ pub mod turn;
 pub mod turn_start;
 pub mod user_input;
 
+pub(super) fn validate_model(value: &str) -> crate::core::Result<()> {
+    if value.is_empty()
+        || value.starts_with('-')
+        || value.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err("invalid --model".into());
+    }
+    Ok(())
+}
+
+pub(super) fn model_args(value: &str) -> [&str; 2] {
+    ["--model", value]
+}
+
 pub(super) fn is_uuid(s: &str) -> bool {
     s.len() == 36
         && s.bytes().enumerate().all(|(i, b)| {

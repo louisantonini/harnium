@@ -24,6 +24,32 @@ pub(super) fn parse_id(raw: &str) -> Option<AppRequestId> {
     Some(AppRequestId::String(raw.into()))
 }
 
+pub(super) fn validate_identifier(value: &str) -> Result<(), &'static str> {
+    if value.is_empty() {
+        return Err("must not be empty");
+    }
+    if value != value.trim()
+        || value
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
+        return Err("must not contain whitespace or control characters");
+    }
+    Ok(())
+}
+
+pub(super) fn parse_request_id(raw: &str) -> Result<AppRequestId, &'static str> {
+    validate_identifier(raw)?;
+    parse_id(raw).ok_or("invalid quoted JSON string")
+}
+
+pub(super) fn parse_payload_sha256(raw: &str) -> Result<String, &'static str> {
+    if raw.len() != 64 || !raw.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        return Err("must be 64 lowercase hexadecimal characters");
+    }
+    Ok(raw.to_owned())
+}
+
 fn resolution(event: &Notification, thread: &str) -> Result<Option<DaemonRequestId>, Error> {
     if event.method != "serverRequest/resolved" {
         return Ok(None);

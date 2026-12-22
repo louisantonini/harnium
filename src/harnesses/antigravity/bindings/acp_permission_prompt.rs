@@ -25,8 +25,8 @@ use super::{
     acp_permission::{
         PermissionDecision, PermissionOutcome, PermissionRequest, RequestId as PermissionRequestId,
     },
-    acp_session::{SessionConfigOption, SessionNewRequest, SessionResumeRequest, WorkspaceFilter},
-    acp_turn::{ContentBlock, PromptRequest, SessionUpdate, TurnError, TurnOutcome, TurnSummary},
+    acp_session::{SessionNewRequest, SessionResumeRequest},
+    acp_turn::{PromptRequest, SessionUpdate, TurnError, TurnOutcome, TurnSummary},
 };
 use crate::core::{
     Binding, Output, Result, Target,
@@ -36,7 +36,6 @@ use clap::Arg;
 use crate::core::Inputs;
 use serde_json::{Map, Value, json};
 use std::{
-    collections::HashSet,
     io::{self, Write},
     os::fd::{AsRawFd, RawFd},
     time::{Duration, Instant},
@@ -306,16 +305,6 @@ fn format_usage_update_payload(u: &super::acp_turn::UsageUpdate) -> Map<String, 
     map
 }
 
-fn content_block_type(block: &ContentBlock) -> &str {
-    match block {
-        ContentBlock::Text { .. } => "text",
-        ContentBlock::Image { .. } => "image",
-        ContentBlock::ResourceLink { .. } => "resource_link",
-        ContentBlock::Resource { .. } => "resource",
-        ContentBlock::Other { block_type, .. } => block_type.as_str(),
-    }
-}
-
 /// Format all observable `session/update` notifications and terminal `PromptResponse` metadata
 /// for a completed ACP turn, preserving chronological order and excluding raw hidden reasoning.
 pub(super) fn format_turn_summary_fields(
@@ -342,18 +331,20 @@ pub(super) fn format_turn_summary_fields(
     for (idx, update) in turn.live.updates.iter().enumerate() {
         match update {
             SessionUpdate::AgentMessageChunk(block) => {
-                updates.push(json!({
-                    "index": idx,
-                    "session_update": "agent_message_chunk",
-                    "content": super::acp::redact::sanitize_json(&block.to_json()).0,
-                }));
+                updates.push(super::acp::message_chunk_entry(
+                    "index",
+                    idx,
+                    "agent_message_chunk",
+                    block,
+                ));
             }
             SessionUpdate::UserMessageChunk(block) => {
-                updates.push(json!({
-                    "index": idx,
-                    "session_update": "user_message_chunk",
-                    "content": super::acp::redact::sanitize_json(&block.to_json()).0,
-                }));
+                updates.push(super::acp::message_chunk_entry(
+                    "index",
+                    idx,
+                    "user_message_chunk",
+                    block,
+                ));
             }
             SessionUpdate::AgentThoughtChunk(block) => {
                 let bytes = block.as_text().map_or(0, str::len);
@@ -364,7 +355,7 @@ pub(super) fn format_turn_summary_fields(
                     "session_update": "agent_thought_chunk",
                     "redacted": true,
                     "reason": "hidden_reasoning",
-                    "content_type": content_block_type(block),
+                    "content_type": block.block_type(),
                     "text_bytes": bytes,
                 }));
             }
@@ -679,82 +670,6 @@ pub fn run_interactive_permission_prompt_with_fd(
     Ok(outcome)
 }
 
-fn configure_session_options(
-    runtime: &mut AcpSessionRuntime,
-    id: &str,
-    mut options: Vec<SessionConfigOption>,
-    matches: &Inputs,
-) -> Result<Value> {
-    let mut applied = json!({});
-    // Model changes can replace both the allowed levels and the default effort.
-    for (input, key) in [
-        ("model", "model"),
-        ("effort", "thought_level"),
-        ("mode", "mode"),
-    ] {
-        let Some(raw) = matches.text(input).map(String::as_str) else {
-            continue;
-        };
-        if raw.trim().is_empty() {
-            return Err(format!("missing --{input}").into());
-        }
-        let mut matching = options.iter().filter(|o| o.id == key);
-        let option = matching
-            .next()
-            .ok_or_else(|| format!("ACP did not advertise {key}"))?;
-        if matching.next().is_some()
-            || !option
-                .options
-                .as_ref()
-                .and_then(|v| v.as_array())
-                .is_some_and(|choices| choices.iter().any(|entry| entry["value"] == raw))
-        {
-            return Err(format!("unavailable or ambiguous ACP --{input} value").into());
-        }
-        let reply = runtime.client_mut().request(
-            "session/set_config_option",
-            Some(json!({"sessionId": id, "configId": key, "value": raw})),
-        )?;
-        options = reply["configOptions"]
-            .as_array()
-            .ok_or("missing ACP config readback")?
-            .iter()
-            .map(SessionConfigOption::from_json)
-            .collect::<std::result::Result<_, _>>()?;
-        applied[key] = json!(raw);
-        for (k, v) in applied.as_object().unwrap() {
-            let mut matching = options.iter().filter(|o| &o.id == k);
-            if matching.next().and_then(|o| o.current_value.as_ref()) != Some(v)
-                || matching.next().is_some()
-            {
-                return Err(format!("ACP did not confirm {k}").into());
-            }
-        }
-    }
-    Ok(applied)
-}
-
-fn require_session_in_workspace(
-    runtime: &mut AcpSessionRuntime,
-    workspace: &WorkspaceFilter,
-    session_id: &str,
-) -> Result<()> {
-    let mut seen = HashSet::new();
-    let mut cursor = None;
-    for _ in 0..32 {
-        let page = runtime.session_list_for_workspace(workspace, cursor)?;
-        if page.sessions.iter().any(|s| s.session_id == session_id) {
-            return Ok(());
-        }
-        match page.next_cursor {
-            None => return Err("session not found in requested project".into()),
-            Some(next) if seen.insert(next.clone()) => cursor = Some(next),
-            _ => return Err("repeated ACP session cursor".into()),
-        }
-    }
-    Err("session search exceeded page limit".into())
-}
-
 fn run(matches: &Inputs, streams: &mut crate::core::Streams<'_>) -> Result<Output> {
     let project = required_arg(matches, "project")?;
     let text = required_arg(matches, "text")?;
@@ -770,7 +685,12 @@ fn run(matches: &Inputs, streams: &mut crate::core::Streams<'_>) -> Result<Outpu
 
     let (session_id, config_options) = if matches.contains("session") {
         let id = required_arg(matches, "session")?;
-        require_session_in_workspace(&mut runtime, &workspace, id)?;
+        super::acp::require_session_in_workspace(
+            &mut runtime,
+            &workspace,
+            id,
+            "session search exceeded page limit",
+        )?;
         let resumed = runtime.session_resume(&SessionResumeRequest::new(id, workspace.path()))?;
         (id.to_owned(), resumed.config_options)
     } else {
@@ -778,7 +698,7 @@ fn run(matches: &Inputs, streams: &mut crate::core::Streams<'_>) -> Result<Outpu
         (created.session_id, created.config_options)
     };
 
-    let settings = configure_session_options(
+    let settings = super::acp::configure_session_options(
         &mut runtime,
         &session_id,
         config_options.unwrap_or_default(),

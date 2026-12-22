@@ -153,22 +153,10 @@ fn read_with_command(
 ) -> Result<Value> {
     with_app_server(command, config, |client| {
         if include_turns {
-            let meta_raw = client.request_raw(
-                "thread/read",
-                Some(json!({
-                    "threadId": thread_id,
-                    "includeTurns": false,
-                })),
-            )?;
+            let meta_raw = client.read_thread(thread_id, false)?;
             validate_read_response(project, thread_id, meta_raw)?;
         }
-        let raw = client.request_raw(
-            "thread/read",
-            Some(json!({
-                "threadId": thread_id,
-                "includeTurns": include_turns,
-            })),
-        )?;
+        let raw = client.read_thread(thread_id, include_turns)?;
         validate_read_response(project, thread_id, raw)
     })
 }

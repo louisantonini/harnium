@@ -667,7 +667,7 @@ fn register_with_client(client: &mut AppServerClient, spec: &RegistrationSpec) -
     }
 
     // 3. Discover the newly registered hook via hooks/list to obtain Codex's key and currentHash.
-    let list_raw = client.request_raw("hooks/list", Some(json!({ "cwds": [project_str] })))?;
+    let list_raw = client.hooks_list_for_cwd(project_str)?;
     let (listed, diagnostics) = extract_hooks_for_project(&list_raw, &spec.project)?;
     let registered = find_registered_hook(&listed, spec, &receipt.file_path).ok_or_else(|| {
         if diagnostics.is_empty() {
@@ -704,7 +704,7 @@ fn register_with_client(client: &mut AppServerClient, spec: &RegistrationSpec) -
     }
 
     // 5. Confirm final state by readback via hooks/list.
-    let confirm_raw = client.request_raw("hooks/list", Some(json!({ "cwds": [project_str] })))?;
+    let confirm_raw = client.hooks_list_for_cwd(project_str)?;
     let (confirmed_hooks, confirm_diags) = extract_hooks_for_project(&confirm_raw, &spec.project)?;
     let confirmed = confirmed_hooks
         .into_iter()

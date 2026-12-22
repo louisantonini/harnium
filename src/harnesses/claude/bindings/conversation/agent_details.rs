@@ -105,17 +105,7 @@ fn checked(value: Value) -> Result<Value> {
 }
 
 fn invoke(conn: &mut Inspector, script: &str, input: Value) -> Result<Value> {
-    let renderer = conn.renderer()?;
-    let result = conn.call(
-        "Runtime.callFunctionOn",
-        json!({
-            "objectId": renderer,
-            "functionDeclaration": script,
-            "arguments": [{"value": input}],
-            "returnByValue": true
-        }),
-    )?;
-    checked(result["result"]["value"].clone())
+    checked(conn.call_renderer(script, Some(input))?)
 }
 
 pub fn execute(

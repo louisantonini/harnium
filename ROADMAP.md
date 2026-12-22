@@ -31,3 +31,11 @@
 - Cover every non-TUI [member](catalog/members.csv) of each supported harness.
 - Include terminal commands wherever the harness also exposes a programmatic interface.
 - Verify every binding against its [applicable requirements](SPEC.md#verification).
+
+## Native implementation reuse
+
+| Level | Scope | Status |
+|---|---|---|
+| 1. Remove duplication | Identify repeated native operations and share their implementation where semantics match. | Initial pass complete |
+| 2. Separate native access | Route every binding through its harness’s native interface layer. | Proposed |
+| 3. Enforce one-to-one correspondence | Require a distinct Rust implementation for every catalog member, including parameters, events and fields. | Open question |

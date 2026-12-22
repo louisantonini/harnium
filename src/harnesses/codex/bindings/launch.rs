@@ -202,12 +202,8 @@ fn launch(matches: &crate::core::Inputs) -> Result<Command> {
         .collect();
 
     let model = matches.text("model");
-    if let Some(value) = model
-        && (value.is_empty()
-            || value.starts_with('-')
-            || value.chars().any(|c| c.is_control() || c.is_whitespace()))
-    {
-        return Err("invalid --model".into());
+    if let Some(value) = model {
+        super::validate_model(value)?;
     }
     let effort = effort::parse(matches);
     let session = resume::parse_target(matches)?;
@@ -345,7 +341,7 @@ fn launch(matches: &crate::core::Inputs) -> Result<Command> {
         resume::apply(&mut cmd, target);
     }
     if let Some(value) = model {
-        cmd.args(["--model", value]);
+        cmd.args(super::model_args(value));
     }
     if let Some(level) = effort {
         effort::apply(&mut cmd, level);
