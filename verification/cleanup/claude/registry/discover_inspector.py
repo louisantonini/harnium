@@ -24,14 +24,6 @@ from verification.fixtures.claude.native_write_fixture import LoopbackEndpoint, 
 BINARY = Path(sys.argv[1]).resolve(strict=True)
 TRACE_ARG = f"--trace={Path(sys.argv[2]).resolve()}" if len(sys.argv) > 2 else None
 CLI = [str(BINARY), "claude", *([TRACE_ARG] if TRACE_ARG else [])]
-CLI_BIN = "/Users/louisantonini/dev/harnview/node_modules/.bin"
-
-
-def _with_claude_path(env: dict[str, str]) -> dict[str, str]:
-    path_parts = [p for p in env.get("PATH", "").split(os.pathsep) if p and p != CLI_BIN]
-    out = dict(env)
-    out["PATH"] = os.pathsep.join([CLI_BIN, *path_parts])
-    return out
 
 
 def _start_pty(cmd: list[str], cwd: Path, env: dict[str, str]) -> tuple[subprocess.Popen, int]:
@@ -108,7 +100,7 @@ def main() -> None:
             d.mkdir(mode=0o700, exist_ok=True)
         (proj / "marker.txt").write_text("keep-unchanged\n", encoding="utf-8")
 
-        env = _with_claude_path(build_env(home, config, tmpdir, srv.port))
+        env = build_env(home, config, tmpdir, srv.port)
         env["TERM"] = "xterm-256color"
         installed = os.environ["HARNCTL_TARGET_REVISION"]
 

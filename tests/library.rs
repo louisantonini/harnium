@@ -1,5 +1,5 @@
 //! Exercise the library from a separate crate without constructing CLI arguments.
-use harnctl::{
+use harnium::{
     core::{Inputs, Output, Result, Streams},
     harnesses::HARNESSES,
 };
@@ -30,8 +30,8 @@ fn input(name: &str, value: &str) -> Inputs {
 #[test]
 fn rust_caller() -> Result<()> {
     // Limit PATH changes to a child of this test binary.
-    if std::env::var_os("HARNCTL_LIBRARY_FIXTURE").is_none() {
-        let dir = std::env::temp_dir().join(format!("harnctl-library-{}", std::process::id()));
+    if std::env::var_os("HARNIUM_LIBRARY_FIXTURE").is_none() {
+        let dir = std::env::temp_dir().join(format!("harnium-library-{}", std::process::id()));
         fs::create_dir(&dir)?;
         let result = (|| -> Result<_> {
             for (name, version) in [
@@ -50,7 +50,7 @@ fn rust_caller() -> Result<()> {
             Ok(Command::new(std::env::current_exe()?)
                 .args(["--exact", "rust_caller"])
                 .current_dir(&dir)
-                .env("HARNCTL_LIBRARY_FIXTURE", &dir)
+                .env("HARNIUM_LIBRARY_FIXTURE", &dir)
                 .env("PATH", &dir)
                 .status()?)
         })();
@@ -59,14 +59,14 @@ fn rust_caller() -> Result<()> {
         return Ok(());
     }
 
-    let fixture = std::path::PathBuf::from(std::env::var_os("HARNCTL_LIBRARY_FIXTURE").unwrap());
+    let fixture = std::path::PathBuf::from(std::env::var_os("HARNIUM_LIBRARY_FIXTURE").unwrap());
     assert_eq!(std::env::current_dir()?, fixture.canonicalize()?);
     assert!(
         fixture
             .file_name()
             .unwrap()
             .to_string_lossy()
-            .starts_with("harnctl-library-")
+            .starts_with("harnium-library-")
     );
     let id = "019d0000-0000-7000-8000-000000000001";
     let child = "019d0000-0000-7000-8000-000000000002";

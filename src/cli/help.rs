@@ -176,7 +176,7 @@ fn format_row(name: &str, col_width: usize, body: &str, max_width: usize) -> Str
 }
 
 pub(super) fn version() -> Result<()> {
-    println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
+    println!("{} {}", env!("CARGO_BIN_NAME"), env!("CARGO_PKG_VERSION"));
     Ok(())
 }
 

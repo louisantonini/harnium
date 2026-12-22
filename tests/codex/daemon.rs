@@ -81,7 +81,7 @@ fn connect_handshake_notifications_and_loaded_list() {
         assert!(init.get("jsonrpc").is_none());
         assert_eq!(init["id"], 1);
         assert_eq!(init["method"], "initialize");
-        assert_eq!(init["params"]["clientInfo"]["name"], "harnctl");
+        assert_eq!(init["params"]["clientInfo"]["name"], "harnium");
         assert_eq!(init["params"]["capabilities"]["experimentalApi"], false);
 
         write_json(

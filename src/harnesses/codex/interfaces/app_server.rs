@@ -122,8 +122,8 @@ impl ClientInfo {
 impl Default for ClientInfo {
     fn default() -> Self {
         Self {
-            name: "harnctl".to_string(),
-            title: Some("harnctl".to_string()),
+            name: env!("CARGO_PKG_NAME").to_string(),
+            title: Some(env!("CARGO_PKG_NAME").to_string()),
             version: env!("CARGO_PKG_VERSION").to_string(),
         }
     }

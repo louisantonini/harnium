@@ -32,7 +32,7 @@ fn export() {
         index[h.name] = declarations(h.name);
     }
     std::fs::write(
-        std::env::var_os("HARNCTL_CONTRACTS_OUTPUT").unwrap(),
+        std::env::var_os("HARNIUM_CONTRACTS_OUTPUT").unwrap(),
         index.to_string(),
     )
     .unwrap();

@@ -96,7 +96,7 @@ fn complete_experimental_handshake(ws: &mut WebSocket<UnixStream>, version: &str
     assert!(init.get("jsonrpc").is_none());
     assert_eq!(init["id"], 1);
     assert_eq!(init["method"], "initialize");
-    assert_eq!(init["params"]["clientInfo"]["name"], "harnctl");
+    assert_eq!(init["params"]["clientInfo"]["name"], "harnium");
     assert_eq!(init["params"]["capabilities"]["experimentalApi"], true);
 
     write_json(

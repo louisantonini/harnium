@@ -1,5 +1,5 @@
 mod cli;
-use harnctl::{core, harnesses};
+use harnium::{core, harnesses};
 
 use std::process::ExitCode;
 

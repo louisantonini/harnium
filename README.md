@@ -1,8 +1,8 @@
-# harnctl
+# Harnium
 
 **Keep working in Claude Code, Codex or Antigravity. Add controls from your own scripts.**
 
-Start the original client or resume a saved conversation in a new process.
+Harnium is a Rust library for controlling coding agents. Its CLI, `harnctl`, can start the original client or resume a saved conversation in a new process.
 
 [Specification](SPEC.md) · [Roadmap](ROADMAP.md) · [Architecture](#architecture)
 
@@ -42,7 +42,7 @@ Claude SDK commands require the local SDK package and a Node.js version satisfyi
 
 ## Catalog query
 
-Browse [native members](catalog/members.csv), [harnctl bindings](catalog/bindings.csv) and [dependencies](catalog/dependencies.csv).
+Browse [native members](catalog/members.csv), [Harnium bindings](catalog/bindings.csv) and [dependencies](catalog/dependencies.csv).
 
 Query the catalog from the repository root with the DuckDB CLI. The Python verification suites use the `duckdb` package.
 
@@ -52,7 +52,7 @@ duckdb -bail -cmd '.output /dev/null' -cmd '.read catalog/schema.sql' -cmd '.out
 
 ## Architecture
 
-The CLI calls the [Rust library](src/lib.rs). A binding can return data, stream events or prepare a native command.
+[`harnctl`](src/cli) calls the [`harnium` library](src/lib.rs). A binding can return data, stream events or prepare a native command.
 
 ![Callers, bindings and harness interfaces](architecture.svg)
 

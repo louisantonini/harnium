@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="298" viewBox="0 0 960 298" role="img" aria-labelledby="title desc">
-  <title id="title">How harnctl runs a binding</title>
-  <desc id="desc">The CLI or a Rust caller supplies inputs and streams. The Rust library validates the request and uses the selected harness interface.
+  <title id="title">How Harnium runs a binding</title>
+  <desc id="desc">The CLI or a Rust caller supplies inputs and streams. Harnium validates the request and uses the selected harness interface.
     The caller receives results, events or a command.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Liberation Sans", sans-serif; font-size: 15px; fill: #36536b }
@@ -17,7 +17,7 @@
   </defs>
   <rect width="960" height="298" rx="18" fill="#f3f7fa"/>
   <text class="label" x="25" y="35">CALLER</text>
-  <text class="label green" x="367" y="35">RUST LIBRARY</text>
+  <text class="label green" x="367" y="35">HARNIUM · RUST LIBRARY</text>
   <text class="label" x="712" y="35">HARNESS</text>
   <rect x="24" y="53" width="228" height="221" rx="12" fill="white" stroke="#b7cbd9"/>
   <text class="head" x="43" y="88">harnctl CLI</text>

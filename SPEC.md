@@ -1,8 +1,8 @@
-# harnctl specification
+# Harnium specification
 
 ## Execution
 
-- The [CLI](src/cli) is a client of the [Rust library](src/lib.rs). The library must compile without the CLI module.
+- The [`harnctl` CLI](src/cli) is a client of the [`harnium` Rust library](src/lib.rs). The library must compile without the CLI module.
 - The CLI parses arguments, formats results and traces, replaces its process on handoff and sets the exit status.
 - A Rust caller supplies [inputs and streams](src/core/execution.rs) directly to [Harness::execute](src/harnesses/mod.rs).
 - Callers of supervised operations supply the supervisor executable and any output descriptor to monitor.
@@ -10,7 +10,7 @@
 - Resumption continues a saved conversation in a new client process.
 - Attachment connects to a running client or daemon.
 - Callers own policy, target selection, coordination and persistent application state.
-- Each invocation must work without state retained by harnctl from previous invocations.
+- Each invocation must work without state retained by Harnium from previous invocations.
 - Keep inspection read-only.
 - Make targets and persistent effects explicit.
 - Run persistent processes only when the interface requires them.
@@ -21,7 +21,7 @@
 | Source | Defines |
 |---|---|
 | [Members](catalog/members.csv) | Contracts exposed by the harness |
-| [Bindings](catalog/bindings.csv) | Contracts exposed by harnctl |
+| [Bindings](catalog/bindings.csv) | Contracts exposed by Harnium |
 | [Dependencies](catalog/dependencies.csv) | Version requirements, artifact digests and CLI verification platforms |
 | [Contracts](src/core/contract.rs) | Command paths, input constraints, effects and response shapes |
 | [Harnesses](src/harnesses) | Binding implementations and native interfaces |
@@ -35,9 +35,9 @@
 
 ## Catalog
 
-- **If harnctl disappeared, would this contract still be identifiable in the harness?**
+- **If Harnium disappeared, would this contract still be identifiable in the harness?**
 - Record each native member once, with its source and description. A callable member is an operation.
-- Name members according to the native interface, independently of harnctl command syntax.
+- Name members according to the native interface, independently of `harnctl` command syntax.
 - Use a unique dotted key in each table. Member and binding keys start with `harness.interface.`. Dependency keys start with `harness.`.
 - Each segment scopes the next. The [hierarchy](catalog/schema.sql) derives parent keys by removing the final segment.
 - A prefix counts as a member only when it has its own row in `members.csv`.
@@ -60,7 +60,7 @@
 | Invariant | Scope | Litmus test |
 |---|---|---|
 | <a id="fidelity"></a>**Fidelity** | Native result | Can callers reconstruct the result without querying the harness again? |
-| <a id="transparency"></a>**Transparency** | All bindings during execution | Does harnctl change native behavior beyond the requested effects? |
+| <a id="transparency"></a>**Transparency** | All bindings during execution | Does Harnium change native behavior beyond the requested effects? |
 | <a id="cleanup"></a>**Cleanup** | All bindings after completion, disconnect or abnormal termination | Does any unintended residue remain? |
 
 - Native bindings must preserve source identity, records, fields, ordering, multiplicity, identifiers, relationships, pagination, truncation and completion or error semantics.

@@ -140,7 +140,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "harnctl"
+name = "harnium"
 version = "0.1.0"
 dependencies = [
  "clap",

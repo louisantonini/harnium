@@ -52,7 +52,7 @@ def declarations():
     """Export the current Rust declarations once per development process."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "contracts.json"
-        run_cargo_test("harnesses::contracts::export", {"HARNCTL_CONTRACTS_OUTPUT": str(path)})
+        run_cargo_test("harnesses::contracts::export", {"HARNIUM_CONTRACTS_OUTPUT": str(path)})
         loaded = json.loads(path.read_text(), object_pairs_hook=unique)
         for caps in loaded.values():
             validate_contracts(caps)

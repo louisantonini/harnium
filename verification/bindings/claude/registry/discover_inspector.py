@@ -23,13 +23,10 @@ import time
 sys.dont_write_bytecode = True
 from verification.fixtures.claude.fixture import Messages, harnctl
 
-CLI_BIN = "/Users/louisantonini/dev/harnview/node_modules/.bin"
-
 
 def _build_env(home: Path, config: Path, port: int) -> dict[str, str]:
-    path_parts = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p and p != CLI_BIN]
     return {
-        "PATH": os.pathsep.join([CLI_BIN, *path_parts]),
+        "PATH": os.environ["PATH"],
         "HOME": str(home),
         "TMPDIR": str(home),
         "CLAUDE_CONFIG_DIR": str(config),
