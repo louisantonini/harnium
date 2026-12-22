@@ -310,7 +310,7 @@ with CodexFixture() as fx:
                     "harness": "codex",
                     "namespace": "app-server",
                     "binding": "protocol.approval.permissions",
-                    "implementation": "daemon",
+
                     "outcome": "dispatched",
                 }
                 assert dec1["result"]["thread_id"] == tid

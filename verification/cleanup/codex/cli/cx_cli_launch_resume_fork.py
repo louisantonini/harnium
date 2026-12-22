@@ -282,7 +282,7 @@ with fx_mod.CodexFixture(default_text="cx-cli-launch-rf-ok") as fx:
                 harness="codex",
                 namespace="cli",
                 binding="launch.interactive",
-                implementation="cli",
+
                 outcome="handoff_requested",
                 controls=expected_controls,
             )

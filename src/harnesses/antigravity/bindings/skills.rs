@@ -1,12 +1,11 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use serde_json::{Value, json};
 use std::process::Command;
 
 pub const DISCOVER: Binding = Binding::new(
     "extensions.skill.discover",
     "List skills discovered by Antigravity for a project (requires authentication)",
-    "agy --print /skills --output-format json · command.data.skills",
-    &Implementation::cli(Target::Library(discover)),
+    &Target::Library(discover),
 )
 .bind(Contract {
     path: "extensions skill discover",

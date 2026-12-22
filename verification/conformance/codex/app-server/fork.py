@@ -1,4 +1,5 @@
 """Scoped Codex App Server thread/fork verification for root, V1 child, and running/cold V2 children."""
+from verification.contracts import contracts
 
 MEMBERS = ["session.thread.fork"]
 
@@ -547,17 +548,10 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         assert opt in help_res.stdout, (opt, help_res.stdout)
     assert not help_res.stderr
 
-    caps_res = run_cli(["codex", "bindings"], env=env_v1, cwd=proj_a)
-    assert caps_res.returncode == 0, caps_res.stderr
-    caps = json.loads(caps_res.stdout)["result"]
+    caps = contracts("codex")
     entry = caps["interfaces"]["app-server"]["session.thread.fork"]
-    assert entry["implemented"] is True, entry
-    assert entry["native_member"] == "session.thread.fork", entry
-    assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
     assert entry["command"] == "app-server session fork", entry
-    assert entry["implementation"]["id"] == "daemon", entry
-    assert entry["implementation"]["mechanism"] == "unix-socket", entry
     assert entry["contract"]["effect"] == "edit", entry
     assert caps["commands"]["app-server session fork"] == "session.thread.fork"
 
@@ -659,7 +653,7 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
             harness="codex",
             namespace="app-server",
             binding="session.thread.fork",
-            implementation="daemon",
+
             outcome="confirmed",
         ), fork_root_json["meta"]
         fr = fork_root_json["result"]
@@ -998,6 +992,6 @@ with GatedResponsesServer(responder) as server, tempfile.TemporaryDirectory(pref
         harness="codex",
         namespace="app-server",
         binding="session.thread.fork",
-        implementation="daemon",
+
         outcome="confirmed",
     ) in records, records

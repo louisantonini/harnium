@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory() as work:
             "harness": "codex",
             "namespace": "rollout",
             "binding": "session.rollout.identity",
-            "implementation": "rollout-file",
+
             "outcome": "observed",
         }
         assert fresh["result"] == expected_a

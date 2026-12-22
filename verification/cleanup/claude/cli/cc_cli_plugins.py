@@ -73,7 +73,7 @@ def _compare_wrapped(binding: str):
             "harness": "claude",
             "namespace": "cli",
             "binding": binding,
-            "implementation": "cli",
+
             "outcome": "observed",
         }, doc["meta"]
         assert doc["result"] == json.loads(native_proc.stdout), (binding, doc["result"], native_proc.stdout)
@@ -88,7 +88,7 @@ def _compare_text_wrapped(binding: str):
             "harness": "claude",
             "namespace": "cli",
             "binding": binding,
-            "implementation": "cli",
+
             "outcome": "observed",
         }, doc["meta"]
         assert doc["result"] == {"output": native_proc.stdout}, (binding, doc["result"], native_proc.stdout)
@@ -190,7 +190,7 @@ def main() -> None:
                     "harness": "claude",
                     "namespace": "cli",
                     "binding": "cli.plugin.tag.preview",
-                    "implementation": "cli",
+
                     "outcome": "observed",
                 }, doc["meta"]
                 import re

@@ -5,7 +5,7 @@
 //! without inventing dummy config writes. Validates `ConfigWriteResponse` (`status`, `version`,
 //! `filePath`, `overriddenMetadata`).
 
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::DaemonClient;
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
@@ -29,13 +29,7 @@ pub fn arguments() -> Vec<Arg> {
 pub const CONFIG_RELOAD: Binding = Binding::new(
     "protocol.config.batch_write",
     "Request a user configuration reload for loaded threads without submitting configuration edits",
-    "client->server config/batchWrite · app-server-protocol/src/protocol/common.rs#ClientRequest::ConfigBatchWrite · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(SELECTOR),
-    },
+    &Target::Socket(SELECTOR),
 )
 .bind(Contract {
     path: "app-server config reload",

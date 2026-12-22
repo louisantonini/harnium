@@ -6,18 +6,12 @@ pub mod rpc;
 
 pub use daemon::{execute, handles, validate_args};
 
-use crate::core::{Binding, Implementation, Target, contract::*};
+use crate::core::{Binding, Target, contract::*};
 
 pub const PENDING: Binding = Binding::new(
     "protocol.tool.request_user_input.pending",
     "Observe pending item/tool/requestUserInput server requests on an already-loaded waiting thread via an explicitly targeted local daemon socket (requires explicit --attach; no policy overrides or implicit rejection).",
-    "server->client item/tool/requestUserInput + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::ToolRequestUserInput · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(daemon::PENDING_SELECTOR),
-    },
+    &Target::Socket(daemon::PENDING_SELECTOR),
 )
 .bind(Contract::read(
     "app-server user-input pending",
@@ -28,13 +22,7 @@ pub const PENDING: Binding = Binding::new(
 pub const REPLY: Binding = Binding::new(
     "protocol.tool.request_user_input",
     "Answer an exact pending item/tool/requestUserInput server request on an already-loaded waiting thread via an explicitly targeted local daemon socket (requires explicit --attach and exact payload digest).",
-    "server->client item/tool/requestUserInput · app-server-protocol/src/protocol/common.rs#ServerRequest::ToolRequestUserInput · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(daemon::REPLY_SELECTOR),
-    },
+    &Target::Socket(daemon::REPLY_SELECTOR),
 )
 .bind(Contract {
     path: "app-server user-input reply",
@@ -66,8 +54,7 @@ mod tests {
         assert_eq!(REPLY.contract.unwrap().path, "app-server user-input reply");
         for op in BINDINGS {
             assert!(op.parameter.is_none());
-            assert_eq!(op.implementation.id, "daemon");
-            assert!(matches!(op.implementation.target, Target::Socket(_)));
+            assert!(matches!(op.target, Target::Socket(_)));
         }
     }
 }

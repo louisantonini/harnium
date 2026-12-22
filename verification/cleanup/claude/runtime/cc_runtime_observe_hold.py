@@ -425,7 +425,7 @@ def assert_new_receipt(trace_file: Path, prev_count: int, binding: str, outcome:
         "harness": "claude",
         "namespace": "runtime",
         "binding": binding,
-        "implementation": "inspector",
+
         "outcome": outcome,
     }
     assert rec == expected, f"unexpected receipt for {binding}: {rec}"
@@ -593,7 +593,7 @@ def verify_observers(root: Path, home: Path, env: dict, sock: Path, proc: subpro
                 "harness": "claude",
                 "namespace": "runtime",
                 "binding": binding,
-                "implementation": "inspector",
+
                 "outcome": "observed",
             }, rec
             assert rec["result"] == snap, rec
@@ -838,7 +838,7 @@ def verify_holds(root: Path, home: Path, env: dict, sock: Path, proc: subprocess
                 "harness": "claude",
                 "namespace": "runtime",
                 "binding": binding,
-                "implementation": "inspector",
+
                 "outcome": "observed",
             }, armed
             assert armed["result"] == {"event": "armed"}, armed

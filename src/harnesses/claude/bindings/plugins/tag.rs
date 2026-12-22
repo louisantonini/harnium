@@ -1,12 +1,11 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use serde_json::json;
 
 pub(super) const BINDING: Binding = Binding::new(
     "cli.plugin.tag.preview",
     "[PATH] [--force] [--message MSG] [--remote NAME]  Preview a plugin release tag",
-    "claude plugin tag --help · --dry-run",
-    &Implementation::cli(Target::Global(handle)),
+    &Target::Global(handle),
 )
 .bind(Contract::read(
     "cli plugin tag preview",

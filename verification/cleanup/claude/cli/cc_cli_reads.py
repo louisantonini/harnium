@@ -40,7 +40,7 @@ def _compare_json_result(binding: str):
             "harness": "claude",
             "namespace": "cli",
             "binding": binding,
-            "implementation": "cli",
+
             "outcome": "observed",
         }, doc["meta"]
         assert doc["result"] == json.loads(native_proc.stdout), (binding, doc["result"], native_proc.stdout)
@@ -55,7 +55,7 @@ def _check_auth_status(native_proc, harnctl_proc):
         "harness": "claude",
         "namespace": "cli",
         "binding": "cli.auth.status",
-        "implementation": "cli",
+
         "outcome": "observed",
     }, doc["meta"]
     result = doc["result"]

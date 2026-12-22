@@ -1,11 +1,10 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 
 pub(super) const BINDING: Binding = Binding::new(
     "cli.plugin.available",
     "List plugins available through marketplaces as JSON",
-    "claude plugin list --help · --available",
-    &Implementation::cli(Target::Global(handle)),
+    &Target::Global(handle),
 )
 .bind(Contract::read(
     "cli plugin available",

@@ -24,7 +24,7 @@
 
 use super::SensitiveCategory;
 use super::events::{DAEMON_SHAPE, daemon_info_json};
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
 use clap::{Arg, ArgMatches};
 use serde_json::{Map, Value, json};
@@ -106,13 +106,7 @@ pub fn arguments() -> Vec<Arg> {
 pub const SESSION_FORK: Binding = Binding::new(
     "session.thread.fork",
     "Fork an explicitly targeted persisted thread (including subagents) into a new independent root thread via a local daemon socket",
-    "app-server client->server thread/fork + thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadFork · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(SELECTOR),
-    },
+    &Target::Socket(SELECTOR),
 )
 .bind(Contract {
     path: "app-server session fork",

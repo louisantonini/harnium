@@ -1,14 +1,9 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::Arg;
 use serde_json::{Value, json};
 
-const IMPLEMENTATION: &Implementation = &Implementation {
-    id: "inspector",
-    mechanism: crate::core::Mechanism::UnixSocket,
-    custom: true,
-    target: Target::Socket(include_str!("permission_mode.js")),
-};
+const IMPLEMENTATION: &Target = &Target::Socket(include_str!("permission_mode.js"));
 
 pub const KNOWN_MODES: &[&str] = &[
     "default",
@@ -67,7 +62,6 @@ fn target() -> Vec<Arg> {
 pub const INSPECT: Binding = Binding::new(
     "permission.mode",
     "Read interactive TUI permission mode and permission context state without changing permissions (experimental)",
-    "Claude TUI · store.getState().toolPermissionContext and turn.getSnapshot",
     IMPLEMENTATION,
 )
 .bind(Contract::read("runtime inspect permission.mode", target, SHAPE));

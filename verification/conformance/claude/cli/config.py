@@ -1,4 +1,6 @@
 """Integration checks for cli.settings.sources and cli.settings with a disposable Claude home and local Messages API."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['cli.settings', 'cli.settings.sources']
 
@@ -47,25 +49,19 @@ def check(home, port):
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
         return p.stdout
 
-    caps = json.loads(cli("bindings"))["result"]
-    assert caps["version_match"], caps["installed_version"]
+    caps = contracts("claude")
+
+    installed = installed_version("claude")
+    assert (installed == caps["reference_version"]), installed
     sources_ref = caps["interfaces"]["cli"]["cli.settings.sources"]
-    assert (
-        sources_ref["implemented"] is True
-        and sources_ref["available"] is True
-        and sources_ref["parameter"] == "setting-sources"
-    ), sources_ref
+    assert sources_ref['parameter'] == 'setting-sources'
     settings_ref = caps["interfaces"]["cli"]["cli.settings"]
-    assert (
-        settings_ref["implemented"] is True
-        and settings_ref["available"] is True
-        and settings_ref["parameter"] == "settings"
-    ), settings_ref
+    assert settings_ref['parameter'] == 'settings'
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
         theme="dark",
-        lastOnboardingVersion=caps["installed_version"],
+        lastOnboardingVersion=installed,
         projects={str(project): dict(hasTrustDialogAccepted=True)},
     )))
 

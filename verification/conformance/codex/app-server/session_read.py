@@ -1,4 +1,5 @@
 """Scoped Codex persisted session listing and reading verification over disposable stdio App Server."""
+from verification.contracts import contracts
 
 MEMBERS = ['session.thread.list', 'session.thread.read']
 
@@ -185,17 +186,12 @@ with codex_fixture.CodexFixture() as fixture:
     assert not read_help.stderr
 
     # Capabilities discovery advertises both operations accurately.
-    caps = run_cli(["codex", "bindings"], env=fixture.env, cwd=proj_a)
-    assert caps.returncode == 0, caps.stderr
-    caps_res = json.loads(caps.stdout)["result"]
+    caps_res = contracts("codex")
     assert caps_res["commands"]["app-server session list"] == "session.thread.list"
     assert caps_res["commands"]["app-server session read"] == "session.thread.read"
     for op_name in ("session.thread.list", "session.thread.read"):
         entry = caps_res["interfaces"]["app-server"][op_name]
-        assert entry["implemented"] is True, op_name
-        assert entry["available"] is True, op_name
         assert entry["requires_instance"] is False, op_name
-        assert entry["implementation"]["mechanism"] == "stdio", op_name
 
     # Positive: list proj_a (interactive sources by default -> {tid_a1, tid_a2}, no tid_b1, no tid_a_exec).
     listed_a = run_cli(
@@ -208,7 +204,7 @@ with codex_fixture.CodexFixture() as fixture:
     assert listed_a_json["meta"] == dict(
         harness="codex",
         namespace="app-server", binding="session.thread.list",
-        implementation="app-server",
+
         outcome="observed",
     )
     ids_a = {row["id"] for row in listed_a_json["result"]["data"]}
@@ -310,7 +306,7 @@ with codex_fixture.CodexFixture() as fixture:
     assert read_meta_json["meta"] == dict(
         harness="codex",
         namespace="app-server", binding="session.thread.read",
-        implementation="app-server",
+
         outcome="observed",
     )
     assert read_meta_json["result"]["thread"]["id"] == tid_a1

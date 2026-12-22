@@ -16,6 +16,8 @@ import termios
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 sys.dont_write_bytecode = True
 from verification.fixtures.claude.fixture import binary, harnctl
@@ -142,14 +144,13 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("bindings", timeout=20.0)
-    assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr, caps_proc.stdout[:300])
-    caps = json.loads(caps_proc.stdout)["result"]
-    assert caps["version_match"], caps["installed_version"]
+    caps = contracts("claude")
+
+    installed = installed_version("claude")
+    assert (installed == caps["reference_version"]), installed
 
     for op in ("turn.active", "turn.cancel"):
-        assert caps["interfaces"]["runtime"][op]["implemented"] is True, op
-        assert caps["interfaces"]["runtime"][op]["available"] is None, op
+        assert op in caps["interfaces"]["runtime"], op
     assert "turn.interrupt" not in caps["interfaces"]["runtime"]
 
     # Pre-launch negative cases
@@ -163,7 +164,7 @@ def run_test(home: Path, port: int) -> None:
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
         theme="dark",
-        lastOnboardingVersion=caps["installed_version"],
+        lastOnboardingVersion=installed,
         projects={str(home): dict(hasTrustDialogAccepted=True)},
     )))
 
@@ -222,10 +223,6 @@ def run_test(home: Path, port: int) -> None:
         instance, = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
-        connected = json.loads(invoke("bindings", *target).stdout)["result"]
-        assert connected["instance_id"] == instance
-        assert connected["interfaces"]["runtime"]["turn.active"]["available"] is True
-        assert connected["interfaces"]["runtime"]["turn.cancel"]["available"] is True
 
         def read_active():
             res = invoke("runtime", "inspect", "turn.active", *target)
@@ -234,7 +231,7 @@ def run_test(home: Path, port: int) -> None:
             assert rec["meta"] == {
                 "harness": "claude",
                 "namespace": "runtime", "binding": "turn.active",
-                "implementation": "inspector",
+
                 "outcome": "observed",
             }
             return rec["result"]
@@ -315,7 +312,7 @@ def run_test(home: Path, port: int) -> None:
         assert rec2["meta"] == {
             "harness": "claude",
             "namespace": "runtime", "binding": "turn.cancel",
-            "implementation": "inspector",
+
             "outcome": "confirmed",
         }, rec2
         assert rec2["result"]["interrupted"] is True, rec2

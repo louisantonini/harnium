@@ -3,8 +3,7 @@ use crate::core::Binding;
 pub(super) const LAUNCH: Binding = Binding::new(
     "launch.interactive",
     "Launch the native interactive interface",
-    "agy --help",
-    &Implementation::cli(Target::Library(launch)),
+    &Target::Library(launch),
 )
 .bind(Contract {
     path: "cli launch",
@@ -44,12 +43,11 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "launch.acp",
         "Hand off stdin and stdout to the native ACP server",
-        "agy --help · acp",
-        &Implementation::cli(Target::Global(|_| {
+        &Target::Global(|_| {
             Ok(Output::Exec(
                 super::super::interfaces::acp::agy_acp_command("agy"),
             ))
-        })),
+        }),
     )
     .bind(Contract {
         path: "cli acp",
@@ -61,8 +59,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "account.usage",
         "Read account quota windows and reset times",
-        "agy usage",
-        &Implementation::cli(Target::Global(usage)),
+        &Target::Global(usage),
     )
     .bind(Contract::read(
         "cli usage",
@@ -84,8 +81,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.remote-control.status",
         "Read the separate headless Remote Control daemon status",
-        "agy remote-control status --help",
-        &Implementation::cli(Target::Global(remote_status)),
+        &Target::Global(remote_status),
     )
     .bind(Contract::read(
         "cli remote-control status",
@@ -96,53 +92,45 @@ pub const BINDINGS: &[Binding] = &[
         "launch.model",
         "model",
         "Select the model for the current CLI session",
-        "agy --help · --model",
     ),
     LAUNCH.input(
         "launch.mode",
         "mode",
         "Set the agent execution mode for the session",
-        "agy --help · --mode",
     ),
     LAUNCH.input(
         "launch.effort",
         "effort",
         "Set the reasoning effort for the current CLI session",
-        "agy --help · --effort",
     ),
     LAUNCH.input(
         "launch.sandbox",
         "sandbox",
         "Run in a sandbox with terminal restrictions enabled",
-        "agy --help · --sandbox",
     ),
     LAUNCH.input(
         "launch.log-file",
         "log-file",
         "Write the CLI log to an explicit path",
-        "agy --help · --log-file",
     ),
     LAUNCH.input(
         "session.continue",
         "continue",
         "Continue the most recent conversation",
-        "agy --help · --continue / -c",
     ),
     LAUNCH.input(
         "launch.prompt-interactive",
         "prompt-interactive",
         "Run an initial prompt interactively and continue the session",
-        "agy --help · --prompt-interactive, -i",
     ),
     LAUNCH.input(
         "session.project.select",
         "project",
         "Select a local or remote project by ID or name for the current CLI session",
-        "agy --help · --project",
     ),
 ];
 
-use crate::core::{Implementation, Output, Result, Target, contract::*};
+use crate::core::{Output, Result, Target, contract::*};
 use serde_json::json;
 use std::process::Command;
 

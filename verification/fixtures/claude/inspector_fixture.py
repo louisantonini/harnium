@@ -394,7 +394,7 @@ def assert_new_receipt(trace_file: Path, prev_count: int, binding: str, outcome:
         "harness": "claude",
         "namespace": "runtime",
         "binding": binding,
-        "implementation": "inspector",
+
         "outcome": outcome,
     }
     assert added[0] == expected, f"unexpected receipt for {binding}: {added[0]}"

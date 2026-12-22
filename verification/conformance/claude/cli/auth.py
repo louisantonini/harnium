@@ -1,4 +1,6 @@
 """Focused isolated Claude verification for read-only cli.auth.status (logged-out fake home only)."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['cli.auth.status']
 
@@ -85,15 +87,11 @@ def run_test(root: Path, port: int) -> None:
         return json.loads(proc.stdout)
 
     # 1. Verify bindings discovery reports cli.auth.status cleanly.
-    caps_proc = invoke("bindings")
-    assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr)
-    caps = json.loads(caps_proc.stdout)["result"]
-    assert caps["version_match"], caps["installed_version"]
+    caps = contracts("claude")
+    installed = installed_version("claude")
+    assert (installed == caps["reference_version"]), installed
     auth_cap = caps["interfaces"]["cli"]["cli.auth.status"]
-    assert auth_cap["implemented"] is True, auth_cap
-    assert auth_cap["available"] is True, auth_cap
     assert auth_cap["command"] == "cli auth status", auth_cap
-    assert auth_cap["implementation"]["id"] == "cli", auth_cap
 
     # 2. Compare logged-out and dummy logged-in / provider states against native oracle.
     expected_keys = {
@@ -124,7 +122,7 @@ def run_test(root: Path, port: int) -> None:
         assert body["meta"] == {
             "harness": "claude",
             "namespace": "cli", "binding": "cli.auth.status",
-            "implementation": "cli",
+
             "outcome": "observed",
         }, (label, body)
         result = body["result"]

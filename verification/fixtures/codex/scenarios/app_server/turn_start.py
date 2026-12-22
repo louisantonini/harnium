@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import time
+from verification.contracts import contracts
 
 sys.dont_write_bytecode = True
 import verification.fixtures.codex.codex_fixture as fx_mod
@@ -404,12 +405,8 @@ trust_level = "trusted"
     assert not help_res.stderr
 
     # Capabilities report advertises protocol.turn.start as instance-scoped submit.
-    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
-    assert caps_res.returncode == 0, caps_res.stderr
-    caps = json.loads(caps_res.stdout)["result"]
+    caps = contracts("codex")
     entry = caps["interfaces"]["app-server"]["protocol.turn.start"]
-    assert entry["implemented"] is True, entry
-    assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
     assert entry["command"] == "app-server turn start", entry
     assert entry["contract"]["effect"] == "submit", entry
@@ -482,7 +479,7 @@ trust_level = "trusted"
             assert p1["meta"] == dict(
                 harness="codex",
                 namespace="app-server", binding="protocol.turn.start",
-                implementation="daemon",
+
                 outcome="dispatched",
             )
             assert p1["result"]["thread_id"] == thread_id
@@ -624,7 +621,7 @@ trust_level = "trusted"
             harness="codex",
             namespace="app-server", binding="protocol.turn.start",
             controls=[],
-            implementation="daemon",
+
             outcome="dispatched",
         )
         in trace_lines

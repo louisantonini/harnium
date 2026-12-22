@@ -1,4 +1,4 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use serde_json::json;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -54,8 +54,7 @@ fn terminate_args() -> Vec<clap::Arg> {
 pub const TERMINATE: Binding = Binding::new(
  "instance.terminate",
  "Request exit by project, conversation, PID, tty and completed step. The caller must verify live inactivity.",
- "POSIX SIGTERM · AGY terminal presence and recorded conversation step",
- &Implementation { id:"process-signal",mechanism:crate::core::Mechanism::ProcessSignal,custom:true,target:Target::Library(terminate) },
+ &Target::Library(terminate),
 ).bind(Contract{
  path:"process instance terminate",
  args:terminate_args,
@@ -97,13 +96,7 @@ fn terminate(m: &clap::ArgMatches) -> Result<Output> {
 pub const DISCOVER: Binding = Binding::new(
     "instance.terminal.list",
     "List same-user AGY processes in the exact working directory and IDs from open presence files (macOS). Some clients have no presence file.",
-    "macOS ps uid/tty/comm and lsof cwd plus open antigravity-cli/presence/<UUID>.lock files",
-    &Implementation {
-        id: "terminal-process",
-        mechanism: crate::core::Mechanism::ProcessInspection,
-        custom: true,
-        target: Target::Library(discover),
-    },
+    &Target::Library(discover),
 )
 .bind(Contract::read(
     "process instance list",

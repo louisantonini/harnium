@@ -1,4 +1,4 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
@@ -11,13 +11,7 @@ fn target() -> Vec<Arg> {
 pub const ACTIVE: Binding = Binding::new(
     "turn.active",
     "Inspect active turn identity and interrupt eligibility (experimental)",
-    "Claude TUI · turn.guard and turn.getSnapshot",
-    &Implementation {
-        id: "inspector",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: true,
-        target: Target::Socket(include_str!("turn_active.js")),
-    },
+    &Target::Socket(include_str!("turn_active.js")),
 )
 .bind(Contract::read(
     "runtime inspect turn.active",
@@ -34,13 +28,7 @@ pub const ACTIVE: Binding = Binding::new(
 pub const CANCEL: Binding = Binding::new(
     "turn.cancel",
     "Cancel a specific active interactive turn by generation and confirm idle state (experimental)",
-    "Claude TUI · turn.cancel and turn.guard",
-    &Implementation {
-        id: "inspector",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: true,
-        target: Target::Socket(include_str!("interrupt.js")),
-    },
+    &Target::Socket(include_str!("interrupt.js")),
 )
 .bind(Contract {
     path: "runtime turn cancel",

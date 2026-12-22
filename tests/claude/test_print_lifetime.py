@@ -17,9 +17,12 @@ import threading
 import time
 import unittest
 
+from verification.catalog import load
+from verification.versions import installed_version
+
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = Path(os.environ.get("HARNCTL_BIN", ROOT / "target/debug/harnctl")).resolve(strict=True)
-REVISION = json.loads((ROOT / "catalog/claude/target.json").read_text())["revision"]
+REVISION = load("claude")[0]["revision"]
 
 MOCK_CLAUDE = f"""#!{sys.executable}
 import json, os, signal, sys, time
@@ -873,16 +876,9 @@ class PrintLifetimeNativePreReadyTests(unittest.TestCase):
         claude_bin = shutil.which("claude")
         if not claude_bin:
             raise AssertionError("real native claude binary not found in PATH")
-        ver = subprocess.run(
-            [claude_bin, "--version"],
-            capture_output=True,
-            text=True,
-            timeout=5.0,
-        )
-        if ver.returncode != 0 or REVISION not in ver.stdout:
-            raise AssertionError(
-                f"expected pinned claude {REVISION}, got rc={ver.returncode} out={ver.stdout!r} err={ver.stderr!r}"
-            )
+        version = installed_version("claude")
+        if version != REVISION:
+            raise AssertionError(f"expected pinned claude {REVISION}, got {version!r}")
         cls.claude_bin = claude_bin
 
     @staticmethod

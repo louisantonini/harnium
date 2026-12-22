@@ -281,7 +281,7 @@ with CodexFixture() as fx:
                     "harness": "codex",
                     "namespace": "app-server",
                     "binding": "protocol.approval.pending",
-                    "implementation": "daemon",
+
                     "outcome": "observed",
                 }
                 reqs1 = pend1["result"]["requests"]
@@ -311,7 +311,7 @@ with CodexFixture() as fx:
                     "harness": "codex",
                     "namespace": "app-server",
                     "binding": "protocol.approval.command",
-                    "implementation": "daemon",
+
                     "outcome": "dispatched",
                 }
                 assert dec1["result"]["decision"] == "accept"
@@ -442,7 +442,7 @@ with CodexFixture() as fx:
                     "harness": "codex",
                     "namespace": "app-server",
                     "binding": "protocol.approval.file_change",
-                    "implementation": "daemon",
+
                     "outcome": "dispatched",
                 }
                 assert dec_fc["result"]["decision"] == "decline"

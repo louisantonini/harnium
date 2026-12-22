@@ -239,7 +239,7 @@ with th_mod.TempHooksFixture(responder=responder) as fx:
             harness="codex",
             namespace="app-server",
             binding="session.thread.start",
-            implementation="daemon",
+
             outcome="confirmed",
             controls=["session.thread.start.on", "session.thread.start.trust_hooks"],
         ),

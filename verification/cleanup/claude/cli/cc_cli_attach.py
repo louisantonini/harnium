@@ -1,4 +1,5 @@
 """Cleanup check for cli/attach using a scoped disposable foreground daemon and PTY."""
+from verification.versions import installed_version
 
 MEMBERS = ["attach"]
 
@@ -194,9 +195,7 @@ def main() -> None:
                 home, config, project, tmpdir = make_layout(root)
                 env = build_env(home, config, tmpdir, srv.port)
                 env["TERM"] = "xterm-256color"
-                rev_res = run_bounded([str(BINARY), "claude", "bindings"], cwd=project, env=env, timeout=10.0)
-                assert rev_res.returncode == 0, rev_res.stderr
-                revision = json.loads(rev_res.stdout)["result"]["installed_version"]
+                revision = installed_version("claude")
                 seed_isolated_config(config, project, revision)
 
                 with DisposableBgDaemon(config, project, env) as daemon:
@@ -339,7 +338,6 @@ def main() -> None:
             r.get("harness") == "claude"
             and r.get("namespace") == "cli"
             and r.get("binding") == "attach"
-            and r.get("implementation") == "cli"
             and r.get("outcome") == "handoff_requested"
             for r in receipts
         ), receipts

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 from verification.fixtures.codex.codex_hook_fixture import AppServerClient, run_cli, read_jsonl, hook_notifications
+from verification.versions import installed_version
 import subprocess
 import sys
 import tempfile
@@ -238,17 +239,8 @@ def check(binary, trace_path, root):
         trace_file.touch(mode=0o600)
     trace_flag = f"--trace={trace_file}"
 
-    version = subprocess.run(
-        ["codex", "--version"],
-        cwd=project,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=True,
-    ).stdout.strip()
-    assert version == EXPECTED_VERSION, f"Expected {EXPECTED_VERSION}, got {version!r}"
+    version = installed_version("codex")
+    assert version == REVISION, f"Expected {REVISION}, got {version!r}"
 
     vetoed_marker = project / "vetoed-marker.txt"
     allowed_marker = project / "allowed-marker.txt"
@@ -377,7 +369,7 @@ timeout = 5
         assert ptu_payload["meta"] == {
             "harness": "codex",
             "namespace": "app-server", "binding": "hooks.pre_tool_use.veto",
-            "implementation": "app-server",
+
             "outcome": "confirmed",
         }, ptu_payload
         ptu_res = ptu_payload["result"]
@@ -468,7 +460,7 @@ timeout = 5
         assert se_payload["meta"] == {
             "harness": "codex",
             "namespace": "app-server", "binding": "hooks.session_end.observe",
-            "implementation": "app-server",
+
             "outcome": "confirmed",
         }, se_payload
         se_res = se_payload["result"]

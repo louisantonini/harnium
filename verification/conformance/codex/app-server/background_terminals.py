@@ -3,6 +3,7 @@
 Verifies `session.thread.background_terminals.list` read-only against a loaded thread on an
 isolated Codex App Server daemon socket including an owned sleep process across reconnect and restart.
 """
+from verification.contracts import contracts
 
 MEMBERS = ['session.thread.background_terminals.list']
 
@@ -184,12 +185,8 @@ trust_level = "trusted"
     assert not help_res.stderr
 
     # 2. Capabilities report advertises background_terminals.list as instance-scoped and preserves siblings.
-    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
-    assert caps_res.returncode == 0, caps_res.stderr
-    caps = json.loads(caps_res.stdout)["result"]
+    caps = contracts("codex")
     bg_cap = caps["interfaces"]["app-server"]["session.thread.background_terminals.list"]
-    assert bg_cap["implemented"] is True
-    assert bg_cap["available"] is None
     assert bg_cap["requires_instance"] is True
     assert bg_cap["command"] == "app-server session background-terminals list"
     assert (
@@ -256,7 +253,7 @@ trust_level = "trusted"
         assert payload["meta"] == dict(
             harness="codex",
             namespace="app-server", binding="session.thread.background_terminals.list",
-            implementation="daemon",
+
             outcome="observed",
         )
         assert payload["result"]["thread_id"] == loaded_tid
@@ -356,7 +353,6 @@ trust_level = "trusted"
         assert any(
             r.get("harness") == "codex"
             and r.get("binding") == "session.thread.background_terminals.list"
-            and r.get("implementation") == "daemon"
             and r.get("outcome") == "observed"
             for r in records
         ), records

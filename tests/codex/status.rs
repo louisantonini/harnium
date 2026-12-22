@@ -207,7 +207,6 @@ fn turn_status_observes_active_turn_and_flags_read_only() {
         json!({
             "harness": "codex",
             "namespace": "app-server", "binding": "protocol.turn.status",
-            "implementation": "daemon",
             "outcome": "observed"
         })
     );

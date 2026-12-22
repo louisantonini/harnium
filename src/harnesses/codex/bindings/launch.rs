@@ -9,7 +9,7 @@ use super::temp_hooks::{
     build_cli_hook_flags, build_cli_trust_state_flag, on_argument, parse_temp_hooks,
     resolve_session_flags_trust, trust_hooks_argument,
 };
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use clap::Arg;
 #[cfg(test)]
 use serde_json::{Value, json};
@@ -80,8 +80,7 @@ fn arguments() -> Vec<Arg> {
 pub const LAUNCH: Binding = Binding::new(
     "launch.interactive",
     "Launch the interactive Codex TUI session with an optional initial prompt",
-    "cli/src/main.rs#MultitoolCli::interactive, tui/src/cli.rs#Cli",
-    &Implementation::cli(Target::Global(|args| Ok(Output::Exec(launch(args)?)))),
+    &Target::Global(|args| Ok(Output::Exec(launch(args)?))),
 )
 .bind(Contract {
     path: "cli launch",
@@ -94,44 +93,36 @@ pub const CONTROLS: &[Binding] = &[
     LAUNCH.input(
         "launch.control.model", "model",
         "Select the model for the session or turn via `-m`/`--model`",
-        "utils/cli/src/shared_options.rs#SharedCliOptions::model",
     ),
     LAUNCH.input(
         "launch.control.effort", "effort",
         "Select initial reasoning effort via `-c model_reasoning_effort=<LEVEL>`",
-        "utils/cli/src/config_override.rs#CliConfigOverrides::raw_overrides, protocol/src/openai_models.rs#ReasoningEffort",
     ),
     LAUNCH.input(
         "launch.control.resume", "resume",
         "Resume a saved interactive session by explicit UUID via `codex resume <SESSION_ID>`",
-        "cli/src/main.rs#Subcommand::Resume, cli/src/main.rs#ResumeCommand",
     ),
     LAUNCH.input(
         "launch.control.fork", "fork",
         "Fork a saved interactive session by explicit UUID via `codex fork <SESSION_ID>`",
-        "cli/src/main.rs#Subcommand::Fork, cli/src/main.rs#ForkCommand",
     ),
     LAUNCH.input(
         "launch.control.sandbox", "sandbox",
         "Select the shell command sandbox policy (`read-only`, `workspace-write`, `danger-full-access`) via `-s`/`--sandbox` (incompatible with `--cloud`, `--approve-for-me`, and bypass)",
-        "utils/cli/src/shared_options.rs#SharedCliOptions::sandbox_mode",
     ),
     LAUNCH.input(
         "launch.control.approval_policy", "approval-policy",
         "Configure when human approval is required (`on-request`, `never`) via `-a`/`--ask-for-approval` (interactive TUI only; conflicts with `--cloud`, `--approve-for-me`, and bypass)",
-        "tui/src/cli.rs#Cli::approval_policy",
     ),
     LAUNCH.input(
         "launch.control.on",
         "on",
         "Attach a temporary SessionStart or UserPromptSubmit command hook for this session only via sessionFlags (repeatable)",
-        "harnctl derived recipe over -c hooks.<Event>",
     ),
     LAUNCH.input(
         "launch.control.trust_hooks",
         "trust-hooks",
         "Resolve real currentHash via disposable dry app-server and supply session-only hooks.state for requested --on hooks",
-        "harnctl derived recipe over dry hooks/list and -c hooks.state",
     ),
 ];
 

@@ -1,4 +1,5 @@
 """Cleanup verification for Claude cli launch hooks (--on, --settings, --setting-sources, --resume, --fork-session)."""
+from verification.versions import installed_version
 
 MEMBERS = [
     "launch",
@@ -267,17 +268,7 @@ if {bool(context_prefix)!r} and name in ("SessionStart", "UserPromptSubmit", "Po
 def resolve_revision(env: dict, cwd: Path) -> str:
     if rev := os.environ.get("HARNCTL_TARGET_REVISION"):
         return rev
-    res = subprocess.run(
-        [str(BINARY), "claude", "bindings"],
-        cwd=cwd,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=True,
-    )
-    return json.loads(res.stdout)["result"]["installed_version"]
+    return installed_version("claude")
 
 
 class PtySession:
@@ -945,7 +936,6 @@ time.sleep(20)
                 if rec.get("harness") == "claude"
                 and rec.get("namespace") == "cli"
                 and rec.get("binding") == "launch"
-                and rec.get("implementation") == "cli"
                 and rec.get("outcome") == "handoff_requested"
             ]
             assert receipts, "missing launch receipts"

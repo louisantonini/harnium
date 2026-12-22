@@ -1,9 +1,0 @@
-{
-  "revision": "2.1.332",
-  "platform": "darwin-arm64",
-  "complete": false,
-  "sdk": {
-    "revision": "0.3.332",
-    "sha256": "85ec12e4c475c08740ec15ab1bb1e9076291a6671aea51fc151019a66f7e17c0"
-  }
-}

@@ -3,7 +3,7 @@
 //! Checks only the exact `<CODEX_HOME>/thread-writer-locks/<uuid>.lock` path using `lsof`.
 //! Never scans unrelated files or processes, and never infers terminal focus or exclusive access.
 
-use crate::core::{Binding, Implementation, Mechanism, Output, Result, Target, contract::*};
+use crate::core::{Binding,  Output, Result, Target, contract::*};
 use clap::{Arg, ArgMatches};
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -32,13 +32,7 @@ fn arguments() -> Vec<Arg> {
 pub const OWNER: Binding = Binding::new(
     "thread.writer.owner",
     "Identify processes holding an open thread writer lock file. The holder may be an embedded terminal process or a shared daemon serving multiple threads. Ownership does not identify the foreground thread.",
-    "macOS lsof · <CODEX_HOME>/thread-writer-locks/<thread-id>.lock",
-    &Implementation {
-        id: "local-process",
-        mechanism: Mechanism::ProcessInspection,
-        custom: true,
-        target: Target::Library(inspect_writer),
-    },
+    &Target::Library(inspect_writer),
 )
 .bind(Contract::read("process thread writer", arguments, RESPONSE_SHAPE));
 

@@ -51,8 +51,6 @@ ALLOWED_NATIVE_HELPER_ARGS = "caffeinate -i -t 300"
 
 
 def verify_socket_fails_closed(cwd: Path, env: dict, sock_path: Path) -> None:
-    b = invoke_json(cwd, env, "bindings", "--socket", str(sock_path))
-    assert b["interfaces"]["runtime"]["draft"]["available"] is False, b["interfaces"]["runtime"]["draft"]
     assert invoke(cwd, env, "runtime", "inspect", "draft", "--socket", str(sock_path), check=False).returncode != 0
     reuse = invoke(cwd, env, "cli", "launch", "--inspect-socket", str(sock_path), check=False)
     assert reuse.returncode != 0 and "unused" in reuse.stderr, (reuse.returncode, reuse.stderr)
@@ -395,8 +393,6 @@ def run_check() -> None:
                             ).returncode
                             != 0
                         )
-                    b_live = invoke_json(project, env, "bindings", "--socket", str(sock_a), "--instance", row_a["id"])
-                    assert b_live["interfaces"]["runtime"]["turn.observe"]["available"] is True
 
                     # Install in-process subscription wrappers on Target A.
                     for kind, marker in (

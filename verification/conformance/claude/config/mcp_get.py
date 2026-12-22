@@ -1,4 +1,6 @@
 """Isolated Claude verification for safe read-only mcp.get."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['mcp.get']
 
@@ -63,15 +65,12 @@ def run_test(home: Path) -> None:
                     text=True,
                 )
 
-            caps_proc = invoke(*harnctl, "bindings")
-            assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr)
-            caps = json.loads(caps_proc.stdout)["result"]
-            assert caps["version_match"], caps["installed_version"]
+            caps = contracts("claude")
+
+            installed = installed_version("claude")
+            assert (installed == caps["reference_version"]), installed
             ref = caps["interfaces"]["config"]["mcp.get"]
-            assert ref["implemented"] is True, ref
-            assert ref["available"] is True, ref
             assert ref["command"] == "config mcp get", ref
-            assert ref["implementation"]["id"] == "local-config", ref
 
             help_proc = invoke(binary, "claude", "--trace", "config", "mcp", "get", "--help")
             assert help_proc.returncode == 0 and "Usage:" in help_proc.stdout and not help_proc.stderr
@@ -145,7 +144,7 @@ def run_test(home: Path) -> None:
             assert local_doc["meta"] == {
                 "harness": "claude",
                 "namespace": "config", "binding": "mcp.get",
-                "implementation": "local-config",
+
                 "outcome": "observed",
             }
             local_res = local_doc["result"]

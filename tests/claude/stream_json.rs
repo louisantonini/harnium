@@ -80,14 +80,6 @@ fn stream_json_stop_task_encodes_control_request_and_gates_inputs_and_revision()
     assert!(!mismatched.status.success());
     assert!(mismatched.stdout.is_empty());
 
-    let caps = run_with_version(env!("CLAUDE_REVISION"), &["bindings"]);
-    assert!(caps.status.success());
-    let report: Value = serde_json::from_slice(&caps.stdout).unwrap();
-    let stop = &report["result"]["interfaces"]["stream-json"]["stop_task"];
-    assert_eq!(stop["implemented"], true);
-    assert_eq!(stop["native_member"], "stop_task");
-    assert_eq!(stop["command"], "stream-json stop-task");
-    assert_eq!(stop["contract"]["effect"], "encode");
 }
 
 #[test]

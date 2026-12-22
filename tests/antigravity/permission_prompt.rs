@@ -334,39 +334,6 @@ fn finish_child(mut child: Child) -> (std::process::ExitStatus, String) {
     (status, stderr)
 }
 
-#[test]
-fn bindings_exposes_permission_prompt_truthfully_and_preserves_turn_start() {
-    let env = MockEnv::new("caps", json!({}));
-    let out = env
-        .command()
-        .args(["antigravity", "bindings"])
-        .stdin(Stdio::null())
-        .output()
-        .expect("run bindings");
-    assert!(
-        out.status.success(),
-        "bindings failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let doc: Value = serde_json::from_slice(&out.stdout).expect("parse bindings json");
-    let result = &doc["result"];
-
-    let perm_op = &result["interfaces"]["acp"]["acp.permission.prompt"];
-    assert_eq!(perm_op["command"], "acp permission prompt");
-    assert_eq!(perm_op["implemented"], true);
-    assert_eq!(perm_op["implementation"]["id"], "acp");
-    assert!(perm_op.get("verified").is_none());
-    assert!(perm_op["implementation"].get("test").is_none());
-    assert!(perm_op["implementation"].get("tested_version").is_none());
-    assert!(perm_op["available"].is_null());
-    assert_eq!(perm_op["contract"]["effect"], "intercept");
-    assert_eq!(perm_op["contract"]["output"]["mode"], "ndjson");
-
-    // Existing turn start command remains prefixed under acp.
-    assert_eq!(result["interfaces"]["acp"]["acp.turn.prompt"]["command"], "acp turn start");
-    assert_eq!(result["commands"]["acp permission prompt"], "acp.permission.prompt");
-    assert_eq!(result["commands"]["acp turn start"], "acp.turn.prompt");
-}
 
 #[test]
 fn interactive_allow_once_emits_request_then_accepts_bound_stdin_decision() {

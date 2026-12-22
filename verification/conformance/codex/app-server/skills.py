@@ -140,7 +140,7 @@ trust_level = "trusted"
     assert payload_a["meta"] == {
         "harness": "codex",
         "namespace": "app-server", "binding": "protocol.skills.list",
-        "implementation": "app-server",
+
         "outcome": "observed",
     }
     data_a = payload_a["result"]["data"]

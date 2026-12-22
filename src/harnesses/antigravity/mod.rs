@@ -44,7 +44,6 @@ pub mod acp_permission_client;
 pub mod acp_runtime;
 pub mod interfaces;
 
-mod discovery;
 use crate::core::{
     Binding, Output, Result, Target,
     contract::{Effect, Response},
@@ -58,7 +57,6 @@ pub const TARGET: &str = interfaces::acp::TARGET_ANTIGRAVITY_REVISION;
 pub const HELP: &str = "Antigravity CLI (agy). ACP commands start a disposable stdio server. Session targets are scoped to a canonical project directory. A saved session ID does not identify a running TUI.";
 use crate::core::{Interface, Revision};
 pub const INTERFACES: &[Interface] = &[
-    Interface::new("discovery", Revision::Unchecked, &[&[discovery::DISCOVERY]]),
     Interface::new(
         "cli",
         Revision::ExactCli(TARGET),
@@ -125,13 +123,13 @@ pub fn execute(
     trace: Option<Box<dyn std::io::Write>>,
     matches: Option<&clap::ArgMatches>,
 ) -> Result<Output> {
-    let route = op.implementation;
+    let route = op.target;
     let spec = op.contract.ok_or("missing contract")?;
     let result: Result<Output> = (|| {
         interface
             .revision
             .check_cli(installed, "unsupported Antigravity revision")?;
-        let output = match route.target {
+        let output = match *route {
             Target::Global(f) => f(args)?,
             Target::Library(f) => f(matches.ok_or("missing arguments")?)?,
             _ => return Err("unsupported target".into()),
@@ -150,7 +148,7 @@ pub fn execute(
         Ok(_) if matches!(spec.effect, Effect::Read | Effect::Observe) => "observed",
         Ok(_) => "confirmed",
     };
-    let mut meta = json!({"harness":NAME,"namespace":interface.name,"binding":op.name,"implementation":route.id,"outcome":outcome});
+    let mut meta = json!({"harness":NAME,"namespace":interface.name,"binding":op.name,"outcome":outcome});
     if result.is_ok()
         && let Some(m) = matches
     {

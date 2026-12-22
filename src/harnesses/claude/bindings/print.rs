@@ -1,6 +1,6 @@
 use super::launch::uuid;
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use clap::Arg;
 use serde_json::{Value, json};
 use std::io::Write;
@@ -97,8 +97,7 @@ fn stream_arguments() -> Vec<Arg> {
 pub const PRINT: Binding = Binding::new(
     "cli.print",
     "Run a prompt noninteractively and return the formatted result",
-    "claude --help · --print --output-format --json-schema --max-budget-usd --no-session-persistence",
-    &Implementation::cli(Target::Global(run_print)),
+    &Target::Global(run_print),
 )
 .bind(Contract {
     path: "cli print",
@@ -110,8 +109,7 @@ pub const PRINT: Binding = Binding::new(
 pub const PRINT_STREAM: Binding = Binding::new(
     "cli.print.stream",
     "Stream prompt events and partial responses noninteractively as NDJSON",
-    "claude --help · --print --output-format=stream-json --verbose --include-partial-messages --include-hook-events --forward-subagent-text",
-    &Implementation::cli(Target::Global(run_stream)),
+    &Target::Global(run_stream),
 )
 .bind(Contract {
     path: "cli print stream",
@@ -127,109 +125,91 @@ pub const CONTROLS: &[Binding] = &[
         "cli.print.resume",
         "resume",
         "Resume by explicit session ID",
-        "claude --help · --resume",
     ),
     PRINT.input(
         "cli.print.model",
         "model",
         "Select the model for this print turn",
-        "claude --help · --model",
     ),
     PRINT.input(
         "cli.print.effort",
         "effort",
         "Set effort for this print turn",
-        "claude --help · --effort",
     ),
     PRINT.input(
         "cli.print.permission-mode",
         "permission-mode",
         "Set the initial permission mode without bypass",
-        "claude --help · --permission-mode",
     ),
     PRINT.input(
         "cli.print.fork-session",
         "fork-session",
         "Resume under a new session identity",
-        "claude --help · --fork-session",
     ),
     PRINT.input(
         "cli.print.output-format",
         "output-format",
         "Output format: json (default) or text",
-        "claude --help · --output-format",
     ),
     PRINT.input(
         "cli.print.json-schema",
         "json-schema",
         "JSON Schema object string for structured output validation",
-        "claude --help · --json-schema",
     ),
     PRINT.input(
         "cli.print.max-budget-usd",
         "max-budget-usd",
         "Maximum dollar budget for API calls",
-        "claude --help · --max-budget-usd",
     ),
     PRINT.input(
         "cli.print.no-session-persistence",
         "no-session-persistence",
         "Do not persist the session transcript to disk",
-        "claude --help · --no-session-persistence",
     ),
     PRINT.input(
         "cli.permission-prompts",
         "permission-prompts",
         "Who answers permission prompts in print mode",
-        "claude --help · --permission-prompts",
     ),
     PRINT_STREAM.input(
         "cli.print.stream.resume",
         "resume",
         "Resume by explicit session ID",
-        "claude --help · --resume",
     ),
     PRINT_STREAM.input(
         "cli.print.stream.model",
         "model",
         "Select the model for this print turn",
-        "claude --help · --model",
     ),
     PRINT_STREAM.input(
         "cli.print.stream.effort",
         "effort",
         "Set effort for this print turn",
-        "claude --help · --effort",
     ),
     PRINT_STREAM.input(
         "cli.print.stream.permission-mode",
         "permission-mode",
         "Set the initial permission mode without bypass",
-        "claude --help · --permission-mode",
     ),
     PRINT_STREAM.input(
         "cli.print.stream.fork-session",
         "fork-session",
         "Resume under a new session identity",
-        "claude --help · --fork-session",
     ),
     PRINT_STREAM.input(
         "cli.print.include-partial-messages",
         "include-partial-messages",
         "Emit partial stream_event deltas as they arrive",
-        "claude --help · --include-partial-messages",
     ),
     PRINT_STREAM.input(
         "cli.print.include-hook-events",
         "include-hook-events",
         "Emit hook lifecycle events in the stream",
-        "claude --help · --include-hook-events",
     ),
     PRINT_STREAM.input(
         "cli.print.forward-subagent-text",
         "forward-subagent-text",
         "Forward subagent text and thinking blocks",
-        "claude --help · --forward-subagent-text",
     ),
 ];
 
@@ -733,7 +713,7 @@ fn emit_stream_line(
             "harness": super::NAME,
             "namespace": "cli",
             "binding": PRINT_STREAM.name,
-            "implementation": "cli",
+
             "outcome": "observed",
         },
         "result": item,

@@ -1,13 +1,12 @@
 use crate::core::contract::{Contract, Effect, Response, flag, positional};
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use std::process::Command;
 
 pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "extensions.plugin.list",
         "List installed plugins as JSON",
-        "agy 1.5.31 · agy plugin list [--json] · agy plugin --help · agy plugins --help",
-        &Implementation::cli(Target::Library(plugin_list)),
+        &Target::Library(plugin_list),
     )
     .bind(Contract {
         path: "cli plugin list",
@@ -18,8 +17,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "extensions.plugin.validate",
         "Validate a plugin manifest and files or marketplace catalog as JSON",
-        "agy 1.5.31 · agy plugin validate --help · agy plugin --help · agy plugins --help",
-        &Implementation::cli(Target::Library(plugin_validate)),
+        &Target::Library(plugin_validate),
     )
     .bind(Contract {
         path: "cli plugin validate",
@@ -37,8 +35,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "extensions.agent.list",
         "List available agents",
-        "agy 1.5.31 · agy agents (alias agy agent) · agy agent --help · agy agents --help",
-        &Implementation::cli(Target::Global(list_agents)),
+        &Target::Global(list_agents),
     )
     .bind(Contract {
         path: "cli agent list",
@@ -296,8 +293,6 @@ mod tests {
             .iter()
             .find(|op| op.name == "extensions.agent.list")
             .expect("extensions.agent.list operation");
-        assert_eq!(op.implementation.id, "cli");
-        assert!(!op.implementation.custom);
 
         let spec = op.contract.expect("contract");
         assert_eq!(spec.path, "cli agent list");

@@ -1,4 +1,5 @@
 """Verify stream-json stop_task targets only a running task on the owning connection."""
+from verification.contracts import contracts
 
 MEMBERS = ["stop_task"]
 
@@ -178,11 +179,8 @@ def main() -> None:
         )
 
         # Discovery & invalid input guard checks before touching any live stream
-        caps = json.loads(
-            subprocess.check_output([*harnctl, "bindings"], cwd=project, env=env, stdin=subprocess.DEVNULL, text=True, timeout=15)
-        )["result"]
-        assert caps["interfaces"]["stream-json"]["stop_task"]["implemented"] is True
-        assert caps["interfaces"]["stream-json"]["stop_task"]["available"] is True
+        caps = contracts("claude")
+        assert "stop_task" in caps["interfaces"]["stream-json"]
         for bad in ((), ("req",), ("   ", "a123"), ("req", "../escape"), ("req", "-flag"), ("req", "bad id")):
             res = subprocess.run(
                 [*harnctl, "stream-json", "stop-task", *bad],

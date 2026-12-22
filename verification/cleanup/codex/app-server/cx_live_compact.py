@@ -367,7 +367,7 @@ with CodexFixture() as fx, GatedResponsesServer() as gated:
                     "harness": "codex",
                     "namespace": "app-server",
                     "binding": "session.thread.compact.start",
-                    "implementation": "daemon",
+
                     "outcome": "dispatched",
                 }
                 assert res["result"]["thread_id"] == tid

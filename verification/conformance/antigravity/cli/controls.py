@@ -1,4 +1,5 @@
 """Verify the arguments received by the native interactive process at handoff."""
+from verification.contracts import contracts
 
 MEMBERS = [
     "launch.model",
@@ -41,10 +42,7 @@ with tempfile.TemporaryDirectory() as work:
     native_efforts = [v.strip() for v in effort_match.group(1).split("|")]
     native_modes = [v.strip() for v in mode_match.group(1).split(",")]
 
-    caps = json.loads(subprocess.check_output(
-        [sys.argv[1], "antigravity", "bindings"], cwd=home, env=env,
-        stdin=subprocess.DEVNULL, text=True, timeout=15,
-    ))["result"]
+    caps = contracts("antigravity")
     inputs = {i["name"]: i for i in caps["interfaces"]["cli"]["launch.interactive"]["contract"]["inputs"]}
     assert inputs["effort"]["choices"] == native_efforts, (inputs["effort"]["choices"], native_efforts)
     assert set(inputs["mode"]["choices"]) == set(native_modes), (inputs["mode"]["choices"], native_modes)

@@ -202,7 +202,6 @@ fn compact_start_guards_idle_thread_and_distinguishes_dispatch_from_completion()
         json!({
             "harness": "codex",
             "namespace": "app-server", "binding": "session.thread.compact.start",
-            "implementation": "daemon",
             "outcome": "dispatched",
         })
     );

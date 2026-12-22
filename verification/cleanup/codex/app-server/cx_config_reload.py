@@ -72,7 +72,7 @@ with CodexFixture() as fx:
                 "harness": "codex",
                 "namespace": "app-server",
                 "binding": "protocol.config.batch_write",
-                "implementation": "daemon",
+
                 "outcome": "confirmed",
             }
             assert reloaded["result"]["status"] == "ok"

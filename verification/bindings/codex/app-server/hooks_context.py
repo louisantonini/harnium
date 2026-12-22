@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 from verification.fixtures.codex.codex_hook_fixture import LocalResponses, AppServerClient, run_cli, read_jsonl, hook_notifications
+from verification.versions import installed_version
 import subprocess
 import sys
 import tempfile
@@ -115,17 +116,8 @@ def check(binary, trace_path, root, server):
         trace_file.touch(mode=0o600)
     trace_flag = f"--trace={trace_file}"
 
-    version = subprocess.run(
-        ["codex", "--version"],
-        cwd=project,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=True,
-    ).stdout.strip()
-    assert version == EXPECTED_VERSION, f"Expected {EXPECTED_VERSION}, got {version!r}"
+    version = installed_version("codex")
+    assert version == REVISION, f"Expected {REVISION}, got {version!r}"
 
     # Seed isolated offline config with local mock provider AND a preexisting hook to verify
     # harnctl preserves preexisting hooks and unrelated config keys.
@@ -212,7 +204,7 @@ timeout = 5
     assert ss_payload["meta"] == {
         "harness": "codex",
         "namespace": "app-server", "binding": "hooks.session_start.inject_context",
-        "implementation": "app-server",
+
         "outcome": "confirmed",
     }, ss_payload
     ss_res = ss_payload["result"]
@@ -259,7 +251,7 @@ timeout = 5
     assert ups_payload["meta"] == {
         "harness": "codex",
         "namespace": "app-server", "binding": "hooks.user_prompt_submit.inject_context",
-        "implementation": "app-server",
+
         "outcome": "confirmed",
     }, ups_payload
     ups_res = ups_payload["result"]

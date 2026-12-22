@@ -346,7 +346,7 @@ def assert_isolated_receipt(prev_count: int, expected_controls: list[str]) -> No
     assert len(added) == 1, f"expected 1 receipt, got {added}"
     rec = added[0]
     assert rec["harness"] == "claude" and rec["namespace"] == "sdk", rec
-    assert rec["binding"] == "session.query" and rec["implementation"] == "sdk", rec
+    assert rec["binding"] == "session.query", rec
     assert rec["outcome"] == "handoff_requested", rec
     assert rec.get("controls", []) == expected_controls, f"expected {expected_controls}, got {rec}"
 

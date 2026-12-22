@@ -7,9 +7,11 @@ import sys
 import tempfile
 import unittest
 
+from verification.catalog import load
+
 root = Path(__file__).resolve().parents[2]
 binary = Path(os.environ.get("HARNCTL_BIN", root / "target/debug/harnctl")).resolve()
-REVISION = json.loads((root / "catalog/codex/target.json").read_text())["revision"]
+REVISION = load("codex")[0]["revision"]
 
 
 def run_cli(args, *, env, cwd):
@@ -52,7 +54,7 @@ def assert_sanitized(res, *, expected, forbidden_substrings=()):
     assert parsed["meta"] == dict(
         harness="codex",
         namespace="app-server", binding="protocol.account.read",
-        implementation="app-server",
+
         outcome="observed",
     )
     result = parsed["result"]
@@ -407,29 +409,6 @@ sys.exit(0)
             fake.chmod(0o700)
             env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
 
-            # Mismatched version reports version_match=False while global launch.exec stays available.
-            gated = run_cli(["codex", "bindings"], env=env, cwd=work)
-            assert gated.returncode == 0, gated.stderr
-            gated_res = json.loads(gated.stdout)["result"]
-            assert gated_res["version_match"] is False
-            gated_exec = gated_res["interfaces"]["cli"]["launch.exec"]
-            assert gated_exec["implemented"] is True
-            assert gated_exec["available"] is True
-            assert "verified" not in gated_exec
-            for member_id, param_name in (
-                ("launch.exec.output_schema", "output-schema"),
-                ("launch.exec.ephemeral", "ephemeral"),
-                ("launch.exec.skip_git_repo_check", "skip-git-repo-check"),
-                ("launch.exec.strict_config", "strict-config"),
-            ):
-                entry = gated_res["interfaces"]["cli"][member_id]
-                assert entry["implemented"] is True, entry
-                assert entry["available"] is True, entry
-                assert entry["command"] == "cli exec", entry
-                assert entry["parameter"] == param_name, entry
-                assert entry["native_member"] == member_id, entry
-            assert "launch.exec.cd" not in gated_res["interfaces"]["cli"]
-            assert "launch.exec.cwd" not in gated_res["interfaces"]["cli"]
 
             # Invalid arguments must fail before spawning codex.
             bad_schema = work / "bad-schema.json"
@@ -470,7 +449,7 @@ sys.exit(0)
                 assert payload["meta"] == dict(
                     harness="codex",
                     namespace="cli", binding="launch.exec",
-                    implementation="cli",
+
                     outcome="unknown",
                 ), (mode, payload["meta"])
                 res = payload["result"]
@@ -493,7 +472,7 @@ sys.exit(0)
                 assert trace_records[0] == dict(
                     harness="codex",
                     namespace="cli", binding="launch.exec",
-                    implementation="cli",
+
                     outcome="unknown",
                 ), (mode, trace_records[0])
 
@@ -516,15 +495,6 @@ sys.exit(0)
             )
             fake.chmod(0o700)
             env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-
-            gated = run_cli(["codex", "bindings"], env=env, cwd=work)
-            assert gated.returncode == 0, gated.stderr
-            gated_res = json.loads(gated.stdout)["result"]
-            assert gated_res["version_match"] is False
-            gated_instr = gated_res["interfaces"]["cli"]["launch.exec.instructions"]
-            assert gated_instr["implemented"] is True
-            assert gated_instr["available"] is True
-            assert "verified" not in gated_instr
 
             empty_file = work / "empty.txt"
             empty_file.write_text("  \n\t ", encoding="utf-8")
@@ -561,7 +531,6 @@ sys.exit(0)
             codex_help = run_cli(["codex", "--trace", "--help"], env=env, cwd=proj)
             assert codex_help.returncode == 0, codex_help.stderr
             assert "harnctl codex" in codex_help.stdout
-            assert "bindings" in codex_help.stdout
             assert "cli" in codex_help.stdout and "exec" in codex_help.stdout and "launch" in codex_help.stdout
             assert "process" in codex_help.stdout and "instance" in codex_help.stdout
             assert "app-server" in codex_help.stdout and "session" in codex_help.stdout
@@ -584,11 +553,6 @@ sys.exit(0)
                 assert not iface_help.stderr
 
             # Command help prints clap usage and emits no trace.
-            cap_help = run_cli(["codex", "--trace", "bindings", "--help"], env=env, cwd=proj)
-            assert cap_help.returncode == 0, cap_help.stderr
-            assert "Usage: harnctl codex bindings" in cap_help.stdout
-            assert not cap_help.stderr
-
             launch_help = run_cli(["codex", "--trace", "cli", "launch", "--help"], env=env, cwd=proj)
             assert launch_help.returncode == 0, launch_help.stderr
             assert "Usage: harnctl codex cli launch" in launch_help.stdout
@@ -612,55 +576,12 @@ sys.exit(0)
             unknown_help = run_cli(["codex", "hooks", "session-start", "--help"], env=env, cwd=proj)
             assert unknown_help.returncode != 0 and "unknown interface or command" in unknown_help.stderr, unknown_help.stderr
 
-            # Codex bindings with --trace to stderr.
-            traced = run_cli(["codex", "--trace", "bindings"], env=env, cwd=proj)
-            assert traced.returncode == 0, traced.stderr
-            payload = json.loads(traced.stdout)
-            assert payload["meta"] == dict(
-                harness="codex", namespace="discovery", binding="bindings", implementation="discovery", outcome="observed"
-            )
-            assert json.loads(traced.stderr.strip()) == payload["meta"]
-
-            res = payload["result"]
-            assert res["harness"] == "codex"
-            assert res["installed_version"] == REVISION
-            assert res["reference_version"] == REVISION
-            assert res["version_match"] is True
-            entries = [b for group in res["interfaces"].values() for b in group.values()]
-            native = sum(b["native_member"] is not None for b in entries)
-            assert res["counts"] == dict(commands=len(res["commands"]), implemented=len(entries),
-                                         native=native, derived=len(entries) - native)
-            for path, key in res["commands"].items():
-                assert res["interfaces"]["discovery" if path == "bindings" else path.split()[0]][key]["contract"]["command"] == path
-            assert res["interfaces"]["discovery"]["bindings"]["implemented"] is True
-            assert res["interfaces"]["discovery"]["bindings"]["available"] is True
-            assert res["interfaces"]["cli"]["launch.interactive"]["implemented"] is True
-            assert res["interfaces"]["cli"]["launch.interactive"]["available"] is True
-            assert res["interfaces"]["cli"]["launch.interactive"]["command"] == "cli launch"
-            assert res["interfaces"]["cli"]["launch.interactive"]["contract"]["output"]["mode"] == "handoff"
-            assert res["interfaces"]["cli"]["launch.control.model"]["implemented"] is True
-            assert res["interfaces"]["cli"]["launch.control.model"]["available"] is True
-            assert res["interfaces"]["cli"]["launch.control.model"]["command"] == "cli launch"
-            assert res["interfaces"]["cli"]["launch.control.model"]["parameter"] == "model"
-            assert res["interfaces"]["cli"]["launch.control.resume"]["implemented"] is True
-            assert res["interfaces"]["cli"]["launch.control.resume"]["available"] is True
-            assert res["interfaces"]["cli"]["launch.control.fork"]["implemented"] is True
-            assert res["interfaces"]["cli"]["launch.control.fork"]["available"] is True
-            assert res["interfaces"]["cli"]["launch.exec"]["implemented"] is True
-            assert res["interfaces"]["cli"]["launch.exec"]["available"] is True
-            for name, binding in ((k,v) for entries in res["interfaces"].values() for k,v in entries.items()):
-                assert binding["implemented"] is True, name
-                assert binding["available"] is (None if binding["requires_instance"] else True), name
-
-            # --trace=PATH appends JSON receipts to a file.
-            trace_file = root / "trace.jsonl"
-            if not trace_file.exists():
-                trace_file.touch(mode=0o600)
-            to_file = run_cli(["codex", f"--trace={trace_file}", "bindings"], env=env, cwd=proj)
-            assert to_file.returncode == 0, to_file.stderr
-            assert not to_file.stderr
-
-            assert payload["meta"] in [json.loads(line) for line in trace_file.read_text().splitlines()]
+            (root / "trace.jsonl").touch(mode=0o600)
+            for args in (["--trace"], [f"--trace={root / 'trace.jsonl'}"]):
+                traced = run_cli(["codex", *args, "process", "instance", "list", "--project", str(proj)], env=env, cwd=proj)
+                assert traced.returncode == 0, traced.stderr
+                receipt = traced.stderr if args == ["--trace"] else (root / "trace.jsonl").read_text()
+                assert json.loads(receipt) == json.loads(traced.stdout)["meta"]
 
     def test_launch(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -681,22 +602,6 @@ sys.exit(42)
             )
             fake.chmod(0o700)
             env = dict(PATH=str(work), HOME=str(work), CODEX_HOME=str(work))
-
-            gated = run_cli(["codex", "--trace", "bindings"], env=env, cwd=work)
-            assert gated.returncode == 0, gated.stderr
-            gated_payload = json.loads(gated.stdout)
-            assert json.loads(gated.stderr.strip()) == gated_payload["meta"]
-            gated_res = gated_payload["result"]
-            assert gated_res["installed_version"] == "0.178.0"
-            assert gated_res["version_match"] is False
-            fake.write_text(fake.read_text().replace("0.178.0", REVISION))
-            current = run_cli(["codex", "bindings"], env=env, cwd=work)
-            assert gated_res["counts"] == json.loads(current.stdout)["result"]["counts"]
-            fake.write_text(fake.read_text().replace(REVISION, "0.178.0"))
-            assert "verified" not in gated_res["interfaces"]["discovery"]["bindings"]
-            assert gated_res["interfaces"]["cli"]["launch.interactive"]["available"] is True
-            assert gated_res["interfaces"]["cli"]["launch.control.model"]["available"] is True
-            assert gated_res["interfaces"]["app-server"]["session.thread.list"]["available"] is False
 
             # Guarded failures must reject before launching codex.
             for bad in (
@@ -762,20 +667,14 @@ sys.exit(42)
             ]
             assert json.loads(handoff.stderr.strip()) == dict(
                 harness="codex", namespace="cli", binding="launch.interactive",
-                implementation="cli",
+
                 outcome="handoff_requested",
                 controls=["launch.control.model"],
             )
 
-            # Unrecognized version fails and records unknown trace outcome.
             fake.write_text("#!/bin/sh\necho 'garbage output string'\n")
-            bad = run_cli(["codex", "--trace", "bindings"], env=env, cwd=work)
-            assert bad.returncode != 0 and not bad.stdout
-            trace_lines = [l for l in bad.stderr.splitlines() if l.startswith("{")]
-            assert len(trace_lines) == 1
-            assert json.loads(trace_lines[0]) == dict(
-                harness="codex", namespace="discovery", binding="bindings", implementation="discovery", outcome="unknown"
-            )
+            bad = run_cli(["codex", "--trace", "process", "instance", "list", "--project", str(work)], env=env, cwd=work)
+            assert bad.returncode != 0 and not bad.stdout and "unrecognized version" in bad.stderr
 
     def test_launch_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -898,7 +797,7 @@ sys.exit(42)
             assert json.loads(handoff.stderr.strip()) == dict(
                 harness="codex",
                 namespace="cli", binding="launch.interactive",
-                implementation="cli",
+
                 outcome="handoff_requested",
                 controls=[
                     "launch.control.model",
@@ -998,7 +897,7 @@ sys.exit(42)
             assert json.loads(resume_handoff.stderr.strip()) == dict(
                 harness="codex",
                 namespace="cli", binding="launch.interactive",
-                implementation="cli",
+
                 outcome="handoff_requested",
                 controls=["launch.control.resume"],
             )
@@ -1035,7 +934,7 @@ sys.exit(42)
             assert json.loads(fork_handoff.stderr.strip()) == dict(
                 harness="codex",
                 namespace="cli", binding="launch.interactive",
-                implementation="cli",
+
                 outcome="handoff_requested",
                 controls=["launch.control.model", "launch.control.fork"],
             )
@@ -1120,7 +1019,8 @@ sys.exit(99)
             regular = root / "regular.txt"
             regular.write_text("x", encoding="utf-8")
 
-            caps = json.loads(run_cli(["codex", "bindings"], env=env, cwd=proj).stdout)["result"]
+            from verification.contracts import contracts
+            caps = contracts("codex")
             seven = (
                 ("session-start", "hooks.session_start.inject_context", True),
                 ("user-prompt-submit", "hooks.user_prompt_submit.inject_context", False),
@@ -1148,8 +1048,6 @@ sys.exit(99)
                     self.assertNotIn("--matcher", help_res.stdout)
 
                 entry = caps["interfaces"]["app-server"][binding_id]
-                self.assertTrue(entry["implemented"])
-                self.assertTrue(entry["available"])
                 self.assertIn("user-wide", entry["usage"])
                 self.assertIn("<CODEX_HOME>/config.toml", entry["usage"])
                 self.assertIn("--project", entry["usage"])

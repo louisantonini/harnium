@@ -224,7 +224,6 @@ fn turn_start_guards_idle_thread_and_dispatches_exact_payload() {
         json!({
             "harness": "codex",
             "namespace": "app-server", "binding": "protocol.turn.start",
-            "implementation": "daemon",
             "outcome": "dispatched",
         })
     );

@@ -1,4 +1,5 @@
 """Scoped Codex exec verification: typed non-interactive prompt and structured JSON result."""
+from verification.contracts import contracts
 
 MEMBERS = [
     'launch.exec',
@@ -62,13 +63,9 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     assert not exec_help.stderr
 
     # Capabilities report advertises launch.exec with submit/json contract.
-    caps = run_cli(["codex", "bindings"], env=fx.env, cwd=fx.project)
-    assert caps.returncode == 0, caps.stderr
-    caps_res = json.loads(caps.stdout)["result"]
+    caps_res = contracts("codex")
     assert caps_res["commands"]["cli exec"] == "launch.exec"
     exec_ref = caps_res["interfaces"]["cli"]["launch.exec"]
-    assert exec_ref["implemented"] is True
-    assert exec_ref["available"] is True
     assert exec_ref["command"] == "cli exec"
     assert exec_ref["contract"]["effect"] == "submit"
     assert exec_ref["contract"]["output"]["mode"] == "json"
@@ -79,11 +76,8 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
         ("launch.exec.strict_config", "strict-config"),
     ):
         param_ref = caps_res["interfaces"]["cli"][member_id]
-        assert param_ref["implemented"] is True, param_ref
-        assert param_ref["available"] is True, param_ref
         assert param_ref["command"] == "cli exec", param_ref
         assert param_ref["parameter"] == param_name, param_ref
-        assert param_ref["native_member"] == member_id, param_ref
 
     # Basic typed non-interactive exec roundtrip with trace to file.
     probe = "harnctl-codex-exec-basic-probe"
@@ -108,7 +102,7 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     expected_meta = dict(
         harness="codex",
         namespace="cli", binding="launch.exec",
-        implementation="cli",
+
         outcome="dispatched",
     )
     assert payload["meta"] == expected_meta, payload["meta"]
@@ -412,7 +406,7 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
         harness="codex",
         namespace="cli",
         binding="launch.exec",
-        implementation="cli",
+
         outcome="unknown",
     ), fail_doc["meta"]
     fail_body = fail_doc["result"]

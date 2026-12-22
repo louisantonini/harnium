@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, codex_stdio_command,
 };
@@ -75,12 +75,7 @@ const ACCOUNT_RATE_LIMITS_RESPONSE: Shape = Shape::Object(&[
     ("rateLimitUpsell", Shape::Nullable(&Shape::Any)),
 ]);
 
-const APP_SERVER_READ: &Implementation = &Implementation {
-    id: "app-server",
-    mechanism: crate::core::Mechanism::Stdio,
-    custom: false,
-    target: Target::Library(read),
-};
+const APP_SERVER_READ: &Target = &Target::Library(read);
 
 fn read_args() -> Vec<Arg> {
     vec![
@@ -96,7 +91,6 @@ fn read_args() -> Vec<Arg> {
 pub const BINDINGS: &[Binding] = &[Binding::new(
     "protocol.account.rate_limits.read",
     "Read current account rate limit snapshots via disposable stdio App Server",
-    "client->server account/rateLimits/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccountRateLimits",
     APP_SERVER_READ,
 )
 .bind(Contract::read(

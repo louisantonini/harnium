@@ -1,4 +1,6 @@
 """Disposable Claude macOS PTY integration test for live reply inspection."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['reply']
 
@@ -445,13 +447,11 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("bindings", timeout=20.0)
-    assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr, caps_proc.stdout[:300])
-    caps = json.loads(caps_proc.stdout)["result"]
-    assert caps["version_match"], caps["installed_version"]
+    caps = contracts("claude")
+
+    installed = installed_version("claude")
+    assert (installed == caps["reference_version"]), installed
     reply_cap = caps["interfaces"]["runtime"]["reply"]
-    assert reply_cap["implemented"] is True, reply_cap
-    assert reply_cap["available"] is None, reply_cap
     assert reply_cap["command"] == "runtime inspect reply", reply_cap
 
     # Negative cases before launch
@@ -462,7 +462,7 @@ def run_test(home: Path, port: int) -> None:
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
         theme="dark",
-        lastOnboardingVersion=caps["installed_version"],
+        lastOnboardingVersion=installed,
         projects={str(home): dict(hasTrustDialogAccepted=True)},
     )))
 
@@ -488,9 +488,6 @@ def run_test(home: Path, port: int) -> None:
         session_id = instance_row["session_id"]
         target = ["--instance", instance, "--socket", str(sock)]
 
-        connected = json.loads(invoke("bindings", *target).stdout)["result"]
-        assert connected["instance_id"] == instance
-        assert connected["interfaces"]["runtime"]["reply"]["available"] is True
         assert invoke("runtime", "inspect", "reply", "--socket", str(sock), "--instance", "unknown").returncode != 0
 
         def read_reply():
@@ -500,7 +497,7 @@ def run_test(home: Path, port: int) -> None:
             assert record["meta"] == {
                 "harness": "claude",
                 "namespace": "runtime", "binding": "reply",
-                "implementation": "inspector",
+
                 "outcome": "observed",
             }
             return record["result"]

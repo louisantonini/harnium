@@ -1,4 +1,5 @@
 """Scoped Codex read-only mcpServerStatus/list verification over disposable stdio App Server."""
+from verification.contracts import contracts
 
 MEMBERS = ['protocol.mcp_server.status.list']
 
@@ -99,15 +100,10 @@ args = ["-c", {json.dumps(f"open({str(untrusted_sentinel)!r}, 'w').write('ran')"
     assert not help_res.stderr
 
     # Capabilities discovery advertises protocol.mcp_server.status.list accurately.
-    caps = run_cli(["codex", "bindings"], env=fixture.env, cwd=proj)
-    assert caps.returncode == 0, caps.stderr
-    caps_res = json.loads(caps.stdout)["result"]
+    caps_res = contracts("codex")
     assert caps_res["commands"]["app-server mcp status"] == "protocol.mcp_server.status.list"
     entry = caps_res["interfaces"]["app-server"]["protocol.mcp_server.status.list"]
-    assert entry["implemented"] is True
-    assert entry["available"] is True
     assert entry["requires_instance"] is False
-    assert entry["implementation"]["mechanism"] == "stdio"
 
     # Positive: empty config with untrusted project config must return empty list and never start untrusted server.
     empty_run = run_cli(
@@ -121,7 +117,7 @@ args = ["-c", {json.dumps(f"open({str(untrusted_sentinel)!r}, 'w').write('ran')"
     assert empty_json["meta"] == dict(
         harness="codex",
         namespace="app-server", binding="protocol.mcp_server.status.list",
-        implementation="app-server",
+
         outcome="observed",
     )
     assert empty_json["result"] == {"data": [], "nextCursor": None}

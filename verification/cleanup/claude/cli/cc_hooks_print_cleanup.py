@@ -593,7 +593,6 @@ if name in ("SessionStart", "UserPromptSubmit", "PostToolUse"):
                     e.get("harness") == "claude"
                     and e.get("namespace") == "cli"
                     and e.get("binding") == binding
-                    and e.get("implementation") == "cli"
                     and e.get("outcome") == outcome
                     and (binding != "cli.print.stream" or "cli.print.include-hook-events" in e.get("controls", []))
                     for e in entries

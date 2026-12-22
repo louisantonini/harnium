@@ -519,7 +519,7 @@ if name in ("UserPromptSubmit", "PostToolUse"):
                 "harness": "claude",
                 "namespace": "stream-json",
                 "binding": "apply_flag_settings",
-                "implementation": "stream-json",
+
                 "outcome": "streamed",
             } in receipts, receipts
     finally:

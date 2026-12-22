@@ -9,6 +9,8 @@ import sys
 import tempfile
 import threading
 
+from verification.versions import installed_version
+
 sys.dont_write_bytecode = True
 
 EVENTS = ["hooks.session_start.inject_context", "hooks.user_prompt_submit.inject_context", "hooks.user_prompt_submit.veto"]
@@ -283,17 +285,9 @@ def check(root, server):
         "CODEX_HOME": str(codex_home),
     }
 
-    version = subprocess.run(
-        ["codex", "--version"],
-        cwd=project,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=True,
-    ).stdout.strip()
-    assert version == EXPECTED_VERSION, f"Expected {EXPECTED_VERSION}, got {version!r}"
+    version = installed_version("codex")
+    expected_revision = os.environ["HARNCTL_TARGET_REVISION"]
+    assert version == expected_revision, f"Expected {expected_revision}, got {version!r}"
 
     session_log, prompt_log = write_hooks_and_config(codex_home, project, server.server_port)
 

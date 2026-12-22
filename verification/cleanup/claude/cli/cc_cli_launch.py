@@ -1,4 +1,5 @@
 """Cleanup check for cli launch and its composable session controls in an isolated PTY."""
+from verification.versions import installed_version
 
 MEMBERS = [
     "launch",
@@ -295,17 +296,7 @@ def tool_names(reqs: list[dict]) -> set[str]:
 def resolve_revision(env: dict, cwd: Path) -> str:
     if rev := os.environ.get("HARNCTL_TARGET_REVISION"):
         return rev
-    res = subprocess.run(
-        [str(BINARY), "claude", "bindings"],
-        cwd=cwd,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=True,
-    )
-    return json.loads(res.stdout)["result"]["installed_version"]
+    return installed_version("claude")
 
 
 def drain_ready(master: int, output: bytearray) -> bool:
@@ -869,7 +860,6 @@ def main() -> None:
                 if e.get("harness") == "claude"
                 and e.get("namespace") == "cli"
                 and e.get("binding") == "launch"
-                and e.get("implementation") == "cli"
                 and e.get("outcome") == "handoff_requested"
             ]
             assert launch_receipts, f"missing launch receipts in {entries}"

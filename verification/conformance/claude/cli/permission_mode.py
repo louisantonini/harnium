@@ -1,4 +1,6 @@
 """Disposable Claude macOS PTY integration test for read-only permission mode inspection."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['cli.permissions']
 
@@ -44,17 +46,12 @@ def check_bindings_and_rejections():
                 text=True,
             )
 
-        caps_proc = invoke("bindings")
-        assert caps_proc.returncode == 0, caps_proc.stderr
-        caps = json.loads(caps_proc.stdout)["result"]
-        assert caps["version_match"], caps["installed_version"]
+        caps = contracts("claude")
+
+        installed = installed_version("claude")
+        assert (installed == caps["reference_version"]), installed
         ref = caps["interfaces"]["cli"]["cli.permissions"]
-        assert (
-            ref["implemented"] is True
-            and ref["available"] is True
-            and ref["command"] == "cli launch"
-            and ref["parameter"] == "permission-mode"
-        ), ref
+        assert ref['command'] == 'cli launch' and ref['parameter'] == 'permission-mode'
         launch_inputs = caps["interfaces"]["cli"]["launch"]["contract"]["inputs"]
         mode_input = next(i for i in launch_inputs if i["name"] == "permission-mode")
         assert "bypassPermissions" not in mode_input["choices"], mode_input

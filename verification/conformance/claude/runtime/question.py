@@ -1,4 +1,6 @@
 """Disposable Claude macOS PTY integration test for AskUserQuestion inspection and answering."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['question', 'question.answer']
 
@@ -265,13 +267,12 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("bindings", timeout=20.0)
-    assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr)
-    caps = json.loads(caps_proc.stdout)["result"]
-    assert caps["version_match"], caps["installed_version"]
+    caps = contracts("claude")
+
+    installed = installed_version("claude")
+    assert (installed == caps["reference_version"]), installed
     for op in ("question", "question.answer"):
-        assert caps["interfaces"]["runtime"][op]["implemented"] is True, op
-        assert caps["interfaces"]["runtime"][op]["available"] is None, op
+        assert op in caps["interfaces"]["runtime"], op
 
     assert invoke("runtime", "inspect", "question", "--socket", str(sock)).returncode != 0
     assert (
@@ -294,7 +295,7 @@ def run_test(home: Path, port: int) -> None:
             dict(
                 hasCompletedOnboarding=True,
                 theme="dark",
-                lastOnboardingVersion=caps["installed_version"],
+                lastOnboardingVersion=installed,
                 projects={str(home): dict(hasTrustDialogAccepted=True)},
             )
         )
@@ -369,9 +370,6 @@ def run_test(home: Path, port: int) -> None:
         (instance,) = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
-        connected = json.loads(invoke("bindings", *target).stdout)["result"]
-        assert connected["interfaces"]["runtime"]["question"]["available"] is True
-        assert connected["interfaces"]["runtime"]["question.answer"]["available"] is True
 
         def inspect_question():
             res = invoke("runtime", "inspect", "question", *target)
@@ -380,7 +378,7 @@ def run_test(home: Path, port: int) -> None:
             assert record["meta"] == {
                 "harness": "claude",
                 "namespace": "runtime", "binding": "question",
-                "implementation": "inspector",
+
                 "outcome": "observed",
             }
             return record["result"]
@@ -571,7 +569,7 @@ def run_test(home: Path, port: int) -> None:
         assert ans_record["meta"] == {
             "harness": "claude",
             "namespace": "runtime", "binding": "question.answer",
-            "implementation": "inspector",
+
             "outcome": "dispatched",
         }
         assert ans_record["result"] == {

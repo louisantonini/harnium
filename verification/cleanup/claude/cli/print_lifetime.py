@@ -379,7 +379,7 @@ def verify_normal_case(mode: str, trace_file: Path) -> None:
                         "harness": "claude",
                         "namespace": "cli",
                         "binding": "cli.print",
-                        "implementation": "cli",
+
                         "outcome": "dispatched",
                     }, doc["meta"]
                     assert doc["result"]["is_error"] is False, doc["result"]
@@ -392,7 +392,7 @@ def verify_normal_case(mode: str, trace_file: Path) -> None:
                             "harness": "claude",
                             "namespace": "cli",
                             "binding": "cli.print.stream",
-                            "implementation": "cli",
+
                             "outcome": "observed",
                         }, rec["meta"]
                     last = lines[-1]["result"]
@@ -604,7 +604,7 @@ def verify_trace_receipts(trace_file: Path) -> None:
             "harness": "claude",
             "namespace": "cli",
             "binding": "cli.print",
-            "implementation": "cli",
+
             "outcome": "dispatched",
             "control": "cli.print.permission-mode",
         },
@@ -612,7 +612,7 @@ def verify_trace_receipts(trace_file: Path) -> None:
             "harness": "claude",
             "namespace": "cli",
             "binding": "cli.print.stream",
-            "implementation": "cli",
+
             "outcome": "streamed",
             "control": "cli.print.stream.permission-mode",
         },
@@ -624,7 +624,6 @@ def verify_trace_receipts(trace_file: Path) -> None:
             if e.get("harness") == exp["harness"]
             and e.get("namespace") == exp["namespace"]
             and e.get("binding") == exp["binding"]
-            and e.get("implementation") == exp["implementation"]
             and e.get("outcome") == exp["outcome"]
             and exp["control"] in e.get("controls", [])
         ]

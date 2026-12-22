@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+from verification.contracts import contracts
 
 sys.dont_write_bytecode = True
 import verification.fixtures.codex.codex_fixture as fx_mod
@@ -312,12 +313,8 @@ trust_level = "trusted"
     assert not help_res.stderr
 
     # Capabilities report advertises protocol.turn.status as instance-scoped read operation.
-    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
-    assert caps_res.returncode == 0, caps_res.stderr
-    caps = json.loads(caps_res.stdout)["result"]
+    caps = contracts("codex")
     entry = caps["interfaces"]["app-server"]["protocol.turn.status"]
-    assert entry["implemented"] is True, entry
-    assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
     assert entry["command"] == "app-server turn status", entry
     assert entry["contract"]["effect"] == "read", entry
@@ -372,7 +369,7 @@ trust_level = "trusted"
             assert idle_body["meta"] == dict(
                 harness="codex",
                 namespace="app-server", binding="protocol.turn.status",
-                implementation="daemon",
+
                 outcome="observed",
             )
             assert idle_body["result"]["thread_id"] == thread_id
@@ -417,7 +414,7 @@ trust_level = "trusted"
             assert active_body["meta"] == dict(
                 harness="codex",
                 namespace="app-server", binding="protocol.turn.status",
-                implementation="daemon",
+
                 outcome="observed",
             )
             assert active_body["result"]["thread_id"] == thread_id
@@ -521,7 +518,7 @@ trust_level = "trusted"
             dict(
                 harness="codex",
                 namespace="app-server", binding="protocol.turn.status",
-                implementation="daemon",
+
                 outcome="observed",
             )
             in trace_lines

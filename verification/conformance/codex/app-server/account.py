@@ -1,4 +1,5 @@
 """Scoped Codex read-only account/read verification over disposable stdio App Server."""
+from verification.contracts import contracts
 
 MEMBERS = ['protocol.account.read']
 
@@ -118,7 +119,7 @@ def assert_sanitized(res, *, expected, forbidden_substrings=()):
     assert parsed["meta"] == dict(
         harness="codex",
         namespace="app-server", binding="protocol.account.read",
-        implementation="app-server",
+
         outcome="observed",
     )
     result = parsed["result"]
@@ -200,15 +201,10 @@ with NoTrafficSpy() as spy, tempfile.TemporaryDirectory() as tmp:
 
     # Capabilities discovery advertises protocol.account.read accurately.
     write_isolated_config(codex_home, spy=spy, requires_openai_auth=False)
-    caps = run_cli(["codex", "bindings"], env=env, cwd=proj)
-    assert caps.returncode == 0, caps.stderr
-    caps_res = json.loads(caps.stdout)["result"]
+    caps_res = contracts("codex")
     assert caps_res["commands"]["app-server account read"] == "protocol.account.read"
     entry = caps_res["interfaces"]["app-server"]["protocol.account.read"]
-    assert entry["implemented"] is True
-    assert entry["available"] is True
     assert entry["requires_instance"] is False
-    assert entry["implementation"]["mechanism"] == "stdio"
 
     # Case A: Signed-out local provider (requires_openai_auth = false) with trace receipt.
     res_local = run_cli(

@@ -1,4 +1,5 @@
 """Verify derived app-server session start --on EVENT COMMAND and --trust-hooks per-thread hooks."""
+from verification.contracts import contracts
 
 MEMBERS = ["session.thread.start.on", "session.thread.start.trust_hooks"]
 
@@ -21,14 +22,9 @@ with th_mod.TempHooksFixture(default_text="daemon-temp-hooks-ok") as fx:
         trace_file.touch(mode=0o600)
 
     # 1. Bindings report advertises derived inputs for app-server session start.
-    caps_res = fx.run_cli(binary, ["codex", "bindings"])
-    assert caps_res.returncode == 0, caps_res.stderr
-    app_if = json.loads(caps_res.stdout)["result"]["interfaces"]["app-server"]
+    app_if = contracts("codex")["interfaces"]["app-server"]
     for member in MEMBERS:
         entry = app_if[member]
-        assert entry["implemented"] is True, entry
-        assert entry["native_member"] is None, entry
-        assert entry["available"] is None, entry
         assert entry["requires_instance"] is True, entry
         assert entry["command"] == "app-server session start", entry
         assert entry["parameter"] is not None, entry
@@ -132,7 +128,7 @@ with th_mod.TempHooksFixture(default_text="daemon-temp-hooks-ok") as fx:
             harness="codex",
             namespace="app-server",
             binding="session.thread.start",
-            implementation="daemon",
+
             outcome="confirmed",
         )
         t_body = t_payload["result"]
@@ -206,7 +202,7 @@ with th_mod.TempHooksFixture(default_text="daemon-temp-hooks-ok") as fx:
             harness="codex",
             namespace="app-server",
             binding="session.thread.start",
-            implementation="daemon",
+
             outcome="confirmed",
             controls=["session.thread.start.on"],
         ),
@@ -217,7 +213,7 @@ with th_mod.TempHooksFixture(default_text="daemon-temp-hooks-ok") as fx:
             harness="codex",
             namespace="app-server",
             binding="session.thread.start",
-            implementation="daemon",
+
             outcome="confirmed",
             controls=["session.thread.start.on", "session.thread.start.trust_hooks"],
         ),

@@ -539,7 +539,7 @@ def assert_new_receipt(trace_file: Path, prev_count: int, binding: str, forbidde
     assert len(added) == 1, f"expected 1 receipt for {binding}, got {added}"
     rec = added[0]
     assert rec.get("harness") == "claude" and rec.get("namespace") == "runtime" and rec.get("binding") == binding, rec
-    assert rec.get("implementation") == "inspector" and rec.get("outcome") in ("dispatched", "confirmed"), rec
+    assert rec.get("outcome") in ("dispatched", "confirmed"), rec
     if forbidden_marker:
         assert forbidden_marker not in json.dumps(rec), f"raw marker leaked into trace: {rec}"
     return rec

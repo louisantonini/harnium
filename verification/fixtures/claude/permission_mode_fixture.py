@@ -143,5 +143,4 @@ def assert_meta(doc):
     meta = doc["meta"]
     assert meta["harness"] == "claude", meta
     assert meta["binding"] == "permission.mode", meta
-    assert meta["implementation"] == "inspector", meta
     assert meta["outcome"] == "observed", meta

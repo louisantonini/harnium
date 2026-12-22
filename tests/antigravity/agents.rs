@@ -155,7 +155,6 @@ fn agent_list_hands_off_exact_agy_agents_argv_streams_and_trace() {
     assert_eq!(trace.len(), 1);
     assert_eq!(trace[0]["harness"], "antigravity");
     assert_eq!(trace[0]["binding"], "extensions.agent.list");
-    assert_eq!(trace[0]["implementation"], "cli");
     assert_eq!(trace[0]["outcome"], "handoff_requested");
 }
 
@@ -186,7 +185,6 @@ fn model_list_hands_off_exact_agy_models_argv_streams_and_trace() {
     assert_eq!(trace.len(), 1);
     assert_eq!(trace[0]["harness"], "antigravity");
     assert_eq!(trace[0]["binding"], "models.list");
-    assert_eq!(trace[0]["implementation"], "cli");
     assert_eq!(trace[0]["outcome"], "handoff_requested");
 }
 
@@ -316,60 +314,5 @@ fn version_mismatch_fails_closed_before_handoff() {
         assert_eq!(trace.len(), 1);
         assert_eq!(trace[0]["binding"], expected_cap);
         assert_eq!(trace[0]["outcome"], "unknown");
-    }
-}
-
-#[test]
-fn bindings_reports_implemented_readonly_handoff_contracts() {
-    let matching = FakeAgyFixture::new("caps-match");
-    let out = matching.run(&["bindings"], "1.5.31", 0);
-    assert!(
-        out.status.success(),
-        "bindings failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let body: Value = serde_json::from_slice(&out.stdout).expect("parse bindings json");
-    let result = &body["result"];
-    assert_eq!(result["version_match"], true);
-    assert_eq!(result["commands"]["cli agent list"], "extensions.agent.list");
-    assert_eq!(result["commands"]["cli model list"], "models.list");
-
-    for (cap_id, path) in [
-        ("extensions.agent.list", "cli agent list"),
-        ("models.list", "cli model list"),
-    ] {
-        let entry = &result["interfaces"]["cli"][cap_id];
-        assert_eq!(entry["implemented"], true, "{cap_id} implemented");
-        assert!(entry.get("verified").is_none());
-        assert_eq!(entry["available"], true, "{cap_id} available on 1.5.31");
-        assert_eq!(entry["command"], path);
-        assert_eq!(entry["contract"]["command"], path);
-        assert_eq!(entry["contract"]["effect"], "read");
-        assert_eq!(entry["contract"]["output"]["mode"], "handoff");
-        assert_eq!(
-            entry["contract"]["inputs"].as_array().map(Vec::len),
-            Some(0)
-        );
-
-        let route = &entry["implementation"];
-        assert!(route.is_object());
-        assert_eq!(route["id"], "cli");
-        assert!(route.get("verified").is_none());
-        assert!(route.get("test").is_none());
-        assert!(route.get("tested_version").is_none());
-        assert!(route.get("scope").is_none());
-    }
-
-    let mismatch = FakeAgyFixture::new("caps-mismatch");
-    let out = mismatch.run(&["bindings"], "0.0.0", 0);
-    assert!(out.status.success());
-    let body: Value = serde_json::from_slice(&out.stdout).expect("parse mismatch bindings");
-    let result = &body["result"];
-    assert_eq!(result["version_match"], false);
-    for cap_id in ["extensions.agent.list", "models.list"] {
-        let entry = &result["interfaces"]["cli"][cap_id];
-        assert_eq!(entry["implemented"], true);
-        assert!(entry.get("verified").is_none());
-        assert_eq!(entry["available"], false);
     }
 }

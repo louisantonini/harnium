@@ -1,4 +1,5 @@
 """Scoped Codex daemon verification: read-only running thread discovery on an owned temporary isolated daemon."""
+from verification.contracts import contracts
 
 MEMBERS = ['session.thread.loaded.list']
 
@@ -79,12 +80,8 @@ trust_level = "trusted"
     assert not help_res.stderr
 
     # Capabilities report advertises session.thread.loaded.list as instance-scoped (available=null without socket).
-    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
-    assert caps_res.returncode == 0, caps_res.stderr
-    caps = json.loads(caps_res.stdout)["result"]
+    caps = contracts("codex")
     loaded_cap = caps["interfaces"]["app-server"]["session.thread.loaded.list"]
-    assert loaded_cap["implemented"] is True
-    assert loaded_cap["available"] is None
     assert loaded_cap["requires_instance"] is True
     assert loaded_cap["command"] == "app-server session loaded"
     assert caps["commands"]["app-server session loaded"] == "session.thread.loaded.list"
@@ -138,7 +135,7 @@ trust_level = "trusted"
         assert empty_payload["meta"] == dict(
             harness="codex",
             namespace="app-server", binding="session.thread.loaded.list",
-            implementation="daemon",
+
             outcome="observed",
         )
         assert empty_payload["result"]["threads"] == []
@@ -221,7 +218,7 @@ trust_level = "trusted"
             dict(
                 harness="codex",
                 namespace="app-server", binding="session.thread.loaded.list",
-                implementation="daemon",
+
                 outcome="observed",
             )
             in trace_lines

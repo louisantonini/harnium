@@ -404,7 +404,6 @@ fn turn_events_stream_delivers_live_ndjson_before_terminal_and_filters_strictly(
         vec![json!({
             "harness": "codex",
             "namespace": "app-server", "binding": "protocol.turn.events.stream",
-            "implementation": "daemon",
             "outcome": "streamed"
         })]
     );

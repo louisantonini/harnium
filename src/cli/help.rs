@@ -357,9 +357,6 @@ mod tests {
     fn every_interface_has_concise_summary() {
         for harness in HARNESSES {
             for interface in harness.interfaces {
-                if interface.name == "discovery" {
-                    continue;
-                }
                 let words = interface.summary.split_whitespace().count();
                 assert!(
                     (4..=9).contains(&words),

@@ -8,14 +8,6 @@ mod steer;
 use super::acp_options::ModelSelectionMethod;
 use crate::core::Binding;
 
-const fn stdio(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
-    Implementation {
-        id: "acp",
-        mechanism: crate::core::Mechanism::Stdio,
-        custom: false,
-        target: Target::Library(handler),
-    }
-}
 
 const STREAM_SHAPE: Shape =
     Shape::Object(&[("event", Shape::String), ("session_id", Shape::String)]);
@@ -120,8 +112,7 @@ const LOAD_STATE_SHAPE: Shape = Shape::Object(&[
 const TURN_START: Binding = Binding::new(
         "acp.turn.prompt",
         "Submit a prompt and receive the turn stop reason (cancels own in-flight prompt via session/cancel on local SIGINT)",
-        "agy acp · session/prompt · session/cancel",
-        &stdio(prompt),
+        &Target::Library(prompt),
     )
     .bind(Contract {
         path: "acp turn start",
@@ -191,8 +182,7 @@ const TURN_START: Binding = Binding::new(
 const TURN_EVENTS: Binding = Binding::new(
     "acp.turn.events",
     "Submit a prompt and emit session, turn and usage events without message content",
-    "agy acp · session/new · session/resume · session/prompt · session/update",
-    &stdio(events),
+    &Target::Library(events),
 )
 .bind(Contract {
     path: "acp turn events",
@@ -216,8 +206,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "acp.session.new",
         "Create an ACP session in a disposable connection. Empty sessions may not persist",
-        "agy acp · session/new",
-        &stdio(create),
+        &Target::Library(create),
     )
     .bind(Contract {
         path: "acp session new",
@@ -241,8 +230,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "acp.session.list",
         "List one page of stored sessions matching the exact project directory",
-        "agy acp · session/list",
-        &stdio(list),
+        &Target::Library(list),
     )
     .bind(Contract {
         path: "acp session list",
@@ -275,8 +263,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "acp.session.load",
         "Replay stored updates by ID in native order with explicit redaction markers and response metadata (supports persisted partial snapshots of verified running children with --parent). Fails closed if replay limits are exceeded. Use session list for discovery.",
-        "agy acp · session/load · session/update",
-        &stdio(load),
+        &Target::Library(load),
     )
     .bind(Contract {
         path: "acp session load",
@@ -288,13 +275,11 @@ pub const BINDINGS: &[Binding] = &[
         "acp.session.resume",
         "session",
         "Resume saved state on a new connection without replay. Other clients can overwrite intervening turns.",
-        "agy acp · initialize.agentCapabilities.sessionCapabilities.resume",
     ),
     Binding::new(
         "acp.session.fork",
         "Fork a session by ID (supports persisted partial snapshots of verified running children with --parent)",
-        "agy acp · initialize.agentCapabilities.sessionCapabilities.fork",
-        &stdio(fork),
+        &Target::Library(fork),
     )
     .bind(Contract {
         path: "acp session fork",
@@ -321,13 +306,11 @@ pub const BINDINGS: &[Binding] = &[
         "acp.session.close",
         "close",
         "Close the ACP session on this connection after the prompt finishes",
-        "agy acp · session/close",
     ),
     Binding::new(
         "acp.session.mode",
         "Select the mode for the active ACP session",
-        "agy acp · session/set_mode · session/update.current_mode_update",
-        &stdio(mode),
+        &Target::Library(mode),
     )
     .bind(Contract {
         path: "acp session mode",
@@ -360,41 +343,35 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "acp.session.model",
         "Set the ACP model configuration option with same-connection readback",
-        "agy acp · session/set_config_option (configId=model)",
-        &stdio(|m| model(m, ModelSelectionMethod::model_config())),
+        &Target::Library(|m| model(m, ModelSelectionMethod::model_config())),
     )
     .bind(model_contract::<false>("acp session model")),
     Binding::new(
         "acp.session.set-model",
         "Select an advertised models entry with same-connection readback",
-        "agy acp · session/set_model",
-        &stdio(|m| model(m, ModelSelectionMethod::SetModel)),
+        &Target::Library(|m| model(m, ModelSelectionMethod::SetModel)),
     )
     .bind(model_contract::<true>("acp session set-model")),
     TURN_START.input(
         "acp.turn.model",
         "model",
         "Select the ACP model family before effort on this connection",
-        "agy acp · session/set_config_option (configId=model) before session/prompt",
     ),
     TURN_START.input(
         "acp.session.mode.config-option",
         "mode",
         "Set the mode configuration option before submitting the prompt",
-        "agy acp · session/set_config_option (configId=mode)",
     ),
     TURN_START,
     TURN_START.input(
         "acp.turn.cancel",
         "cancel-grace-ms",
         "Cancel an in-flight prompt on our own ACP connection via local SIGINT (session/cancel)",
-        "agy acp · session/cancel",
     ),
     Binding::new(
         "acp.turn.text",
         "Submit a prompt and stream assistant text chunks as NDJSON before completion",
-        "agy acp · session/prompt · session/update.agent_message_chunk",
-        &stdio(stream_text),
+        &Target::Library(stream_text),
     )
     .bind(Contract {
         path: "acp turn stream",
@@ -419,37 +396,31 @@ pub const BINDINGS: &[Binding] = &[
         "acp.usage",
         "include-context",
         "Observe session usage updates",
-        "agy acp · session/update.usage_update",
     ),
     TURN_START.input(
         "acp.system-prompt.append",
         "append-system-prompt",
         "Append session instructions on session/new, session/resume, or session/load through the Antigravity extension",
-        "agy acp · initialize.agentCapabilities._meta.antigravity.systemPrompt.append · session/new · session/resume · session/load",
     ),
     TURN_START.input(
         "acp.session.thought-level",
         "effort",
         "Select an advertised reasoning level before submitting the prompt on this connection",
-        "agy acp · session/set_config_option · thought_level",
     ),
     TURN_START.input(
         "acp.turn.prompt.embedded-context",
         "context",
         "Attach text resources to this prompt when the server advertises embeddedContext. Resource content can remain available after resume.",
-        "agy acp · initialize.agentCapabilities.promptCapabilities.embeddedContext · session/prompt",
     ),
     TURN_EVENTS.input(
         "acp.turn.tool-calls",
         "tools",
         "Observe tool creation and status updates during a submitted turn",
-        "agy acp · session/update.tool_call · session/update.tool_call_update",
     ),
     Binding::new(
         "acp.elicitation.question",
         "Submit a prompt and answer one ACP string-valued form via a request-bound stdin reply",
-        "agy acp · elicitation/create · cli/acp/server/elicitation.go",
-        &stdio(questions::run),
+        &Target::Library(questions::run),
     )
     .bind(Contract {
         path: "acp question prompt",
@@ -478,7 +449,7 @@ use super::{
         ContentBlock, DEFAULT_MAX_UPDATES_PER_PHASE, PromptRequest, TerminalFailure, TurnOutcome,
     },
 };
-use crate::core::{Implementation, Output, Result, Target, contract::*};
+use crate::core::{Output, Result, Target, contract::*};
 use clap::{Arg, ArgMatches};
 use serde_json::json;
 use std::{collections::HashSet, io::Write, path::Path, process::Command, time::Duration};
@@ -1503,7 +1474,7 @@ fn events(m: &ArgMatches) -> Result<Output> {
         writeln!(
             out,
             "{}",
-            json!({"meta":{"harness":super::super::NAME,"namespace":"acp","binding":"acp.turn.events","implementation":"acp","outcome":"observed"},"result":event})
+            json!({"meta":{"harness":super::super::NAME,"namespace":"acp","binding":"acp.turn.events","outcome":"observed"},"result":event})
         )?;
         out.flush()?;
         Ok(())
@@ -1698,7 +1669,7 @@ fn stream_text(m: &ArgMatches) -> Result<Output> {
             "meta": {
                 "harness": super::super::NAME,
                 "namespace":"acp","binding": "acp.turn.text",
-                "implementation": "acp",
+
                 "outcome": "observed"
             },
             "result": item
@@ -1862,7 +1833,6 @@ mod tests {
             .iter()
             .find(|op| op.name == "acp.session.model")
             .expect("acp.session.model registered in BINDINGS");
-        assert_eq!(op.implementation.id, "acp");
         let spec = op.contract.expect("acp.session.model has contract");
         assert_eq!(spec.path, "acp session model");
         assert!(matches!(spec.effect, Effect::Edit));

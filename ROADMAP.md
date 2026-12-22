@@ -4,9 +4,9 @@
 
 | Harness | CLI | Agent SDK | Platform |
 |---|---|---|---|
-| [Antigravity](catalog/antigravity/target.json) | 1.5.31 | — | darwin-arm64 |
-| [Claude Code](catalog/claude/target.json) | 2.1.332 | 0.3.332 | darwin-arm64 |
-| [Codex](catalog/codex/target.json) | 0.179.0 | — | darwin-arm64 |
+| [Antigravity](catalog.sqlite3) | 1.5.31 | — | darwin-arm64 |
+| [Claude Code](catalog.sqlite3) | 2.1.332 | 0.3.332 | darwin-arm64 |
+| [Codex](catalog.sqlite3) | 0.179.0 | — | darwin-arm64 |
 
 ## Priorities
 

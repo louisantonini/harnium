@@ -1,4 +1,6 @@
 """Disposable Claude conformance check for native runtime subagent.send-message."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ["subagent.send-message"]
 
@@ -280,14 +282,14 @@ def _send_sm(
 
 
 def _assert_accepted(
-    proc: subprocess.CompletedProcess, *, agent_id: str, impl_id: str, allowed_outcomes: set[str], marker: str, trace_file: Path
+    proc: subprocess.CompletedProcess, *, agent_id: str, allowed_outcomes: set[str], marker: str, trace_file: Path
 ) -> None:
     assert proc.returncode == 0, (proc.returncode, proc.stderr, proc.stdout[:300])
     _assert_no_leak(marker, proc, trace_file)
     doc = json.loads(proc.stdout)
     meta, result = doc["meta"], doc["result"]
     assert meta["harness"] == "claude" and meta["namespace"] == "runtime" and meta["binding"] == "subagent.send-message", meta
-    assert meta["implementation"] == impl_id and meta["outcome"] in allowed_outcomes, meta
+    assert meta["outcome"] in allowed_outcomes, meta
     assert result["accepted"] is True and result["agent_id"] == agent_id, result
     assert "delivered" not in result and not any("deliver" in k.lower() and result[k] is True for k in result), result
 
@@ -393,7 +395,7 @@ def _close_headless(proc: subprocess.Popen) -> None:
                 proc.wait(timeout=3)
 
 
-def _run_interactive(base_cmd: list[str], trace_file: Path, srv: SubagentMessagesServer, impl_id: str, allowed_outcomes: set[str]) -> tuple[str, str]:
+def _run_interactive(base_cmd: list[str], trace_file: Path, srv: SubagentMessagesServer, allowed_outcomes: set[str]) -> tuple[str, str]:
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-sm-tui-") as tmp:
         os.chmod(tmp, 0o700)
         cfg, proj, sock_dir, env = _make_env(Path(tmp).resolve(), srv.port)
@@ -460,8 +462,6 @@ def _run_interactive(base_cmd: list[str], trace_file: Path, srv: SubagentMessage
                 if item.get("pid") == proc.pid
             )
             instance, sid = row["id"], row["session_id"]
-            caps = json.loads(_run(base_cmd, ["bindings", "--socket", str(sock), "--instance", instance], cwd=proj, env=env).stdout)["result"]
-            assert caps["interfaces"]["runtime"]["subagent.send-message"]["available"] is True
 
             # 1. Foreground child + native baseline SendMessage
             submit_pty("tui-spawn-fg")
@@ -486,7 +486,7 @@ def _run_interactive(base_cmd: list[str], trace_file: Path, srv: SubagentMessage
             # 3. Direct harnctl to completed fg_id + parent isolation
             ext_fg = "TUI_DIRECT_COMPLETED_202"
             res_fg = _send_sm(base_cmd, sock=sock, sid=sid, agent=fg_id, text=ext_fg, cwd=proj, env=env, instance=instance)
-            _assert_accepted(res_fg, agent_id=fg_id, impl_id=impl_id, allowed_outcomes=allowed_outcomes, marker=ext_fg, trace_file=trace_file)
+            _assert_accepted(res_fg, agent_id=fg_id, allowed_outcomes=allowed_outcomes, marker=ext_fg, trace_file=trace_file)
             fg_reqs = srv.wait_for_marker(ext_fg, timeout=12.0)
             srv.wait_for_parent_notif(ext_fg, timeout=12.0)
             wait_idle(pred=lambda s: s["running"] == 2, timeout=12.0)
@@ -519,7 +519,7 @@ def _run_interactive(base_cmd: list[str], trace_file: Path, srv: SubagentMessage
             # 5. Running held bg_id -> release -> completed same bg_id -> sibling isolation
             run_m = "TUI_DIRECT_RUNNING_303"
             _assert_accepted(_send_sm(base_cmd, sock=sock, sid=sid, agent=bg_id, text=run_m, cwd=proj, env=env, instance=instance),
-                             agent_id=bg_id, impl_id=impl_id, allowed_outcomes=allowed_outcomes, marker=run_m, trace_file=trace_file)
+                             agent_id=bg_id, allowed_outcomes=allowed_outcomes, marker=run_m, trace_file=trace_file)
             time.sleep(0.3)
             assert srv.marker_requests(run_m) == []
             srv.held_release["tui_bg"].set()
@@ -529,7 +529,7 @@ def _run_interactive(base_cmd: list[str], trace_file: Path, srv: SubagentMessage
 
             done_m = "TUI_SAME_ID_COMPLETED_404"
             _assert_accepted(_send_sm(base_cmd, sock=sock, sid=sid, agent=bg_id, text=done_m, cwd=proj, env=env, instance=instance),
-                             agent_id=bg_id, impl_id=impl_id, allowed_outcomes=allowed_outcomes, marker=done_m, trace_file=trace_file)
+                             agent_id=bg_id, allowed_outcomes=allowed_outcomes, marker=done_m, trace_file=trace_file)
             assert [r["role"] for r in srv.wait_for_marker(done_m, timeout=12.0)] == ["tui_bg"]
             srv.wait_for_parent_notif(done_m, timeout=12.0)
             wait_idle(pred=lambda s: s["running"] == 1, timeout=12.0)
@@ -566,7 +566,7 @@ def _run_interactive(base_cmd: list[str], trace_file: Path, srv: SubagentMessage
 
 
 def _run_headless(
-    base_cmd: list[str], trace_file: Path, srv: SubagentMessagesServer, impl_id: str, allowed_outcomes: set[str], other_sid: str, other_fg_id: str
+    base_cmd: list[str], trace_file: Path, srv: SubagentMessagesServer, allowed_outcomes: set[str], other_sid: str, other_fg_id: str
 ) -> None:
     srv.reset_sj_events()
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-sm-sj-") as tmp:
@@ -575,8 +575,6 @@ def _run_headless(
         sock = sock_dir / "sj.sock"
         proc, send_msg, wait_event, events = _start_headless(base_cmd, sock, proj, env)
         try:
-            head_caps = json.loads(_run(base_cmd, ["bindings", "--socket", str(sock)], cwd=proj, env=env).stdout)["result"]
-            assert head_caps["interfaces"]["runtime"]["subagent.send-message"]["available"] is True
 
             c0 = len(events)
             send_msg({"type": "user", "message": {"role": "user", "content": "sj-spawn-all"}})
@@ -602,7 +600,7 @@ def _run_headless(
             sj_fg = "SJ_DIRECT_COMPLETED_505"
             c2 = len(events)
             _assert_accepted(_send_sm(base_cmd, sock=sock, sid=sid, agent=fg_id, text=sj_fg, cwd=proj, env=env),
-                             agent_id=fg_id, impl_id=impl_id, allowed_outcomes=allowed_outcomes, marker=sj_fg, trace_file=trace_file)
+                             agent_id=fg_id, allowed_outcomes=allowed_outcomes, marker=sj_fg, trace_file=trace_file)
             assert [r["role"] for r in srv.wait_for_marker(sj_fg, timeout=12.0)] == ["sj_fg"]
             srv.wait_for_parent_notif(sj_fg, timeout=12.0)
             wait_event(lambda e: e.get("type") == "system" and e.get("subtype") == "task_notification" and e.get("task_id") == fg_id, since=c2)
@@ -611,9 +609,9 @@ def _run_headless(
             sj_run, sj_mid = "SJ_DIRECT_RUNNING_606", "SJ_DIRECT_MIDROUND_707"
             c3 = len(events)
             _assert_accepted(_send_sm(base_cmd, sock=sock, sid=sid, agent=bg_id, text=sj_run, cwd=proj, env=env),
-                             agent_id=bg_id, impl_id=impl_id, allowed_outcomes=allowed_outcomes, marker=sj_run, trace_file=trace_file)
+                             agent_id=bg_id, allowed_outcomes=allowed_outcomes, marker=sj_run, trace_file=trace_file)
             _assert_accepted(_send_sm(base_cmd, sock=sock, sid=sid, agent=bg_mid_id, text=sj_mid, cwd=proj, env=env),
-                             agent_id=bg_mid_id, impl_id=impl_id, allowed_outcomes=allowed_outcomes, marker=sj_mid, trace_file=trace_file)
+                             agent_id=bg_mid_id, allowed_outcomes=allowed_outcomes, marker=sj_mid, trace_file=trace_file)
             time.sleep(0.3)
             assert srv.marker_requests(sj_run) == [] and srv.marker_requests(sj_mid) == []
 
@@ -634,7 +632,7 @@ def _run_headless(
             sj_same = "SJ_SAME_ID_COMPLETED_808"
             c4 = len(events)
             _assert_accepted(_send_sm(base_cmd, sock=sock, sid=sid, agent=bg_id, text=sj_same, cwd=proj, env=env),
-                             agent_id=bg_id, impl_id=impl_id, allowed_outcomes=allowed_outcomes, marker=sj_same, trace_file=trace_file)
+                             agent_id=bg_id, allowed_outcomes=allowed_outcomes, marker=sj_same, trace_file=trace_file)
             assert [r["role"] for r in srv.wait_for_marker(sj_same, timeout=12.0)] == ["sj_bg"]
             srv.wait_for_parent_notif(sj_same, timeout=12.0)
             wait_event(lambda e: e.get("type") == "system" and e.get("subtype") == "task_notification" and e.get("task_id") == bg_id, since=c4)
@@ -698,7 +696,7 @@ def _run_headless(
             res_m = "RES_EVICTED_COMPLETED_909"
             c_r = len(evs_r)
             _assert_accepted(_send_sm(base_cmd, sock=sock_res, sid=sid, agent=fg_id, text=res_m, cwd=proj, env=env),
-                             agent_id=fg_id, impl_id=impl_id, allowed_outcomes=allowed_outcomes, marker=res_m, trace_file=trace_file)
+                             agent_id=fg_id, allowed_outcomes=allowed_outcomes, marker=res_m, trace_file=trace_file)
             assert [r["role"] for r in srv.wait_for_marker(res_m, timeout=12.0)] == ["sj_fg"]
             wait_r(lambda e: e.get("type") == "system" and e.get("subtype") == "task_notification" and e.get("task_id") == fg_id, since=c_r)
             wait_r(lambda e: e.get("type") == "result", since=c_r)
@@ -764,11 +762,13 @@ def main() -> None:
             trace_file.touch(mode=0o600)
         base_cmd = [*harnctl] if len(sys.argv) > 2 else [*harnctl, f"--trace={trace_file}"]
 
-        caps = json.loads(_run(base_cmd, ["bindings"], cwd=pre_proj, env=pre_env, timeout=20.0).stdout)["result"]
-        assert caps["version_match"], caps["installed_version"]
+        caps = contracts("claude")
+
+        installed = installed_version("claude")
+        assert (installed == caps["reference_version"]), installed
         cap = caps["interfaces"]["runtime"]["subagent.send-message"]
-        assert cap["implemented"] is True and cap["available"] is None and cap["command"] == "runtime subagent send-message", cap
-        impl_id, allowed_outcomes = cap["implementation"]["id"], JSON_OUTCOMES[cap["contract"]["effect"]]
+        assert cap['command'] == 'runtime subagent send-message'
+        allowed_outcomes = JSON_OUTCOMES[cap["contract"]["effect"]]
 
         fake_sock, fake_sid = pre_sock_dir / "missing.sock", "00000000-0000-4000-8000-000000000099"
         for bad_args, marker in (
@@ -784,8 +784,8 @@ def main() -> None:
         ):
             _assert_rejected(base_cmd, bad_args, cwd=pre_proj, env=pre_env, marker=marker, trace_file=trace_file)
 
-        tui_sid, tui_fg_id = _run_interactive(base_cmd, trace_file, srv, impl_id, allowed_outcomes)
-        _run_headless(base_cmd, trace_file, srv, impl_id, allowed_outcomes, tui_sid, tui_fg_id)
+        tui_sid, tui_fg_id = _run_interactive(base_cmd, trace_file, srv, allowed_outcomes)
+        _run_headless(base_cmd, trace_file, srv, allowed_outcomes, tui_sid, tui_fg_id)
         _run_permission_denied(base_cmd, trace_file, srv)
 
     print("ok: claude runtime subagent.send-message (interactive + headless + resume + deny)")

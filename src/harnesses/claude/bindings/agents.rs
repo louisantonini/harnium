@@ -1,12 +1,11 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use std::path::Path;
 
 pub(crate) const BINDING: Binding = Binding::new(
     "cli.agents",
     "[--all] [--cwd DIR]  List native agent sessions as JSON",
-    "claude agents --help · --json",
-    &Implementation::cli(Target::Global(handle)),
+    &Target::Global(handle),
 )
 .bind(Contract::read(
     "cli agents",
@@ -24,13 +23,11 @@ pub const CONTROLS: &[Binding] = &[
         "cli.agents.all",
         "all",
         "Include completed background sessions",
-        "claude agents --help · --json --all",
     ),
     BINDING.input(
         "cli.agents.cwd",
         "cwd",
         "Filter sessions by working directory",
-        "claude agents --help · --json --cwd",
     ),
 ];
 

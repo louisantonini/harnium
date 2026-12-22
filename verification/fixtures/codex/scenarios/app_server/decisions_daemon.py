@@ -430,7 +430,7 @@ trust_level = "trusted"
                 assert d1["meta"] == dict(
                     harness="codex",
                     namespace="app-server", binding="protocol.approval.command",
-                    implementation="daemon",
+
                     outcome="dispatched",
                 )
                 assert d1["result"]["decision"] == "accept"
@@ -549,7 +549,7 @@ trust_level = "trusted"
                 assert d2["meta"] == dict(
                     harness="codex",
                     namespace="app-server", binding="protocol.approval.file_change",
-                    implementation="daemon",
+
                     outcome="dispatched",
                 )
                 assert d2["result"]["decision"] == "decline"
@@ -576,7 +576,7 @@ trust_level = "trusted"
                     dict(
                         harness="codex",
                         namespace="app-server", binding=cap,
-                        implementation="daemon",
+
                         outcome=outcome,
                     )
                     in trace_lines

@@ -1,12 +1,11 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use serde_json::json;
 
 pub(super) const BINDING: Binding = Binding::new(
     "cli.plugin.details",
     "<NAME>  Report plugin components and estimated token cost",
-    "claude plugin details --help",
-    &Implementation::cli(Target::Global(handle)),
+    &Target::Global(handle),
 )
 .bind(Contract::read(
     "cli plugin details",

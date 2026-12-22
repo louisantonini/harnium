@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, NeutralWorkdir, codex_stdio_command,
 };
@@ -43,17 +43,9 @@ const THREAD_LIST_RESPONSE: Shape = Shape::Object(&[
 
 const THREAD_READ_RESPONSE: Shape = Shape::Object(&[("thread", THREAD)]);
 
-const fn app_server_impl(handle: fn(&ArgMatches) -> Result<Output>) -> Implementation {
-    Implementation {
-        id: "app-server",
-        mechanism: crate::core::Mechanism::Stdio,
-        custom: false,
-        target: Target::Library(handle),
-    }
-}
 
-const APP_SERVER_LIST: &Implementation = &app_server_impl(list);
-const APP_SERVER_READ: &Implementation = &app_server_impl(read);
+const APP_SERVER_LIST: &Target = &Target::Library(list);
+const APP_SERVER_READ: &Target = &Target::Library(read);
 
 fn list_args() -> Vec<Arg> {
     vec![
@@ -96,14 +88,12 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.thread.list",
         "List persisted threads for an explicit project with optional filtering, sorting, and cursor pagination",
-        "app-server client->server thread/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadList",
         APP_SERVER_LIST,
     )
     .bind(Contract::read("app-server session list", list_args, THREAD_LIST_RESPONSE)),
     Binding::new(
         "session.thread.read",
         "Read a persisted thread's metadata and optionally its turns by explicit project and exact thread ID",
-        "app-server client->server thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead",
         APP_SERVER_READ,
     )
     .bind(Contract::read("app-server session read", read_args, THREAD_READ_RESPONSE)),

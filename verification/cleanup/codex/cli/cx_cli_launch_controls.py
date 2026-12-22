@@ -419,7 +419,7 @@ with CodexFixture(default_text="cx-launch-ctrl-ok", model=DEFAULT_MODEL) as fx:
                 harness="codex",
                 namespace="cli",
                 binding="launch.interactive",
-                implementation="cli",
+
                 outcome="handoff_requested",
                 controls=expected_controls,
             )

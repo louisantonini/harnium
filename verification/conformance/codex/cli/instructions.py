@@ -1,4 +1,5 @@
 """Scoped Codex base/system instructions verification via non-interactive exec and local Responses fixture."""
+from verification.contracts import contracts
 
 MEMBERS = ['launch.exec.instructions', 'launch.exec.instructions-file']
 
@@ -51,12 +52,8 @@ with fx_mod.CodexFixture(default_text="local-instructions-ok") as fx:
         assert flag in exec_help.stdout, (flag, exec_help.stdout)
     assert not exec_help.stderr
 
-    caps = run_cli(["codex", "bindings"], env=fx.env, cwd=fx.project)
-    assert caps.returncode == 0, caps.stderr
-    caps_res = json.loads(caps.stdout)["result"]
+    caps_res = contracts("codex")
     instr_ref = caps_res["interfaces"]["cli"]["launch.exec.instructions"]
-    assert instr_ref["implemented"] is True, instr_ref
-    assert instr_ref["available"] is True, instr_ref
     assert instr_ref["command"] == "cli exec", instr_ref
     assert instr_ref["parameter"] == "instructions", instr_ref
 
@@ -107,7 +104,7 @@ with fx_mod.CodexFixture(default_text="local-instructions-ok") as fx:
     expected_trace = dict(
         harness="codex",
         namespace="cli", binding="launch.exec",
-        implementation="cli",
+
         outcome="dispatched",
         controls=[
             "launch.exec.instructions",
@@ -119,7 +116,7 @@ with fx_mod.CodexFixture(default_text="local-instructions-ok") as fx:
     assert inline_payload["meta"] == dict(
         harness="codex",
         namespace="cli", binding="launch.exec",
-        implementation="cli",
+
         outcome="dispatched",
     ), inline_payload["meta"]
     assert inline_payload["result"]["text"] == "inline-instructions-ok"

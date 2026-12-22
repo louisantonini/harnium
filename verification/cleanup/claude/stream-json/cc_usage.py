@@ -1,4 +1,5 @@
 """Cleanup check for stream-json usage: fresh/repeat writes, sibling isolation, and signal child cleanup."""
+from verification.versions import installed_version
 
 MEMBERS = ["usage"]
 
@@ -439,7 +440,7 @@ def verify_fresh_and_repeat(crt: Path, proxy: FakeAnthropicTlsProxy, trace_file:
                         "harness": "claude",
                         "namespace": "stream-json",
                         "binding": "usage",
-                        "implementation": "stream-json",
+
                         "outcome": "observed",
                     }, body["meta"]
                     if mode == "noplan":
@@ -556,15 +557,13 @@ def verify_sibling_isolation(crt: Path, proxy: FakeAnthropicTlsProxy, trace_file
         os.chmod(tmp, 0o700)
         root = Path(tmp).resolve()
         home, cfg, proj, tmpd = make_dirs(root)
-        caps = json.loads(
-            run_bounded([str(BINARY), "claude", "bindings"], cwd=root, env={"PATH": os.environ["PATH"]}, timeout=10.0).stdout
-        )["result"]
+        installed = installed_version("claude")
         (cfg / ".claude.json").write_text(
             json.dumps(
                 {
                     "hasCompletedOnboarding": True,
                     "theme": "dark",
-                    "lastOnboardingVersion": caps["installed_version"],
+                    "lastOnboardingVersion": installed,
                     "projects": {str(proj): {"hasTrustDialogAccepted": True}},
                 }
             ),

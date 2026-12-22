@@ -1,4 +1,5 @@
 """Scoped Codex app-server session start conformance: ephemeral thread creation on existing daemon."""
+from verification.contracts import contracts
 
 MEMBERS = ["session.thread.start"]
 
@@ -31,17 +32,10 @@ with th_mod.TempHooksFixture(default_text="session-start-ok") as fx:
         assert flag in help_res.stdout, (flag, help_res.stdout)
     assert not help_res.stderr
 
-    caps_res = fx.run_cli(binary, ["codex", "bindings"])
-    assert caps_res.returncode == 0, caps_res.stderr
-    caps = json.loads(caps_res.stdout)["result"]
+    caps = contracts("codex")
     entry = caps["interfaces"]["app-server"]["session.thread.start"]
-    assert entry["implemented"] is True, entry
-    assert entry["native_member"] == "session.thread.start", entry
-    assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
     assert entry["command"] == "app-server session start", entry
-    assert entry["implementation"]["id"] == "daemon", entry
-    assert entry["implementation"]["mechanism"] == "unix-socket", entry
     assert entry["contract"]["effect"] == "edit", entry
     assert caps["commands"]["app-server session start"] == "session.thread.start"
 
@@ -99,7 +93,7 @@ with th_mod.TempHooksFixture(default_text="session-start-ok") as fx:
             harness="codex",
             namespace="app-server",
             binding="session.thread.start",
-            implementation="daemon",
+
             outcome="confirmed",
         )
         assert payload["meta"] == expected_meta, payload["meta"]
@@ -176,7 +170,7 @@ with th_mod.TempHooksFixture(default_text="session-start-ok") as fx:
             harness="codex",
             namespace="app-server",
             binding="session.thread.start",
-            implementation="daemon",
+
             outcome="confirmed",
             controls=[],
         ),

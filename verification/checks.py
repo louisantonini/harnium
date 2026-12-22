@@ -8,7 +8,9 @@ import subprocess
 import sys
 import tempfile
 
-from tools.catalog import CATALOG, load, partition, report, validate
+from verification.catalog import harness_names, load, partition, validate
+from verification.contracts import contracts
+from verification.versions import installed_version
 from verification.suite import coverage, discover, execute, exit_status
 
 ROOT = Path(__file__).resolve().parent
@@ -23,7 +25,7 @@ def main(*, suite):
         "bindings": "Check harnctl-defined bindings.",
     }
     parser = argparse.ArgumentParser(description=descriptions.get(suite, __doc__))
-    parser.add_argument("harness", choices=sorted(p.name for p in CATALOG.iterdir() if p.is_dir()))
+    parser.add_argument("harness", choices=harness_names())
     parser.add_argument("interface", nargs="?")
     parser.add_argument("--binary", type=Path, default=ROOT.parent / "target/debug/harnctl")
     parser.add_argument("--run", action="store_true")
@@ -39,10 +41,11 @@ def main(*, suite):
     harness = args.harness
     binary = args.binary.resolve(strict=True)
     target, native_catalog, derived_catalog = load(harness)
-    caps = report(binary, harness)
-    validate(target, native_catalog, derived_catalog, caps)
-    all_bindings = caps["interfaces"]
-    native_bindings, derived_bindings = partition(all_bindings)
+    decls = contracts(harness)
+    validate(target, native_catalog, derived_catalog, decls)
+    installed = installed_version(harness)
+    all_bindings = decls["interfaces"]
+    native_bindings, derived_bindings = partition(all_bindings, native_catalog)
     root = ROOT / suite
     if invariant_suite:
         bindings, members = all_bindings, all_bindings
@@ -65,7 +68,7 @@ def main(*, suite):
     if args.run:
         if not selected:
             parser.error("no checks in scope")
-        if not caps["version_match"] or caps["installed_version"] != target["revision"]:
+        if installed != target["revision"]:
             parser.error(f"requires installed {harness} {target['revision']}")
         if f"{sys.platform}-{platform.machine()}" != target["platform"]:
             parser.error(f"requires {target['platform']}")
@@ -100,22 +103,22 @@ def main(*, suite):
             counts = dict(derived=counts["implemented"], with_checks=counts["bindings_with_checks"],
                           passed=counts["bindings_passed"])
     if args.json:
-        print(json.dumps(dict(suite=suite, harness=harness, target=target, installed=caps["installed_version"],
+        print(json.dumps(dict(suite=suite, harness=harness, target=target, installed=installed,
                               counts=counts, missing_checks=gaps, cases=results, interfaces=rows), indent=2))
     elif derived_suite:
-        print(f"{harness} {target['revision']} derived bindings (installed {caps['installed_version']})")
+        print(f"{harness} {target['revision']} derived bindings (installed {installed})")
         for namespace, entries in rows.items():
             for key, row in entries.items():
                 print(f"{namespace:12} {key:55} {row['result']}")
         print("Derived {derived}  With checks {with_checks}  Passed {passed}".format(**counts))
     elif invariant_suite:
-        print(f"{harness} {target['revision']} {suite} (installed {caps['installed_version']})")
+        print(f"{harness} {target['revision']} {suite} (installed {installed})")
         for namespace, entries in rows.items():
             for key, row in entries.items():
                 print(f"{namespace:12} {key:55} {row['result']}")
         print("Verified {verified}  Failing {failing}  Unverified {unverified}".format(**counts))
     else:
-        print(f"{harness} {target['revision']} (installed {caps['installed_version']})")
+        print(f"{harness} {target['revision']} (installed {installed})")
         for namespace, entries in rows.items():
             for key, row in entries.items():
                 if row["kind"] != "unbound" or args.interface:
@@ -125,8 +128,6 @@ def main(*, suite):
         print("Native events with checks {events_with_checks}  Passed {events_passed}".format(**counts))
         if not args.run:
             print("Listing only. No checks executed.")
-        if not target["complete"]:
-            print("Catalog incomplete.")
     if invariant_suite and args.strict and counts["unverified"]:
         return 1
     if derived_suite and gaps and not args.case:

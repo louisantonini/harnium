@@ -10,27 +10,16 @@
 
 use super::{HOOK_REGISTRATION_RESPONSE, HookEvent, matcher_hook_args, register_hook_event};
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use clap::ArgMatches;
 
-const APP_SERVER_SUBAGENT_START: &Implementation = &Implementation {
-    id: "app-server",
-    mechanism: crate::core::Mechanism::Stdio,
-    custom: false,
-    target: Target::Library(register_subagent_start),
-};
+const APP_SERVER_SUBAGENT_START: &Target = &Target::Library(register_subagent_start);
 
-const APP_SERVER_SUBAGENT_STOP: &Implementation = &Implementation {
-    id: "app-server",
-    mechanism: crate::core::Mechanism::Stdio,
-    custom: false,
-    target: Target::Library(register_subagent_stop),
-};
+const APP_SERVER_SUBAGENT_STOP: &Target = &Target::Library(register_subagent_stop);
 
 pub const SUBAGENT_START_OBSERVE: Binding = Binding::new(
     "hooks.subagent_start.observe",
     "Register and confirm a user-wide SubagentStart command hook in <CODEX_HOME>/config.toml (applies across all projects sharing CODEX_HOME; --project sets App Server cwd/verification only; optional --trust approves hooks.state.<key>.trusted_hash; matched against agent_type; internal/system subagents skipped) via disposable stdio App Server.",
-    "hooks/src/events/session_start.rs#run; core/src/hook_runtime.rs#run_pending_session_start_hooks; hooks/src/schema.rs#SubagentStartCommandInput",
     APP_SERVER_SUBAGENT_START,
 )
 .bind(Contract {
@@ -43,7 +32,6 @@ pub const SUBAGENT_START_OBSERVE: Binding = Binding::new(
 pub const SUBAGENT_STOP_OBSERVE: Binding = Binding::new(
     "hooks.subagent_stop.observe",
     "Register and confirm a user-wide SubagentStop command hook in <CODEX_HOME>/config.toml (applies across all projects sharing CODEX_HOME; --project sets App Server cwd/verification only; optional --trust approves hooks.state.<key>.trusted_hash; matched against agent_type; internal/system subagents skipped) via disposable stdio App Server.",
-    "hooks/src/events/stop.rs#run; core/src/hook_runtime.rs#run_stop_hooks; hooks/src/schema.rs#SubagentStopCommandInput",
     APP_SERVER_SUBAGENT_STOP,
 )
 .bind(Contract {

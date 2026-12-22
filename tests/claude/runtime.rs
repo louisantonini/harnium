@@ -168,75 +168,6 @@ fn sample_effort(level: Option<&str>, known: Option<bool>, source: &str) -> Valu
     })
 }
 
-#[test]
-fn discovery_exposes_read_only_model_choices_and_effort_operations() {
-    let dir = temp_dir("cl-rt-disc");
-    write_fake_claude(&dir, "2.1.332");
-    let out = run_harnctl(&dir, &["bindings"]);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
-    for (name, cmd) in [
-        ("model.choices", "runtime inspect model.choices"),
-        ("effort", "runtime inspect effort"),
-    ] {
-        let op = &doc["result"]["interfaces"]["runtime"][name];
-        assert_eq!(op["implemented"], true, "{name}");
-        assert_eq!(op["available"], Value::Null, "{name}");
-        assert_eq!(op["command"], cmd, "{name}");
-        assert_eq!(op["contract"]["effect"], "read", "{name}");
-        let inputs = op["contract"]["inputs"].as_array().unwrap();
-        let socket = inputs.iter().find(|i| i["name"] == "socket").unwrap();
-        assert_eq!(socket["required"], true, "{name}");
-        let instance = inputs.iter().find(|i| i["name"] == "instance").unwrap();
-        assert_eq!(instance["required"], false, "{name}");
-    }
-
-    // Harness help exposes explicit interface prefixes progressively and rejects legacy unprefixed help.
-    for (args, expected) in [
-        (&["--help"][..], "runtime"),
-        (&["cli", "--help"][..], "launch"),
-        (&["cli", "auth", "--help"][..], "status"),
-        (&["runtime", "--help"][..], "inspect"),
-        (&["runtime", "inspect", "--help"][..], "effort"),
-        (&["registry", "--help"][..], "session"),
-        (&["registry", "session", "--help"][..], "discover"),
-        (&["config", "--help"][..], "mcp"),
-        (&["config", "mcp", "--help"][..], "get"),
-        (&["sdk", "--help"][..], "listSessions"),
-        (&["cli", "launch", "--help"][..], "--permission-mode"),
-    ] {
-        let help = run_harnctl(&dir, args);
-        assert!(help.status.success(), "{args:?}: {}", String::from_utf8_lossy(&help.stderr));
-        let stdout = String::from_utf8_lossy(&help.stdout);
-        assert!(stdout.contains(expected), "{args:?}: {stdout}");
-    }
-    for legacy in [
-        &["launch", "--help"][..],
-        &["inspect", "--help"][..],
-        &["session", "discover", "--help"][..],
-        &["mcp", "get", "--help"][..],
-    ] {
-        let res = run_harnctl(&dir, legacy);
-        assert!(!res.status.success(), "legacy help {legacy:?} must fail");
-    }
-    for legacy in [
-        &["launch"][..],
-        &["instances"][..],
-        &["auth", "status"][..],
-        &["session", "discover"][..],
-        &["mcp", "get", "s"][..],
-    ] {
-        let res = run_harnctl(&dir, legacy);
-        assert!(!res.status.success(), "legacy command {legacy:?} must fail");
-        assert!(res.stdout.is_empty(), "{legacy:?}");
-    }
-
-    let _ = fs::remove_dir_all(&dir);
-}
 
 #[test]
 fn inspects_model_choices_and_is_strictly_read_only() {
@@ -271,7 +202,6 @@ fn inspects_model_choices_and_is_strictly_read_only() {
     let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(doc["meta"]["harness"], "claude");
     assert_eq!(doc["meta"]["binding"], "model.choices");
-    assert_eq!(doc["meta"]["implementation"], "inspector");
     assert_eq!(doc["meta"]["outcome"], "observed");
     assert_eq!(doc["result"]["restricted"], true);
     assert_eq!(

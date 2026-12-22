@@ -501,7 +501,7 @@ with fx_mod.CodexFixture() as fx, GatedResponsesServer() as gated:
                         "harness": "codex",
                         "namespace": "app-server",
                         "binding": "protocol.turn.steer",
-                        "implementation": "daemon",
+
                         "outcome": "dispatched",
                     }, steer_res["meta"]
                     assert steer_res["result"]["thread_id"] == tid
@@ -552,7 +552,7 @@ with fx_mod.CodexFixture() as fx, GatedResponsesServer() as gated:
                         "harness": "codex",
                         "namespace": "app-server",
                         "binding": "protocol.turn.interrupt",
-                        "implementation": "daemon",
+
                         "outcome": "confirmed",
                     }, int_res["meta"]
                     assert int_res["result"]["thread_id"] == tid

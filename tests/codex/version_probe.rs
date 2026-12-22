@@ -294,18 +294,8 @@ fn version_probe_isolates_only_version_and_preserves_both_tmpdir_layouts() {
         let rollout_str = rollout_file.to_str().unwrap();
         let proj_str = project_dir.to_str().unwrap();
 
-        // Repeat reads across discovery, rollout, process, and daemon socket interfaces.
+        // Repeat reads across rollout, process, and daemon socket interfaces.
         for _ in 0..2 {
-            let out = run_harnctl(
-                &bin_dir,
-                &home_dir,
-                &codex_home,
-                &tmp_dir,
-                &project_dir,
-                &["codex", "bindings"],
-            );
-            assert!(out.status.success(), "bindings failed: {}", String::from_utf8_lossy(&out.stderr));
-
             let out = run_harnctl(
                 &bin_dir,
                 &home_dir,
@@ -398,7 +388,7 @@ fn version_probe_isolates_only_version_and_preserves_both_tmpdir_layouts() {
             .iter()
             .filter(|e| e["args"] != json!(["--version"]))
             .collect();
-        assert_eq!(version_calls.len(), 11);
+        assert_eq!(version_calls.len(), 9);
         assert_eq!(real_calls.len(), 1);
 
         let orig_codex_home = fs::canonicalize(&codex_home).unwrap();
@@ -538,7 +528,7 @@ fn version_probe_preserves_missing_malformed_mismatch_and_unwritable_tmpdir_fail
         assert_eq!(snapshot_tree(&tmp_dir), before_tmp);
     }
 
-    // 4. Version mismatch fails closed on rollout, process, and socket reads, and marks bindings unavailable.
+    // 4. Version mismatch fails closed on rollout, process, and socket reads.
     {
         let work = TempDir::new("mismatch");
         let bin_dir = work.path().join("bin");
@@ -573,22 +563,6 @@ fn version_probe_preserves_missing_malformed_mismatch_and_unwritable_tmpdir_fail
                 "unexpected stderr for {args:?}: {stderr}"
             );
         }
-
-        let bindings_out = run_harnctl(
-            &bin_dir,
-            &home_dir,
-            &codex_home,
-            &tmp_dir,
-            work.path(),
-            &["codex", "bindings"],
-        );
-        assert!(bindings_out.status.success());
-        let caps: Value = serde_json::from_slice(&bindings_out.stdout).unwrap();
-        assert_eq!(caps["result"]["installed_version"], "0.178.0");
-        assert_eq!(caps["result"]["version_match"], false);
-        assert_eq!(caps["result"]["interfaces"]["rollout"]["session.rollout.identity"]["available"], false);
-        assert_eq!(caps["result"]["interfaces"]["process"]["instance.process.list"]["available"], false);
-        assert_eq!(caps["result"]["interfaces"]["app-server"]["protocol.turn.status"]["available"], false);
 
         assert_eq!(snapshot_tree(&codex_home), before_ch);
         assert_eq!(snapshot_tree(&tmp_dir), before_tmp);

@@ -13,7 +13,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 
-from tools.catalog import load, report
+from verification.catalog import load
+from verification.contracts import contracts
 from verification.fixtures.antigravity.loopback_fixture import UUID_RE, init_dummy_auth, isolated_env
 from verification.suite import check_trace
 
@@ -169,7 +170,7 @@ class AcpContextCleanupTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
 
             load("antigravity")
-            caps = report(BINARY, "antigravity")
+            caps = contracts("antigravity")
             check_trace(
                 trace.read_text().splitlines(),
                 "antigravity",

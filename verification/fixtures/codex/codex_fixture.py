@@ -10,6 +10,8 @@ import sys
 import tempfile
 import threading
 
+from verification.versions import installed_version
+
 REVISION = os.environ["HARNCTL_TARGET_REVISION"]
 
 try:
@@ -488,9 +490,8 @@ class CodexFixture:
 
 def validate():
     with CodexFixture(default_text="local-codex-ok") as fx:
-        version = fx.run("--version")
-        assert version.returncode == 0, (version.returncode, version.stderr, version.stdout)
-        assert REVISION in version.stdout, version.stdout
+        version = installed_version("codex")
+        assert version == REVISION, version
 
         # 1. Plain `codex exec` with last-message capture and strict config validation.
         last_message = fx.root / "last-message.txt"

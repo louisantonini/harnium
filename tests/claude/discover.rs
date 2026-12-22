@@ -116,7 +116,6 @@ fn discover_empty_and_sanitized_stale_registry() {
         json!({
             "harness": "claude",
             "namespace": "registry", "binding": "session.discover",
-            "implementation": "sessions-registry",
             "outcome": "observed"
         })
     );

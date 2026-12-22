@@ -118,7 +118,6 @@ fn default_limit_is_20_and_reports_native_account_wide_output() {
     let payload: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(payload["meta"]["harness"], "antigravity");
     assert_eq!(payload["meta"]["binding"], "session.conversations.list");
-    assert_eq!(payload["meta"]["implementation"], "cli");
     assert_eq!(payload["meta"]["outcome"], "observed");
 
     let result = &payload["result"];
@@ -138,7 +137,6 @@ fn default_limit_is_20_and_reports_native_account_wide_output() {
     let traces = env.trace_records();
     assert_eq!(traces.len(), 1);
     assert_eq!(traces[0]["binding"], "session.conversations.list");
-    assert_eq!(traces[0]["implementation"], "cli");
     assert_eq!(traces[0]["outcome"], "observed");
 }
 
@@ -255,55 +253,6 @@ fn invalid_limits_and_project_flag_are_rejected_without_invoking_conversations_l
     );
 }
 
-#[test]
-fn bindings_distinguishes_native_account_wide_list_from_acp_project_list() {
-    let env = FakeAgyEnv::new("caps", STANDARD_FAKE_AGY);
-    let output = env.run(&["bindings"]);
-    assert!(
-        output.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let payload: Value = serde_json::from_slice(&output.stdout).unwrap();
-    let result = &payload["result"];
-
-    assert_eq!(result["version_match"], true);
-    assert_eq!(
-        result["commands"]["cli conversations list"],
-        "session.conversations.list"
-    );
-    assert_eq!(result["commands"]["acp session list"], "acp.session.list");
-
-    let conv = &result["interfaces"]["cli"]["session.conversations.list"];
-    assert_eq!(conv["implemented"], true);
-    assert!(conv.get("verified").is_none());
-    assert!(conv["available"].is_null());
-    assert_eq!(conv["implementation"]["mechanism"], "command");
-    assert_eq!(conv["contract"]["effect"], "read");
-    assert_eq!(conv["contract"]["command"], "cli conversations list");
-    assert_eq!(
-        conv["implementation"]["reason"],
-        "requires runtime access"
-    );
-    assert!(conv["implementation"].get("test").is_none());
-    assert!(conv["implementation"].get("tested_version").is_none());
-
-    let conv_inputs = conv["contract"]["inputs"].as_array().unwrap();
-    assert!(
-        conv_inputs
-            .iter()
-            .any(|i| i["name"] == "limit" && i["required"] == false)
-    );
-    assert!(!conv_inputs.iter().any(|i| i["name"] == "project"));
-
-    let acp_list = &result["interfaces"]["acp"]["acp.session.list"];
-    let acp_inputs = acp_list["contract"]["inputs"].as_array().unwrap();
-    assert!(
-        acp_inputs
-            .iter()
-            .any(|i| i["name"] == "project" && i["required"] == true)
-    );
-}
 
 #[test]
 fn version_mismatch_blocks_conversations_list_invocation() {

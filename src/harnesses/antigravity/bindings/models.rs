@@ -1,5 +1,5 @@
 use crate::core::{
-    Binding, Implementation, Output, Result, Target,
+    Binding, Output, Result, Target,
     contract::{Contract, Effect, Response},
 };
 use std::process::Command;
@@ -7,8 +7,7 @@ use std::process::Command;
 pub const BINDINGS: &[Binding] = &[Binding::new(
     "models.list",
     "List available models",
-    "agy 1.5.31 · agy models",
-    &Implementation::cli(Target::Global(list_models)),
+    &Target::Global(list_models),
 )
 .bind(Contract {
     path: "cli model list",
@@ -61,8 +60,6 @@ mod tests {
     fn operation_contract_is_readonly_native_handoff() {
         let op = &BINDINGS[0];
         assert_eq!(op.name, "models.list");
-        assert_eq!(op.implementation.id, "cli");
-        assert!(!op.implementation.custom);
 
         let spec = op.contract.expect("contract");
         assert_eq!(spec.path, "cli model list");

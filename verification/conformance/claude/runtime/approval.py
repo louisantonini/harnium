@@ -1,4 +1,6 @@
 """Disposable Claude macOS PTY integration test for interactive tool permission approval."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['approval', 'approval.resolve']
 
@@ -182,13 +184,12 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
             text=True,
         )
 
-    caps_proc = invoke("bindings", timeout=20.0)
-    assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr)
-    caps = json.loads(caps_proc.stdout)["result"]
-    assert caps["version_match"], caps["installed_version"]
+    caps = contracts("claude")
+
+    installed = installed_version("claude")
+    assert (installed == caps["reference_version"]), installed
     for op in ("approval", "approval.resolve"):
-        assert caps["interfaces"]["runtime"][op]["implemented"] is True, op
-        assert caps["interfaces"]["runtime"][op]["available"] is None, op
+        assert op in caps["interfaces"]["runtime"], op
 
     resolve_inputs = {
         item["name"]: item for item in caps["interfaces"]["runtime"]["approval.resolve"]["contract"]["inputs"]
@@ -205,7 +206,7 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
             dict(
                 hasCompletedOnboarding=True,
                 theme="dark",
-                lastOnboardingVersion=caps["installed_version"],
+                lastOnboardingVersion=installed,
                 projects={str(home): dict(hasTrustDialogAccepted=True)},
             )
         )
@@ -278,9 +279,6 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         instance, = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
-        connected = json.loads(invoke("bindings", *target).stdout)["result"]
-        assert connected["interfaces"]["runtime"]["approval"]["available"] is True
-        assert connected["interfaces"]["runtime"]["approval.resolve"]["available"] is True
 
         # Wrong instance identity fails closed
         assert invoke("runtime", "inspect", "approval", "--socket", str(sock), "--instance", "unknown").returncode != 0
@@ -299,7 +297,7 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
             assert rec["meta"] == {
                 "harness": "claude",
                 "namespace": "runtime", "binding": "approval",
-                "implementation": "inspector",
+
                 "outcome": "observed",
             }
             return rec["result"]["pending"]
@@ -383,7 +381,7 @@ def run_test(home: Path, server: ThreadingHTTPServer) -> None:
         assert deny_rec["meta"] == {
             "harness": "claude",
             "namespace": "runtime", "binding": "approval.resolve",
-            "implementation": "inspector",
+
             "outcome": "dispatched",
         }
         assert deny_rec["result"] == {

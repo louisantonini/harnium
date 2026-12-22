@@ -1,11 +1,10 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 
 pub(super) const BINDING: Binding = Binding::new(
     "cli.auto-mode.config",
     "Read effective auto mode rules as JSON",
-    "claude auto-mode config --help",
-    &Implementation::cli(Target::Global(handle)),
+    &Target::Global(handle),
 )
 .bind(Contract::read(
     "cli auto-mode config",

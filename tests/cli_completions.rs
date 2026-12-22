@@ -186,7 +186,7 @@ fn bash_syntax_and_behavior() {
     let claude_root = bash_complete(&script, "harnctl claude ''");
     assert!(claude_root.contains(&"--trace".to_owned()));
     assert!(claude_root.contains(&"cli".to_owned()));
-    assert!(claude_root.contains(&"bindings".to_owned()));
+    assert!(!claude_root.contains(&"bindings".to_owned()));
 
     // --trace is skipped at position 2 (all 3 forms: --trace, --trace=PATH, and split =)
     let after_trace = bash_complete(&script, "harnctl claude --trace ''");
@@ -252,9 +252,6 @@ fn bash_syntax_and_behavior() {
     assert_eq!(agy_print, vec!["text", "json", "stream-json"]);
 
     // Bindings flags (dynamically picked up from scope / discovery contracts)
-    let claude_bindings = bash_complete(&script, "harnctl claude bindings ''");
-    assert!(claude_bindings.contains(&"--summary".to_owned()));
-    assert!(claude_bindings.contains(&"--instance".to_owned()));
 
     // Positional argument followed by command flags
     let after_pos = bash_complete(&script, "harnctl claude cli plugin validate ./my-plugin ''");
@@ -345,9 +342,6 @@ fn zsh_syntax_compinit_and_behavior() {
     assert!(on_done.contains(&"option:--model".to_owned()));
 
     // Bindings flags & positional followed by flags
-    let claude_bindings = zsh_complete(&script, "harnctl claude bindings ''");
-    assert!(claude_bindings.contains(&"option:--summary".to_owned()));
-    assert!(claude_bindings.contains(&"option:--instance".to_owned()));
 
     let after_pos = zsh_complete(&script, "harnctl claude cli plugin validate ./my-plugin ''");
     assert!(after_pos.contains(&"option:--strict".to_owned()));

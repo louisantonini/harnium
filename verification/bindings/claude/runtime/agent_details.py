@@ -1,4 +1,6 @@
 """Disposable Claude macOS PTY integration test for subagents.details inspection."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['subagents.details', 'turn.active']
 
@@ -192,13 +194,10 @@ def run_test(home: Path, server, interrupt_child: bool) -> None:
         )
 
     # Pre-launch discovery and negative cases
-    caps_proc = invoke("bindings", timeout=20.0)
-    assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr)
-    caps = json.loads(caps_proc.stdout)["result"]
-    assert caps["version_match"], caps["installed_version"]
-    ref = caps["interfaces"]["runtime"]["subagents.details"]
-    assert ref["implemented"] is True, ref
-    assert ref["available"] is None, ref
+    caps = contracts("claude")
+    installed = installed_version("claude")
+    assert (installed == caps["reference_version"]), installed
+    assert "subagents.details" in caps["interfaces"]["runtime"]
     assert invoke("runtime", "inspect", "subagents.details").returncode != 0
     assert invoke("runtime", "inspect", "subagents.details", "--socket", str(sock)).returncode != 0
     assert invoke("runtime", "inspect", "subagents.details", "--socket", str(sock), "--status", "bogus").returncode != 0
@@ -210,7 +209,7 @@ def run_test(home: Path, server, interrupt_child: bool) -> None:
             dict(
                 hasCompletedOnboarding=True,
                 theme="dark",
-                lastOnboardingVersion=caps["installed_version"],
+                lastOnboardingVersion=installed,
                 projects={str(home): dict(hasTrustDialogAccepted=True)},
             )
         )
@@ -272,7 +271,7 @@ def run_test(home: Path, server, interrupt_child: bool) -> None:
             assert record["meta"] == {
                 "harness": "claude",
                 "namespace": "runtime", "binding": "subagents.details",
-                "implementation": "inspector",
+
                 "outcome": "observed",
             }
             return record["result"]
@@ -291,8 +290,6 @@ def run_test(home: Path, server, interrupt_child: bool) -> None:
         drain(0.1)
 
         # Capabilities reports available with live socket
-        caps_live = json.loads(invoke("bindings", "--socket", str(sock), timeout=20.0).stdout)["result"]
-        assert caps_live["interfaces"]["runtime"]["subagents.details"]["available"] is True
 
         # 1. Empty / idle state
         idle = read_details()

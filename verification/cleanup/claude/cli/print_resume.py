@@ -414,7 +414,7 @@ def _parse_print_output(mode: str, stdout: str) -> tuple[str, str]:
             "harness": "claude",
             "namespace": "cli",
             "binding": "cli.print",
-            "implementation": "cli",
+
             "outcome": "dispatched",
         }, doc["meta"]
         res = doc["result"]
@@ -433,7 +433,7 @@ def _parse_print_output(mode: str, stdout: str) -> tuple[str, str]:
             "harness": "claude",
             "namespace": "cli",
             "binding": "cli.print.stream",
-            "implementation": "cli",
+
             "outcome": "observed",
         }, rec["meta"]
         events.append(rec["result"])
@@ -720,7 +720,6 @@ def _verify_trace_receipts(trace_file: Path) -> None:
         assert entry.get("harness") == "claude", entry
         assert entry.get("namespace") == "cli", entry
         assert entry.get("binding") == binding, entry
-        assert entry.get("implementation") == "cli", entry
         assert entry.get("outcome") == outcome, entry
         assert entry.get("controls") == controls, entry
         seen_controls.update(controls)

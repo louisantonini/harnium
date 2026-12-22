@@ -159,7 +159,7 @@ timeout = 5
         "harness": "codex",
         "namespace": "app-server",
         "binding": "hooks.session_start.inject_context",
-        "implementation": "app-server",
+
         "outcome": "confirmed",
     }, ss_payload
 
@@ -182,7 +182,7 @@ timeout = 5
         "harness": "codex",
         "namespace": "app-server",
         "binding": "hooks.user_prompt_submit.inject_context",
-        "implementation": "app-server",
+
         "outcome": "confirmed",
     }, ups_payload
 

@@ -1,4 +1,6 @@
 """Scoped Codex interactive launch --effort verification against an isolated fake endpoint."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['launch.control.effort']
 
@@ -117,13 +119,10 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
         assert level in launch_help.stdout, (level, launch_help.stdout)
 
     # Capabilities report exposes launch.control.effort as verified launch parameter with typed choices.
-    caps_proc = run_cli(["codex", "bindings"], env=pty_env, cwd=fx.project)
-    assert caps_proc.returncode == 0, caps_proc.stderr
-    caps = json.loads(caps_proc.stdout)["result"]
-    assert caps["version_match"] is True
+    caps = contracts("codex")
+    installed = installed_version("codex")
+    assert (installed == caps["reference_version"]) is True
     effort_ref = caps["interfaces"]["cli"]["launch.control.effort"]
-    assert effort_ref["implemented"] is True, effort_ref
-    assert effort_ref["available"] is True, effort_ref
     assert effort_ref["command"] == "cli launch", effort_ref
     assert effort_ref["parameter"] == "effort", effort_ref
     launch_inputs = {
@@ -240,7 +239,7 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
         dict(
             harness="codex",
             namespace="cli", binding="launch.interactive",
-            implementation="cli",
+
             outcome="handoff_requested",
             controls=["launch.control.effort"],
         )
@@ -250,7 +249,7 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
         dict(
             harness="codex",
             namespace="cli", binding="launch.interactive",
-            implementation="cli",
+
             outcome="handoff_requested",
             controls=["launch.control.model", "launch.control.effort"],
         )

@@ -245,7 +245,7 @@ with CodexFixture() as fx:
                     "harness": "codex",
                     "namespace": "app-server",
                     "binding": "protocol.tool.request_user_input.pending",
-                    "implementation": "daemon",
+
                     "outcome": "observed",
                 }
                 reqs1 = pend1["result"]["requests"]
@@ -276,7 +276,7 @@ with CodexFixture() as fx:
                     "harness": "codex",
                     "namespace": "app-server",
                     "binding": "protocol.tool.request_user_input",
-                    "implementation": "daemon",
+
                     "outcome": "dispatched",
                 }
                 assert rep1["result"]["resolved"] is True

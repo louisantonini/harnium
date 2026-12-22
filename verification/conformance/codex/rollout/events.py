@@ -1,4 +1,5 @@
 """Scoped Codex persisted rollout event recovery verification across multi_agent_v2 and default mode."""
+from verification.contracts import contracts
 
 MEMBERS = ["session.rollout.events"]
 
@@ -520,11 +521,9 @@ with codex_fixture.CodexFixture(responder=make_responder()) as fx:
     for tok in ("--project <DIR>", "--parent <PARENT_THREAD_ID>", "--turn <TURN_ID>", "--type <TYPE>", "--payload-type <TYPE>", "--cursor <CURSOR>", "--limit <COUNT>", "<THREAD_ID>"):
         assert tok in help_res.stdout, (tok, help_res.stdout)
 
-    caps = json.loads(run_cli(["codex", "bindings"], env=fx.env, cwd=proj_a).stdout)["result"]
+    caps = contracts("codex")
     assert caps["commands"]["rollout session events"] == "session.rollout.events"
     entry = caps["interfaces"]["rollout"]["session.rollout.events"]
-    assert entry["implemented"] is True and entry["available"] is True
-    assert entry["implementation"]["mechanism"] == "filesystem"
 
     # 3. Compare App Server vs Rollout on V2 child (native oracle comparison).
     app_v2_child = json.loads(
@@ -553,7 +552,7 @@ with codex_fixture.CodexFixture(responder=make_responder()) as fx:
         harness="codex",
         namespace="rollout",
         binding="session.rollout.events",
-        implementation="rollout-file",
+
         outcome="observed",
     )
     rv2 = rollout_v2_json["result"]

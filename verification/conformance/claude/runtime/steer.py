@@ -1,4 +1,6 @@
 """Disposable Claude macOS PTY integration test for true active-turn steering without interrupt/restart."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['turn.steer']
 
@@ -177,14 +179,12 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("bindings", timeout=20.0)
-    assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr, caps_proc.stdout[:300])
-    caps = json.loads(caps_proc.stdout)["result"]
+    caps = contracts("claude")
 
-    assert caps["version_match"], caps["installed_version"]
+    installed = installed_version("claude")
+
+    assert (installed == caps["reference_version"]), installed
     cap = caps["interfaces"]["runtime"]["turn.steer"]
-    assert cap["implemented"] is True, cap
-    assert cap["available"] is None, cap
     assert cap["command"] == "runtime turn steer", cap
     assert cap["contract"]["effect"] == "submit", cap
 
@@ -199,7 +199,7 @@ def run_test(home: Path, port: int) -> None:
             dict(
                 hasCompletedOnboarding=True,
                 theme="dark",
-                lastOnboardingVersion=caps["installed_version"],
+                lastOnboardingVersion=installed,
                 projects={str(home): dict(hasTrustDialogAccepted=True)},
             )
         )
@@ -268,7 +268,7 @@ def run_test(home: Path, port: int) -> None:
             assert record["meta"] == {
                 "harness": "claude",
                 "namespace": "runtime", "binding": operation,
-                "implementation": "inspector",
+
                 "outcome": "observed",
             }
             return record["result"]
@@ -292,8 +292,6 @@ def run_test(home: Path, port: int) -> None:
         (instance,) = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
-        connected = json.loads(invoke("bindings", *target).stdout)["result"]
-        assert connected["interfaces"]["runtime"]["turn.steer"]["available"] is True
 
         def is_idle(st):
             return st["query_active"] is False and st["loading"] is False
@@ -341,7 +339,7 @@ def run_test(home: Path, port: int) -> None:
             "meta": {
                 "harness": "claude",
                 "namespace": "runtime", "binding": "turn.steer",
-                "implementation": "inspector",
+
                 "outcome": "dispatched",
             },
             "result": {
@@ -406,7 +404,7 @@ def run_test(home: Path, port: int) -> None:
             "meta": {
                 "harness": "claude",
                 "namespace": "runtime", "binding": "turn.steer",
-                "implementation": "inspector",
+
                 "outcome": "dispatched",
             },
             "result": {

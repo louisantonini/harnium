@@ -1,16 +1,11 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::bindings::launch::uuid;
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
 use std::time::Duration;
 
-const IMPLEMENTATION: &Implementation = &Implementation {
-    id: "inspector",
-    mechanism: crate::core::Mechanism::UnixSocket,
-    custom: true,
-    target: Target::Socket(include_str!("subagent_send_message.js")),
-};
+const IMPLEMENTATION: &Target = &Target::Socket(include_str!("subagent_send_message.js"));
 
 pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
     ("accepted", Shape::Boolean),
@@ -39,7 +34,6 @@ fn arguments() -> Vec<Arg> {
 pub const SEND_MESSAGE: Binding = Binding::new(
     "subagent.send-message",
     "Send plain text to an ordinary local child subagent of the active session via native SendMessage dispatch (experimental)",
-    "Claude runtime · SendMessageTool (validateInput, checkPermissions, call) via Bun session binding",
     IMPLEMENTATION,
 )
 .bind(Contract {

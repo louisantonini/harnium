@@ -1,4 +1,5 @@
 """Read-only registry discovery and peer-features inspection leave no residue."""
+from verification.versions import installed_version
 
 MEMBERS = [
     "session.discover",
@@ -152,13 +153,13 @@ def main() -> None:
         (proj_a / "a.txt").write_text("alpha\n", encoding="utf-8")
         (proj_b / "b.txt").write_text("beta\n", encoding="utf-8")
 
-        caps = json.loads(run_bounded([*CLI, "bindings"], cwd=root, env={"PATH": os.environ["PATH"]}, timeout=10.0).stdout)["result"]
+        installed = installed_version("claude")
         (config / ".claude.json").write_text(
             json.dumps(
                 {
                     "hasCompletedOnboarding": True,
                     "theme": "dark",
-                    "lastOnboardingVersion": caps["installed_version"],
+                    "lastOnboardingVersion": installed,
                     "projects": {
                         str(proj_a): {"hasTrustDialogAccepted": True},
                         str(proj_b): {"hasTrustDialogAccepted": True},
@@ -202,7 +203,7 @@ def main() -> None:
                     "harness": "claude",
                     "namespace": "registry",
                     "binding": "session.peer.features",
-                    "implementation": "sessions-registry",
+
                     "outcome": "observed",
                 }, doc["meta"]
                 assert doc["result"] == {

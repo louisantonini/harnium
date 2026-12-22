@@ -1,4 +1,5 @@
 """Scoped Codex paged turn and item snapshot recovery verification over disposable stdio App Server."""
+from verification.contracts import contracts
 
 MEMBERS = ['session.thread.items.list', 'session.thread.items.read', 'session.thread.turns.list']
 
@@ -214,9 +215,7 @@ with codex_fixture.CodexFixture() as fixture:
             assert token in res.stdout, (cmd_path, token, res.stdout)
 
     # Capabilities discovery advertises all three operations accurately.
-    caps = run_cli(["codex", "bindings"], env=fixture.env, cwd=proj_a)
-    assert caps.returncode == 0, caps.stderr
-    caps_res = json.loads(caps.stdout)["result"]
+    caps_res = contracts("codex")
     assert caps_res["commands"]["app-server session turns"] == "session.thread.turns.list"
     assert caps_res["commands"]["app-server session items"] == "session.thread.items.list"
     assert caps_res["commands"]["app-server session items read"] == "session.thread.items.read"
@@ -226,10 +225,7 @@ with codex_fixture.CodexFixture() as fixture:
         "session.thread.items.read",
     ):
         entry = caps_res["interfaces"]["app-server"][op_name]
-        assert entry["implemented"] is True, op_name
-        assert entry["available"] is True, op_name
         assert entry["requires_instance"] is False, op_name
-        assert entry["implementation"]["mechanism"] == "stdio", op_name
 
     # Positive: paged turns recovery (default desc, limit 1 -> page 1 then cursor -> page 2).
     turns_p1 = run_cli(
@@ -253,7 +249,7 @@ with codex_fixture.CodexFixture() as fixture:
     assert turns_p1_json["meta"] == dict(
         harness="codex",
         namespace="app-server", binding="session.thread.turns.list",
-        implementation="app-server",
+
         outcome="observed",
     )
     tp1 = turns_p1_json["result"]
@@ -342,7 +338,7 @@ with codex_fixture.CodexFixture() as fixture:
     assert items_p1_json["meta"] == dict(
         harness="codex",
         namespace="app-server", binding="session.thread.items.list",
-        implementation="app-server",
+
         outcome="observed",
     )
     ip1 = items_p1_json["result"]
@@ -479,7 +475,7 @@ with codex_fixture.CodexFixture() as fixture:
     assert read_json["meta"] == dict(
         harness="codex",
         namespace="app-server", binding="session.thread.items.read",
-        implementation="app-server",
+
         outcome="observed",
     )
     rr = read_json["result"]

@@ -170,7 +170,7 @@ def main() -> None:
                 "harness": "claude",
                 "namespace": "transcript",
                 "binding": "session.subagent.metadata",
-                "implementation": "session-transcript",
+
                 "outcome": "observed",
             }
             return body["result"]

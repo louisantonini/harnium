@@ -1,4 +1,4 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
 use std::process::{Command, Stdio};
@@ -28,8 +28,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.conversations.list",
         "List account-wide saved conversations via native CLI (read-only)",
-        "agy conversations list --help · --limit",
-        &Implementation::cli(Target::Library(list_conversations)),
+        &Target::Library(list_conversations),
     )
     .bind(Contract::read(
         "cli conversations list",
@@ -40,7 +39,6 @@ pub const BINDINGS: &[Binding] = &[
         "session.resume",
         "resume",
         "Resume by ID in a new client. Concurrent clients can overwrite intervening turns.",
-        "agy --help · --conversation / --resume / -r",
     ),
 ];
 

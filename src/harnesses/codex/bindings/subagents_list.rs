@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Implementation, Output, Result, Target};
+use crate::core::{Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, InitializeCapabilities, NeutralWorkdir, codex_stdio_command,
 };
@@ -40,12 +40,7 @@ pub(super) const RESPONSE_SHAPE: Shape = Shape::Object(&[
     ("backwardsCursor", Shape::Nullable(&Shape::String)),
 ]);
 
-pub(super) const APP_SERVER_LIST: &Implementation = &Implementation {
-    id: "app-server",
-    mechanism: crate::core::Mechanism::Stdio,
-    custom: false,
-    target: Target::Library(list),
-};
+pub(super) const APP_SERVER_LIST: &Target = &Target::Library(list);
 
 pub(super) fn args() -> Vec<Arg> {
     vec![

@@ -1,4 +1,5 @@
 """Scoped Codex bounded turn event observation verification over an owned temporary isolated daemon."""
+from verification.contracts import contracts
 
 MEMBERS = ['protocol.turn.events']
 
@@ -304,12 +305,8 @@ trust_level = "trusted"
     assert not help_res.stderr
 
     # Capabilities report advertises protocol.turn.events as instance-scoped observe operation.
-    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
-    assert caps_res.returncode == 0, caps_res.stderr
-    caps = json.loads(caps_res.stdout)["result"]
+    caps = contracts("codex")
     entry = caps["interfaces"]["app-server"]["protocol.turn.events"]
-    assert entry["implemented"] is True, entry
-    assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
     assert entry["command"] == "app-server turn events", entry
     assert entry["contract"]["effect"] == "observe", entry
@@ -404,7 +401,7 @@ trust_level = "trusted"
             assert envelope["meta"] == {
                 "harness": "codex",
                 "namespace": "app-server", "binding": "protocol.turn.events",
-                "implementation": "daemon",
+
                 "outcome": "observed",
             }, envelope["meta"]
 
@@ -501,7 +498,6 @@ trust_level = "trusted"
     assert any(
         r.get("harness") == "codex"
         and r.get("binding") == "protocol.turn.events"
-        and r.get("implementation") == "daemon"
         and r.get("outcome") == "observed"
         for r in records
     ), records

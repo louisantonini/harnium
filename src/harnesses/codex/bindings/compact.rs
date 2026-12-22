@@ -14,7 +14,7 @@
 //!   and `completed = false`, explicitly distinguishing asynchronous compaction dispatch from
 //!   subsequent compaction completion (`item/completed` `contextCompaction` / `thread/compacted`).
 
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
@@ -49,13 +49,7 @@ pub fn arguments() -> Vec<Arg> {
 pub const COMPACT_START: Binding = Binding::new(
     "session.thread.compact.start",
     "Dispatch context compaction on an explicitly targeted idle loaded thread via a local daemon socket (asynchronous; does not wait for compaction completion)",
-    "app-server client->server thread/compact/start + thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadCompactStart · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(SELECTOR),
-    },
+    &Target::Socket(SELECTOR),
 )
 .bind(Contract {
     path: "app-server session compact",

@@ -1,4 +1,5 @@
 """Scoped Codex continuous live turn event streaming verification over an owned temporary isolated daemon."""
+from verification.contracts import contracts
 
 MEMBERS = ['protocol.turn.events.stream']
 
@@ -362,12 +363,8 @@ trust_level = "trusted"
         assert opt in help_res.stdout, f"missing {opt} in {help_res.stdout}"
     assert not help_res.stderr
 
-    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
-    assert caps_res.returncode == 0, caps_res.stderr
-    caps = json.loads(caps_res.stdout)["result"]
+    caps = contracts("codex")
     entry = caps["interfaces"]["app-server"]["protocol.turn.events.stream"]
-    assert entry["implemented"] is True, entry
-    assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
     assert entry["command"] == "app-server turn events stream", entry
     assert entry["contract"]["effect"] == "observe", entry
@@ -487,7 +484,7 @@ trust_level = "trusted"
                     assert rec["meta"] == {
                         "harness": "codex",
                         "namespace": "app-server", "binding": "protocol.turn.events.stream",
-                        "implementation": "daemon",
+
                         "outcome": "observed",
                     }, rec["meta"]
                     ev = rec["result"]
@@ -685,14 +682,14 @@ trust_level = "trusted"
     assert {
         "harness": "codex",
         "namespace": "app-server", "binding": "protocol.turn.events.stream",
-        "implementation": "daemon",
+
         "outcome": "streamed",
     } in trace_records, trace_records
     disc_records = [json.loads(l) for l in disc_trace_file.read_text(encoding="utf-8").splitlines() if l.strip()]
     assert {
         "harness": "codex",
         "namespace": "app-server", "binding": "protocol.turn.events.stream",
-        "implementation": "daemon",
+
         "outcome": "unknown",
     } in disc_records, disc_records
 

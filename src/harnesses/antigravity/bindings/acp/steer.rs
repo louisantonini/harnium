@@ -3,9 +3,9 @@ use super::super::acp_turn::{PromptResponse, SessionUpdate};
 use super::redact;
 use super::{
     Connection, LiveTurnUpdateCollector, PromptRequest, SessionNewRequest, SessionResumeRequest,
-    arg, configure, optional_session_arg, project_args, prompt_text_arg, stdio, turn_option_args,
+    arg, configure, optional_session_arg, project_args, prompt_text_arg, turn_option_args,
 };
-use crate::core::{Binding, Output, Result, contract::*};
+use crate::core::{Binding, Output, Target, Result, contract::*};
 use clap::ArgMatches;
 use serde_json::json;
 
@@ -15,8 +15,7 @@ const MAX_STEER_UPDATES: usize = 65_536;
 pub(super) const BINDING: Binding = Binding::new(
     "acp.turn.steer",
     "Steer a prompt once on its first assistant thought or message. Both prompts share one connection and output stream.",
-    "agy acp · session/prompt · concurrent steering",
-    &stdio(run),
+    &Target::Library(run),
 )
 .bind(Contract {
     path: "acp turn steer",

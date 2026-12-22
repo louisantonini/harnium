@@ -6,18 +6,12 @@ pub mod rpc;
 
 pub use daemon::{execute, handles, validate_args};
 
-use crate::core::{Binding, Implementation, Target, contract::*};
+use crate::core::{Binding, Target, contract::*};
 
 pub const PENDING: Binding = Binding::new(
     "protocol.approval.pending",
     "Observe pending ordinary command or file-change approval requests on an already-loaded waitingOnApproval thread via an explicitly targeted local daemon socket (requires explicit --attach; excludes humanCommand and verification requests).",
-    "server->client item/commandExecution/requestApproval + item/fileChange/requestApproval + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::CommandExecutionRequestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(daemon::PENDING_SELECTOR),
-    },
+    &Target::Socket(daemon::PENDING_SELECTOR),
 )
 .bind(Contract::read(
     "app-server approval pending",
@@ -28,13 +22,7 @@ pub const PENDING: Binding = Binding::new(
 pub const COMMAND: Binding = Binding::new(
     "protocol.approval.command",
     "Submit a once-only accept or decline decision for an exact pending ordinary command execution approval request on an already-loaded waitingOnApproval thread (requires --attach and exact payload digest; excludes humanCommand and persistent grants).",
-    "server->client item/commandExecution/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::CommandExecutionRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(daemon::COMMAND_SELECTOR),
-    },
+    &Target::Socket(daemon::COMMAND_SELECTOR),
 )
 .bind(Contract {
     path: "app-server approval command",
@@ -46,13 +34,7 @@ pub const COMMAND: Binding = Binding::new(
 pub const FILE_CHANGE: Binding = Binding::new(
     "protocol.approval.file_change",
     "Submit a once-only accept or decline decision for an exact pending file-change approval request on an already-loaded waitingOnApproval thread (requires --attach and exact payload digest; excludes persistent grants).",
-    "server->client item/fileChange/requestApproval · app-server-protocol/src/protocol/common.rs#ServerRequest::FileChangeRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(daemon::FILE_CHANGE_SELECTOR),
-    },
+    &Target::Socket(daemon::FILE_CHANGE_SELECTOR),
 )
 .bind(Contract {
     path: "app-server approval file-change",
@@ -92,8 +74,7 @@ mod tests {
         );
         for op in BINDINGS {
             assert!(op.parameter.is_none());
-            assert_eq!(op.implementation.id, "daemon");
-            assert!(matches!(op.implementation.target, Target::Socket(_)));
+            assert!(matches!(op.target, Target::Socket(_)));
         }
     }
 }

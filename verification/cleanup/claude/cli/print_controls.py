@@ -524,7 +524,7 @@ def parse_print_json(proc: subprocess.CompletedProcess, *, expected_text: str = 
         "harness": "claude",
         "namespace": "cli",
         "binding": "cli.print",
-        "implementation": "cli",
+
         "outcome": "dispatched",
     }, doc["meta"]
     res = doc["result"]
@@ -547,7 +547,7 @@ def parse_stream_ndjson(
             "harness": "claude",
             "namespace": "cli",
             "binding": "cli.print.stream",
-            "implementation": "cli",
+
             "outcome": "observed",
         }, rec["meta"]
         events.append(rec["result"])
@@ -1242,7 +1242,6 @@ def verify_trace_receipts(trace_file: Path) -> None:
             if e.get("harness") == "claude"
             and e.get("namespace") == "cli"
             and e.get("binding") == binding
-            and e.get("implementation") == "cli"
             and e.get("outcome") == outcome
         ]
         assert matching, f"missing receipt for {binding} in {entries}"

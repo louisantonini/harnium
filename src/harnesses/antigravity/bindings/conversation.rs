@@ -4,10 +4,10 @@ use super::acp::acp_child::{
 };
 use super::acp::verify_root_session_in_project;
 use super::subagents::{
-    STEP, brain_dir, directory, id, local, parse_limit, parse_step, read_last_steps_with_total,
+    STEP, brain_dir, directory, id, parse_limit, parse_step, read_last_steps_with_total,
     reader, records,
 };
-use crate::core::{Binding, Output, Result, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
 use std::io::ErrorKind;
@@ -44,8 +44,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.activity",
         "Read the latest recorded steps of a parent conversation without message content",
-        "AGY 1.5.31 · <session>/.system_generated/logs/transcript.jsonl",
-        &local(activity),
+        &Target::Library(activity),
     )
     .bind(Contract::read(
         "conversation activity",
@@ -63,8 +62,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.metadata",
         "Read persisted transcript metadata of a parent conversation without message content",
-        "AGY 1.5.31 · <session>/.system_generated/logs/transcript.jsonl",
-        &local(metadata),
+        &Target::Library(metadata),
     )
     .bind(Contract::read(
         "conversation metadata",
@@ -79,8 +77,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.resolve",
         "Resolve a scoped root or child conversation ID to its direct parent, root, and canonical project from authoritative HOME and ACP session/list without loading transcripts or inferring liveness",
-        "AGY 1.5.31 · <parent>/.system_generated/subagents/<child>.json · agy acp session/list",
-        &local(resolve),
+        &Target::Library(resolve),
     )
     .bind(Contract::read(
         "conversation resolve",

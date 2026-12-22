@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, codex_stdio_command,
 };
@@ -52,12 +52,7 @@ const MCP_SERVER_STATUS_LIST_RESPONSE: Shape = Shape::Object(&[
     ("nextCursor", Shape::Nullable(&Shape::String)),
 ]);
 
-const APP_SERVER_LIST: &Implementation = &Implementation {
-    id: "app-server",
-    mechanism: crate::core::Mechanism::Stdio,
-    custom: false,
-    target: Target::Library(list),
-};
+const APP_SERVER_LIST: &Target = &Target::Library(list);
 
 fn list_args() -> Vec<Arg> {
     vec![
@@ -79,7 +74,6 @@ fn list_args() -> Vec<Arg> {
 pub const BINDINGS: &[Binding] = &[Binding::new(
     "protocol.mcp_server.status.list",
     "List sanitized status, auth state, tools, and resources of configured MCP servers via project-scoped disposable stdio App Server",
-    "client->server mcpServerStatus/list · app-server-protocol/src/protocol/common.rs#ClientRequest::McpServerStatusList",
     APP_SERVER_LIST,
 )
 .bind(Contract::read(

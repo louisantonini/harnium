@@ -6,7 +6,7 @@
 //! Never calls `thread/resume`, never starts or terminates terminals, never auto-starts
 //! a daemon, and performs no mutations.
 
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
 use clap::{Arg, ArgMatches};
 use serde_json::{Map, Value, json};
@@ -58,13 +58,7 @@ fn arguments() -> Vec<Arg> {
 pub const BACKGROUND_TERMINALS_LIST: Binding = Binding::new(
     "session.thread.background_terminals.list",
     "List background terminals belonging to a loaded thread on an explicitly targeted local daemon socket [experimental]",
-    "app-server client->server thread/backgroundTerminals/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadBackgroundTerminalsList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor · tui/src/slash_command.rs#SlashCommand::Ps",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(SELECTOR),
-    },
+    &Target::Socket(SELECTOR),
 )
 .bind(Contract::read(
     "app-server session background-terminals list",

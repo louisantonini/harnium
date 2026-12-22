@@ -148,45 +148,6 @@ where
     })
 }
 
-#[test]
-fn discovery_exposes_native_subagent_send_message_and_gates_version() {
-    let dir = temp_dir("harnctl-sm-disc");
-    write_fake_claude(&dir, "2.1.332", None);
-
-    let out = run_harnctl(&dir, &["bindings"]);
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
-    let op = &doc["result"]["interfaces"]["runtime"]["subagent.send-message"];
-    assert_eq!(op["implemented"], true);
-    assert_eq!(op["native_member"], "subagent.send-message");
-    assert_eq!(op["available"], Value::Null);
-    assert_eq!(op["command"], "runtime subagent send-message");
-    assert_eq!(op["contract"]["effect"], "submit");
-
-    let inputs = op["contract"]["inputs"].as_array().unwrap();
-    for required in ["socket", "session", "agent", "text"] {
-        let field = inputs.iter().find(|i| i["name"] == required).unwrap();
-        assert_eq!(field["required"], true, "{required}");
-    }
-    let instance = inputs.iter().find(|i| i["name"] == "instance").unwrap();
-    assert_eq!(instance["required"], false);
-
-    write_fake_claude(&dir, "2.1.999", None);
-    let mismatched = run_harnctl(&dir, &["bindings"]);
-    assert!(mismatched.status.success());
-    let mismatch_doc: Value = serde_json::from_slice(&mismatched.stdout).unwrap();
-    assert_eq!(mismatch_doc["result"]["version_match"], false);
-    assert_eq!(
-        mismatch_doc["result"]["interfaces"]["runtime"]["subagent.send-message"]["available"],
-        false
-    );
-
-    let _ = fs::remove_dir_all(&dir);
-}
 
 #[test]
 fn sends_structured_args_returns_accepted_and_never_leaks_text() {
@@ -256,7 +217,6 @@ fn sends_structured_args_returns_accepted_and_never_leaks_text() {
     assert_eq!(payload["meta"]["harness"], "claude");
     assert_eq!(payload["meta"]["namespace"], "runtime");
     assert_eq!(payload["meta"]["binding"], "subagent.send-message");
-    assert_eq!(payload["meta"]["implementation"], "inspector");
     assert_eq!(payload["meta"]["outcome"], "dispatched");
     assert_eq!(payload["result"], json!({"accepted": true, "agent_id": aid}));
 

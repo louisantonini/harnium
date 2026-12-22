@@ -1,4 +1,6 @@
 """Integration checks for cli.system-prompt and cli.system-prompt.append with a disposable Claude home and local Messages API."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['cli.system-prompt', 'cli.system-prompt.append', 'cli.system-prompt.file', 'cli.system-prompt.append.file']
 
@@ -56,13 +58,14 @@ def check(home, port):
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
         return p.stdout
 
-    caps = json.loads(cli("bindings"))["result"]
-    assert caps["version_match"], caps["installed_version"]
+    caps = contracts("claude")
+
+    installed = installed_version("claude")
+    assert (installed == caps["reference_version"]), installed
 
     for key in MEMBERS:
         entry = caps["interfaces"]["cli"][key]
-        assert entry["available"] and entry["command"] == "cli launch"
-        assert entry["source"] == "claude --help · --" + entry["parameter"]
+        assert entry['command'] == 'cli launch'
 
     launch_inputs = {inp["name"] for inp in caps["interfaces"]["cli"]["launch"]["contract"]["inputs"]}
     for expected_input in (
@@ -76,7 +79,7 @@ def check(home, port):
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
         theme="dark",
-        lastOnboardingVersion=caps["installed_version"],
+        lastOnboardingVersion=installed,
         projects={str(home): dict(hasTrustDialogAccepted=True)},
     )))
 

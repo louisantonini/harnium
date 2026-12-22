@@ -115,11 +115,6 @@ def launch_and_inspect(extra_args=(), extra_env=None, settings=None, check_bindi
                 )
 
             if check_bindings:
-                caps = json.loads(
-                    invoke("bindings", "--socket", str(sock), timeout=20.0).stdout
-                )["result"]
-                assert caps["interfaces"]["runtime"]["model.choices"]["available"] is True
-                assert caps["interfaces"]["runtime"]["effort"]["available"] is True
 
                 # Mismatched --instance must fail closed for both operations
                 sessions_dir = config / "sessions"
@@ -186,7 +181,7 @@ def assert_meta(doc, binding):
     assert meta == {
         "harness": "claude",
         "namespace": "runtime", "binding": binding,
-        "implementation": "inspector",
+
         "outcome": "observed",
     }, meta
 

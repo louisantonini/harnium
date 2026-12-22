@@ -153,71 +153,6 @@ fn path_str(p: &Path) -> &str {
     p.to_str().expect("utf-8 path")
 }
 
-#[test]
-fn bindings_expose_readonly_plugin_contracts() {
-    let fx = Fixture::new("caps");
-    let out = fx.run(&["bindings"], &[]);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-
-    let payload: Value = serde_json::from_slice(&out.stdout).expect("bindings json");
-    let result = &payload["result"];
-    assert_eq!(result["version_match"], json!(true));
-    assert_eq!(
-        result["commands"]["cli plugin list"],
-        json!("extensions.plugin.list")
-    );
-    assert_eq!(
-        result["commands"]["cli plugin validate"],
-        json!("extensions.plugin.validate")
-    );
-
-    let list_ref = &result["interfaces"]["cli"]["extensions.plugin.list"];
-    assert_eq!(list_ref["implemented"], json!(true));
-    assert!(list_ref.get("verified").is_none());
-    assert_eq!(list_ref["available"], json!(true));
-    assert_eq!(list_ref["command"], json!("cli plugin list"));
-    assert_eq!(list_ref["contract"]["effect"], json!("read"));
-    assert_eq!(list_ref["contract"]["output"]["mode"], json!("handoff"));
-    assert_eq!(list_ref["contract"]["inputs"], json!([]));
-
-    let validate_ref = &result["interfaces"]["cli"]["extensions.plugin.validate"];
-    assert_eq!(validate_ref["implemented"], json!(true));
-    assert!(validate_ref.get("verified").is_none());
-    assert_eq!(validate_ref["available"], json!(true));
-    assert_eq!(validate_ref["command"], json!("cli plugin validate"));
-    assert_eq!(validate_ref["contract"]["effect"], json!("read"));
-    assert_eq!(validate_ref["contract"]["output"]["mode"], json!("handoff"));
-
-    let inputs = validate_ref["contract"]["inputs"]
-        .as_array()
-        .expect("validate inputs array");
-    assert_eq!(inputs.len(), 2);
-    assert_eq!(inputs[0]["name"], json!("TARGET"));
-    assert_eq!(inputs[0]["required"], json!(true));
-    assert_eq!(inputs[0]["type"], json!("string"));
-    assert_eq!(inputs[1]["name"], json!("strict"));
-    assert_eq!(inputs[1]["long"], json!("strict"));
-    assert_eq!(inputs[1]["required"], json!(false));
-    assert_eq!(inputs[1]["type"], json!("boolean"));
-
-    for mutating in [
-        "extensions.plugin.import",
-        "extensions.plugin.install",
-        "extensions.plugin.uninstall",
-        "extensions.plugin.enable",
-        "extensions.plugin.disable",
-        "extensions.plugin.link",
-    ] {
-        assert!(
-            result["interfaces"]["cli"].get(mutating).is_none(),
-            "{mutating} must not be registered in runtime reference"
-        );
-    }
-}
 
 #[test]
 fn plugin_list_hands_off_exact_readonly_json_argv_and_preserves_streams() {
@@ -247,7 +182,6 @@ fn plugin_list_hands_off_exact_readonly_json_argv_and_preserves_streams() {
         vec![json!({
             "harness": "antigravity",
             "namespace": "cli", "binding": "extensions.plugin.list",
-            "implementation": "cli",
             "outcome": "handoff_requested"
         })]
     );
@@ -287,7 +221,6 @@ fn plugin_validate_hands_off_typed_target_and_optional_strict_flag() {
         vec![json!({
             "harness": "antigravity",
             "namespace": "cli", "binding": "extensions.plugin.validate",
-            "implementation": "cli",
             "outcome": "handoff_requested"
         })]
     );
@@ -359,7 +292,6 @@ fn plugin_validate_preserves_native_nonzero_exit_status_and_streams() {
         vec![json!({
             "harness": "antigravity",
             "namespace": "cli", "binding": "extensions.plugin.validate",
-            "implementation": "cli",
             "outcome": "handoff_requested"
         })]
     );
@@ -429,7 +361,6 @@ fn rejects_invalid_arguments_and_mutation_commands_without_plugin_handoff() {
             vec![json!({
                 "harness": "antigravity",
                 "namespace": "cli", "binding": "extensions.plugin.validate",
-                "implementation": "cli",
                 "outcome": "unknown"
             })]
         );
@@ -440,19 +371,6 @@ fn rejects_invalid_arguments_and_mutation_commands_without_plugin_handoff() {
 fn revision_mismatch_blocks_plugin_handoff_and_marks_unavailable() {
     let fx = Fixture::new("version");
     let env = [("FAKE_AGY_VERSION", "0.0.0")];
-
-    let caps = fx.run(&["bindings"], &env);
-    assert!(caps.status.success());
-    let result = &serde_json::from_slice::<Value>(&caps.stdout).expect("caps json")["result"];
-    assert_eq!(result["version_match"], json!(false));
-    assert_eq!(
-        result["interfaces"]["cli"]["extensions.plugin.list"]["available"],
-        json!(false)
-    );
-    assert_eq!(
-        result["interfaces"]["cli"]["extensions.plugin.validate"]["available"],
-        json!(false)
-    );
 
     for args in [
         &["cli", "plugin", "list"][..],

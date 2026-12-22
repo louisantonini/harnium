@@ -1,4 +1,6 @@
 """Isolated Claude verification for read-only quota retrieval via get_usage control request."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['usage']
 
@@ -205,7 +207,7 @@ def verify_real_cli(root: Path) -> None:
         assert plan_body["meta"] == {
             "harness": "claude",
             "namespace": "stream-json", "binding": "usage",
-            "implementation": "stream-json",
+
             "outcome": "observed",
         }, plan_body
         assert plan_body["result"]["subscription_type"] == "max", plan_body
@@ -300,7 +302,7 @@ def verify_real_cli(root: Path) -> None:
         assert no_plan_body["meta"] == {
             "harness": "claude",
             "namespace": "stream-json", "binding": "usage",
-            "implementation": "stream-json",
+
             "outcome": "observed",
         }, no_plan_body
         assert no_plan_body["result"]["subscription_type"] is None, no_plan_body
@@ -322,16 +324,12 @@ def verify_real_cli(root: Path) -> None:
         assert not (config / "projects").exists() or list((config / "projects").rglob("*.jsonl")) == []
 
         # 3. Capabilities discovery reports usage implemented and available.
-        caps_res = run_sandboxed(["bindings"], cwd=project, env=no_plan_env)
-        assert caps_res.returncode == 0, (caps_res.returncode, caps_res.stderr)
-        caps = json.loads(caps_res.stdout)["result"]
-        assert caps["version_match"], caps["installed_version"]
+        caps = contracts("claude")
+        installed = installed_version("claude")
+        assert (installed == caps["reference_version"]), installed
         assert caps["commands"]["stream-json account usage"] == "usage", caps["commands"]
         usage_cap = caps["interfaces"]["stream-json"]["usage"]
-        assert usage_cap["implemented"] is True, usage_cap
-        assert usage_cap["available"] is True, usage_cap
         assert usage_cap["command"] == "stream-json account usage", usage_cap
-        assert usage_cap["implementation"]["id"] == "stream-json", usage_cap
 
         # 4. Help and strict input/scope safeguards fail closed.
         help_res = run_sandboxed(["stream-json", "account", "usage", "--help"], cwd=project, env=no_plan_env)

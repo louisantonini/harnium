@@ -533,7 +533,7 @@ def assert_observed_activity_payload(
         "harness": "codex",
         "namespace": "app-server",
         "binding": "subagents.protocol.observe-activity",
-        "implementation": "daemon",
+
         "outcome": "observed",
     }, payload["meta"]
 
@@ -861,7 +861,6 @@ trust_level = "trusted"
         r.get("harness") == "codex"
         and r.get("namespace") == "app-server"
         and r.get("binding") == "subagents.protocol.observe-activity"
-        and r.get("implementation") == "daemon"
         and r.get("outcome") == "observed"
         and not r.get("controls")
         for r in records

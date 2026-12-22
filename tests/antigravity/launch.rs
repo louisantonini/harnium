@@ -146,142 +146,10 @@ fn assert_launch_argv(fx: &Fixture, launch_args: &[&str], expected_argv: &[&str]
     traces.into_iter().next().unwrap()
 }
 
-#[test]
-fn bindings_report_registers_launch_parameter_controls() {
-    let fx = Fixture::new("1.5.31");
-    let out = fx.run(&["antigravity", "bindings"]);
-    assert!(out.status.success(), "stderr: {}", stderr_str(&out));
-
-    let payload: Value = serde_json::from_slice(&out.stdout).expect("parse bindings JSON");
-    let caps = &payload["result"];
-    assert_eq!(caps["version_match"], true);
-    assert_eq!(caps["installed_version"], "1.5.31");
-    assert_eq!(caps["commands"]["acp session list"], "acp.session.list");
-    assert_eq!(caps["commands"]["cli acp"], "launch.acp");
-    assert_eq!(
-        caps["commands"]["process instance list"],
-        "instance.terminal.list"
-    );
-    assert_eq!(caps["counts"].as_object().unwrap().len(), 4);
-    for members in caps["interfaces"].as_object().unwrap().values() {
-        for entry in members.as_object().unwrap().values() {
-            assert_eq!(entry["implemented"], true);
-        }
-    }
-    assert_eq!(caps["commands"]["cli launch"], "launch.interactive");
-
-    assert!(
-        caps["interfaces"]["cli"].get("launch.resume").is_none(),
-        "launch.resume must not duplicate session.resume"
-    );
-    for (op_id, param) in [
-        ("launch.model", "model"),
-        ("launch.effort", "effort"),
-        ("session.resume", "resume"),
-        ("launch.sandbox", "sandbox"),
-        ("launch.log-file", "log-file"),
-        ("session.continue", "continue"),
-        ("launch.prompt-interactive", "prompt-interactive"),
-        ("session.project.select", "project"),
-    ] {
-        let entry = &caps["interfaces"]["cli"][op_id];
-        assert_eq!(entry["namespace"], "cli", "{op_id} namespace");
-        assert_eq!(entry["implemented"], true, "{op_id} implemented");
-        assert!(entry.get("verified").is_none());
-        assert_eq!(
-            entry["available"], true,
-            "{op_id} available on target version"
-        );
-        assert_eq!(entry["command"], "cli launch", "{op_id} command");
-        assert_eq!(entry["parameter"], param, "{op_id} parameter");
-        assert!(
-            entry["contract"].is_null(),
-            "{op_id} contract should be null"
-        );
-        let route = &entry["implementation"];
-        assert!(route.is_object());
-        assert_eq!(route["id"], "cli");
-        assert!(route.get("verified").is_none());
-        assert!(route.get("test").is_none());
-        assert!(route.get("tested_version").is_none());
-        assert!(route.get("scope").is_none());
-    }
-
-    assert!(
-        caps["interfaces"]["cli"]
-            .get("session.remote-control.session")
-            .is_none(),
-        "session.remote-control.session must not be registered"
-    );
-    assert_eq!(
-        caps["commands"]["cli remote-control status"],
-        "session.remote-control.status"
-    );
-
-    let inputs = caps["interfaces"]["cli"]["launch.interactive"]["contract"]["inputs"]
-        .as_array()
-        .expect("launch inputs");
-    let find_input = |name: &str| {
-        inputs
-            .iter()
-            .find(|item| item["name"] == name)
-            .unwrap_or_else(|| panic!("missing launch input {name}"))
-    };
-
-    let effort = find_input("effort");
-    assert_eq!(effort["type"], "string");
-    assert_eq!(effort["long"], "effort");
-    assert_eq!(
-        effort["choices"],
-        serde_json::json!(["none", "low", "medium", "high", "xhigh", "max"])
-    );
-
-    let mode = find_input("mode");
-    assert_eq!(mode["type"], "string");
-    assert_eq!(mode["long"], "mode");
-    assert_eq!(
-        mode["choices"],
-        serde_json::json!(["auto", "plan", "accept-edits"])
-    );
-
-    let sandbox = find_input("sandbox");
-    assert_eq!(sandbox["type"], "boolean");
-    assert_eq!(sandbox["long"], "sandbox");
-    assert_eq!(sandbox["choices"], serde_json::json!([]));
-
-    let model = find_input("model");
-    assert_eq!(model["type"], "string");
-    assert_eq!(model["long"], "model");
-
-    let resume = find_input("resume");
-    assert_eq!(resume["type"], "string");
-    assert_eq!(resume["long"], "resume");
-    assert!(
-        !inputs.iter().any(|item| item["name"] == "remote-control"),
-        "remote-control must not be exposed on launch.interactive"
-    );
-}
 
 #[test]
-fn bindings_marks_parameter_controls_unavailable_on_version_mismatch() {
+fn revision_mismatch_rejects_acp_and_launch() {
     let fx = Fixture::new("0.0.0");
-    let out = fx.run(&["antigravity", "bindings"]);
-    assert!(out.status.success(), "stderr: {}", stderr_str(&out));
-
-    let payload: Value = serde_json::from_slice(&out.stdout).expect("parse bindings JSON");
-    let caps = &payload["result"];
-    assert_eq!(caps["version_match"], false);
-    let matching = Fixture::new("1.5.31").run(&["antigravity", "bindings"]);
-    let expected: Value = serde_json::from_slice(&matching.stdout).unwrap();
-    assert_eq!(caps["counts"], expected["result"]["counts"]);
-    assert_eq!(caps["interfaces"]["discovery"]["bindings"]["available"], true);
-    assert_eq!(
-        caps["interfaces"]["process"]["instance.terminal.list"]["available"],
-        false
-    );
-    for op in ["launch.acp", "launch.interactive"] {
-        assert_eq!(caps["interfaces"]["cli"][op]["available"], false);
-    }
     let project = fx.dir.to_str().unwrap();
     let acp = fx.run(&[
         "antigravity",
@@ -292,31 +160,6 @@ fn bindings_marks_parameter_controls_unavailable_on_version_mismatch() {
         project,
     ]);
     assert!(!acp.status.success());
-    assert_eq!(
-        caps["counts"]["commands"],
-        caps["commands"].as_object().unwrap().len()
-    );
-    assert_eq!(
-        caps["counts"]["implemented"],
-        caps["interfaces"]
-            .as_object()
-            .unwrap()
-            .values()
-            .map(|m| m.as_object().unwrap().len())
-            .sum::<usize>()
-    );
-
-    for op_id in [
-        "launch.model",
-        "launch.effort",
-        "session.resume",
-        "launch.sandbox",
-    ] {
-        let entry = &caps["interfaces"]["cli"][op_id];
-        assert_eq!(entry["implemented"], true);
-        assert!(entry.get("verified").is_none());
-        assert_eq!(entry["available"], false);
-    }
 
     let denied = fx.run(&[
         "antigravity",
@@ -550,69 +393,9 @@ fn launch_forwards_continue_prompt_interactive_and_project() {
 fn bindings_help_and_invalid_paths_cover_all_interface_prefixes() {
     let fx = Fixture::new("1.5.31");
 
-    let caps_out = fx.run(&["antigravity", "bindings"]);
-    assert!(
-        caps_out.status.success(),
-        "stderr: {}",
-        stderr_str(&caps_out)
-    );
-    let caps = &serde_json::from_slice::<Value>(&caps_out.stdout).expect("bindings json")["result"];
-    let commands = caps["commands"].as_object().expect("commands map");
-
-    let root_help = fx.run(&["antigravity", "--help"]);
-    assert!(
-        root_help.status.success(),
-        "stderr: {}",
-        stderr_str(&root_help)
-    );
-    let root_text = stdout_str(&root_help);
-    let mut group_children: std::collections::BTreeMap<Vec<&str>, std::collections::BTreeSet<&str>> =
-        std::collections::BTreeMap::new();
-    for (path, id) in commands {
-        assert_eq!(
-            caps["interfaces"][path.split_once(' ').map_or("discovery", |(ns, _)| ns)]
-                [id.as_str().unwrap()]["command"],
-            path.as_str()
-        );
-        let tokens: Vec<&str> = path.split_whitespace().collect();
-        assert!(
-            root_text.contains(tokens[0]),
-            "root help missing group/command {}",
-            tokens[0]
-        );
-        for depth in 1..tokens.len() {
-            group_children
-                .entry(tokens[..depth].to_vec())
-                .or_default()
-                .insert(tokens[depth]);
-        }
-    }
-    for (namespace, members) in caps["interfaces"].as_object().unwrap() {
-        if namespace == "discovery" {
-            continue;
-        }
+    for namespace in ["acp", "cli", "conversation", "hook-config", "hooks", "process", "extensions"] {
         let out = fx.run(&["antigravity", namespace, "--help"]);
         assert!(out.status.success(), "{}", stderr_str(&out));
-        let text = stdout_str(&out);
-        for item in members.as_object().unwrap().values() {
-            let Some(path) = item["command"].as_str() else {
-                continue;
-            };
-            if let Some(child) = path.split_whitespace().nth(1) {
-                assert!(text.contains(child), "missing {child} for {path}");
-            }
-        }
-    }
-    for (prefix, children) in group_children {
-        let mut args = vec!["antigravity"];
-        args.extend(prefix.iter().copied());
-        args.push("--help");
-        let out = fx.run(&args);
-        assert!(out.status.success(), "{args:?} failed: {}", stderr_str(&out));
-        let text = stdout_str(&out);
-        for child in children {
-            assert!(text.contains(child), "{args:?} missing child {child}:\n{text}");
-        }
     }
 
     for cmd_help in [

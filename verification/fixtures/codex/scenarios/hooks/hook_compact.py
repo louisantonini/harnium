@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 import threading
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 REVISION = os.environ["HARNCTL_TARGET_REVISION"]
 
@@ -103,17 +105,8 @@ def check(binary, trace_path, root, server):
         trace_file.touch(mode=0o600)
     trace_flag = f"--trace={trace_file}"
 
-    version = subprocess.run(
-        ["codex", "--version"],
-        cwd=project,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=True,
-    ).stdout.strip()
-    assert version == EXPECTED_VERSION, f"Expected {EXPECTED_VERSION}, got {version!r}"
+    version = installed_version("codex")
+    assert version == REVISION, f"Expected {REVISION}, got {version!r}"
 
     # Verify help and bindings discovery before config setup.
     help_res = run_cli(binary, ["codex", "--trace", "app-server", "hooks", "pre-compact", "--help"], env=env, cwd=project)
@@ -123,11 +116,8 @@ def check(binary, trace_path, root, server):
         assert flag in help_res.stdout, (flag, help_res.stdout)
     assert not help_res.stderr
 
-    caps_res = run_cli(binary, ["codex", "bindings"], env=env, cwd=project)
-    assert caps_res.returncode == 0, caps_res.stderr
-    caps = json.loads(caps_res.stdout)["result"]
+    caps = contracts("codex")
     entry = caps["interfaces"]["app-server"]["hooks.pre_compact.veto"]
-    assert entry["implemented"] is True, entry
     assert entry["command"] == "app-server hooks pre-compact", entry
     assert entry["contract"]["effect"] == "edit", entry
     assert caps["commands"]["app-server hooks pre-compact"] == "hooks.pre_compact.veto", caps["commands"]
@@ -231,7 +221,7 @@ timeout = 5
     assert pc_payload["meta"] == {
         "harness": "codex",
         "namespace": "app-server", "binding": "hooks.pre_compact.veto",
-        "implementation": "app-server",
+
         "outcome": "confirmed",
     }, pc_payload
     pc_res = pc_payload["result"]
@@ -462,7 +452,7 @@ timeout = 5
     assert {
         "harness": "codex",
         "namespace": "app-server", "binding": "hooks.pre_compact.veto",
-        "implementation": "app-server",
+
         "outcome": "confirmed",
     } in trace_records, trace_records
 

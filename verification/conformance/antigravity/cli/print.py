@@ -1,4 +1,5 @@
 """Loopback conformance for AGY print output-format and timeout parameters against native agy."""
+from verification.contracts import contracts
 
 MEMBERS = ["launch.print.output-format", "launch.print.timeout"]
 
@@ -56,16 +57,7 @@ def main() -> None:
         assert fmt_match, help_text
         native_formats = [v.strip() for v in fmt_match.group(1).split(",")]
 
-        caps = json.loads(
-            subprocess.check_output(
-                [str(binary), "antigravity", "bindings"],
-                cwd=project,
-                env=env_wrapped,
-                stdin=subprocess.DEVNULL,
-                text=True,
-                timeout=15,
-            )
-        )["result"]
+        caps = contracts("antigravity")
         cli_iface = caps["interfaces"]["cli"]
         inputs = {i["name"]: i for i in cli_iface["launch.print"]["contract"]["inputs"]}
         assert inputs["output-format"]["choices"] == native_formats, (inputs["output-format"]["choices"], native_formats)

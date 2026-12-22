@@ -1,14 +1,9 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::Arg;
 use serde_json::{Value, json};
 
-const IMPLEMENTATION: &Implementation = &Implementation {
-    id: "inspector",
-    mechanism: crate::core::Mechanism::UnixSocket,
-    custom: true,
-    target: Target::Socket(include_str!("runtime.js")),
-};
+const IMPLEMENTATION: &Target = &Target::Socket(include_str!("runtime.js"));
 
 pub const KNOWN_EFFORT_LEVELS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 
@@ -66,7 +61,6 @@ fn target() -> Vec<Arg> {
 pub const MODEL_CHOICES: Binding = Binding::new(
     "model.choices",
     "Read available interactive model choices, restrictions and selection metadata without mutating state (experimental)",
-    "Claude TUI · session.host.modelStringsCache.modelStrings, store.getState().settings.availableModels and session.modelSelection",
     IMPLEMENTATION,
 )
 .bind(Contract::read(
@@ -78,7 +72,6 @@ pub const MODEL_CHOICES: Binding = Binding::new(
 pub const EFFORT: Binding = Binding::new(
     "effort",
     "Read the current interactive effort level, source and effort table without mutating state (experimental)",
-    "Claude TUI · store.getState().sessionEffort, settingsEffortTable and session.modelSelection.mainLoopEffortState",
     IMPLEMENTATION,
 )
 .bind(Contract::read("runtime inspect effort", target, EFFORT_SHAPE));

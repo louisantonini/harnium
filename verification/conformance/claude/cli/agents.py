@@ -1,4 +1,6 @@
 """Scoped isolated Claude verification for read-only cli.agents list."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['cli.agents', 'cli.agents.cwd']
 
@@ -60,7 +62,6 @@ def check(home: Path) -> None:
         meta = record["meta"]
         assert meta["harness"] == "claude", meta
         assert meta["binding"] == expected_binding, meta
-        assert meta["implementation"] == ("discovery" if expected_binding == "bindings" else "cli"), meta
         assert meta["outcome"] == "observed", meta
         return record["result"]
 
@@ -84,13 +85,12 @@ def check(home: Path) -> None:
         assert actual == json.loads(expected.stdout), (options, actual, expected.stdout)
         return actual
 
-    caps = cli_json("bindings", expected_binding="bindings")
-    assert caps["version_match"], caps["installed_version"]
+    caps = contracts("claude")
+
+    installed = installed_version("claude")
+    assert (installed == caps["reference_version"]), installed
     ref = caps["interfaces"]["cli"]["cli.agents"]
     assert ref["command"] == "cli agents", ref
-    assert ref["implemented"] is True, ref
-    assert ref["available"] is True, ref
-    assert ref["implementation"]["id"] == "cli", ref
 
     # Empty disposable home returns [] and matches native `claude agents --json`.
     assert compare() == []

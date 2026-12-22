@@ -1,4 +1,5 @@
 """Scoped Codex loaded-thread model switch verification over an owned temporary isolated daemon with fake local Responses."""
+from verification.contracts import contracts
 
 MEMBERS = ['session.thread.model.set']
 
@@ -360,12 +361,8 @@ trust_level = "trusted"
     assert "--expect <CURRENT_MODEL>" in help_res.stdout
     assert not help_res.stderr
 
-    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
-    assert caps_res.returncode == 0, caps_res.stderr
-    caps = json.loads(caps_res.stdout)["result"]
+    caps = contracts("codex")
     cap = caps["interfaces"]["app-server"]["session.thread.model.set"]
-    assert cap["implemented"] is True
-    assert cap["available"] is None
     assert cap["requires_instance"] is True
     assert cap["command"] == "app-server session model"
     assert caps["commands"]["app-server session model"] == "session.thread.model.set"
@@ -483,7 +480,7 @@ trust_level = "trusted"
         assert payload["meta"] == {
             "harness": "codex",
             "namespace": "app-server", "binding": "session.thread.model.set",
-            "implementation": "daemon",
+
             "outcome": "confirmed",
         }
         result = payload["result"]
@@ -656,7 +653,6 @@ trust_level = "trusted"
         assert any(
             r.get("harness") == "codex"
             and r.get("binding") == "session.thread.model.set"
-            and r.get("implementation") == "daemon"
             and r.get("outcome") == "confirmed"
             for r in records
         )

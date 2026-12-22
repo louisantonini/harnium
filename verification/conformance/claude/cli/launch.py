@@ -1,4 +1,6 @@
 """Integration checks with a disposable Claude home and local Messages API."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['attach', 'cli.auto-mode.config', 'cli.auto-mode.defaults', 'cli.plugin.available', 'cli.plugin.configure', 'cli.plugin.list', 'cli.plugin.marketplace.list', 'cli.plugin.prune.preview', 'cli.plugin.validate', 'launch', 'cli.agents', 'cli.agents.all', 'logs', 'stop']
 
@@ -39,25 +41,21 @@ def check(home, port):
         if args[0] in ("cli launch", "cli logs", "cli stop", "cli.plugin.validate"):
             return p.stdout
         record=json.loads(p.stdout)
-        assert record["meta"]["implementation"] == ("discovery" if args[0] == "bindings" else "cli") and record["meta"]["outcome"]=="observed"
+        assert record["meta"]["outcome"]=="observed"
         return json.dumps(record["result"])
 
-    caps = json.loads(cli("bindings"))
-    assert caps["version_match"], caps["installed_version"]
-    assert sum(map(len, caps["interfaces"].values())) == caps["counts"]["implemented"]
-    assert all(item["source"] for item in (v for entries in caps["interfaces"].values() for v in entries.values()))
-    assert all(item["implemented"] and item["command"] in caps["commands"]
+    caps = contracts("claude")
+
+    installed = installed_version("claude")
+    assert (installed == caps["reference_version"]), installed
+    assert all(item["command"] in caps["commands"]
                for entries in caps["interfaces"].values() for item in entries.values())
-    assert caps["interfaces"]["cli"]["stop"]["available"] is None
     assert "send" not in caps["interfaces"]["cli"]
-    assert caps["counts"]["implemented"] == sum(map(len, caps["interfaces"].values()))
-    assert caps["counts"]["commands"] == len(caps["commands"])
-    assert set(caps["counts"]) == {"commands", "derived", "implemented", "native"}
     assert invoke(*harnctl, "send").returncode != 0
     assert invoke(*harnctl, "launch").returncode != 0
     assert invoke(*harnctl, "instances").returncode != 0
     (config / ".claude.json").write_text(json.dumps(dict(
-        hasCompletedOnboarding=True, theme="dark", lastOnboardingVersion=caps["installed_version"],
+        hasCompletedOnboarding=True, theme="dark", lastOnboardingVersion=installed,
         projects={str(home): dict(hasTrustDialogAccepted=True)})))
     def compare(operation, native, *options):
         expected = invoke("claude", *native, *options)
@@ -138,8 +136,6 @@ print(json.dumps({"hookSpecificOutput":{"hookEventName":event,"additionalContext
             time.sleep(.2)
         assert len(rows) == 1 and rows[0]["name"] == "orchid", rows
         sid = rows[0]["id"]
-        live = json.loads(cli("bindings", "--instance", sid))["interfaces"]["cli"]
-        assert live["stop"]["available"] and live["attach"]["available"]
         assert invoke(*harnctl, "cli", "stop", sid[:4]).returncode != 0
         cli("cli logs", sid)
         master, slave = pty.openpty()
@@ -182,8 +178,6 @@ print(json.dumps({"hookSpecificOutput":{"hookEventName":event,"additionalContext
         assert native.returncode == 0, native.stderr
         assert any(row["id"] == sid and row["state"] == completed["state"]
                    for row in json.loads(native.stdout))
-        stopped = json.loads(cli("bindings", "--instance", sid))["interfaces"]["cli"]
-        assert not stopped["stop"]["available"], stopped["stop"]
         print("Background discovery, inspection, logs, attach and exact-id stop passed.")
     finally:
         invoke("claude", "daemon", "stop", "--any")

@@ -8,9 +8,11 @@ import sys
 import tempfile
 import unittest
 
+from verification.catalog import load
+
 root = Path(__file__).resolve().parents[2]
 binary = Path(os.environ.get("HARNCTL_BIN", root / "target/debug/harnctl")).resolve()
-revision = json.loads((root / "catalog/claude/target.json").read_text())["revision"]
+revision = load("claude")[0]["revision"]
 
 
 def run_cli(args, *, env, cwd, timeout=30):
@@ -85,15 +87,6 @@ sys.exit(0)
         fake.chmod(0o700)
         env = dict(PATH=str(work), HOME=str(work), CLAUDE_CONFIG_DIR=str(work))
 
-        # Version gating: mismatched revision must report version_match=False.
-        caps_res = run_cli(["claude", "bindings"], env=env, cwd=work)
-        assert caps_res.returncode == 0, caps_res.stderr
-        caps_doc = json.loads(caps_res.stdout)["result"]
-        assert caps_doc["version_match"] is False
-        refs = caps_doc["interfaces"]["cli"]
-        assert refs["cli.print"]["implemented"] is True and "verified" not in refs["cli.print"]
-        assert refs["cli.print.stream"]["implemented"] is True and "verified" not in refs["cli.print.stream"]
-
         # Pre-spawn validation guards must reject bad inputs without spawning claude.
         for bad in (
             ["print"],
@@ -122,7 +115,7 @@ sys.exit(0)
         assert err_doc_proc.returncode == 0, (err_doc_proc.returncode, err_doc_proc.stderr)
         err_doc = json.loads(err_doc_proc.stdout)
         assert err_doc["meta"] == dict(
-            harness="claude", namespace="cli", binding="cli.print", implementation="cli", outcome="dispatched"
+            harness="claude", namespace="cli", binding="cli.print", outcome="dispatched"
         ), err_doc["meta"]
         err_res = err_doc["result"]
         assert err_res["is_error"] is True and err_res["exit_code"] == 1, err_res
@@ -143,7 +136,7 @@ sys.exit(0)
             assert expected_err in failed.stderr, (mode, failed.stderr)
             traces = [json.loads(l) for l in failed.stderr.splitlines() if l.startswith("{")]
             assert traces == [
-                dict(harness="claude", namespace="cli", binding="cli.print", implementation="cli", outcome="unknown")
+                dict(harness="claude", namespace="cli", binding="cli.print", outcome="unknown")
             ], (mode, traces)
 
         # Fail-closed runtime error modes for cli.print.stream.
@@ -168,7 +161,7 @@ sys.exit(0)
                 assert streamed[1]["event"]["usage"] == {"input_tokens": 4, "output_tokens": 1}, streamed[1]
             traces = [json.loads(l) for l in failed.stderr.splitlines() if l.startswith("{")]
             assert traces == [
-                dict(harness="claude", namespace="cli", binding="cli.print.stream", implementation="cli", outcome="unknown")
+                dict(harness="claude", namespace="cli", binding="cli.print.stream", outcome="unknown")
             ], (mode, traces)
 
 

@@ -1,4 +1,6 @@
 """Integrated disposable Claude test for opt-in --discover-inspector discovery."""
+from verification.catalog import load
+from verification.versions import installed_version
 
 MEMBERS = ["session.discover"]
 
@@ -169,15 +171,15 @@ def run_test(home: Path, port: int) -> None:
     unrelated_thread.start()
 
     env = _build_env(home, config, port)
-    caps = json.loads(_invoke(env, home, "bindings", timeout=20.0).stdout)["result"]
-    assert caps["version_match"], caps["installed_version"]
+    installed = installed_version("claude")
+    assert installed == load("claude")[0]["revision"], installed
 
     (config / ".claude.json").write_text(
         json.dumps(
             {
                 "hasCompletedOnboarding": True,
                 "theme": "dark",
-                "lastOnboardingVersion": caps["installed_version"],
+                "lastOnboardingVersion": installed,
                 "projects": {
                     str(proj_a): {"hasTrustDialogAccepted": True},
                     str(proj_b): {"hasTrustDialogAccepted": True},

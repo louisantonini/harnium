@@ -93,7 +93,6 @@ esac
     let payload: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(payload["meta"]["harness"], "claude");
     assert_eq!(payload["meta"]["binding"], "cli.agents");
-    assert_eq!(payload["meta"]["implementation"], "cli");
     assert_eq!(payload["meta"]["outcome"], "observed");
     assert_eq!(
         payload["result"],
@@ -210,7 +209,6 @@ if [ "$1" = "--version" ]; then echo '2.1.332 (Claude Code)'; exit 0; fi"#,
             .find_map(|line| serde_json::from_str(line).ok())
             .unwrap_or_else(|| panic!("missing trace in {stderr:?}"));
         assert_eq!(trace["binding"], "cli.agents");
-        assert_eq!(trace["implementation"], "cli");
         assert_eq!(trace["outcome"], "unknown");
     }
 }

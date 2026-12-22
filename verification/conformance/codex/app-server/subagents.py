@@ -1,4 +1,5 @@
 """Scoped Codex read-only subagent discovery verification over disposable stdio App Server."""
+from verification.contracts import contracts
 
 MEMBERS = ['subagents.protocol.list']
 
@@ -289,15 +290,10 @@ with codex_fixture.CodexFixture(
     assert not help_res.stderr
 
     # Capabilities discovery advertises subagents.protocol.list accurately.
-    caps = run_cli(["codex", "bindings"], env=fixture.env, cwd=proj_a)
-    assert caps.returncode == 0, caps.stderr
-    caps_res = json.loads(caps.stdout)["result"]
+    caps_res = contracts("codex")
     assert caps_res["commands"]["app-server subagents list"] == "subagents.protocol.list"
     entry = caps_res["interfaces"]["app-server"]["subagents.protocol.list"]
-    assert entry["implemented"] is True
-    assert entry["available"] is True
     assert entry["requires_instance"] is False
-    assert entry["implementation"]["mechanism"] == "stdio"
 
     # Positive: direct children of parent_a1 in proj_a (intentionally different cwd=proj_b).
     direct_a1 = run_cli(
@@ -319,7 +315,7 @@ with codex_fixture.CodexFixture(
     assert direct_json["meta"] == dict(
         harness="codex",
         namespace="app-server", binding="subagents.protocol.list",
-        implementation="app-server",
+
         outcome="observed",
     )
     rows = direct_json["result"]["data"]

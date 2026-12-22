@@ -1,21 +1,15 @@
 use super::control::{invoke, target};
 use super::draft::confirm_draft;
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::ArgMatches;
 use serde_json::json;
 
-const QUEUE_SUBMIT_IMPLEMENTATION: &Implementation = &Implementation {
-    id: "inspector",
-    mechanism: crate::core::Mechanism::UnixSocket,
-    custom: true,
-    target: Target::Socket(include_str!("queue_submit.js")),
-};
+const QUEUE_SUBMIT_IMPLEMENTATION: &Target = &Target::Socket(include_str!("queue_submit.js"));
 
 pub const SUBMIT: Binding = Binding::new(
     "prompt.queue",
     "Queue plain text once to an empty draft while busy. Expects an empty queue by default.",
-    "Claude TUI · runAction(chat:queueSubmit)",
     QUEUE_SUBMIT_IMPLEMENTATION,
 )
 .bind(Contract {

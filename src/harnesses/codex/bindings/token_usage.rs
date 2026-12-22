@@ -6,7 +6,7 @@
 //! `until_turn_end` termination on `turn/completed`, passive abort on server requests, and
 //! best-effort `thread/unsubscribe`), collecting only typed `thread/tokenUsage/updated` updates.
 
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::bindings::events::{
     self, DAEMON_SHAPE, EventsError, INITIAL_STATUS_SHAPE, ObserveQuery, ObservedEvent,
     SUBSCRIPTION_SHAPE, StopReason,
@@ -75,13 +75,7 @@ fn arguments() -> Vec<Arg> {
 pub const THREAD_TOKEN_USAGE_UPDATED: Binding = Binding::new(
     "session.event.thread.token_usage.updated",
     "Observe bounded live thread/tokenUsage/updated notifications for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread",
-    "app-server server->client thread/tokenUsage/updated (via thread/read + thread/resume(excludeTurns) + thread/unsubscribe) · app-server-protocol/src/protocol/common.rs#ServerNotification::ThreadTokenUsageUpdated",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(SELECTOR),
-    },
+    &Target::Socket(SELECTOR),
 )
 .bind(Contract {
     path: "app-server session token-usage",

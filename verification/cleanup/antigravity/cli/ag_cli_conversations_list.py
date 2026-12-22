@@ -22,7 +22,7 @@ EXPECTED_META = {
     "harness": "antigravity",
     "namespace": "cli",
     "binding": "session.conversations.list",
-    "implementation": "cli",
+
     "outcome": "observed",
 }
 

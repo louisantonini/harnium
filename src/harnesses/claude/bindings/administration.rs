@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::process::{Command, Stdio};
@@ -33,8 +33,7 @@ const AUTH_STATUS_SHAPE: Shape = Shape::Object(&[
 const AUTH_STATUS: Binding = Binding::new(
     "cli.auth.status",
     "Report read-only authentication status without identifying data",
-    "claude auth status --help",
-    &Implementation::cli(Target::Global(auth_status)),
+    &Target::Global(auth_status),
 )
 .bind(Contract::read(
     "cli auth status",

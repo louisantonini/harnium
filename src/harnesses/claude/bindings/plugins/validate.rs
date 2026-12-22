@@ -1,12 +1,11 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use std::process::Command;
 
 pub(super) const BINDING: Binding = Binding::new(
     "cli.plugin.validate",
     "PATH [--strict] [--profile NAME]  Validate manifests or a directory of plugin components as JSON",
-    "claude plugin validate --help",
-    &Implementation::cli(Target::Global(handle)),
+    &Target::Global(handle),
 )
 .bind(Contract {
     path: "cli plugin validate",

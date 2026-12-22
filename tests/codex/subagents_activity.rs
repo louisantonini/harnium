@@ -381,7 +381,6 @@ fn subagents_activity_observes_lifecycle_and_drops_non_activity_items() {
         payload["meta"]["binding"],
         "subagents.protocol.observe-activity"
     );
-    assert_eq!(payload["meta"]["implementation"], "daemon");
     assert_eq!(payload["meta"]["outcome"], "observed");
 
     let res = &payload["result"];

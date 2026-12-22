@@ -168,7 +168,6 @@ fn print_handoff_forwards_typed_argv_and_records_trace() {
     for rec in &trace_lines {
         assert_eq!(rec["harness"], "antigravity");
         assert_eq!(rec["binding"], "launch.print");
-        assert_eq!(rec["implementation"], "cli");
         assert_eq!(rec["outcome"], "handoff_requested");
     }
     assert_eq!(trace_lines[0]["controls"], serde_json::json!([]));
@@ -263,71 +262,4 @@ fn print_rejects_invalid_inputs_raw_flags_and_version_mismatch() {
         !bad_log.exists(),
         "fake agy must not be invoked on version mismatch"
     );
-}
-
-#[test]
-fn bindings_reports_print_contract() {
-    let tmp = TempDir::new("ag-print-caps");
-    let _log = install_fake_agy(tmp.path(), "1.5.31", 0);
-    let trace = tmp.path().join("trace.jsonl");
-    fs::write(&trace, "").expect("touch trace");
-
-    let out = run_harnctl(tmp.path(), &trace, &["bindings"]);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let payload: Value = serde_json::from_slice(&out.stdout).expect("parse bindings json");
-    let result = &payload["result"];
-    assert_eq!(result["commands"]["cli print"], "launch.print");
-    assert!(
-        result["interfaces"]["cli"]
-            .get("launch.print.slash-commands")
-            .is_none()
-    );
-
-    assert!(
-        result["interfaces"]["cli"]
-            .get("launch.print.prompt")
-            .is_none()
-    );
-
-    for (member, param) in [
-        ("launch.print.output-format", "output-format"),
-        ("launch.print.timeout", "timeout"),
-    ] {
-        let ctrl = &result["interfaces"]["cli"][member];
-        assert_eq!(ctrl["namespace"], "cli");
-        assert_eq!(ctrl["native_member"], member);
-        assert_eq!(ctrl["command"], "cli print");
-        assert_eq!(ctrl["parameter"], param);
-        assert_eq!(ctrl["implemented"], true);
-        assert_eq!(ctrl["available"], true);
-        assert_eq!(ctrl["implementation"]["id"], "cli");
-        assert!(ctrl["contract"].is_null());
-    }
-
-    let entry = &result["interfaces"]["cli"]["launch.print"];
-    assert_eq!(entry["namespace"], "cli");
-    assert_eq!(entry["implemented"], true);
-    assert_eq!(entry["available"], true);
-    assert_eq!(entry["command"], "cli print");
-    assert_eq!(entry["implementation"]["id"], "cli");
-    assert!(entry.get("verified").is_none());
-    assert!(entry["implementation"].get("test").is_none());
-    assert!(entry["implementation"].get("tested_version").is_none());
-    assert!(entry["implementation"].get("scope").is_none());
-
-    let inputs = entry["contract"]["inputs"]
-        .as_array()
-        .expect("contract inputs");
-    let names: Vec<_> = inputs.iter().map(|i| i["name"].as_str().unwrap()).collect();
-    assert_eq!(names, vec!["text", "output-format", "timeout"]);
-    assert_eq!(inputs[0]["required"], true);
-    assert_eq!(
-        inputs[1]["choices"],
-        serde_json::json!(["text", "json", "stream-json"])
-    );
-    assert!(inputs.iter().all(|i| i["after_separator"] == false));
 }

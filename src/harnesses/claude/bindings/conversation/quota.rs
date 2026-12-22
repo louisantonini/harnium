@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use clap::Arg;
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
@@ -20,12 +20,7 @@ pub const SHAPE: Shape = Shape::Object(&[
     ("extra", Shape::Object(&[])),
 ]);
 
-const IMPLEMENTATION: &Implementation = &Implementation {
-    id: "stream-json",
-    mechanism: crate::core::Mechanism::Stdio,
-    custom: false,
-    target: Target::Global(handle),
-};
+const IMPLEMENTATION: &Target = &Target::Global(handle);
 
 fn quota_args() -> Vec<Arg> {
     vec![
@@ -38,7 +33,6 @@ fn quota_args() -> Vec<Arg> {
 pub const BINDING: Binding = Binding::new(
     "usage",
     "[--project DIR] [--include-behaviors]  Read account plan quota, session totals, and rate-limit utilization via non-UI get_usage control request without running a model turn",
-    "claude -p --input-format stream-json --output-format stream-json (get_usage)",
     IMPLEMENTATION,
 )
 .bind(Contract::read("stream-json account usage", quota_args, SHAPE));

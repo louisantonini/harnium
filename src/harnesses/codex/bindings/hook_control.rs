@@ -1,26 +1,15 @@
 use super::{HOOK_REGISTRATION_RESPONSE, HookEvent, register_event, session_start_args};
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use clap::ArgMatches;
 
-const APP_SERVER_PRE_TOOL_USE: &Implementation = &Implementation {
-    id: "app-server",
-    mechanism: crate::core::Mechanism::Stdio,
-    custom: false,
-    target: Target::Library(register_pre_tool_use),
-};
+const APP_SERVER_PRE_TOOL_USE: &Target = &Target::Library(register_pre_tool_use);
 
-const APP_SERVER_SESSION_END: &Implementation = &Implementation {
-    id: "app-server",
-    mechanism: crate::core::Mechanism::Stdio,
-    custom: false,
-    target: Target::Library(register_session_end),
-};
+const APP_SERVER_SESSION_END: &Target = &Target::Library(register_session_end);
 
 pub const PRE_TOOL_USE_VETO: Binding = Binding::new(
     "hooks.pre_tool_use.veto",
     "Register and confirm a user-wide PreToolUse command hook in <CODEX_HOME>/config.toml (applies across all projects sharing CODEX_HOME; --project sets App Server cwd/verification only; optional --trust approves hooks.state.<key>.trusted_hash; matched on canonical tool_name and compatibility aliases such as Write/Edit for apply_patch and Agent for spawn_agent) via disposable stdio App Server.",
-    "hooks/src/events/pre_tool_use.rs#parse_completed; core/src/tools/registry.rs#apply_pre_tool_use",
     APP_SERVER_PRE_TOOL_USE,
 )
 .bind(Contract {
@@ -33,7 +22,6 @@ pub const PRE_TOOL_USE_VETO: Binding = Binding::new(
 pub const SESSION_END_OBSERVE: Binding = Binding::new(
     "hooks.session_end.observe",
     "Register and confirm a user-wide SessionEnd command hook in <CODEX_HOME>/config.toml (applies across all projects sharing CODEX_HOME; --project sets App Server cwd/verification only; optional --trust approves hooks.state.<key>.trusted_hash; matched against \"other\"; timeout clamped to 1..=3s, default 1s) via disposable stdio App Server.",
-    "hooks/src/events/session_end.rs#run; core/src/hook_runtime.rs#run_session_end_hooks",
     APP_SERVER_SESSION_END,
 )
 .bind(Contract {

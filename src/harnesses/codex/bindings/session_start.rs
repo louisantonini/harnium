@@ -7,7 +7,7 @@ use super::temp_hooks::{
     extract_and_match_session_flags_hooks, on_argument, parse_temp_hooks,
     resolve_session_flags_trust, trust_hooks_argument,
 };
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::DaemonClient;
 use clap::{Arg, ArgMatches};
 use serde_json::{Map, Value, json};
@@ -56,13 +56,7 @@ pub fn arguments() -> Vec<Arg> {
 pub const SESSION_START: Binding = Binding::new(
     "session.thread.start",
     "Start a new ephemeral thread on an existing daemon with optional thread-scoped temporary hooks",
-    "app-server client->server thread/start · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadStart · exec/src/cli.rs#Cli::ephemeral · tui/src/slash_command.rs#SlashCommand::New",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(SELECTOR),
-    },
+    &Target::Socket(SELECTOR),
 )
 .bind(Contract {
     path: "app-server session start",
@@ -78,14 +72,12 @@ pub const BINDINGS: &[Binding] = &[
             "session.thread.start.on",
             "on",
             "Attach a temporary SessionStart or UserPromptSubmit command hook scoped exclusively to this thread via thread/start config (repeatable)",
-            "harnctl derived recipe over ThreadStartParams.config and hooks/list",
         ),
     SESSION_START
         .input(
             "session.thread.start.trust_hooks",
             "trust-hooks",
             "Resolve real currentHash via disposable dry app-server and supply session-only hooks.state in thread/start config (requires --on)",
-            "harnctl derived recipe over dry hooks/list and ThreadStartParams.config.hooks.state",
         ),
 ];
 

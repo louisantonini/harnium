@@ -266,7 +266,7 @@ def assert_new_receipt(trace_file: Path, prev_count: int, binding: str) -> None:
         "harness": "claude",
         "namespace": "runtime",
         "binding": binding,
-        "implementation": "inspector",
+
         "outcome": "observed",
     }
     assert added[0] == expected, f"unexpected receipt for {binding}: {added[0]}"
@@ -277,7 +277,7 @@ def assert_inspect_result(binding: str, doc: dict) -> None:
         "harness": "claude",
         "namespace": "runtime",
         "binding": binding,
-        "implementation": "inspector",
+
         "outcome": "observed",
     }, (binding, doc.get("meta"))
     res = doc["result"]
@@ -469,10 +469,6 @@ def run_check() -> None:
                 )["result"]["sessions"]
                 (row_target,) = [s for s in disc if s["pid"] == proc.pid]
                 target = ["--socket", str(sock), "--instance", row_target["id"]]
-
-                caps = json.loads(invoke(project, env, "bindings", *target).stdout)["result"]
-                for op in MEMBERS:
-                    assert caps["interfaces"]["runtime"][op]["available"] is True, (op, caps["interfaces"]["runtime"][op])
 
                 # Wait for Claude's native startup writes (e.g. marketplace extraction) to settle before snapshotting.
                 before_fs = wait_settled(root)

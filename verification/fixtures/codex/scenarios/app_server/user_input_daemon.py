@@ -384,7 +384,7 @@ trust_level = "trusted"
             assert p1["meta"] == dict(
                 harness="codex",
                 namespace="app-server", binding="protocol.tool.request_user_input.pending",
-                implementation="daemon",
+
                 outcome="observed",
             )
             reqs1 = p1["result"]["requests"]
@@ -447,7 +447,7 @@ trust_level = "trusted"
             assert r1["meta"] == dict(
                 harness="codex",
                 namespace="app-server", binding="protocol.tool.request_user_input",
-                implementation="daemon",
+
                 outcome="dispatched",
             )
             assert r1["result"]["request_id"] == req1_id
@@ -541,7 +541,7 @@ trust_level = "trusted"
             dict(
                 harness="codex",
                 namespace="app-server", binding="protocol.tool.request_user_input.pending",
-                implementation="daemon",
+
                 outcome="observed",
             )
             in trace_lines
@@ -550,7 +550,7 @@ trust_level = "trusted"
             dict(
                 harness="codex",
                 namespace="app-server", binding="protocol.tool.request_user_input",
-                implementation="daemon",
+
                 outcome="dispatched",
             )
             in trace_lines

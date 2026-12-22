@@ -10,6 +10,7 @@ pub enum Output {
 
 type Handler = fn(&[String]) -> Result<Output>;
 
+#[derive(Clone, Copy)]
 pub enum Target {
     Global(Handler),
     Library(fn(&clap::ArgMatches) -> Result<Output>),
@@ -21,67 +22,11 @@ pub enum Target {
     Socket(&'static str),
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Mechanism {
-    Internal,
-    Command,
-    Stdio,
-    Stdin,
-    UnixSocket,
-    Filesystem,
-    ProcessInspection,
-    ProcessSignal,
-    Library,
-}
-
-impl Mechanism {
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Internal => "internal",
-            Self::Command => "command",
-            Self::Stdio => "stdio",
-            Self::Stdin => "stdin",
-            Self::UnixSocket => "unix-socket",
-            Self::Filesystem => "filesystem",
-            Self::ProcessInspection => "process-inspection",
-            Self::ProcessSignal => "process-signal",
-            Self::Library => "library",
-        }
-    }
-}
-
-pub struct Implementation {
-    pub id: &'static str,
-    pub mechanism: Mechanism,
-    pub custom: bool,
-    pub target: Target,
-}
-
-impl Implementation {
-    pub const fn discovery(target: Target) -> Self {
-        Self {
-            id: "discovery",
-            mechanism: Mechanism::Internal,
-            custom: false,
-            target,
-        }
-    }
-
-    pub const fn cli(target: Target) -> Self {
-        Self {
-            id: "cli",
-            mechanism: Mechanism::Command,
-            custom: false,
-            target,
-        }
-    }
-}
-
 #[derive(Clone, Copy)]
 pub enum Revision {
     Unchecked,
     ExactCli(&'static str),
-    Package(&'static str),
+    Package(#[cfg_attr(not(test), allow(dead_code))] &'static str),
 }
 
 impl Revision {
@@ -136,22 +81,16 @@ impl Interface {
     }
 
     pub fn accepts(&self, prefix: &str) -> bool {
-        self.name
-            == if prefix == "bindings" {
-                "discovery"
-            } else {
-                prefix
-            }
+        self.name == prefix
     }
 }
 
 pub struct Binding {
     pub name: &'static str,
     pub usage: &'static str,
-    pub source: &'static str,
     pub contract: Option<Contract>,
     pub parameter: Option<&'static str>,
-    pub implementation: &'static Implementation,
+    pub target: &'static Target,
     pub parent: Option<&'static str>,
 }
 
@@ -159,14 +98,12 @@ impl Binding {
     pub const fn new(
         name: &'static str,
         usage: &'static str,
-        source: &'static str,
-        implementation: &'static Implementation,
+        target: &'static Target,
     ) -> Self {
         Self {
-            implementation,
+            target,
             name,
             usage,
-            source,
             contract: None,
             parameter: None,
             parent: None,
@@ -174,10 +111,7 @@ impl Binding {
     }
 
     pub fn namespace(&self) -> &'static str {
-        match self.command().expect("missing command") {
-            "bindings" => "discovery",
-            path => path.split_once(' ').expect("missing interface prefix").0,
-        }
+        self.command().unwrap().split_once(' ').expect("missing interface prefix").0
     }
 
     pub const fn bind(mut self, contract: Contract) -> Self {
@@ -189,13 +123,11 @@ impl Binding {
         name: &'static str,
         parameter: &'static str,
         usage: &'static str,
-        source: &'static str,
     ) -> Self {
         Self {
             name,
             usage,
-            source,
-            implementation: self.implementation,
+            target: self.target,
             parent: Some(
                 self.contract
                     .expect("parameter owner must be a command")

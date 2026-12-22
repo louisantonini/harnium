@@ -1,14 +1,9 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::Arg;
 use serde_json::{Value, json};
 
-const IMPLEMENTATION: &Implementation = &Implementation {
-    id: "inspector",
-    mechanism: crate::core::Mechanism::UnixSocket,
-    custom: true,
-    target: Target::Socket(include_str!("account_usage.js")),
-};
+const IMPLEMENTATION: &Target = &Target::Socket(include_str!("account_usage.js"));
 
 const KNOWN_STATUSES: [&str; 3] = ["allowed", "allowed_warning", "rejected"];
 const KNOWN_RATE_LIMIT_TYPES: [&str; 6] = [
@@ -50,7 +45,6 @@ fn target() -> Vec<Arg> {
 pub const INSPECT: Binding = Binding::new(
     "account.usage",
     "Read runtime account usage allowance and rate-limit status without triggering API requests (experimental)",
-    "Claude TUI · claudeAiLimits and turn.getSnapshot",
     IMPLEMENTATION,
 )
 .bind(Contract::read("runtime inspect account.usage", target, SHAPE));

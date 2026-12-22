@@ -202,42 +202,6 @@ fn sample_turn_status(
     })
 }
 
-#[test]
-fn discovery_exposes_faithful_observe_and_inspect_contracts() {
-    let dir = temp_dir("cl-obs-disc");
-    write_fake_claude(&dir, "2.1.332");
-    let out = run_harnctl(&dir, &["bindings"]);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
-    let rt = &doc["result"]["interfaces"]["runtime"];
-
-    for (name, field) in [
-        ("queue", "messages"),
-        ("turn.status", "stop_wait_pending"),
-        ("turn.stream", "tool_progress"),
-    ] {
-        let entry = &rt[name];
-        assert_eq!(entry["implemented"], true, "{name}");
-        assert_eq!(entry["contract"]["output"]["mode"], "json", "{name}");
-        assert!(
-            entry["contract"]["output"]["schema"]["properties"][field].is_object(),
-            "{name} missing {field}"
-        );
-    }
-    for (name, field) in [
-        ("queue.observe", "messages"),
-        ("turn.observe", "generation"),
-    ] {
-        let entry = &rt[name];
-        assert_eq!(entry["implemented"], true, "{name}");
-        assert_eq!(entry["contract"]["output"]["mode"], "ndjson", "{name}");
-        assert!(
-            entry["contract"]["output"]["schema"]["properties"][field].is_object(),
-            "{name} missing {field}"
-        );
-    }
-    let _ = fs::remove_dir_all(&dir);
-}
 
 #[test]
 fn inspect_queue_turn_status_and_turn_stream_preserve_fields_and_redaction() {

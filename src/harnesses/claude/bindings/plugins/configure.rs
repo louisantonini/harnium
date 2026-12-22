@@ -1,11 +1,10 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 
 pub(super) const BINDING: Binding = Binding::new(
     "cli.plugin.configure",
     "<PLUGIN>  Inspect plugin options and unset values",
-    "claude plugin configure --help",
-    &Implementation::cli(Target::Global(handle)),
+    &Target::Global(handle),
 )
 .bind(Contract::read(
     "cli plugin configure",

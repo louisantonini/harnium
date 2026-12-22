@@ -3,8 +3,8 @@ use super::super::acp::acp_child::{
     verify_child_ancestry, verify_project_and_neutral,
 };
 use super::super::acp::verify_root_session_in_project;
-use super::{LIMIT, directory, id, local, parse_u64_arg, reader, validate_opt_str};
-use crate::core::{Binding, Output, Result, contract::*};
+use super::{LIMIT, directory, id, parse_u64_arg, reader, validate_opt_str};
+use crate::core::{Binding, Output, Target, Result, contract::*};
 use clap::{Arg, ArgMatches};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -71,8 +71,7 @@ fn scoped_root_args() -> Vec<Arg> {
 pub(in super::super) const ROOT_TRANSCRIPT: Binding = Binding::new(
     "session.transcript",
     "Read scoped full transcript steps for a verified root conversation, preserving sanitized native step records and explicit exclusions",
-    "AGY 1.5.31 · <root>/.system_generated/logs/transcript_full.jsonl",
-    &local(root_transcript),
+    &Target::Library(root_transcript),
 )
 .bind(Contract::read(
     "conversation transcript",
@@ -95,8 +94,7 @@ pub(in super::super) const ROOT_TRANSCRIPT: Binding = Binding::new(
 pub(super) const TRANSCRIPT: Binding = Binding::new(
     "subagents.transcript",
     "Read scoped full transcript steps for a verified child conversation, preserving sanitized native step records and verifiable coordinator messages",
-    "AGY 1.5.31 · <child>/.system_generated/logs/transcript_full.jsonl",
-    &local(transcript),
+    &Target::Library(transcript),
 )
 .bind(Contract::read(
     "conversation subagent transcript",
@@ -122,8 +120,7 @@ pub(super) const TRANSCRIPT: Binding = Binding::new(
 pub(super) const MESSAGES: Binding = Binding::new(
     "subagents.messages",
     "Read scoped persisted inter-agent mailbox messages and read receipts for a verified child conversation",
-    "AGY 1.5.31 · <child>/.system_generated/messages/<message>.json · read.json",
-    &local(messages),
+    &Target::Library(messages),
 )
 .bind(Contract::read(
     "conversation subagent messages",

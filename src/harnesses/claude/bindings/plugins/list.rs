@@ -1,11 +1,10 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 
 pub(super) const BINDING: Binding = Binding::new(
     "cli.plugin.list",
     "[--data-size [PLUGIN]]  List installed plugins as JSON",
-    "claude plugin list --help",
-    &Implementation::cli(Target::Global(list)),
+    &Target::Global(list),
 )
 .bind(Contract::read(
     "cli plugin list",

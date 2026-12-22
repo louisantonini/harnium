@@ -1,6 +1,0 @@
-{
-  "thread.writer.lock": {
-    "source": "<CODEX_HOME>/thread-writer-locks/<thread-id>.lock",
-    "description": "Per-thread writer lock file named by thread ID"
-  }
-}

@@ -7,7 +7,7 @@
 //! snapshot (`recovery.kind = "snapshot"`, `recovery.event_replay = false`) rather than event replay.
 
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, InitializeCapabilities, NeutralWorkdir, codex_stdio_command,
 };
@@ -68,18 +68,10 @@ const ITEMS_READ_RESPONSE: Shape = Shape::Object(&[
     ("data", Shape::Array(&ITEM_ENTRY_SHAPE)),
 ]);
 
-const fn app_server_impl(handle: fn(&ArgMatches) -> Result<Output>) -> Implementation {
-    Implementation {
-        id: "app-server",
-        mechanism: crate::core::Mechanism::Stdio,
-        custom: false,
-        target: Target::Library(handle),
-    }
-}
 
-const APP_SERVER_TURNS_LIST: &Implementation = &app_server_impl(list_turns);
-const APP_SERVER_ITEMS_LIST: &Implementation = &app_server_impl(list_items);
-const APP_SERVER_ITEMS_READ: &Implementation = &app_server_impl(read_items);
+const APP_SERVER_TURNS_LIST: &Target = &Target::Library(list_turns);
+const APP_SERVER_ITEMS_LIST: &Target = &Target::Library(list_items);
+const APP_SERVER_ITEMS_READ: &Target = &Target::Library(read_items);
 
 fn thread_id_arg() -> Arg {
     positional("THREAD_ID")
@@ -169,7 +161,6 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.thread.turns.list",
         "Recover a paginated snapshot of persisted turns for an exact project and thread ID (deferImages/metadata require --experimental)",
-        "app-server client->server thread/turns/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadTurnsList",
         APP_SERVER_TURNS_LIST,
     )
     .bind(Contract::read(
@@ -180,7 +171,6 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.thread.items.list",
         "Recover a paginated snapshot of persisted items for an exact project and thread ID, optionally scoped to one turn (deferImages/deferOutput require --experimental)",
-        "app-server client->server thread/items/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadItemsList",
         APP_SERVER_ITEMS_LIST,
     )
     .bind(Contract::read(
@@ -191,7 +181,6 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.thread.items.read",
         "Recover full persisted item snapshots by item ID for one turn in an exact project and thread [experimental; requires --experimental]",
-        "app-server client->server thread/items/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadItemsRead",
         APP_SERVER_ITEMS_READ,
     )
     .bind(Contract::read(

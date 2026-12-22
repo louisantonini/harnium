@@ -1,4 +1,6 @@
 """Focused integration checks for native session resumption with a local Messages API."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['cli.fork', 'cli.resume', 'cli.session-id']
 
@@ -72,12 +74,12 @@ def check(home, port):
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
         return p.stdout
 
-    caps = json.loads(cli("bindings"))["result"]
-    assert caps["version_match"], caps["installed_version"]
-    assert caps["interfaces"]["cli"]["cli.resume"]["implemented"] is True
-    assert caps["interfaces"]["cli"]["cli.resume"]["available"] is True
-    assert caps["interfaces"]["cli"]["cli.fork"]["implemented"] is True
-    assert caps["interfaces"]["cli"]["cli.fork"]["available"] is True
+    caps = contracts("claude")
+
+    installed = installed_version("claude")
+    assert (installed == caps["reference_version"]), installed
+    assert "cli.resume" in caps["interfaces"]["cli"]
+    assert "cli.fork" in caps["interfaces"]["cli"]
 
     # Create an initial persisted print session and capture its session_id.
     seed = invoke("claude", "-p", "--output-format", "json", "seed-turn-orchid")

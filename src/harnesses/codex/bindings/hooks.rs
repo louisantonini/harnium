@@ -6,7 +6,7 @@ pub mod hook_compact;
 mod hook_control;
 
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, codex_stdio_command,
 };
@@ -31,19 +31,9 @@ pub(super) const HOOK_REGISTRATION_RESPONSE: Shape = Shape::Object(&[
     ("trustStatus", Shape::String),
 ]);
 
-const APP_SERVER_SESSION_START: &Implementation = &Implementation {
-    id: "app-server",
-    mechanism: crate::core::Mechanism::Stdio,
-    custom: false,
-    target: Target::Library(register_session_start),
-};
+const APP_SERVER_SESSION_START: &Target = &Target::Library(register_session_start);
 
-const APP_SERVER_USER_PROMPT_SUBMIT: &Implementation = &Implementation {
-    id: "app-server",
-    mechanism: crate::core::Mechanism::Stdio,
-    custom: false,
-    target: Target::Library(register_user_prompt_submit),
-};
+const APP_SERVER_USER_PROMPT_SUBMIT: &Target = &Target::Library(register_user_prompt_submit);
 
 pub(super) fn hook_registration_args(supports_matcher: bool) -> Vec<Arg> {
     let mut args = vec![
@@ -85,7 +75,6 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "hooks.session_start.inject_context",
         "Register and confirm a user-wide SessionStart command hook in <CODEX_HOME>/config.toml (applies across all projects sharing CODEX_HOME; --project sets App Server cwd/verification only; optional --trust approves hooks.state.<key>.trusted_hash) via disposable stdio App Server.",
-        "hooks/src/events/session_start.rs#run; hooks/src/engine/mcp_runner.rs#run_mcp_tool",
         APP_SERVER_SESSION_START,
     )
     .bind(Contract {
@@ -98,7 +87,6 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "hooks.user_prompt_submit.inject_context",
         "Register and confirm a user-wide UserPromptSubmit command hook in <CODEX_HOME>/config.toml (applies across all projects sharing CODEX_HOME; --project sets App Server cwd/verification only; optional --trust approves hooks.state.<key>.trusted_hash) via disposable stdio App Server.",
-        "hooks/src/events/user_prompt_submit.rs#parse_completed; core/src/hook_runtime.rs#inspect_pending_input",
         APP_SERVER_USER_PROMPT_SUBMIT,
     )
     .bind(Contract {

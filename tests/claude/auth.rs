@@ -102,7 +102,6 @@ exit 1
         json!({
             "harness": "claude",
             "namespace": "cli", "binding": "cli.auth.status",
-            "implementation": "cli",
             "outcome": "observed"
         })
     );

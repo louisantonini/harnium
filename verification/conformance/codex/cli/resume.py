@@ -1,4 +1,6 @@
 """Scoped Codex interactive launch --resume and --fork verification."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['launch.control.fork', 'launch.control.resume']
 
@@ -112,17 +114,14 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
     assert "--model <MODEL>" in launch_help.stdout, launch_help.stdout
 
     # Capabilities report exposes launch.control.resume and launch.control.fork as verified launch parameters.
-    caps_proc = run_cli(["codex", "bindings"], env=pty_env, cwd=fx.project)
-    assert caps_proc.returncode == 0, caps_proc.stderr
-    caps = json.loads(caps_proc.stdout)["result"]
-    assert caps["version_match"] is True
+    caps = contracts("codex")
+    installed = installed_version("codex")
+    assert (installed == caps["reference_version"]) is True
     for op_name, param in (
         ("launch.control.resume", "resume"),
         ("launch.control.fork", "fork"),
     ):
         entry = caps["interfaces"]["cli"][op_name]
-        assert entry["implemented"] is True, (op_name, entry)
-        assert entry["available"] is True, (op_name, entry)
         assert entry["command"] == "cli launch", (op_name, entry)
         assert entry["parameter"] == param, (op_name, entry)
 
@@ -217,7 +216,7 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
         dict(
             harness="codex",
             namespace="cli", binding="launch.interactive",
-            implementation="cli",
+
             outcome="handoff_requested",
             controls=["launch.control.resume"],
         )
@@ -227,7 +226,7 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
         dict(
             harness="codex",
             namespace="cli", binding="launch.interactive",
-            implementation="cli",
+
             outcome="handoff_requested",
             controls=["launch.control.model", "launch.control.fork"],
         )

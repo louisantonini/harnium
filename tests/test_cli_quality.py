@@ -7,7 +7,8 @@ import sys
 import tempfile
 import unittest
 
-from tools.catalog import CATALOG, ROOT, report
+from verification.catalog import harness_names, ROOT
+from verification.contracts import contracts
 
 BINARY = Path(os.environ.get("HARNCTL_BIN", ROOT / "target/debug/harnctl"))
 PLACEHOLDER_TOKENS = frozenset({"todo", "tbd", "fixme", "xxx", "placeholder"})
@@ -69,7 +70,7 @@ def _create_poisoned_bin(bin_dir, sentinel, harnesses):
 class CliQuality(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.harnesses = sorted(p.name for p in CATALOG.iterdir() if p.is_dir())
+        cls.harnesses = harness_names()
         if not cls.harnesses:
             raise RuntimeError("no harnesses discovered in catalog")
         cls._tmp = tempfile.TemporaryDirectory()
@@ -91,7 +92,7 @@ class CliQuality(unittest.TestCase):
             "ANTHROPIC_BASE_URL": "http://127.0.0.1:1",
         }
 
-        cls.reports = {h: report(BINARY, h) for h in cls.harnesses}
+        cls.contracts = {h: contracts(h) for h in cls.harnesses}
         cls.help_calls = []
         cls.leaf_help = {}
 
@@ -113,7 +114,7 @@ class CliQuality(unittest.TestCase):
             run_help([harness, "--help"])
             seen_groups = set()
             seen_commands = set()
-            for entries in cls.reports[harness]["interfaces"].values():
+            for entries in cls.contracts[harness]["interfaces"].values():
                 for binding in entries.values():
                     if binding["contract"] is None:
                         continue
@@ -158,7 +159,7 @@ class CliQuality(unittest.TestCase):
     def test_contract_inputs_and_controls_have_meaningful_descriptions(self):
         failures = []
         for harness in self.harnesses:
-            for ns, entries in self.reports[harness]["interfaces"].items():
+            for ns, entries in self.contracts[harness]["interfaces"].items():
                 commands = {}
                 for key, binding in entries.items():
                     contract = binding["contract"]
@@ -194,7 +195,7 @@ class CliQuality(unittest.TestCase):
     def test_leaf_help_consistency_and_semantics(self):
         failures = []
         for harness in self.harnesses:
-            for ns, entries in self.reports[harness]["interfaces"].items():
+            for ns, entries in self.contracts[harness]["interfaces"].items():
                 for key, binding in entries.items():
                     contract = binding["contract"]
                     if contract is None:
@@ -252,7 +253,7 @@ class CliQuality(unittest.TestCase):
     def test_input_relationships_reference_valid_peers(self):
         failures = []
         for harness in self.harnesses:
-            for ns, entries in self.reports[harness]["interfaces"].items():
+            for ns, entries in self.contracts[harness]["interfaces"].items():
                 for key, binding in entries.items():
                     contract = binding["contract"]
                     if contract is None:

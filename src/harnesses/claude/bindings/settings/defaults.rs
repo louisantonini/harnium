@@ -1,13 +1,12 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Result, Target};
+use crate::core::{Binding, Result, Target};
 
 pub(super) const BINDING: Binding = Binding::new(
     "cli.auto-mode.defaults",
     "[--label PREFIX]  Print default auto mode rules as JSON",
-    "claude auto-mode defaults --help",
-    &Implementation::cli(Target::Global(|args| {
+    &Target::Global(|args| {
         crate::harnesses::claude::interfaces::native::json(&command_args(args)?)
-    })),
+    }),
 )
 .bind(Contract::read(
     "cli auto-mode defaults",

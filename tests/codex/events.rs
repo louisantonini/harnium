@@ -278,7 +278,6 @@ fn turn_events_observes_loaded_thread_filters_other_threads_and_unsubscribes() {
     let payload: Value = serde_json::from_slice(&out.stdout).expect("parse json output");
     assert_eq!(payload["meta"]["harness"], "codex");
     assert_eq!(payload["meta"]["binding"], "protocol.turn.events");
-    assert_eq!(payload["meta"]["implementation"], "daemon");
     assert_eq!(payload["meta"]["outcome"], "observed");
 
     let res = &payload["result"];
@@ -878,7 +877,6 @@ fn thread_settings_preserves_full_resume_response_and_enforces_safety_guards() {
             "harness": "codex",
             "namespace": "app-server",
             "binding": "session.thread.resume",
-            "implementation": "daemon",
             "outcome": "observed"
         })
     );

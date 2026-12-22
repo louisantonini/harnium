@@ -1,7 +1,7 @@
 //! Read-only inspection of persisted Codex rollout metadata and event logs.
 
 use super::SensitiveCategory;
-use crate::core::{Binding, Implementation, Mechanism, Output, Result, Target, contract::*};
+use crate::core::{Binding,  Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, NeutralWorkdir, codex_stdio_command,
 };
@@ -115,13 +115,7 @@ fn events_arguments() -> Vec<Arg> {
 pub const IDENTITY: Binding = Binding::new(
     "session.rollout.identity",
     "Read the persisted thread ID from rollout metadata",
-    "<CODEX_HOME>/sessions/**/rollout-*.jsonl · session_meta.payload.id",
-    &Implementation {
-        id: "rollout-file",
-        mechanism: Mechanism::Filesystem,
-        custom: false,
-        target: Target::Library(read_identity),
-    },
+    &Target::Library(read_identity),
 )
 .bind(Contract::read(
     "rollout session identity",
@@ -132,13 +126,7 @@ pub const IDENTITY: Binding = Binding::new(
 pub const EVENTS: Binding = Binding::new(
     "session.rollout.events",
     "Read bounded chronological persisted rollout records for a project-scoped root or parent-verified child thread, recovering inter-agent messages, roles, IDs, lifecycle events, and tool records with explicit protected-content exclusions",
-    "<CODEX_HOME>/sessions/**/rollout-*.jsonl · <CODEX_HOME>/archived_sessions/rollout-*.jsonl · RolloutLine",
-    &Implementation {
-        id: "rollout-file",
-        mechanism: Mechanism::Filesystem,
-        custom: false,
-        target: Target::Library(read_events),
-    },
+    &Target::Library(read_events),
 )
 .bind(Contract::read(
     "rollout session events",

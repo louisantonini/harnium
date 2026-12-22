@@ -15,7 +15,7 @@
 //!   to server-initiated requests (such as approvals or user-input prompts) during preflight,
 //!   resume, observation, or unsubscribe, leaving them unanswered for other clients.
 
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::bindings::status::ThreadStatus;
 use crate::harnesses::codex::interfaces::daemon::{
     DaemonClient, Error as DaemonError, Notification,
@@ -141,13 +141,7 @@ fn stream_arguments() -> Vec<Arg> {
 pub const TURN_EVENTS: Binding = Binding::new(
     "protocol.turn.events",
     "Observe bounded live turn and item notifications for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread",
-    "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe + ServerNotification · app-server-protocol/src/protocol/common.rs#ServerNotification · app-server/src/request_processors/thread_lifecycle.rs#handle_pending_thread_resume_request",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(SELECTOR),
-    },
+    &Target::Socket(SELECTOR),
 )
 .bind(Contract {
     path: "app-server turn events",
@@ -159,13 +153,7 @@ pub const TURN_EVENTS: Binding = Binding::new(
 pub const TURN_EVENTS_STREAM: Binding = Binding::new(
     "protocol.turn.events.stream",
     "Stream live turn and item notifications as NDJSON for one specified active turn on an explicitly targeted local daemon socket until terminal completion without cold-loading or mutating the thread",
-    "app-server thread/read + thread/turns/list + thread/resume(excludeTurns) + thread/unsubscribe + ServerNotification · app-server-protocol/src/protocol/common.rs#ServerNotification · app-server/src/request_processors/thread_lifecycle.rs#handle_pending_thread_resume_request",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(STREAM_SELECTOR),
-    },
+    &Target::Socket(STREAM_SELECTOR),
 )
 .bind(Contract {
     path: "app-server turn events stream",
@@ -205,13 +193,7 @@ const THREAD_SETTINGS_RESPONSE_SHAPE: Shape = Shape::Object(&[
 const THREAD_SETTINGS: Binding = Binding::new(
     "session.thread.resume",
     "Read settings and thread state returned by a temporary subscription to a loaded thread, without overrides or turn history",
-    "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe · app-server-protocol/src/protocol/v2/thread.rs#ThreadResumeResponse",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(SETTINGS),
-    },
+    &Target::Socket(SETTINGS),
 ).bind(Contract {
     path: "app-server thread settings",
     args: settings_args,
@@ -866,7 +848,7 @@ fn stream_turn_events_stdout(
             "meta": {
                 "harness": crate::harnesses::codex::NAME,
                 "namespace":"app-server","binding": TURN_EVENTS_STREAM.name,
-                "implementation": "daemon",
+
                 "outcome": "observed",
             },
             "result": item,

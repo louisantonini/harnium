@@ -6,7 +6,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-from tools.catalog import load, report
+from verification.catalog import load
+from verification.contracts import contracts
 from verification.checks import invariant_report
 from verification.suite import Case, discover, execute
 
@@ -37,14 +38,14 @@ class Cleanup(unittest.TestCase):
         for harness, case in [("claude", "sdk/lifetime"), ("codex", "app-server/skill_lifetime"),
                               ("antigravity", "cli/acp_lifetime")]:
             _, interfaces, _ = load(harness)
-            bindings = report(ROOT / "target/debug/harnctl", harness)["interfaces"]
+            bindings = contracts(harness)["interfaces"]
             checks = discover(harness, bindings, ROOT / "verification" / "cleanup", bindings=bindings)
             self.assertIn(case, [c.name for c in checks])
             self.assertNotIn(case, [c.name for c in discover(harness, interfaces)])
 
     def test_cleanup_execute_preserves_grouped_controls_and_rejects_bad_outcome(self):
-        cli_bindings = report(ROOT / "target/debug/harnctl", "claude")["interfaces"]["cli"]
-        valid = dict(harness="claude", namespace="cli", binding="launch", implementation="cli",
+        cli_bindings = contracts("claude")["interfaces"]["cli"]
+        valid = dict(harness="claude", namespace="cli", binding="launch",
                      controls=["cli.model", "cli.effort"], outcome="handoff_requested")
         invalid = dict(valid, outcome="observed")
         with tempfile.TemporaryDirectory() as work:

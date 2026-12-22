@@ -1,5 +1,4 @@
 mod bindings;
-mod discovery;
 mod interfaces;
 
 use crate::core::{Binding, Output, Result, Target};
@@ -7,7 +6,7 @@ use interfaces::native::capture_version;
 
 pub const NAME: &str = "codex";
 pub const TARGET: &str = env!("CODEX_REVISION");
-pub const HELP: &str = "Use cli launch for an interactive session or cli exec for a non-interactive request. Use process instance list to find local processes. Live control requires an explicit App Server socket. See bindings for interface requirements and availability.";
+pub const HELP: &str = "Use cli launch for an interactive session or cli exec for a non-interactive request. Use process instance list to find local processes. Live control requires an explicit App Server socket.";
 pub const EXEC_SUPERVISOR: crate::core::supervisor::SupervisorSpec =
     crate::core::supervisor::SupervisorSpec {
         internal_arg: "__internal-codex-exec-supervisor",
@@ -16,7 +15,6 @@ pub const EXEC_SUPERVISOR: crate::core::supervisor::SupervisorSpec =
 
 use crate::core::{Interface, Revision};
 pub const INTERFACES: &[Interface] = &[
-    Interface::new("discovery", Revision::Unchecked, &[&[discovery::DISCOVERY]]),
     Interface::new(
         "cli",
         Revision::Unchecked,
@@ -103,12 +101,12 @@ pub fn execute(
     trace: Option<Box<dyn std::io::Write>>,
     matches: Option<&clap::ArgMatches>,
 ) -> Result<Output> {
-    if !matches!(op.implementation.target, Target::Socket(_)) {
+    if !matches!(op.target, Target::Socket(_)) {
         interface
             .revision
             .check_cli(installed, "unsupported Codex revision")?;
     }
-    let outcome = match op.implementation.target {
+    let outcome = match *op.target {
         Target::Global(handle) => handle(args),
         Target::Library(handle) => handle(matches.ok_or("missing library options")?),
         Target::Socket(selector) => {
@@ -265,7 +263,7 @@ pub fn execute(
         Ok(Output::Exec(_)) => "handoff_requested",
         Err(_) => "unknown",
     };
-    let meta = serde_json::json!({"harness":NAME,"namespace":interface.name,"binding":op.name,"implementation":op.implementation.id,"outcome":status});
+    let meta = serde_json::json!({"harness":NAME,"namespace":interface.name,"binding":op.name,"outcome":status});
     if let Some(mut trace) = trace {
         let mut receipt = meta.clone();
         if outcome.is_ok()

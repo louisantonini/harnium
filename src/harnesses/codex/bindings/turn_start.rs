@@ -15,7 +15,7 @@
 //! - Reports `Effect::Submit` (`meta.outcome = "dispatched"`), distinguishing turn start dispatch
 //!   from turn completion.
 
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
 use clap::{Arg, ArgMatches};
 use serde_json::{Map, Value, json};
@@ -65,13 +65,7 @@ pub fn arguments() -> Vec<Arg> {
 pub const TURN_START: Binding = Binding::new(
     "protocol.turn.start",
     "Start a new conversational turn on an idle loaded thread via an explicitly targeted local daemon socket",
-    "client->server turn/start + thread/read · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnStart · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(SELECTOR),
-    },
+    &Target::Socket(SELECTOR),
 )
 .bind(Contract {
     path: "app-server turn start",
@@ -86,7 +80,6 @@ pub const BINDINGS: &[Binding] = &[
         "protocol.turn.start.skill",
         "skill",
         "Request a discovered skill by name and absolute path. Acceptance alone does not prove delivery. Earlier bodies can remain in thread history.",
-        "client->server turn/start · app-server-protocol/src/protocol/v2/turn.rs#UserInput::Skill",
     ),
 ];
 

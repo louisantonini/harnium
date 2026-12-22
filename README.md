@@ -28,12 +28,12 @@ Omit `--resume "$SESSION_ID"` for a fresh session.
 
 ## Install and discovery
 
-Build on Apple silicon macOS with Rust edition 2024. The [pinned harness](ROADMAP.md#pinned-versions) must be on `PATH`.
+Build on Apple silicon macOS with Rust edition 2024 and the system `sqlite3` command. The [pinned harness](ROADMAP.md#pinned-versions) must be on `PATH`.
 
 ```sh
 cargo install --path . --locked
 harnctl --help
-harnctl claude bindings --summary
+harnctl claude --help
 ```
 
 ## Architecture

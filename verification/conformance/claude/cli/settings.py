@@ -1,4 +1,6 @@
 """Integration checks for cli.model and cli.effort with a disposable Claude home and local Messages API."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['cli.effort', 'cli.model']
 
@@ -32,14 +34,14 @@ def check(home, port):
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
         return p.stdout
 
-    caps = json.loads(cli("bindings"))["result"]
-    assert caps["version_match"], caps["installed_version"]
-    model_ref = caps["interfaces"]["cli"]["cli.model"]
-    assert model_ref["implemented"] is True and model_ref["available"] is True, model_ref
-    effort_ref = caps["interfaces"]["cli"]["cli.effort"]
-    assert effort_ref["implemented"] is True and effort_ref["available"] is True, effort_ref
+    caps = contracts("claude")
+
+    installed = installed_version("claude")
+    assert (installed == caps["reference_version"]), installed
+    assert caps["interfaces"]["cli"]["cli.model"]["parameter"] == "model"
+    assert caps["interfaces"]["cli"]["cli.effort"]["parameter"] == "effort"
     (config / ".claude.json").write_text(json.dumps(dict(
-        hasCompletedOnboarding=True, theme="dark", lastOnboardingVersion=caps["installed_version"],
+        hasCompletedOnboarding=True, theme="dark", lastOnboardingVersion=installed,
         projects={str(home): dict(hasTrustDialogAccepted=True)})))
 
     # Positive: full model ID reaches the mock endpoint unchanged.

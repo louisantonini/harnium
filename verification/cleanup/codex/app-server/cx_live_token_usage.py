@@ -427,7 +427,7 @@ trust_level = "trusted"
                     "harness": "codex",
                     "namespace": "app-server",
                     "binding": "session.event.thread.token_usage.updated",
-                    "implementation": "daemon",
+
                     "outcome": "observed",
                 }, env_json["meta"]
                 res = env_json["result"]

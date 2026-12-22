@@ -1,6 +1,0 @@
-{
-  "session.presence": {
-    "source": "antigravity-cli/presence/<UUID>.lock",
-    "description": "Conversation presence file named by conversation ID"
-  }
-}

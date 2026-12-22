@@ -1,14 +1,9 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
 
-const IMPLEMENTATION: &Implementation = &Implementation {
-    id: "inspector",
-    mechanism: crate::core::Mechanism::UnixSocket,
-    custom: true,
-    target: Target::Socket(include_str!("agent_details.js")),
-};
+const IMPLEMENTATION: &Target = &Target::Socket(include_str!("agent_details.js"));
 
 const STATUS_CHOICES: [&str; 8] = [
     "running",
@@ -77,7 +72,6 @@ fn inputs() -> Vec<Arg> {
 pub const INSPECT: Binding = Binding::new(
     "subagents.details",
     "Inspect interactive subagent identity and lifecycle state beyond counts without exposing prompts or transcripts (experimental)",
-    "Claude TUI · store.getState().runningSubagents and tasks",
     IMPLEMENTATION,
 )
 .bind(Contract::read("runtime inspect subagents.details", inputs, INSPECT_SHAPE));

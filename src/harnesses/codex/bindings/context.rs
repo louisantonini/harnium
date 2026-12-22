@@ -3,7 +3,7 @@ use super::{
     events::{DAEMON_SHAPE, daemon_info_json},
     status::parse_thread_id,
 };
-use crate::core::{Binding, Implementation, Mechanism, Output, Result, Target, contract::*};
+use crate::core::{Binding,  Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::DaemonClient;
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
@@ -15,14 +15,6 @@ const TURN: &str = "turn/settings/update";
 const READ: &str = "plugin/skill/read";
 const CHANGED: &str = "skills/changed";
 
-const fn daemon(method: &'static str) -> Implementation {
-    Implementation {
-        id: "daemon",
-        mechanism: Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(method),
-    }
-}
 
 fn settings() -> Arg {
     option("settings", "JSON_OBJECT")
@@ -34,8 +26,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.thread.inject_items",
         "Append Responses API items to model-visible history without starting a turn",
-        "App Server thread/inject_items",
-        &daemon(INJECT),
+        &Target::Socket(INJECT),
     )
     .bind(Contract {
         path: "app-server thread inject-items",
@@ -54,8 +45,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.thread.settings.update",
         "Update native thread settings for subsequent turns (experimental)",
-        "App Server thread/settings/update",
-        &daemon(THREAD),
+        &Target::Socket(THREAD),
     )
     .bind(Contract {
         path: "app-server thread settings update",
@@ -72,8 +62,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "protocol.turn.settings.update",
         "Publish settings to a running turn for subsequent captures only (experimental, requires step_model_switching)",
-        "App Server turn/settings/update",
-        &daemon(TURN),
+        &Target::Socket(TURN),
     )
     .bind(Contract {
         path: "app-server turn settings update",
@@ -97,8 +86,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "protocol.plugin.skill.read",
         "Read a remote plugin skill via the daemon's authenticated catalog",
-        "App Server plugin/skill/read",
-        &daemon(READ),
+        &Target::Socket(READ),
     )
     .bind(Contract::read(
         "app-server plugin skill read",
@@ -125,8 +113,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "protocol.skills.changed",
         "Wait for one skills/changed invalidation on an existing daemon",
-        "App Server skills/changed",
-        &daemon(CHANGED),
+        &Target::Socket(CHANGED),
     )
     .bind(Contract {
         path: "app-server skills changed",
@@ -276,7 +263,7 @@ mod tests {
     fn request(selector: &str, options: &[&str]) -> Result<Request> {
         let binding = BINDINGS
             .iter()
-            .find(|b| matches!(b.implementation.target,Target::Socket(s) if s==selector))
+            .find(|b| matches!(*b.target,Target::Socket(s) if s==selector))
             .unwrap();
         let m = binding.contract.unwrap().parser().try_get_matches_from(
             ["cmd", "--socket", "/tmp/test.sock"]

@@ -1,4 +1,6 @@
 """Disposable Claude macOS PTY integration test for read-only account usage allowance inspection."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['account.usage']
 
@@ -250,16 +252,13 @@ def run_gateway_quota_lifecycle(port: int) -> None:
 
             wait_ready()
 
-            caps_no_sock = json.loads(invoke("bindings", timeout=20.0).stdout)["result"]
-            assert caps_no_sock["version_match"]
-            assert caps_no_sock["interfaces"]["runtime"]["account.usage"]["implemented"] is True
-            assert caps_no_sock["interfaces"]["runtime"]["account.usage"]["available"] is None
+            caps_no_sock = contracts("claude")
+
+            installed = installed_version("claude")
+            assert (installed == caps_no_sock["reference_version"])
+            assert "account.usage" in caps_no_sock["interfaces"]["runtime"]
             assert "interactive.command.usage" not in caps_no_sock["interfaces"]["runtime"]
 
-            caps_with_sock = json.loads(
-                invoke("bindings", "--socket", str(sock), timeout=20.0).stdout
-            )["result"]
-            assert caps_with_sock["interfaces"]["runtime"]["account.usage"]["available"] is True
 
             # Wrong --instance fails closed.
             assert (
@@ -283,7 +282,7 @@ def run_gateway_quota_lifecycle(port: int) -> None:
             assert payload0["meta"] == dict(
                 harness="claude",
                 namespace="runtime", binding="account.usage",
-                implementation="inspector",
+
                 outcome="observed",
             )
             u0 = payload0["result"]

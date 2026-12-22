@@ -368,7 +368,7 @@ with fx_mod.CodexFixture() as fx, GatedResponsesServer() as gated:
                     "harness": "codex",
                     "namespace": "app-server",
                     "binding": "protocol.turn.events",
-                    "implementation": "daemon",
+
                     "outcome": "observed",
                 }, ev_doc["meta"]
                 ev_res = ev_doc["result"]
@@ -460,7 +460,7 @@ with fx_mod.CodexFixture() as fx, GatedResponsesServer() as gated:
                     "harness": "codex",
                     "namespace": "app-server",
                     "binding": "protocol.turn.events.stream",
-                    "implementation": "daemon",
+
                     "outcome": "observed",
                 }
                 assert all(r["meta"] == expected_meta for r in records), records

@@ -1,6 +1,9 @@
 use super::Interface;
 use clap::{Arg, ArgAction, Command, Id, builder::ArgExt};
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::json;
+#[cfg(test)]
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy)]
@@ -21,7 +24,7 @@ pub enum Effect {
 pub enum Response {
     Json(Shape),
     Stream(Shape),
-    Native(&'static str),
+    Native(#[cfg_attr(not(test), allow(dead_code))] &'static str),
 }
 
 #[derive(Clone, Copy)]
@@ -68,15 +71,17 @@ impl Contract {
         })
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn describe(self) -> Value {
         self.describe_command(self.parser())
     }
 
+#[cfg(test)]
     pub fn describe_for(self, interface: &Interface) -> Value {
         self.describe_command(self.parser_for(interface))
     }
 
+#[cfg(test)]
     fn describe_command(self, mut parser: Command) -> Value {
         parser.build();
         let args: Vec<&Arg> = parser
@@ -203,6 +208,7 @@ impl ArgContractExt for Arg {
     }
 }
 
+#[cfg(test)]
 fn input_descriptor(arg: &Arg, conflicts: Option<&BTreeSet<&str>>) -> Value {
     let arity = arg.get_num_args().unwrap();
     let choices = arg
@@ -280,6 +286,7 @@ pub enum Shape {
     Nullable(&'static Shape),
 }
 impl Shape {
+#[cfg(test)]
     fn schema(self) -> Value {
         match self {
             Self::Any => json!({}),
@@ -322,9 +329,9 @@ impl Shape {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::{Binding, Implementation, Revision, Target};
+    use crate::core::{Binding, Revision, Target};
 
-    const TEST_IMPL: Implementation = Implementation::cli(Target::Global(|_| unreachable!()));
+    const TEST_IMPL: Target = Target::Global(|_| unreachable!());
 
     const fn test_contract(args: fn() -> Vec<Arg>) -> Contract {
         Contract {
@@ -346,17 +353,16 @@ mod tests {
             ]
         }
         const SPEC: Contract = test_contract(args);
-        const CMD: Binding = Binding::new("test.cmd", "Test command", "fixture", &TEST_IMPL).bind(SPEC);
+        const CMD: Binding = Binding::new("test.cmd", "Test command", &TEST_IMPL).bind(SPEC);
         const PARAM_EXPLICIT: Binding =
-            CMD.input("test.explicit", "explicit", "Generic binding help", "fixture");
+            CMD.input("test.explicit", "explicit", "Generic binding help");
         const PARAM_LONG: Binding = CMD.input(
             "test.long",
             "long-only",
             "Generic long binding help",
-            "fixture",
         );
         const PARAM_DERIVED: Binding =
-            CMD.input("test.derived", "derived", "Binding help for derived", "fixture");
+            CMD.input("test.derived", "derived", "Binding help for derived");
         const ENTRIES: &[&[Binding]] = &[&[CMD, PARAM_EXPLICIT, PARAM_LONG, PARAM_DERIVED]];
         const IFACE: Interface = Interface::new("test", Revision::Unchecked, ENTRIES);
 

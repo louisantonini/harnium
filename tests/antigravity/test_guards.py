@@ -7,6 +7,8 @@ import subprocess
 import sys
 import unittest
 
+from verification.catalog import load
+
 root = Path(__file__).resolve().parents[2]
 binary = Path(os.environ.get("HARNCTL_BIN", root / "target/debug/harnctl")).resolve()
 
@@ -21,7 +23,7 @@ class AntigravityGuards(unittest.TestCase):
                        check=True, timeout=60)
 
     def test_command_snapshots(self):
-        revision = json.loads((root / "catalog/antigravity/target.json").read_text())["revision"]
+        revision = load("antigravity")[0]["revision"]
         with tempfile.TemporaryDirectory() as work:
             peer = Path(work) / "agy"
             peer.write_text(f"#!{sys.executable} -u\n" + r"""
@@ -69,7 +71,7 @@ if case == "malformed":
                         self.assertEqual(commands, [] if case == "empty" else [dict(name="target", description="wanted")])
 
     def test_context_controls(self):
-        revision = json.loads((root / "catalog/antigravity/target.json").read_text())["revision"]
+        revision = load("antigravity")[0]["revision"]
         with tempfile.TemporaryDirectory() as work:
             peer = Path(work) / "agy"
             peer.write_text(f"#!{sys.executable} -u\n" + r"""

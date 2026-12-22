@@ -29,7 +29,7 @@ use super::{
     acp_turn::{ContentBlock, PromptRequest, SessionUpdate, TurnError, TurnOutcome, TurnSummary},
 };
 use crate::core::{
-    Binding, Implementation, Output, Result, Target,
+    Binding, Output, Result, Target,
     contract::{Contract, Effect, Response, Shape, option},
 };
 use clap::{Arg, ArgMatches};
@@ -54,20 +54,11 @@ const BASE_TURN_TIMEOUT: Duration = Duration::from_secs(120);
 const STREAM_SHAPE: Shape =
     Shape::Object(&[("event", Shape::String), ("session_id", Shape::String)]);
 
-const fn acp_stdio(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
-    Implementation {
-        id: "acp",
-        mechanism: crate::core::Mechanism::Stdio,
-        custom: false,
-        target: Target::Library(handler),
-    }
-}
 
 pub const BINDINGS: &[Binding] = &[Binding::new(
     "acp.permission.prompt",
     "Submit a caller-owned ACP prompt with one-time explicit stdin permission interaction",
-    "agy acp · session/prompt · session/request_permission",
-    &acp_stdio(run_cli),
+    &Target::Library(run_cli),
 )
 .bind(Contract {
     path: "acp permission prompt",

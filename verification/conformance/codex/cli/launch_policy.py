@@ -1,4 +1,6 @@
 """Scoped Codex interactive launch --sandbox and --approval-policy verification."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['launch.control.approval_policy', 'launch.control.sandbox']
 
@@ -173,17 +175,14 @@ trust_level = "trusted"
         )
 
     # Capabilities report exposes both controls as verified typed launch parameters.
-    caps_proc = run_cli(["codex", "bindings"], env=pty_env, cwd=proj)
-    assert caps_proc.returncode == 0, caps_proc.stderr
-    caps = json.loads(caps_proc.stdout)["result"]
-    assert caps["version_match"] is True
+    caps = contracts("codex")
+    installed = installed_version("codex")
+    assert (installed == caps["reference_version"]) is True
     for op_name, param in (
         ("launch.control.sandbox", "sandbox"),
         ("launch.control.approval_policy", "approval-policy"),
     ):
         entry = caps["interfaces"]["cli"][op_name]
-        assert entry["implemented"] is True, (op_name, entry)
-        assert entry["available"] is True, (op_name, entry)
         assert entry["command"] == "cli launch", (op_name, entry)
         assert entry["parameter"] == param, (op_name, entry)
 
@@ -279,7 +278,7 @@ trust_level = "trusted"
             dict(
                 harness="codex",
                 namespace="cli", binding="launch.interactive",
-                implementation="cli",
+
                 outcome="handoff_requested",
                 controls=expected_controls,
             )

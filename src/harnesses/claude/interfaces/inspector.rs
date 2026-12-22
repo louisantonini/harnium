@@ -8,12 +8,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tungstenite::{Message, WebSocket};
 
-pub fn probe(socket: &str, pid: Option<u64>) -> Result<()> {
-    let mut inspector = connect(socket, pid)?;
-    let _ = inspector.ws.close(None);
-    Ok(())
-}
-
 pub fn probe_identity(socket: &str) -> Result<(PathBuf, u64)> {
     let (mut inspector, path, actual_pid) = connect_with_identity(socket, None)?;
     let _ = inspector.ws.close(None);

@@ -12,15 +12,10 @@ use super::{
     run_registration,
 };
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use clap::{Arg, ArgMatches};
 
-pub const APP_SERVER_PRE_COMPACT: &Implementation = &Implementation {
-    id: "app-server",
-    mechanism: crate::core::Mechanism::Stdio,
-    custom: false,
-    target: Target::Library(register_pre_compact),
-};
+pub const APP_SERVER_PRE_COMPACT: &Target = &Target::Library(register_pre_compact);
 
 pub fn pre_compact_args() -> Vec<Arg> {
     hook_registration_args(true)
@@ -29,7 +24,6 @@ pub fn pre_compact_args() -> Vec<Arg> {
 pub const PRE_COMPACT_VETO: Binding = Binding::new(
     "hooks.pre_compact.veto",
     "Register and confirm a user-wide PreCompact command hook in <CODEX_HOME>/config.toml (applies across all projects sharing CODEX_HOME; --project sets App Server cwd/verification only; optional --trust approves hooks.state.<key>.trusted_hash; synchronous continue: false; no additionalContext) via disposable stdio App Server.",
-    "hooks/src/events/compact.rs#run_pre; core/src/compact.rs#run_pre_compact_hooks",
     APP_SERVER_PRE_COMPACT,
 )
 .bind(Contract {

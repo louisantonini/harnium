@@ -92,7 +92,6 @@ def _harnctl_sdk(trace_file: Path | None, *args: str, cwd: Path, env: dict[str, 
     doc = json.loads(proc.stdout)
     assert doc["meta"]["harness"] == "claude"
     assert doc["meta"]["namespace"] == "sdk"
-    assert doc["meta"]["implementation"] == "sdk"
     assert doc["meta"]["outcome"] == "observed"
     return doc["result"]
 

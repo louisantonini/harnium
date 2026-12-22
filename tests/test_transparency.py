@@ -7,14 +7,15 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-from tools.catalog import partition, report
+from verification.catalog import load, partition
+from verification.contracts import contracts
 from verification.suite import discover
 
 
 class Transparency(unittest.TestCase):
     def test_module_entrypoint_lists_native_and_derived_without_running(self):
-        bindings = report(ROOT / "target/debug/harnctl", "claude")["interfaces"]
-        native, derived = partition(bindings)
+        bindings = contracts("claude")["interfaces"]
+        native, derived = partition(bindings, load("claude")[1])
         self.assertTrue(native and derived)
         res = subprocess.run([sys.executable, "-B", "-m", "verification.transparency", "claude", "--json"],
                              cwd=ROOT, capture_output=True, text=True, check=False)
@@ -29,8 +30,8 @@ class Transparency(unittest.TestCase):
                                              "unverified": sum(len(v) for v in bindings.values())})
 
     def test_discovery_is_independent_from_cleanup_across_native_and_derived(self):
-        bindings = report(ROOT / "target/debug/harnctl", "claude")["interfaces"]
-        native, derived = partition(bindings)
+        bindings = contracts("claude")["interfaces"]
+        native, derived = partition(bindings, load("claude")[1])
         nat_ns, nat_keys = next((ns, keys) for ns, keys in native.items() if keys)
         der_ns, der_keys = next((ns, keys) for ns, keys in derived.items() if keys)
         nat_key, der_key = next(iter(nat_keys)), next(iter(der_keys))

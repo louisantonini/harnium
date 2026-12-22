@@ -395,7 +395,7 @@ def run_check() -> None:
                     "harness": "claude",
                     "namespace": "runtime",
                     "binding": "question.answer",
-                    "implementation": "inspector",
+
                     "outcome": "dispatched",
                 }
                 assert ans_s["result"] == {
@@ -436,7 +436,7 @@ def run_check() -> None:
                     "harness": "claude",
                     "namespace": "runtime",
                     "binding": "question.answer-multi",
-                    "implementation": "inspector",
+
                     "outcome": "dispatched",
                 }
                 assert ans_m["result"] == {

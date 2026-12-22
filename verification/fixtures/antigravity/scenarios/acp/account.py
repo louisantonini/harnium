@@ -24,7 +24,6 @@ with tempfile.TemporaryDirectory() as work:
         assert proc.returncode == 0, proc.stderr
         record = json.loads(proc.stdout)
         assert record["meta"]["harness"] == "antigravity"
-        assert record["meta"]["implementation"] == "acp"
         return record["result"]
 
     def listing(path):
@@ -88,7 +87,6 @@ with tempfile.TemporaryDirectory() as work:
     assert all(
         r["meta"]["harness"] == "antigravity"
         and r["meta"]["binding"] == "acp.turn.text"
-        and r["meta"]["implementation"] == "acp"
         for r in records
     )
     chunks = [r["result"] for r in records[:-1]]

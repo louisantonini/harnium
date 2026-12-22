@@ -3,10 +3,10 @@ use super::super::acp_session::{
 };
 use super::{
     Connection, SESSION_CONFIG_OPTIONS_SHAPE, SESSION_MODES_SHAPE, SESSION_MODELS_SHAPE, arg,
-    optional_session_arg, project_args, stdio,
+    optional_session_arg, project_args,
 };
 use crate::core::contract::{Contract, Effect, Response, Shape};
-use crate::core::{Binding, Output, Result};
+use crate::core::{Binding, Output, Target, Result};
 use clap::{Arg, ArgMatches};
 use serde_json::{Map, Value, json};
 use std::time::Duration;
@@ -20,8 +20,7 @@ fn command_args() -> Vec<Arg> {
 pub(super) const BINDING: Binding = Binding::new(
     "acp.session.available-commands",
     "Create or resume an ACP session and list its advertised commands, inputs, and session configuration",
-    "agy acp · session/new · session/resume · session/update.available_commands_update",
-    &stdio(run),
+    &Target::Library(run),
 )
 .bind(Contract {
     path: "acp session commands",

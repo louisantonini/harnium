@@ -1,4 +1,5 @@
 """Scoped Codex instances verification: read-only same-user process discovery with safe metadata and attachability."""
+from verification.contracts import contracts
 
 MEMBERS = ['instance.process.list']
 
@@ -117,12 +118,8 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
     assert "--pid <PID>" in help_res.stdout
     assert not help_res.stderr
 
-    caps_res = run_cli(["codex", "bindings"], env=env_1, cwd=proj)
-    assert caps_res.returncode == 0, caps_res.stderr
-    caps = json.loads(caps_res.stdout)["result"]
+    caps = contracts("codex")
     inst_cap = caps["interfaces"]["process"]["instance.process.list"]
-    assert inst_cap["implemented"] is True, inst_cap
-    assert inst_cap["available"] is True, inst_cap
     assert inst_cap["requires_instance"] is False, inst_cap
     assert inst_cap["command"] == "process instance list", inst_cap
     assert caps["commands"]["process instance list"] == "instance.process.list"
@@ -142,7 +139,7 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
     assert empty_payload["meta"] == dict(
         harness="codex",
         namespace="process", binding="instance.process.list",
-        implementation="local-process",
+
         outcome="observed",
     )
     assert empty_payload["result"] == {"instances": []}
@@ -798,7 +795,7 @@ with tempfile.TemporaryDirectory(dir="/tmp", prefix="harnctl-cxi-") as tmp:
         dict(
             harness="codex",
             namespace="process", binding="instance.process.list",
-            implementation="local-process",
+
             outcome="observed",
         )
         in trace_lines

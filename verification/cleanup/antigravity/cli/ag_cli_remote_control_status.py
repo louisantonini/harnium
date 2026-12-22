@@ -23,7 +23,7 @@ EXPECTED_META = {
     "harness": "antigravity",
     "namespace": "cli",
     "binding": "session.remote-control.status",
-    "implementation": "cli",
+
     "outcome": "observed",
 }
 

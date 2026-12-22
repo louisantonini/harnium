@@ -17,7 +17,7 @@
 use super::pending::{
     self, best_effort_unsubscribe, daemon_metadata, request_id_to_json, sha256_hex,
 };
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::app_server::RequestId as AppRequestId;
 use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
 use clap::{Arg, ArgMatches};
@@ -52,13 +52,7 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
 pub const PERMISSIONS: Binding = Binding::new(
     "protocol.approval.permissions",
     "Submit a guarded one-time turn-scoped grant or decline reply for an exact pending item/permissions/requestApproval server request on an already-loaded waitingOnApproval thread (requires --attach, exact request/turn/item identity, and rejects persistent or blanket grants).",
-    "server->client item/permissions/requestApproval + thread/read + thread/resume + thread/unsubscribe · app-server-protocol/src/protocol/common.rs#ServerRequest::PermissionsRequestApproval · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(SELECTOR),
-    },
+    &Target::Socket(SELECTOR),
 )
 .bind(Contract {
     path: "app-server approval permissions",
@@ -734,9 +728,8 @@ mod tests {
             PERMISSIONS.contract.unwrap().path,
             "app-server approval permissions"
         );
-        assert_eq!(PERMISSIONS.implementation.id, "daemon");
         assert!(matches!(
-            PERMISSIONS.implementation.target,
+            PERMISSIONS.target,
             Target::Socket(SELECTOR)
         ));
     }

@@ -199,47 +199,6 @@ fn sample_populated() -> Value {
     })
 }
 
-#[test]
-fn bindings_exposes_subagents_details_and_gates_version() {
-    let dir = temp_dir("harnctl-agents-caps");
-    write_fake_claude(&dir, "2.1.332");
-    let out = run_harnctl(&dir, &["bindings"]);
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let payload: Value = serde_json::from_slice(&out.stdout).unwrap();
-    let entry = &payload["result"]["interfaces"]["runtime"]["subagents.details"];
-    assert_eq!(entry["implemented"], true);
-    assert_eq!(entry["available"], Value::Null);
-    assert_eq!(entry["command"], "runtime inspect subagents.details");
-    assert_eq!(entry["contract"]["effect"], "read");
-    let inputs = entry["contract"]["inputs"].as_array().unwrap();
-    let socket = inputs.iter().find(|i| i["name"] == "socket").unwrap();
-    assert_eq!(socket["required"], true);
-    let id = inputs.iter().find(|i| i["name"] == "id").unwrap();
-    assert_eq!(id["required"], false);
-    let status = inputs.iter().find(|i| i["name"] == "status").unwrap();
-    assert_eq!(status["required"], false);
-    assert!(
-        status["choices"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("completed"))
-    );
-
-    write_fake_claude(&dir, "2.1.999");
-    let mismatched = run_harnctl(&dir, &["bindings"]);
-    assert!(mismatched.status.success());
-    let mismatched_payload: Value = serde_json::from_slice(&mismatched.stdout).unwrap();
-    assert_eq!(mismatched_payload["result"]["version_match"], false);
-    assert_eq!(
-        mismatched_payload["result"]["interfaces"]["runtime"]["subagents.details"]["available"],
-        false
-    );
-    let _ = fs::remove_dir_all(&dir);
-}
 
 #[test]
 fn inspect_empty_and_filtered_via_mock_socket() {
@@ -272,7 +231,6 @@ fn inspect_empty_and_filtered_via_mock_socket() {
         json!({
             "harness": "claude",
             "namespace": "runtime", "binding": "subagents.details",
-            "implementation": "inspector",
             "outcome": "observed"
         })
     );

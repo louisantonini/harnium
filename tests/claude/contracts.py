@@ -24,10 +24,6 @@ esac
         return subprocess.run([binary, "claude", "--trace", *args], cwd=work, timeout=5,
                               env=dict(PATH=work, HOME=work), capture_output=True, text=True)
 
-    discovery = json.loads(invoke("bindings").stdout)["result"]
-    assert not discovery["version_match"] and "verified" not in discovery["counts"]
-    assert discovery["counts"]["implemented"] > 0 and discovery["counts"]["commands"] > 0
-    assert discovery["interfaces"]["runtime"]["draft"]["available"] is False
     assert invoke("runtime", "inspect", "draft", "--socket", str(home / "test")).returncode != 0
     assert invoke("cli", "launch", "--inspect-socket", str(home / "test")).returncode != 0
     assert invoke("launch").returncode != 0
@@ -39,6 +35,6 @@ esac
     # After exec harnctl cannot infer whether a failed command already changed state.
     failed = invoke("cli", "stop", "abc")
     assert failed.returncode == 42 and not failed.stdout
-    assert json.loads(failed.stderr) == dict(harness="claude", namespace="cli", binding="stop", implementation="cli", outcome="handoff_requested")
+    assert json.loads(failed.stderr) == dict(harness="claude", namespace="cli", binding="stop", outcome="handoff_requested")
     assert (home / "calls").read_text().splitlines() == ["attempted"]
     print("Unsupported revision, conflicting controls and uncertain handoff passed.")

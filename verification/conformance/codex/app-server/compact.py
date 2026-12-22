@@ -1,4 +1,5 @@
 """Scoped Codex live context compaction dispatch verification over an owned temporary isolated daemon with fake local Responses."""
+from verification.contracts import contracts
 
 MEMBERS = ['session.thread.compact.start']
 
@@ -379,12 +380,8 @@ trust_level = "trusted"
     assert not help_res.stderr
 
     # Capabilities report advertises session.thread.compact.start as instance-scoped submit.
-    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
-    assert caps_res.returncode == 0, caps_res.stderr
-    caps = json.loads(caps_res.stdout)["result"]
+    caps = contracts("codex")
     entry = caps["interfaces"]["app-server"]["session.thread.compact.start"]
-    assert entry["implemented"] is True, entry
-    assert entry["available"] is None, entry
     assert entry["requires_instance"] is True, entry
     assert entry["command"] == "app-server session compact", entry
     assert entry["contract"]["effect"] == "submit", entry
@@ -501,7 +498,7 @@ trust_level = "trusted"
             assert payload["meta"] == dict(
                 harness="codex",
                 namespace="app-server", binding="session.thread.compact.start",
-                implementation="daemon",
+
                 outcome="dispatched",
             )
             assert payload["result"]["thread_id"] == thread_id
@@ -613,7 +610,7 @@ trust_level = "trusted"
         dict(
             harness="codex",
             namespace="app-server", binding="session.thread.compact.start",
-            implementation="daemon",
+
             outcome="dispatched",
         )
         in trace_lines

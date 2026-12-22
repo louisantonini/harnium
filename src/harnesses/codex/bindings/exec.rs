@@ -3,7 +3,7 @@ use super::temp_hooks::{
     resolve_session_flags_trust, toml_basic_string, trust_hooks_argument,
 };
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use clap::Arg;
 use serde_json::{Value, json};
 use std::fmt;
@@ -109,8 +109,7 @@ fn arguments() -> Vec<Arg> {
 pub const EXEC: Binding = Binding::new(
     "launch.exec",
     "Run a non-interactive Codex prompt via native exec JSON and return a structured assistant result",
-    "cli/src/main.rs#Subcommand::Exec, exec/src/cli.rs#Cli, exec/src/exec_events.rs#ThreadEvent",
-    &Implementation::cli(Target::Global(run)),
+    &Target::Global(run),
 )
 .bind(Contract {
     path: "cli exec",
@@ -124,53 +123,44 @@ pub const CONTROLS: &[Binding] = &[
         "exec.control.resume",
         "resume",
         "Resume a saved session by explicit UUID via `codex exec resume <SESSION_ID>`",
-        "exec/src/cli.rs#Command::Resume",
     ),
     EXEC.input(
         "launch.exec.instructions", "instructions",
         "Set base system instructions for non-interactive exec. A configured model_instructions_file takes precedence over --instructions. Use --instructions-file to override it.",
-        "core/src/config/mod.rs#Config::base_instructions, utils/cli/src/legacy_fields.rs#instructions",
     ),
     EXEC.input(
         "launch.exec.instructions-file", "instructions-file",
         "Set model_instructions_file for non-interactive exec",
-        "utils/cli/src/legacy_fields.rs#model_instructions_file",
     ),
     EXEC.input(
         "launch.exec.output_schema",
         "output-schema",
         "Constrain the final `codex exec` response to a JSON Schema file via `--output-schema` (unsupported with `review`)",
-        "exec/src/cli.rs#Cli::output_schema",
     ),
     EXEC.input(
         "launch.exec.ephemeral",
         "ephemeral",
         "Run `codex exec` without persisting session files to disk via `--ephemeral`",
-        "exec/src/cli.rs#Cli::ephemeral",
     ),
     EXEC.input(
         "launch.exec.skip_git_repo_check",
         "skip-git-repo-check",
         "Allow running `codex exec` outside a Git repository via `--skip-git-repo-check`",
-        "exec/src/cli.rs#Cli::skip_git_repo_check",
     ),
     EXEC.input(
         "launch.exec.strict_config",
         "strict-config",
         "Reject unknown configuration fields via `codex exec --strict-config`",
-        "exec/src/cli.rs#Cli::strict_config",
     ),
     EXEC.input(
         "launch.exec.on",
         "on",
         "Attach a temporary SessionStart or UserPromptSubmit command hook for this invocation only via sessionFlags (repeatable)",
-        "harnctl derived recipe over -c hooks.<Event>",
     ),
     EXEC.input(
         "launch.exec.trust_hooks",
         "trust-hooks",
         "Resolve real currentHash via disposable dry app-server and supply session-only hooks.state for requested --on hooks",
-        "harnctl derived recipe over dry hooks/list and -c hooks.state",
     ),
 ];
 

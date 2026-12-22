@@ -1,4 +1,6 @@
 """Integration checks for cli.prompt with a disposable Claude home, PTY, and local Messages API."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['cli.prompt']
 
@@ -135,18 +137,13 @@ def check(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("bindings")
-    assert caps_proc.returncode == 0, (caps_proc.stderr, caps_proc.stdout[:300])
-    caps = json.loads(caps_proc.stdout)["result"]
-    assert caps["version_match"], caps["installed_version"]
+    caps = contracts("claude")
+
+    installed = installed_version("claude")
+    assert (installed == caps["reference_version"]), installed
 
     prompt_ref = caps["interfaces"]["cli"]["cli.prompt"]
-    assert (
-        prompt_ref["implemented"] is True
-        and prompt_ref["available"] is True
-        and prompt_ref["parameter"] == "prompt"
-        and prompt_ref["command"] == "cli launch"
-    ), prompt_ref
+    assert prompt_ref['parameter'] == 'prompt' and prompt_ref['command'] == 'cli launch'
     launch_inputs = {
         item["name"]: item for item in caps["interfaces"]["cli"]["launch"]["contract"]["inputs"]
     }
@@ -159,7 +156,7 @@ def check(home: Path, port: int) -> None:
             dict(
                 hasCompletedOnboarding=True,
                 theme="dark",
-                lastOnboardingVersion=caps["installed_version"],
+                lastOnboardingVersion=installed,
                 projects={str(home): dict(hasTrustDialogAccepted=True)},
             )
         )

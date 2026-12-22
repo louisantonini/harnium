@@ -104,7 +104,7 @@ with fx_mod.CodexFixture(responder=responder, default_text="cx-cli-exec-ok") as 
         "harness": "codex",
         "namespace": "cli",
         "binding": "launch.exec",
-        "implementation": "cli",
+
         "outcome": "dispatched",
     }, eph_doc["meta"]
     assert eph_doc["result"]["status"] == "completed", eph_doc["result"]
@@ -273,7 +273,7 @@ with fx_mod.CodexFixture(responder=responder, default_text="cx-cli-exec-ok") as 
         "harness": "codex",
         "namespace": "cli",
         "binding": "launch.exec",
-        "implementation": "cli",
+
         "outcome": "dispatched",
     }, resume_doc["meta"]
     assert resume_doc["result"]["thread_id"] == target_tid

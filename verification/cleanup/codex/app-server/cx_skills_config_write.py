@@ -67,7 +67,7 @@ with CodexFixture() as fx:
                 "harness": "codex",
                 "namespace": "app-server",
                 "binding": "protocol.skills.config.write",
-                "implementation": "daemon",
+
                 "outcome": "confirmed",
             }
             assert dis_path["result"]["effective_enabled"] is False

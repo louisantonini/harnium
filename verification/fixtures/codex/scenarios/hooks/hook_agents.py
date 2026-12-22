@@ -7,6 +7,8 @@ from verification.fixtures.codex.codex_hook_fixture import AppServerClient, run_
 import subprocess
 import sys
 import threading
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 sys.dont_write_bytecode = True
 import verification.fixtures.codex.codex_fixture as codex_fixture
@@ -201,8 +203,8 @@ timeout = 5
 """
 
     with codex_fixture.CodexFixture(responder=responder, extra_config=extra_config) as fx:
-        version = fx.run("--version").stdout.strip()
-        assert version == EXPECTED_VERSION, f"Expected {EXPECTED_VERSION}, got {version!r}"
+        version = installed_version("codex")
+        assert version == REVISION, f"Expected {REVISION}, got {version!r}"
 
         trace_file = trace_path if trace_path is not None else fx.root / "trace.jsonl"
         if not trace_file.exists():
@@ -225,16 +227,11 @@ timeout = 5
             assert not help_res.stderr
 
         # 2. Capabilities discovery advertises observation-only subagent hook operations.
-        caps_res = run_cli(binary, ["codex", "bindings"], env=fx.env, cwd=fx.project)
-        assert caps_res.returncode == 0, caps_res.stderr
-        caps = json.loads(caps_res.stdout)["result"]
+        caps = contracts("codex")
         assert caps["commands"]["app-server hooks subagent-start"] == "hooks.subagent_start.observe"
         assert caps["commands"]["app-server hooks subagent-stop"] == "hooks.subagent_stop.observe"
         for op_name in ("hooks.subagent_start.observe", "hooks.subagent_stop.observe"):
-            entry = caps["interfaces"]["app-server"][op_name]
-            assert entry["implemented"] is True, (op_name, entry)
-            assert entry["available"] is True, (op_name, entry)
-            assert entry["implementation"]["mechanism"] == "stdio", (op_name, entry)
+            assert op_name in caps["interfaces"]["app-server"]
 
         # 3. Rejected inputs fail closed before modifying config.toml.
         config_path = (fx.codex_home / "config.toml").resolve()
@@ -304,7 +301,7 @@ timeout = 5
         assert start_payload["meta"] == {
             "harness": "codex",
             "namespace": "app-server", "binding": "hooks.subagent_start.observe",
-            "implementation": "app-server",
+
             "outcome": "confirmed",
         }, start_payload
         start_res = start_payload["result"]
@@ -353,7 +350,7 @@ timeout = 5
         assert stop_payload["meta"] == {
             "harness": "codex",
             "namespace": "app-server", "binding": "hooks.subagent_stop.observe",
-            "implementation": "app-server",
+
             "outcome": "confirmed",
         }, stop_payload
         stop_res = stop_payload["result"]

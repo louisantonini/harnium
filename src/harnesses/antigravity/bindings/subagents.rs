@@ -2,7 +2,7 @@
 mod subagent_history;
 pub(super) use subagent_history::ROOT_TRANSCRIPT;
 
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -67,14 +67,6 @@ fn parent_args() -> Vec<Arg> {
     ]
 }
 
-pub(super) const fn local(handler: fn(&ArgMatches) -> Result<Output>) -> Implementation {
-    Implementation {
-        id: "agy-files",
-        mechanism: crate::core::Mechanism::Filesystem,
-        custom: true,
-        target: Target::Library(handler),
-    }
-}
 
 fn activity_args() -> Vec<Arg> {
     let mut args = parent_args();
@@ -91,8 +83,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "subagents.list",
         "List direct children recorded by a parent, including idle agents",
-        "AGY 1.5.31 · <parent>/.system_generated/subagents/<child>.json",
-        &local(list),
+        &Target::Library(list),
     )
     .bind(Contract::read(
         "conversation subagent list",
@@ -105,8 +96,7 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "subagents.activity",
         "Read the latest recorded steps of a registered child without message content",
-        "AGY 1.5.31 · <child>/.system_generated/logs/transcript.jsonl",
-        &local(activity),
+        &Target::Library(activity),
     )
     .bind(Contract::read(
         "conversation subagent activity",
@@ -128,13 +118,7 @@ pub const BINDINGS: &[Binding] = &[
 pub const HOOKS: &[Binding] = &[Binding::new(
     "subagents.events",
     "Filter AGY hook payloads on stdin by root and emit descendant lifecycle events as NDJSON",
-    "AGY 1.5.31 · hooks.json · conversationId, rootConversationId, hookEventName, fullyIdle",
-    &Implementation {
-        id: "agy-hook-input",
-        mechanism: crate::core::Mechanism::Stdin,
-        custom: false,
-        target: Target::Library(events),
-    },
+    &Target::Library(events),
 )
 .bind(Contract {
     path: "hooks subagent events",
@@ -598,7 +582,7 @@ fn events(m: &ArgMatches) -> Result<Output> {
             writeln!(
                 out,
                 "{}",
-                json!({"meta":{"harness":"antigravity","namespace":"hooks","binding":"subagents.events","implementation":"agy-hook-input","outcome":"observed"},"result":event})
+                json!({"meta":{"harness":"antigravity","namespace":"hooks","binding":"subagents.events","outcome":"observed"},"result":event})
             )?;
             out.flush()?;
         }

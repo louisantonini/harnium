@@ -162,7 +162,7 @@ trust_level = "trusted"
     assert (
         dict(
             harness="codex", namespace="cli", binding="launch.interactive",
-            implementation="cli",
+
             outcome="handoff_requested",
             controls=[],
         )
@@ -171,7 +171,7 @@ trust_level = "trusted"
     assert (
         dict(
             harness="codex", namespace="cli", binding="launch.interactive",
-            implementation="cli",
+
             outcome="handoff_requested",
             controls=["launch.control.model"],
         )

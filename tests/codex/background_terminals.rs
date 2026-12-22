@@ -216,7 +216,6 @@ fn lists_populated_background_terminals_with_pagination_notifications_and_trace(
         json!({
             "harness": "codex",
             "namespace": "app-server", "binding": "session.thread.background_terminals.list",
-            "implementation": "daemon",
             "outcome": "observed"
         })
     );

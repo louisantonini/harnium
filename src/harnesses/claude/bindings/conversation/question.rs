@@ -1,16 +1,11 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::{Arg, ArgAction, ArgMatches};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-const IMPLEMENTATION: &Implementation = &Implementation {
-    id: "inspector",
-    mechanism: crate::core::Mechanism::UnixSocket,
-    custom: true,
-    target: Target::Socket(include_str!("question.js")),
-};
+const IMPLEMENTATION: &Target = &Target::Socket(include_str!("question.js"));
 
 const CHOICE_SHAPE: Shape = Shape::Object(&[
     ("value", Shape::String),
@@ -89,7 +84,6 @@ fn expect_prompt_arg() -> Arg {
 pub const INSPECT: Binding = Binding::new(
     "question",
     "Inspect a pending AskUserQuestion clarification (experimental)",
-    "Claude TUI · AskUserQuestion dialog payload and question state",
     IMPLEMENTATION,
 )
 .bind(Contract::read(
@@ -101,7 +95,6 @@ pub const INSPECT: Binding = Binding::new(
 pub const ANSWER: Binding = Binding::new(
     "question.answer",
     "Answer a pending single-select AskUserQuestion clarification matching an exact prompt and valid choice",
-    "Claude TUI · AskUserQuestion onAnswer",
     IMPLEMENTATION,
 )
 .bind(Contract {
@@ -124,7 +117,6 @@ pub const ANSWER: Binding = Binding::new(
 pub const ANSWER_MULTI: Binding = Binding::new(
     "question.answer-multi",
     "Answer a pending single-question multi-select AskUserQuestion clarification matching an exact prompt and valid choices",
-    "Claude TUI · AskUserQuestion onUpdateQuestionState, onAnswer, onSubmit and onFinalResponse",
     IMPLEMENTATION,
 )
 .bind(Contract {

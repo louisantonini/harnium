@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, InitializeCapabilities, NeutralWorkdir, codex_stdio_command,
 };
@@ -20,12 +20,7 @@ const COLLABORATION_MODE_MASK: Shape = Shape::Object(&[
 const COLLABORATION_MODE_LIST_RESPONSE: Shape =
     Shape::Object(&[("data", Shape::Array(&COLLABORATION_MODE_MASK))]);
 
-const APP_SERVER_LIST: &Implementation = &Implementation {
-    id: "app-server",
-    mechanism: crate::core::Mechanism::Stdio,
-    custom: false,
-    target: Target::Library(list),
-};
+const APP_SERVER_LIST: &Target = &Target::Library(list);
 
 fn list_args() -> Vec<Arg> {
     vec![
@@ -37,7 +32,6 @@ fn list_args() -> Vec<Arg> {
 pub const BINDINGS: &[Binding] = &[Binding::new(
     "protocol.collaboration_mode.list",
     "List available collaboration mode presets via disposable stdio App Server (experimentalApi)",
-    "client->server collaborationMode/list (experimentalApi) · app-server-protocol/src/protocol/common.rs#ClientRequest::CollaborationModeList",
     APP_SERVER_LIST,
 )
 .bind(Contract::read(

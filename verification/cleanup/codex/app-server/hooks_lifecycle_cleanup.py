@@ -438,7 +438,7 @@ elif ev_name == "PreCompact":
             "harness": "codex",
             "namespace": "app-server",
             "binding": binding_id,
-            "implementation": "app-server",
+
             "outcome": "confirmed",
         }
         assert payload["meta"] == expected_meta, payload

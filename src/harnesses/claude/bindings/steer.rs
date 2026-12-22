@@ -1,4 +1,4 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
@@ -16,17 +16,11 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
     ("queue_length", Shape::Integer),
 ]);
 
-const STEER_IMPLEMENTATION: &Implementation = &Implementation {
-    id: "inspector",
-    mechanism: crate::core::Mechanism::UnixSocket,
-    custom: true,
-    target: Target::Socket(include_str!("steer.js")),
-};
+const STEER_IMPLEMENTATION: &Target = &Target::Socket(include_str!("steer.js"));
 
 pub const STEER: Binding = Binding::new(
     "turn.steer",
     "Submit plain text for the next model step of an active local turn with an empty draft. Confirms admission only (experimental)",
-    "Claude TUI · turn._host.onSubmit(wait: false) and messageQueue",
     STEER_IMPLEMENTATION,
 )
 .bind(Contract {

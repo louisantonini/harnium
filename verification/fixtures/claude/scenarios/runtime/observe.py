@@ -18,6 +18,8 @@ import termios
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 sys.dont_write_bytecode = True
 from verification.fixtures.claude.fixture import binary, harnctl
@@ -415,16 +417,14 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("bindings", timeout=20.0)
-    assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr, caps_proc.stdout[:300])
-    caps = json.loads(caps_proc.stdout)["result"]
+    caps = contracts("claude")
 
-    assert caps["version_match"], caps["installed_version"]
+    installed = installed_version("claude")
+
+    assert (installed == caps["reference_version"]), installed
     for op_name, subcmd in (("queue.observe", "queue"), ("subagents.observe", "subagents")):
         cap = caps["interfaces"]["runtime"][op_name]
-        assert cap["implemented"] is True, cap
-        assert cap["available"] is None, cap
-        assert cap["implementation"]["observation"] == "subscription", cap
+        assert cap["contract"]["effect"] == "observe", cap
         # Negative cases before launch
         assert invoke("runtime", "observe", subcmd).returncode != 0
         assert invoke("runtime", "observe", subcmd, "--socket", str(sock)).returncode != 0
@@ -434,7 +434,7 @@ def run_test(home: Path, port: int) -> None:
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
         theme="dark",
-        lastOnboardingVersion=caps["installed_version"],
+        lastOnboardingVersion=installed,
         projects={str(home): dict(hasTrustDialogAccepted=True)},
     )))
 
@@ -512,10 +512,6 @@ def run_test(home: Path, port: int) -> None:
         instance, = [item["id"] for item in instances if item.get("pid") == proc.pid]
         target = ["--instance", instance, "--socket", str(sock)]
 
-        connected = json.loads(invoke("bindings", *target).stdout)["result"]
-        assert connected["instance_id"] == instance
-        assert connected["interfaces"]["runtime"]["queue.observe"]["available"] is True
-        assert connected["interfaces"]["runtime"]["subagents.observe"]["available"] is True
 
         # Live negative cases
         for subcmd in ("queue", "subagents"):
@@ -565,7 +561,7 @@ def run_test(home: Path, port: int) -> None:
 
         queue_meta = {
             "harness": "claude", "namespace": "runtime", "binding": "queue.observe",
-            "implementation": "inspector",
+
             "outcome": "observed",
         }
         rec_a0 = next_record(watch_a)
@@ -699,7 +695,7 @@ def run_test(home: Path, port: int) -> None:
 
         sub_meta = {
             "harness": "claude", "namespace": "runtime", "binding": "subagents.observe",
-            "implementation": "inspector",
+
             "outcome": "observed",
         }
         s_a0 = next_record(sub_a)

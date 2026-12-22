@@ -1,4 +1,5 @@
 """Scoped Codex live turn control verification: steer and interrupt over an owned temporary isolated daemon with fake local Responses."""
+from verification.contracts import contracts
 
 MEMBERS = ['protocol.turn.interrupt', 'protocol.turn.steer']
 
@@ -324,16 +325,12 @@ trust_level = "trusted"
     assert not int_help.stderr
 
     # Capabilities report advertises protocol.turn.steer and protocol.turn.interrupt as instance-scoped.
-    caps_res = run_cli(["codex", "bindings"], env=env, cwd=proj)
-    assert caps_res.returncode == 0, caps_res.stderr
-    caps = json.loads(caps_res.stdout)["result"]
+    caps = contracts("codex")
     for cap_id, cmd_path, effect in (
         ("protocol.turn.steer", "app-server turn steer", "submit"),
         ("protocol.turn.interrupt", "app-server turn interrupt", "stop"),
     ):
         entry = caps["interfaces"]["app-server"][cap_id]
-        assert entry["implemented"] is True, entry
-        assert entry["available"] is None, entry
         assert entry["requires_instance"] is True, entry
         assert entry["command"] == cmd_path, entry
         assert entry["contract"]["effect"] == effect, entry
@@ -448,7 +445,7 @@ trust_level = "trusted"
             assert steer_payload["meta"] == dict(
                 harness="codex",
                 namespace="app-server", binding="protocol.turn.steer",
-                implementation="daemon",
+
                 outcome="dispatched",
             )
             assert steer_payload["result"]["thread_id"] == thread_id
@@ -524,7 +521,7 @@ trust_level = "trusted"
             assert int_payload["meta"] == dict(
                 harness="codex",
                 namespace="app-server", binding="protocol.turn.interrupt",
-                implementation="daemon",
+
                 outcome="confirmed",
             )
             assert int_payload["result"]["thread_id"] == thread_id
@@ -557,7 +554,7 @@ trust_level = "trusted"
             dict(
                 harness="codex",
                 namespace="app-server", binding="protocol.turn.steer",
-                implementation="daemon",
+
                 outcome="dispatched",
             )
             in trace_lines
@@ -566,7 +563,7 @@ trust_level = "trusted"
             dict(
                 harness="codex",
                 namespace="app-server", binding="protocol.turn.interrupt",
-                implementation="daemon",
+
                 outcome="confirmed",
             )
             in trace_lines

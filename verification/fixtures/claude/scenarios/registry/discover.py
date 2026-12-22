@@ -12,6 +12,8 @@ import tempfile
 import threading
 import time
 from http.server import ThreadingHTTPServer
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 sys.dont_write_bytecode = True
 from verification.fixtures.claude.fixture import Messages, harnctl, requests
@@ -64,13 +66,11 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    caps_proc = invoke("bindings", timeout=20.0)
-    assert caps_proc.returncode == 0, (caps_proc.returncode, caps_proc.stderr)
-    caps = json.loads(caps_proc.stdout)["result"]
-    assert caps["version_match"], caps["installed_version"]
+    caps = contracts("claude")
+
+    installed = installed_version("claude")
+    assert (installed == caps["reference_version"]), installed
     disc_cap = caps["interfaces"]["registry"]["session.discover"]
-    assert disc_cap["implemented"] is True, disc_cap
-    assert disc_cap["available"] is True, disc_cap
     assert disc_cap["command"] == "registry session discover", disc_cap
 
     (config / ".claude.json").write_text(
@@ -78,7 +78,7 @@ def run_test(home: Path, port: int) -> None:
             dict(
                 hasCompletedOnboarding=True,
                 theme="dark",
-                lastOnboardingVersion=caps["installed_version"],
+                lastOnboardingVersion=installed,
                 projects={
                     str(proj_a): dict(hasTrustDialogAccepted=True),
                     str(proj_b): dict(hasTrustDialogAccepted=True),
@@ -94,7 +94,7 @@ def run_test(home: Path, port: int) -> None:
     assert empty_body["meta"] == {
         "harness": "claude",
         "namespace": "registry", "binding": "session.discover",
-        "implementation": "sessions-registry",
+
         "outcome": "observed",
     }
     assert empty_body["result"]["sessions"] == []
@@ -126,7 +126,7 @@ def run_test(home: Path, port: int) -> None:
         assert found_plain["pid"] == plain_proc.pid, found_plain
         assert found_plain["cwd"] == str(proj_a), found_plain
         assert found_plain["kind"] == "interactive", found_plain
-        assert found_plain["version"] == caps["installed_version"], found_plain
+        assert found_plain["version"] == installed, found_plain
         assert found_plain["live"] is True, found_plain
         assert found_plain["id"] == f"interactive:{plain_proc.pid}:{found_plain['session_id']}"
         assert found_plain["attachment"] == {

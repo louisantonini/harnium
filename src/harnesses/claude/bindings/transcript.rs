@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
@@ -130,13 +130,7 @@ fn session_id_arg() -> clap::Arg {
 pub const MESSAGE_LINEAGE: Binding = Binding::new(
     "session.message.lineage",
     "--file PATH  Read recorded message ancestry, including siblings sharing a parent",
-    "<CLAUDE_CONFIG_DIR>/projects/<project>/<session-id>.jsonl · uuid, parentUuid",
-    &Implementation {
-        id: "session-transcript",
-        mechanism: crate::core::Mechanism::Filesystem,
-        custom: false,
-        target: Target::Global(handle_lineage),
-    },
+    &Target::Global(handle_lineage),
 )
 .bind(Contract::read(
     "transcript message lineage",
@@ -147,13 +141,7 @@ pub const MESSAGE_LINEAGE: Binding = Binding::new(
 pub const TURN_SETTINGS: Binding = Binding::new(
     "session.turn.settings",
     "--file PATH  Read historical settings recorded in a session transcript where present",
-    "<CLAUDE_CONFIG_DIR>/projects/<project>/<session-id>.jsonl · assistant.message.model, assistant.effort, permission-mode.permissionMode, attachment.systemPrompt",
-    &Implementation {
-        id: "session-transcript",
-        mechanism: crate::core::Mechanism::Filesystem,
-        custom: false,
-        target: Target::Global(handle_turn_settings),
-    },
+    &Target::Global(handle_turn_settings),
 )
 .bind(Contract::read(
     "transcript turn settings",
@@ -164,13 +152,7 @@ pub const TURN_SETTINGS: Binding = Binding::new(
 pub const MESSAGE_ORIGIN: Binding = Binding::new(
     "session.message.origin",
     "--file PATH  Read recorded message provenance, including peer and coordinator delivery",
-    "<CLAUDE_CONFIG_DIR>/projects/<project>/<session-id>.jsonl · origin",
-    &Implementation {
-        id: "session-transcript",
-        mechanism: crate::core::Mechanism::Filesystem,
-        custom: false,
-        target: Target::Global(handle_origin),
-    },
+    &Target::Global(handle_origin),
 )
 .bind(Contract::read(
     "transcript message origin",
@@ -181,13 +163,7 @@ pub const MESSAGE_ORIGIN: Binding = Binding::new(
 pub const SESSION_MESSAGES: Binding = Binding::new(
     "session.messages",
     "--project DIR [--agent AGENT_ID] [--limit COUNT] [--offset COUNT] [--type TYPE]... SESSION_ID  Read persisted root or subagent transcript records in chronological order",
-    "<CLAUDE_CONFIG_DIR>/projects/<project>/<session-id>.jsonl · <session-id>/subagents/agent-<agent-id>.jsonl",
-    &Implementation {
-        id: "session-transcript",
-        mechanism: crate::core::Mechanism::Filesystem,
-        custom: false,
-        target: Target::Global(handle_session_messages),
-    },
+    &Target::Global(handle_session_messages),
 )
 .bind(Contract::read(
     "transcript session messages",
@@ -210,13 +186,7 @@ pub const SESSION_MESSAGES: Binding = Binding::new(
 pub const SUBAGENT_METADATA: Binding = Binding::new(
     "session.subagent.metadata",
     "--project DIR [--agent AGENT_ID] SESSION_ID  Read persisted subagent metadata (parentage, depth, model, completion) scoped to a project and session",
-    "<CLAUDE_CONFIG_DIR>/projects/<project>/<session-id>/subagents/agent-<agent-id>.meta.json",
-    &Implementation {
-        id: "session-transcript",
-        mechanism: crate::core::Mechanism::Filesystem,
-        custom: false,
-        target: Target::Global(handle_subagent_metadata),
-    },
+    &Target::Global(handle_subagent_metadata),
 )
 .bind(Contract::read(
     "transcript subagent metadata",

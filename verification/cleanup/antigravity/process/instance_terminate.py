@@ -464,7 +464,7 @@ def main() -> None:
                         "harness": "antigravity",
                         "namespace": "process",
                         "binding": "instance.terminate",
-                        "implementation": "process-signal",
+
                         "outcome": "confirmed",
                     }, payload
                     assert payload["result"] == {

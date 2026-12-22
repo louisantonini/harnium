@@ -10,7 +10,6 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "subagents.protocol.list",
         "List subagent threads for an explicit project and parent thread over App Server JSON-RPC (direct children via parentThreadId, or full tree via --descendants / ancestorThreadId)",
-        "thread/list (client->server) · app-server/src/request_processors/thread_processor.rs",
         list::APP_SERVER_LIST,
     )
     .bind(Contract::read(
@@ -21,7 +20,6 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "subagents.protocol.observe-activity",
         "Observe bounded live subagent lifecycle transitions (subAgentActivity items: started, interacted, interrupted, completed) for one already-loaded thread on an explicitly targeted local daemon socket without cold-loading or mutating the thread",
-        "app-server thread/read + thread/resume(excludeTurns) + thread/unsubscribe + item/started + item/completed · protocol/src/items.rs#SubAgentActivityItem",
         activity::DAEMON_ACTIVITY,
     )
     .bind(Contract {

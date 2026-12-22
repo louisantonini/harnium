@@ -1,15 +1,10 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
-const IMPLEMENTATION: &Implementation = &Implementation {
-    id: "inspector",
-    mechanism: crate::core::Mechanism::UnixSocket,
-    custom: true,
-    target: Target::Socket(include_str!("model.js")),
-};
+const IMPLEMENTATION: &Target = &Target::Socket(include_str!("model.js"));
 
 const INSPECT_SHAPE: Shape = Shape::Object(&[
     ("effective", Shape::Nullable(&Shape::String)),
@@ -40,7 +35,6 @@ fn target() -> Vec<Arg> {
 pub const INSPECT: Binding = Binding::new(
     "model",
     "Inspect the active interactive model, override state and source (experimental)",
-    "Claude TUI · store.getState().mainLoopModel, mainLoopModelForSession and session.modelSelection",
     IMPLEMENTATION,
 )
 .bind(Contract::read("runtime inspect model", target, INSPECT_SHAPE));
@@ -48,7 +42,6 @@ pub const INSPECT: Binding = Binding::new(
 pub const SET: Binding = Binding::new(
     "model.set",
     "Set or clear the in-session interactive model override without persisting settings (experimental)",
-    "Claude TUI · store.setState(mainLoopModelForSession)",
     IMPLEMENTATION,
 )
 .bind(Contract {

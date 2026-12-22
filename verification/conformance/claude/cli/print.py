@@ -1,4 +1,6 @@
 """Scoped Claude noninteractive cli.print and cli.print.stream verification."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = [
     "cli.print",
@@ -256,22 +258,17 @@ def verify_real_claude():
         )
 
         # 1. Capabilities and help discovery checks.
-        caps_proc = run_cli(["claude", "bindings"], env=env, cwd=home)
-        assert caps_proc.returncode == 0, caps_proc.stderr
-        caps = json.loads(caps_proc.stdout)["result"]
-        assert caps["version_match"], caps["installed_version"]
+        caps = contracts("claude")
+        installed = installed_version("claude")
+        assert (installed == caps["reference_version"]), installed
         assert caps["commands"]["cli print"] == "cli.print"
         assert caps["commands"]["cli print stream"] == "cli.print.stream"
 
         print_ref = caps["interfaces"]["cli"]["cli.print"]
-        assert print_ref["implemented"] is True
-        assert print_ref["available"] is True
         assert print_ref["contract"]["effect"] == "submit"
         assert print_ref["contract"]["output"]["mode"] == "json"
 
         stream_ref = caps["interfaces"]["cli"]["cli.print.stream"]
-        assert stream_ref["implemented"] is True
-        assert stream_ref["available"] is True
         assert stream_ref["contract"]["effect"] == "submit"
         assert stream_ref["contract"]["output"]["mode"] == "ndjson"
 
@@ -322,7 +319,7 @@ def verify_real_claude():
         assert parsed["meta"] == dict(
             harness="claude",
             namespace="cli", binding="cli.print",
-            implementation="cli",
+
             outcome="dispatched",
         ), parsed["meta"]
         body = parsed["result"]
@@ -480,7 +477,7 @@ def verify_real_claude():
             assert rec["meta"] == dict(
                 harness="claude",
                 namespace="cli", binding="cli.print.stream",
-                implementation="cli",
+
                 outcome="observed",
             ), rec["meta"]
             assert isinstance(rec["result"]["type"], str) and rec["result"]["type"], rec["result"]
@@ -708,14 +705,14 @@ def verify_real_claude():
                 "cli.print.no-session-persistence",
                 "cli.permission-prompts",
             ],
-            implementation="cli",
+
             outcome="dispatched",
         ) in trace_entries, trace_entries
         assert dict(
             harness="claude",
             namespace="cli", binding="cli.print",
             controls=["cli.print.json-schema"],
-            implementation="cli",
+
             outcome="dispatched",
         ) in trace_entries, trace_entries
         assert dict(
@@ -727,7 +724,7 @@ def verify_real_claude():
                 "cli.print.include-hook-events",
                 "cli.print.forward-subagent-text",
             ],
-            implementation="cli",
+
             outcome="streamed",
         ) in trace_entries, trace_entries
 

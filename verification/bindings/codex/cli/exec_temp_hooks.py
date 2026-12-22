@@ -1,4 +1,5 @@
 """Verify derived cli exec --on EVENT COMMAND (repeatable) and --trust-hooks temporary hooks."""
+from verification.contracts import contracts
 
 MEMBERS = ["launch.exec.on", "launch.exec.trust_hooks"]
 
@@ -41,14 +42,9 @@ with th_mod.TempHooksFixture(default_text="exec-temp-hooks-ok") as fx:
     assert "--on <EVENT> <COMMAND>" in help_res.stdout, help_res.stdout
     assert "--trust-hooks" in help_res.stdout, help_res.stdout
 
-    caps_res = fx.run_cli(binary, ["codex", "bindings"])
-    assert caps_res.returncode == 0, caps_res.stderr
-    cli_if = json.loads(caps_res.stdout)["result"]["interfaces"]["cli"]
+    cli_if = contracts("codex")["interfaces"]["cli"]
     for member in MEMBERS:
         entry = cli_if[member]
-        assert entry["implemented"] is True, entry
-        assert entry["available"] is True, entry
-        assert entry["native_member"] is None, entry
         assert entry["command"] == "cli exec", entry
         assert entry["parameter"] is not None, entry
 
@@ -160,7 +156,7 @@ with th_mod.TempHooksFixture(default_text="exec-temp-hooks-ok") as fx:
             harness="codex",
             namespace="cli",
             binding="launch.exec",
-            implementation="cli",
+
             outcome="dispatched",
             controls=[
                 "launch.exec.ephemeral",
@@ -176,7 +172,7 @@ with th_mod.TempHooksFixture(default_text="exec-temp-hooks-ok") as fx:
             harness="codex",
             namespace="cli",
             binding="launch.exec",
-            implementation="cli",
+
             outcome="dispatched",
             controls=[
                 "launch.exec.ephemeral",

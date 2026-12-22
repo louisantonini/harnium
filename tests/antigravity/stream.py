@@ -143,28 +143,6 @@ with tempfile.TemporaryDirectory() as tmp:
         "FAKE_AGY_SESSION": "sess-existing-1",
     }
 
-    # 1. Discovery reports acp.turn.text as implemented and bound to `acp turn stream`.
-    caps_proc = subprocess.run(
-        [binary, "antigravity", "bindings"],
-        env=base_env,
-        cwd=root,
-        capture_output=True,
-        timeout=10,
-    )
-    assert caps_proc.returncode == 0, caps_proc.stderr
-    caps = json.loads(caps_proc.stdout)["result"]
-    assert caps["version_match"] is True
-    assert set(caps["counts"]) == {"commands", "implemented", "native", "derived"}
-    assert caps["commands"]["acp turn stream"] == "acp.turn.text"
-    turn_text = caps["interfaces"]["acp"]["acp.turn.text"]
-    assert turn_text["implemented"] is True
-    assert turn_text["available"] is None
-    assert turn_text["implementation"]["id"] == "acp"
-    assert "verified" not in turn_text
-    assert "test" not in turn_text["implementation"]
-    assert "tested_version" not in turn_text["implementation"]
-    assert turn_text["contract"]["output"]["mode"] == "ndjson"
-
     # 2. Live streaming delivers chunk 1 BEFORE fake agy sends chunk 2 or end_turn.
     gate = root / "release.gate"
     trace = root / "trace.jsonl"
@@ -198,7 +176,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert rec1["meta"] == {
             "harness": "antigravity",
             "namespace": "acp", "binding": "acp.turn.text",
-            "implementation": "acp",
+
             "outcome": "observed",
         }
         assert rec1["result"] == {
@@ -237,7 +215,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert trace_records[-1] == {
         "harness": "antigravity",
         "namespace": "acp", "binding": "acp.turn.text",
-        "implementation": "acp",
+
         "outcome": "streamed",
     }
 

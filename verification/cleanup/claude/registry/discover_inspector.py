@@ -1,4 +1,5 @@
 """Opt-in --discover-inspector leaves no residue and preserves live/exited targets."""
+from verification.versions import installed_version
 
 MEMBERS = ["session.discover"]
 
@@ -110,14 +111,14 @@ def main() -> None:
 
         env = _with_claude_path(build_env(home, config, tmpdir, srv.port))
         env["TERM"] = "xterm-256color"
-        caps = json.loads(run_bounded([*CLI, "bindings"], cwd=root, env=env, timeout=15.0).stdout)["result"]
+        installed = installed_version("claude")
 
         (config / ".claude.json").write_text(
             json.dumps(
                 {
                     "hasCompletedOnboarding": True,
                     "theme": "dark",
-                    "lastOnboardingVersion": caps["installed_version"],
+                    "lastOnboardingVersion": installed,
                     "projects": {str(proj): {"hasTrustDialogAccepted": True}},
                 }
             ),

@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, NeutralWorkdir, codex_stdio_command,
 };
@@ -44,17 +44,11 @@ const ACCOUNT_READ_RESPONSE: Shape = Shape::Object(&[
     ),
 ]);
 
-const APP_SERVER_READ: &Implementation = &Implementation {
-    id: "app-server",
-    mechanism: crate::core::Mechanism::Stdio,
-    custom: false,
-    target: Target::Library(read),
-};
+const APP_SERVER_READ: &Target = &Target::Library(read);
 
 pub const BINDINGS: &[Binding] = &[Binding::new(
     "protocol.account.read",
     "Read sanitised account and authentication status without tokens, emails, or identifying fields (refreshToken=false) via disposable stdio App Server",
-    "client->server account/read · app-server-protocol/src/protocol/common.rs#ClientRequest::GetAccount",
     APP_SERVER_READ,
 )
 .bind(Contract::read(

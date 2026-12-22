@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -25,13 +25,7 @@ const MCP_GET_SHAPE: Shape = Shape::Object(&[
 pub(super) const BINDING: Binding = Binding::new(
     "mcp.get",
     "<NAME> [--project DIR] [--scope local|project|user]  Read redacted local configuration for a named MCP server without connecting or executing commands",
-    "claude mcp get --help · <CLAUDE_CONFIG_DIR>/.claude.json · .mcp.json",
-    &Implementation {
-        id: "local-config",
-        mechanism: crate::core::Mechanism::Filesystem,
-        custom: false,
-        target: Target::Global(handle),
-    },
+    &Target::Global(handle),
 )
 .bind(Contract::read(
     "config mcp get",

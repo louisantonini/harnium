@@ -9,7 +9,7 @@
 //!
 //! Never calls `thread/resume`, never auto-starts a daemon, and performs no mutations.
 
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::{DaemonClient, Error as DaemonError};
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
@@ -53,13 +53,7 @@ fn arguments() -> Vec<Arg> {
 pub const TURN_STATUS: Binding = Binding::new(
     "protocol.turn.status",
     "Read live thread and turn status, direct input eligibility, subagent parent and attachment owner from a daemon socket without resuming the thread",
-    "app-server client->server thread/read + thread/turns/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadRead · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadTurnsList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(SELECTOR),
-    },
+    &Target::Socket(SELECTOR),
 )
 .bind(Contract::read("app-server turn status", arguments, RESPONSE_SHAPE));
 

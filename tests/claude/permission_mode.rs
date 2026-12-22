@@ -158,29 +158,6 @@ fn sample_payload(mode: &str, known: bool) -> Value {
     })
 }
 
-#[test]
-fn discovery_exposes_read_only_permission_mode_operation() {
-    let dir = temp_dir("cl-perm-disc");
-    write_fake_claude(&dir, "2.1.332");
-    let out = run_harnctl(&dir, &["bindings"]);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
-    let op = &doc["result"]["interfaces"]["runtime"]["permission.mode"];
-    assert_eq!(op["implemented"], true);
-    assert_eq!(op["available"], Value::Null);
-    assert_eq!(op["command"], "runtime inspect permission.mode");
-    assert_eq!(op["contract"]["effect"], "read");
-    let inputs = op["contract"]["inputs"].as_array().unwrap();
-    let socket = inputs.iter().find(|i| i["name"] == "socket").unwrap();
-    assert_eq!(socket["required"], true);
-    let instance = inputs.iter().find(|i| i["name"] == "instance").unwrap();
-    assert_eq!(instance["required"], false);
-    let _ = fs::remove_dir_all(&dir);
-}
 
 #[test]
 fn inspects_known_permission_mode_and_is_strictly_read_only() {
@@ -208,7 +185,6 @@ fn inspects_known_permission_mode_and_is_strictly_read_only() {
     let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(doc["meta"]["harness"], "claude");
     assert_eq!(doc["meta"]["binding"], "permission.mode");
-    assert_eq!(doc["meta"]["implementation"], "inspector");
     assert_eq!(doc["meta"]["outcome"], "observed");
     assert_eq!(doc["result"]["mode"], "plan");
     assert_eq!(doc["result"]["mode_known"], true);
@@ -346,56 +322,6 @@ fn fails_closed_on_socket_identity_and_revision_mismatches() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-#[test]
-fn discovery_exposes_typed_cli_permissions_without_bypass() {
-    let dir = temp_dir("cl-perm-cli-disc");
-    write_fake_claude(&dir, "2.1.332");
-    let out = run_harnctl(&dir, &["bindings"]);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
-    let op = &doc["result"]["interfaces"]["cli"]["cli.permissions"];
-    assert_eq!(op["implemented"], true);
-    assert_eq!(op["available"], true);
-    assert_eq!(op["command"], "cli launch");
-    assert_eq!(op["parameter"], "permission-mode");
-
-    let launch_inputs = doc["result"]["interfaces"]["cli"]["launch"]["contract"]["inputs"]
-        .as_array()
-        .unwrap();
-    let mode_input = launch_inputs
-        .iter()
-        .find(|i| i["name"] == "permission-mode")
-        .expect("permission-mode input");
-    assert_eq!(mode_input["required"], false);
-    let choices: Vec<&str> = mode_input["choices"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v.as_str().unwrap())
-        .collect();
-    assert_eq!(
-        choices,
-        ["default", "manual", "acceptEdits", "plan", "auto", "dontAsk"]
-    );
-    assert!(!choices.contains(&"bypassPermissions"));
-
-    // Bypass operations are not exposed.
-    assert!(
-        doc["result"]["interfaces"]["cli"]
-            .get("cli.permissions.bypass")
-            .is_none()
-    );
-    assert!(
-        doc["result"]["interfaces"]["cli"]
-            .get("cli.permissions.enable-bypass")
-            .is_none()
-    );
-    let _ = fs::remove_dir_all(&dir);
-}
 
 #[test]
 fn typed_permission_mode_launch_forwards_and_fails_closed_before_exec() {

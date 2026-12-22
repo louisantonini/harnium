@@ -1,7 +1,6 @@
 mod bindings;
-mod discovery;
 mod interfaces;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use bindings::{launch, session};
 use interfaces::{inspector, native::capture as native};
 
@@ -17,7 +16,6 @@ pub const PRINT_SUPERVISOR: crate::core::supervisor::SupervisorSpec =
 use crate::core::{Interface, Revision};
 const RUNTIME_REVISION: Revision = Revision::ExactCli(TARGET);
 pub const INTERFACES: &[Interface] = &[
-    Interface::new("discovery", Revision::Unchecked, &[&[discovery::DISCOVERY]]),
     Interface::new(
         "cli",
         Revision::Unchecked,
@@ -119,38 +117,6 @@ fn resolve(args: &[String]) -> Result<(Option<serde_json::Value>, Option<&str>)>
     Ok((row, path))
 }
 
-#[derive(Default)]
-struct Access<'a> {
-    row: Option<&'a serde_json::Value>,
-    socket: Option<bool>,
-    sdk: Option<bool>,
-}
-impl Access<'_> {
-    fn eligible(&self, route: &Implementation) -> (Option<bool>, Option<&'static str>) {
-        match route.target {
-            Target::Global(_) => (Some(true), None),
-            Target::Library(_) => match self.sdk {
-                None => (
-                    None,
-                    Some("supply --sdk PACKAGE_DIR to verify SDK availability"),
-                ),
-                Some(true) => (Some(true), None),
-                Some(false) => (Some(false), Some("Node or pinned SDK unavailable")),
-            },
-            Target::Session { accepts, .. } => match self.row {
-                None => (None, Some("requires an instance ID")),
-                Some(row) if accepts(row) => (Some(true), None),
-                _ => (Some(false), Some("unsupported instance state")),
-            },
-            Target::Socket(_) => match self.socket {
-                Some(true) => (Some(true), None),
-                Some(false) => (Some(false), Some("unavailable inspector")),
-                _ => (None, Some("requires a compatible private socket")),
-            },
-        }
-    }
-}
-
 #[cfg(test)]
 pub fn dispatch(op: &Binding, args: &[String]) -> Result<Output> {
     execute(
@@ -188,7 +154,7 @@ pub fn execute(
     } else {
         args
     };
-    let outcome = match op.implementation.target {
+    let outcome = match *op.target {
         Target::Session {
             handle,
             include_stopped,
@@ -318,7 +284,7 @@ pub fn execute(
         Ok(Output::Exec(_)) => "handoff_requested",
         Err(_) => "unknown",
     };
-    let meta = serde_json::json!({"harness":NAME,"namespace":interface.name,"binding":op.name,"implementation":op.implementation.id,"outcome":status});
+    let meta = serde_json::json!({"harness":NAME,"namespace":interface.name,"binding":op.name,"outcome":status});
     if let Some(mut trace) = trace {
         let mut receipt = meta.clone();
         if op.command() == launch::LAUNCH.command() && outcome.is_ok() {

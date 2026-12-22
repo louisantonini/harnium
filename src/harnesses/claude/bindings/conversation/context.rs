@@ -1,14 +1,9 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::Arg;
 use serde_json::{Value, json};
 
-const IMPLEMENTATION: &Implementation = &Implementation {
-    id: "inspector",
-    mechanism: crate::core::Mechanism::UnixSocket,
-    custom: true,
-    target: Target::Socket(include_str!("context.js")),
-};
+const IMPLEMENTATION: &Target = &Target::Socket(include_str!("context.js"));
 
 const OBSERVED_USAGE_SHAPE: Shape = Shape::Object(&[
     ("message_id", Shape::Nullable(&Shape::String)),
@@ -52,7 +47,6 @@ fn target() -> Vec<Arg> {
 pub const INSPECT: Binding = Binding::new(
     "context.usage",
     "Read runtime context token usage, context window and compaction status without triggering token counting requests (experimental)",
-    "Claude TUI · transcript.getSnapshot, session.requestJournal, session.costLedger.modelUsage and turn.getSnapshot",
     IMPLEMENTATION,
 )
 .bind(Contract::read("runtime inspect context.usage", target, SHAPE));

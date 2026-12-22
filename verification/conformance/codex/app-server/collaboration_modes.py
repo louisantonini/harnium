@@ -1,4 +1,5 @@
 """Scoped Codex read-only collaborationMode/list verification over disposable stdio App Server."""
+from verification.contracts import contracts
 
 MEMBERS = ['protocol.collaboration_mode.list']
 
@@ -119,15 +120,10 @@ with codex_fixture.CodexFixture() as fixture:
     assert not help_res.stderr
 
     # Capabilities discovery advertises protocol.collaboration_mode.list accurately.
-    caps = run_cli(["codex", "bindings"], env=fixture.env, cwd=proj)
-    assert caps.returncode == 0, caps.stderr
-    caps_res = json.loads(caps.stdout)["result"]
+    caps_res = contracts("codex")
     assert caps_res["commands"]["app-server collaboration-mode list"] == "protocol.collaboration_mode.list"
     entry = caps_res["interfaces"]["app-server"]["protocol.collaboration_mode.list"]
-    assert entry["implemented"] is True
-    assert entry["available"] is True
     assert entry["requires_instance"] is False
-    assert entry["implementation"]["mechanism"] == "stdio"
 
     # Positive: default collaboration mode preset listing with trace receipt.
     default_run = run_cli(
@@ -141,7 +137,7 @@ with codex_fixture.CodexFixture() as fixture:
     assert default_json["meta"] == dict(
         harness="codex",
         namespace="app-server", binding="protocol.collaboration_mode.list",
-        implementation="app-server",
+
         outcome="observed",
     )
     presets = default_json["result"]["data"]

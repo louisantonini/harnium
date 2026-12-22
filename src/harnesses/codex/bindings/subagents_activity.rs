@@ -6,7 +6,7 @@
 //! and best-effort `thread/unsubscribe`) and filters strictly to `item/started` and
 //! `item/completed` notifications carrying `item.type == "subAgentActivity"`.
 
-use crate::core::{Implementation, Output, Result, Target, contract::*};
+use crate::core::{Output, Result, Target, contract::*};
 use crate::harnesses::codex::bindings::events::{
     self, EventsError, ObserveQuery, ObservedEvent, StopReason,
 };
@@ -65,12 +65,7 @@ pub const RESPONSE_SHAPE: Shape = Shape::Object(&[
     ("daemon", events::DAEMON_SHAPE),
 ]);
 
-pub const DAEMON_ACTIVITY: &Implementation = &Implementation {
-    id: "daemon",
-    mechanism: crate::core::Mechanism::UnixSocket,
-    custom: false,
-    target: Target::Socket(SELECTOR),
-};
+pub const DAEMON_ACTIVITY: &Target = &Target::Socket(SELECTOR);
 
 pub fn args() -> Vec<Arg> {
     let mut args = events::base_arguments();

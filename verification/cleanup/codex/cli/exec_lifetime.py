@@ -321,7 +321,7 @@ def verify_normal_case(trace_file: Path) -> None:
                 "harness": "codex",
                 "namespace": "cli",
                 "binding": "launch.exec",
-                "implementation": "cli",
+
                 "outcome": "dispatched",
             }, doc["meta"]
             assert doc["result"]["status"] == "completed", doc["result"]
@@ -355,7 +355,6 @@ def verify_trace_receipts(trace_file: Path) -> None:
         if e.get("harness") == "codex"
         and e.get("namespace") == "cli"
         and e.get("binding") == "launch.exec"
-        and e.get("implementation") == "cli"
         and e.get("outcome") == "dispatched"
     ]
     assert matches, f"missing expected launch.exec trace receipt in {entries}"

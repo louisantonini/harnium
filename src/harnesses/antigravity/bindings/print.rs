@@ -1,4 +1,4 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use clap::{Arg, ArgMatches};
 use std::process::Command;
 
@@ -7,8 +7,7 @@ const OUTPUT_FORMATS: [&str; 3] = ["text", "json", "stream-json"];
 const PRINT: Binding = Binding::new(
     "launch.print",
     "Run a single prompt non-interactively and print the response",
-    "agy --help · --print, --output-format, --print-timeout",
-    &Implementation::cli(Target::Library(print)),
+    &Target::Library(print),
 )
 .bind(Contract {
     path: "cli print",
@@ -23,13 +22,11 @@ pub const BINDINGS: &[Binding] = &[
         "launch.print.output-format",
         "output-format",
         "Select the output format for print mode (text, json, or stream-json)",
-        "agy --help · --output-format",
     ),
     PRINT.input(
         "launch.print.timeout",
         "timeout",
         "Set a time limit for print mode",
-        "agy --help · --print-timeout",
     ),
 ];
 

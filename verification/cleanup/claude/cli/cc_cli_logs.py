@@ -1,4 +1,5 @@
 """Cleanup check for cli/logs (background session log inspection) with fresh/repeat native write comparison."""
+from verification.versions import installed_version
 
 MEMBERS = ["logs"]
 
@@ -74,9 +75,7 @@ def main() -> None:
                 root = Path(work_tmp).resolve()
                 home, config, project, tmpdir = make_layout(root)
                 env = build_env(home, config, tmpdir, srv.port)
-                rev_res = run_bounded([str(BINARY), "claude", "bindings"], cwd=project, env=env, timeout=10.0)
-                assert rev_res.returncode == 0, rev_res.stderr
-                revision = json.loads(rev_res.stdout)["result"]["installed_version"]
+                revision = installed_version("claude")
 
                 (config / ".claude.json").write_text(
                     json.dumps(

@@ -13,20 +13,14 @@ pub mod reply;
 pub mod runtime;
 pub mod subagent;
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Target};
+use crate::core::{Binding, Target};
 
 macro_rules! live {
-    ($id:literal,$purpose:literal,$source:literal,$file:literal,$shape:expr $(,)?) => {
+    ($id:literal,$purpose:literal,$file:literal,$shape:expr $(,)?) => {
         Binding::new(
             $id,
             concat!($purpose, " (experimental)"),
-            $source,
-            &Implementation {
-                id: "inspector",
-                mechanism: crate::core::Mechanism::UnixSocket,
-                custom: true,
-                target: Target::Socket(include_str!($file)),
-            },
+            &Target::Socket(include_str!($file)),
         )
         .bind(Contract::read(
             concat!("runtime inspect ", $id),
@@ -40,7 +34,6 @@ pub const BINDINGS: &[Binding] = &[
     live!(
         "draft",
         "Read the focused composer's text and cursor offset",
-        "Claude TUI composer · value and cursorOffset",
         "draft.js",
         Shape::Object(&[("text", Shape::String), ("cursor_offset", Shape::Integer)])
     ),
@@ -72,7 +65,6 @@ pub const BINDINGS: &[Binding] = &[
     live!(
         "queue",
         "Inspect pending messages",
-        "Claude TUI · messageQueue.getCommandQueueSnapshot",
         "queue.js",
         Shape::Object(&[(
             "messages",
@@ -82,14 +74,12 @@ pub const BINDINGS: &[Binding] = &[
     live!(
         "actions",
         "Discover registered chat actions",
-        "Claude TUI · keyHandlerRegistry and hasHandler",
         "actions.js",
         Shape::Object(&[("actions", Shape::Array(&Shape::String))]),
     ),
     live!(
         "subagents",
         "Inspect active subagents",
-        "Claude TUI · store.getState().runningSubagents and tasks",
         "subagents.js",
         Shape::Object(&[
             ("running", Shape::Integer),
@@ -107,14 +97,12 @@ pub const BINDINGS: &[Binding] = &[
     live!(
         "turn.status",
         "Inspect query activity and loading state",
-        "Claude TUI · turn.getSnapshot",
         "turn.js",
         Shape::Object(control::TURN_STATUS_FIELDS),
     ),
     live!(
         "turn.stream",
         "Inspect streaming tool and thinking indicators",
-        "Claude TUI · turn.stream.getSnapshot",
         "turn_stream.js",
         Shape::Object(&[
             (

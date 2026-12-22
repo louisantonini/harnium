@@ -1066,7 +1066,6 @@ for line in sys.stdin:
         ROOT_ID,
     ]);
     assert_eq!(full["meta"]["binding"], "session.transcript");
-    assert_eq!(full["meta"]["implementation"], "agy-files");
     let raw_full = serde_json::to_string(&full).unwrap();
     for secret in ["CTX_SECRET", "ROOT_HIDDEN_THOUGHT", "ROOT_SYS_HIDDEN", "CHILD_SECRET_BODY"] {
         assert!(!raw_full.contains(secret), "leaked {secret}");

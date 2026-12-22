@@ -3,7 +3,7 @@
 //!
 //! Never starts a daemon implicitly; callers must pass an explicit `--socket`.
 
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::DaemonClient;
 use clap::{Arg, ArgAction, ArgMatches};
 use serde_json::{Value, json};
@@ -65,13 +65,7 @@ fn extra_roots_set_args() -> Vec<Arg> {
 pub const SKILLS_CONFIG_WRITE: Binding = Binding::new(
     "protocol.skills.config.write",
     "Enable or disable a skill by explicit path or name via an existing local daemon socket",
-    "app-server client->server skills/config/write · app-server-protocol/src/protocol/common.rs#ClientRequest::SkillsConfigWrite · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(SELECTOR_CONFIG_WRITE),
-    },
+    &Target::Socket(SELECTOR_CONFIG_WRITE),
 )
 .bind(Contract {
     path: "app-server skills config write",
@@ -83,13 +77,7 @@ pub const SKILLS_CONFIG_WRITE: Binding = Binding::new(
 pub const SKILLS_EXTRA_ROOTS_SET: Binding = Binding::new(
     "protocol.skills.extra_roots.set",
     "Set or clear daemon-wide skill roots. Other clients see these roots after the setter disconnects. They expire on daemon restart.",
-    "app-server client->server skills/extraRoots/set · app-server-protocol/src/protocol/common.rs#ClientRequest::SkillsExtraRootsSet · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(SELECTOR_EXTRA_ROOTS_SET),
-    },
+    &Target::Socket(SELECTOR_EXTRA_ROOTS_SET),
 )
 .bind(Contract {
     path: "app-server skills extra-roots set",

@@ -359,7 +359,7 @@ def run_check() -> None:
                     "harness": "claude",
                     "namespace": "runtime",
                     "binding": "approval.resolve",
-                    "implementation": "inspector",
+
                     "outcome": "dispatched",
                 }
                 assert deny_rec["result"] == {

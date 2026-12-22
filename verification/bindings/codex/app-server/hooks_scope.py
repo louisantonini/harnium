@@ -1,4 +1,5 @@
 """Verify Codex user-scope SessionStart/UserPromptSubmit hook scope, trust, restarts, symlinks, and all 7 hook bindings."""
+from verification.contracts import contracts
 
 MEMBERS = ["hooks.session_start.inject_context", "hooks.user_prompt_submit.inject_context"]
 
@@ -28,6 +29,7 @@ from verification.fixtures.codex.codex_hook_fixture import (
     write_local_config,
 )
 from verification.fixtures.codex.daemon_fixture import LocalDaemonWs
+from verification.versions import installed_version
 
 REVISION = os.environ["HARNCTL_TARGET_REVISION"]
 EXPECTED_VERSION = f"codex-cli {REVISION}"
@@ -44,9 +46,7 @@ ALL_SEVEN_HOOK_BINDINGS = (
 
 
 def _check_all_seven_help_and_discovery(binary, env, cwd):
-    caps_res = run_cli(binary, ["codex", "bindings"], env=env, cwd=cwd)
-    assert caps_res.returncode == 0, caps_res.stderr
-    caps = json.loads(caps_res.stdout)["result"]
+    caps = contracts("codex")
 
     for subcmd, binding_id, supports_matcher in ALL_SEVEN_HOOK_BINDINGS:
         help_res = run_cli(
@@ -73,9 +73,6 @@ def _check_all_seven_help_and_discovery(binary, env, cwd):
         cmd_path = f"app-server hooks {subcmd}"
         assert caps["commands"][cmd_path] == binding_id, (subcmd, caps["commands"])
         entry = caps["interfaces"]["app-server"][binding_id]
-        assert entry["implemented"] is True, entry
-        assert entry["available"] is True, entry
-        assert entry["native_member"] is None, entry
         assert entry["command"] == cmd_path, entry
         assert "<CODEX_HOME>/config.toml" in entry["usage"] and "user-wide" in entry["usage"], entry
         assert "--project" in entry["usage"] and "--trust" in entry["usage"], entry
@@ -85,7 +82,6 @@ def _check_all_seven_help_and_discovery(binary, env, cwd):
             expected_inputs.add("matcher")
         assert set(inputs_by_name) == expected_inputs, (subcmd, inputs_by_name)
         assert entry["contract"]["effect"] == "edit", entry
-        assert entry["implementation"]["mechanism"] == "stdio", entry
 
 
 def _run_daemon_turn_via_harnctl(binary, sock_path, server, env, cwd, prompt):
@@ -139,17 +135,8 @@ def check_user_scope_hooks(binary, trace_path, root, server):
     env_1 = isolated_env(home, tmpdir, codex_home_1)
     env_2 = isolated_env(home, tmpdir, codex_home_2)
 
-    version = subprocess.run(
-        ["codex", "--version"],
-        cwd=proj_a,
-        env=env_1,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=True,
-    ).stdout.strip()
-    assert version == EXPECTED_VERSION, f"Expected {EXPECTED_VERSION}, got {version!r}"
+    version = installed_version("codex")
+    assert version == REVISION, f"Expected {REVISION}, got {version!r}"
 
     trace_file = trace_path if trace_path is not None else root / "trace.jsonl"
     if not trace_file.exists():
@@ -302,7 +289,7 @@ timeout = 5
         "harness": "codex",
         "namespace": "app-server",
         "binding": "hooks.session_start.inject_context",
-        "implementation": "app-server",
+
         "outcome": "confirmed",
     }, ss_payload
     ss_res = ss_payload["result"]
@@ -329,7 +316,7 @@ timeout = 5
         "harness": "codex",
         "namespace": "app-server",
         "binding": "hooks.user_prompt_submit.inject_context",
-        "implementation": "app-server",
+
         "outcome": "confirmed",
     }, ups_payload
     ups_res = ups_payload["result"]

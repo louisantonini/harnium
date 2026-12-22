@@ -368,7 +368,7 @@ with th_mod.TempHooksFixture(responder=responder) as fx:
             harness="codex",
             namespace="cli",
             binding="launch.exec",
-            implementation="cli",
+
             outcome="dispatched",
             controls=[
                 "launch.exec.ephemeral",
@@ -385,7 +385,7 @@ with th_mod.TempHooksFixture(responder=responder) as fx:
             harness="codex",
             namespace="cli",
             binding="launch.interactive",
-            implementation="cli",
+
             outcome="handoff_requested",
             controls=["launch.control.on", "launch.control.trust_hooks"],
         ),

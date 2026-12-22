@@ -119,12 +119,8 @@ def _check_binding_receipt(record, reference, seen):
     if not isinstance(key, str) or not key or key not in reference:
         raise ValueError(f"unknown binding receipt {key!r}")
     owner = reference[key]
-    impl = record.get("implementation")
-    owner_impl = owner.get("implementation") if isinstance(owner, dict) else None
-    owner_impl_id = owner_impl.get("id") if isinstance(owner_impl, dict) else None
     command = owner.get("command") if isinstance(owner, dict) else None
-    if (not isinstance(impl, str) or not impl or owner.get("parameter") is not None
-            or not isinstance(command, str) or not command or owner_impl_id != impl):
+    if not isinstance(command, str) or not command or owner.get("parameter") is not None:
         raise ValueError(f"invalid command receipt for {key}")
     allowed = _expected_outcomes(key, owner)
     outcome = record.get("outcome")
@@ -138,10 +134,8 @@ def _check_binding_receipt(record, reference, seen):
         raise ValueError(f"invalid controls for {key}")
     for control in controls:
         parameter = reference.get(control)
-        param_impl = parameter.get("implementation") if isinstance(parameter, dict) else None
-        param_impl_id = param_impl.get("id") if isinstance(param_impl, dict) else None
         if (not isinstance(parameter, dict) or not parameter.get("parameter")
-                or parameter.get("command") != command or param_impl_id != impl):
+                or parameter.get("command") != command):
             raise ValueError(f"{control} is not a parameter of {key}")
         seen.add(control)
 

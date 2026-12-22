@@ -1,4 +1,4 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::codex::interfaces::daemon::DaemonClient;
 use clap::Arg;
 use serde_json::json;
@@ -53,13 +53,7 @@ pub fn home_target(matches: &clap::ArgMatches) -> Result<Option<std::path::PathB
 pub const LOADED_LIST: Binding = Binding::new(
     "session.thread.loaded.list",
     "List currently loaded in-memory thread IDs via an explicit socket or the control socket under --codex-home",
-    "app-server client->server thread/loaded/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadLoadedList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket("thread/loaded/list"),
-    },
+    &Target::Socket("thread/loaded/list"),
 )
 .bind(Contract::read("app-server session loaded", arguments, RESPONSE_SHAPE));
 
@@ -76,13 +70,7 @@ const SUBMISSION: Shape = Shape::Object(&[
 const QUEUE_LIST: Binding = Binding::new(
     "session.thread.queue.list",
     "Read one page of queued inputs for an explicit thread without starting or resuming it",
-    "app-server client->server thread/queue/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadQueueList",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(QUEUE),
-    },
+    &Target::Socket(QUEUE),
 )
 .bind(Contract::read(
     "app-server session queue list",

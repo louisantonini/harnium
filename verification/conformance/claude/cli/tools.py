@@ -1,4 +1,6 @@
 """Integration checks for cli.tools and cli.tools.deny in a disposable Claude home."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['cli.tools', 'cli.tools.deny']
 
@@ -73,21 +75,19 @@ def check(home, server):
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
         return p.stdout
 
-    caps = json.loads(cli("bindings"))["result"]
-    assert caps["version_match"], caps["installed_version"]
+    caps = contracts("claude")
+
+    installed = installed_version("claude")
+    assert (installed == caps["reference_version"]), installed
     for key, param in (("cli.tools", "tools"), ("cli.tools.deny", "disallowed-tools")):
         ref = caps["interfaces"]["cli"][key]
-        assert (
-            ref["implemented"] is True
-            and ref["available"] is True
-            and ref["parameter"] == param
-        ), (key, ref)
+        assert ref['parameter'] == param
     assert "cli.tools.allow" not in caps["interfaces"]["cli"]
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
         theme="dark",
-        lastOnboardingVersion=caps["installed_version"],
+        lastOnboardingVersion=installed,
         projects={str(home): dict(hasTrustDialogAccepted=True)},
     )))
 

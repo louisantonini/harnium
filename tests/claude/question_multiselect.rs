@@ -123,35 +123,6 @@ where
     })
 }
 
-#[test]
-fn bindings_exposes_multi_select_contract_and_gates_version() {
-    let dir = temp_dir("harnctl-qmulti-caps");
-    write_fake_claude(&dir, "2.1.332");
-    let out = run_harnctl(&dir, &["bindings"]);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let payload: Value = serde_json::from_slice(&out.stdout).unwrap();
-    let entry = &payload["result"]["interfaces"]["runtime"]["question.answer-multi"];
-    assert_eq!(entry["implemented"], true);
-    assert_eq!(entry["command"], "runtime question answer-multi");
-    assert_eq!(entry["contract"]["effect"], "submit");
-    let inputs = entry["contract"]["inputs"].as_array().unwrap();
-    let choice = inputs.iter().find(|i| i["name"] == "choice").unwrap();
-    assert_eq!(choice["required"], true);
-    assert_eq!(choice["repeatable"], true);
-    let req_id = inputs.iter().find(|i| i["name"] == "request-id").unwrap();
-    assert_eq!(req_id["required"], true);
-
-    write_fake_claude(&dir, "2.1.999");
-    let mismatched = run_harnctl(&dir, &["bindings"]);
-    assert!(mismatched.status.success());
-    let mismatched_payload: Value = serde_json::from_slice(&mismatched.stdout).unwrap();
-    assert_eq!(mismatched_payload["result"]["version_match"], false);
-    assert_eq!(
-        mismatched_payload["result"]["interfaces"]["runtime"]["question.answer-multi"]["available"],
-        false
-    );
-    let _ = fs::remove_dir_all(&dir);
-}
 
 #[test]
 fn two_stage_multi_select_protocol_waits_for_submit_tab_and_confirms_clear() {
@@ -218,7 +189,6 @@ fn two_stage_multi_select_protocol_waits_for_submit_tab_and_confirms_clear() {
         json!({
             "harness": "claude",
             "namespace": "runtime", "binding": "question.answer-multi",
-            "implementation": "inspector",
             "outcome": "dispatched"
         })
     );
@@ -379,7 +349,6 @@ fn fails_closed_when_prepare_rejects_or_submit_fails_or_revision_mismatches() {
         json!({
             "harness": "claude",
             "namespace": "runtime", "binding": "question.answer-multi",
-            "implementation": "inspector",
             "outcome": "unknown"
         })
     );

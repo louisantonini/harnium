@@ -1,4 +1,6 @@
 """Disposable Claude macOS PTY integration test for model inspection and guarded switching."""
+from verification.catalog import load
+from verification.versions import installed_version
 
 MEMBERS = ['model', 'model.set']
 
@@ -199,16 +201,9 @@ def run_default_and_switching(port: int) -> None:
             wait_ready()
 
             # Discovery reports model and model.set
-            caps_no_sock = json.loads(invoke("bindings", timeout=20.0).stdout)["result"]
-            assert caps_no_sock["version_match"]
-            assert caps_no_sock["interfaces"]["runtime"]["model"]["available"] is None
-            assert caps_no_sock["interfaces"]["runtime"]["model.set"]["available"] is None
+            installed = installed_version("claude")
+            assert installed == load("claude")[0]["revision"], installed
 
-            caps_live = json.loads(
-                invoke("bindings", "--socket", str(sock), timeout=20.0).stdout
-            )["result"]
-            assert caps_live["interfaces"]["runtime"]["model"]["available"] is True
-            assert caps_live["interfaces"]["runtime"]["model.set"]["available"] is True
 
             # Respect --instance identity: fake session with mismatched PID must fail closed
             sessions_dir = config / "sessions"
@@ -237,7 +232,7 @@ def run_default_and_switching(port: int) -> None:
             assert rec["meta"] == {
                 "harness": "claude",
                 "namespace": "runtime", "binding": "model",
-                "implementation": "inspector",
+
                 "outcome": "observed",
             }
             state = rec["result"]
@@ -280,7 +275,7 @@ def run_default_and_switching(port: int) -> None:
             assert sw1_rec["meta"] == {
                 "harness": "claude",
                 "namespace": "runtime", "binding": "model.set",
-                "implementation": "inspector",
+
                 "outcome": "confirmed",
             }
             assert sw1_rec["result"] == {

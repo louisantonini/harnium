@@ -1,6 +1,6 @@
-use super::session::{sdk_impl, sdk_inputs};
+use super::session::sdk_inputs;
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Mechanism, Output, Result, Target};
+use crate::core::{Binding,  Output, Result, Target};
 use serde_json::{Value, json};
 use std::io::Write;
 
@@ -11,8 +11,7 @@ const QUERY: Binding = Binding::new(
         "Send NDJSON user messages or control_request records with request_id and request.subtype listed under each control. ",
         "Wait for control_response before sending the next prompt. Initial responses in order: initial-startup, initial-settings, initial-plugins, initial-skills, initial-commands, initial-reinitialize, initial-context."
     ),
-    "@anthropic-ai/claude-agent-sdk · query",
-    &sdk_impl(super::super::interfaces::sdk::query),
+    &Target::Library(super::super::interfaces::sdk::query),
 ).bind(Contract {
     path: "sdk query",
     args: || {
@@ -39,43 +38,36 @@ pub const SDK: &[Binding] = &[
         "session.startup",
         "startup",
         "Warm the subprocess with this Query's project options before accepting input.",
-        "@anthropic-ai/claude-agent-sdk · startup",
     ),
     QUERY.input(
         "plugins.reload",
         "reload-plugins",
         "Reload plugins for this Query. Repeat via reload_plugins on stdin with optional SDK options.",
-        "@anthropic-ai/claude-agent-sdk · Query.reloadPlugins",
     ),
     QUERY.input(
         "session.reinitialize",
         "reinitialize",
         "Repeat the initialization handshake. Repeat via reinitialize on stdin. May interrupt pending hooks.",
-        "@anthropic-ai/claude-agent-sdk · Query.reinitialize",
     ),
     QUERY.input(
         "context",
         "context",
         "Read context usage. Repeat via get_context_usage on stdin with detail summary or full (default, may call the token-count API).",
-        "@anthropic-ai/claude-agent-sdk · Query.getContextUsage",
     ),
     QUERY.input(
         "skills.reload",
         "reload-skills",
         "Reload skills on this Query only. Repeat via reload_skills on stdin.",
-        "@anthropic-ai/claude-agent-sdk · Query.reloadSkills",
     ),
     QUERY.input(
         "settings.apply",
         "apply-flag-settings",
         "Merge settings on this Query only. Repeat via apply_flag_settings on stdin.",
-        "@anthropic-ai/claude-agent-sdk · Query.applyFlagSettings",
     ),
     QUERY.input(
         "skills.list",
         "list-skills",
         "List supported commands on this Query only. Repeat via supported_commands on stdin.",
-        "@anthropic-ai/claude-agent-sdk · Query.supportedCommands",
     ),
 ];
 
@@ -84,12 +76,11 @@ const fn control(
     usage: &'static str,
     path: &'static str,
     args: fn() -> Vec<clap::Arg>,
-    route: &'static Implementation,
+    route: &'static Target,
 ) -> Binding {
     Binding::new(
         name,
         usage,
-        "claude -p --input-format stream-json · control_request",
         route,
     )
     .bind(Contract {
@@ -115,7 +106,7 @@ pub const STREAM: &[Binding] = &[
         "Write a reload_skills request to stdout. Pipe to the running client's stdin and match its control_response by ID.",
         "stream-json reload-skills",
         || vec![request_id_arg()],
-        &route(reload),
+        &Target::Global(reload),
     ),
     control(
         "apply_flag_settings",
@@ -127,7 +118,7 @@ pub const STREAM: &[Binding] = &[
                 positional("JSON").help("JSON settings object string to merge via apply_flag_settings"),
             ]
         },
-        &route(apply),
+        &Target::Global(apply),
     ),
     control(
         "stop_task",
@@ -141,18 +132,10 @@ pub const STREAM: &[Binding] = &[
                 ),
             ]
         },
-        &route(stop_task),
+        &Target::Global(stop_task),
     ),
 ];
 
-const fn route(handle: fn(&[String]) -> Result<Output>) -> Implementation {
-    Implementation {
-        id: "stream-json",
-        mechanism: Mechanism::Stdio,
-        custom: false,
-        target: Target::Global(handle),
-    }
-}
 
 pub(crate) fn settings(raw: &str) -> Result<Value> {
     let v: Value = serde_json::from_str(raw)?;

@@ -1,16 +1,11 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-pub(super) const IMPLEMENTATION: &Implementation = &Implementation {
-    id: "inspector",
-    mechanism: crate::core::Mechanism::UnixSocket,
-    custom: true,
-    target: Target::Socket(include_str!("control.js")),
-};
+pub(super) const IMPLEMENTATION: &Target = &Target::Socket(include_str!("control.js"));
 
 pub(super) fn target() -> Vec<Arg> {
     crate::harnesses::claude::bindings::inspector_target()
@@ -24,7 +19,6 @@ fn observe_limit_arg() -> Arg {
 pub const EDIT: Binding = Binding::new(
     "draft.edit",
     "Replace a matching draft without submitting. Expects an empty draft by default.",
-    "Claude TUI composer · onChange and onChangeCursorOffset",
     IMPLEMENTATION,
 )
 .bind(Contract {
@@ -50,7 +44,6 @@ pub const EDIT: Binding = Binding::new(
 pub const SEND: Binding = Binding::new(
     "prompt.submit",
     "Submit plain text once to an idle, empty prompt",
-    "Claude TUI · runAction(chat:submit)",
     IMPLEMENTATION,
 )
 .bind(Contract {
@@ -117,7 +110,6 @@ pub(super) const QUEUE_MESSAGE_SHAPE: Shape = Shape::Object(&[
 pub const OBSERVE: Binding = Binding::new(
     "turn.observe",
     "Stream initial turn status and state changes as NDJSON",
-    "Claude TUI · turn.subscribe and getSnapshot",
     IMPLEMENTATION,
 )
 .bind(Contract {
@@ -152,17 +144,11 @@ pub const OBSERVE: Binding = Binding::new(
     ])),
 });
 
-const QUEUE_OBSERVE_IMPLEMENTATION: &Implementation = &Implementation {
-    id: "inspector",
-    mechanism: crate::core::Mechanism::UnixSocket,
-    custom: true,
-    target: Target::Socket(include_str!("queue_observe.js")),
-};
+const QUEUE_OBSERVE_IMPLEMENTATION: &Target = &Target::Socket(include_str!("queue_observe.js"));
 
 pub const QUEUE_OBSERVE: Binding = Binding::new(
     "queue.observe",
     "Stream initial pending queue and queue changes as NDJSON",
-    "Claude TUI · messageQueue.subscribe and getCommandQueueSnapshot",
     QUEUE_OBSERVE_IMPLEMENTATION,
 )
 .bind(Contract {
@@ -179,17 +165,11 @@ pub const QUEUE_OBSERVE: Binding = Binding::new(
     ])),
 });
 
-const SUBAGENTS_OBSERVE_IMPLEMENTATION: &Implementation = &Implementation {
-    id: "inspector",
-    mechanism: crate::core::Mechanism::UnixSocket,
-    custom: true,
-    target: Target::Socket(include_str!("subagents_observe.js")),
-};
+const SUBAGENTS_OBSERVE_IMPLEMENTATION: &Target = &Target::Socket(include_str!("subagents_observe.js"));
 
 pub const SUBAGENTS_OBSERVE: Binding = Binding::new(
     "subagents.observe",
     "Stream initial running subagent count and count transitions as NDJSON",
-    "Claude TUI · store.subscribe and getState().runningSubagents",
     SUBAGENTS_OBSERVE_IMPLEMENTATION,
 )
 .bind(Contract {
@@ -209,7 +189,6 @@ pub const SUBAGENTS_OBSERVE: Binding = Binding::new(
 pub const HOLD: Binding = Binding::new(
     "prompt.hold",
     "Hold one matching Enter on an exact draft for up to 10 seconds",
-    "Claude TUI · textEntry onKeyDown",
     IMPLEMENTATION,
 )
 .bind(Contract {
@@ -236,7 +215,6 @@ pub const HOLD: Binding = Binding::new(
 pub const HOLD_BACKSPACE: Binding = Binding::new(
     "prompt.hold.backspace",
     "Hold one unmodified Backspace on an exact draft for up to 10 seconds",
-    "Claude TUI · textEntry onKeyDown",
     IMPLEMENTATION,
 )
 .bind(Contract {
@@ -306,7 +284,7 @@ fn emit(op: &Binding, shape: Shape, item: Value, allow_disconnect: bool) -> Resu
     if allow_disconnect && crate::core::process::output_disconnected()? {
         return Ok(false);
     }
-    let record = json!({"meta":{"harness":crate::harnesses::claude::NAME,"namespace":"runtime","binding":op.name,"implementation":"inspector","outcome":"observed"},"result":item});
+    let record = json!({"meta":{"harness":crate::harnesses::claude::NAME,"namespace":"runtime","binding":op.name,"outcome":"observed"},"result":item});
     let mut out = std::io::stdout().lock();
     if let Err(err) = writeln!(out, "{record}").and_then(|_| out.flush()) {
         if allow_disconnect && err.kind() == std::io::ErrorKind::BrokenPipe {

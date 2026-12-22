@@ -11,6 +11,8 @@ import tempfile
 import threading
 import unittest
 
+from verification.catalog import load
+
 ROOT = Path(__file__).resolve().parents[2]
 
 from verification.fixtures.codex.version_probe_fixture import (
@@ -23,7 +25,7 @@ from verification.fixtures.codex.version_probe_fixture import (
 from verification.fixtures.filesystem_fixture import snapshot
 
 BINARY = Path(os.environ.get("HARNCTL_BIN", ROOT / "target/debug/harnctl")).resolve(strict=True)
-REVISION = json.loads((ROOT / "catalog/codex/target.json").read_text(encoding="utf-8"))["revision"]
+REVISION = load("codex")[0]["revision"]
 
 
 def write_mismatch_codex(bin_dir: Path, log_file: Path, version_output: str) -> Path:
@@ -231,20 +233,6 @@ class CodexVersionProbeMismatchTests(unittest.TestCase):
                     ):
                         before = snapshot(base)
 
-                        # 1. Discovery bindings reports mismatch and marks ExactCli interfaces unavailable.
-                        caps = invoke_checked(
-                            BINARY, None, ["bindings"],
-                            env=env, cwd=project, watch_root=base, before=before, layout=layout,
-                        )
-                        result = caps["result"]
-                        self.assertEqual(result["installed_version"], "0.178.0")
-                        self.assertIs(result["version_match"], False)
-                        self.assertIs(result["interfaces"]["discovery"]["bindings"]["available"], True)
-                        self.assertIs(result["interfaces"]["cli"]["launch.exec"]["available"], True)
-                        for iface in ("rollout", "process", "app-server"):
-                            for op, meta in result["interfaces"][iface].items():
-                                self.assertIs(meta["available"], False, (layout, iface, op))
-
                         # 2. Rollout read fails closed without emitting a trace receipt and with zero residue.
                         run_mismatch_checked(
                             ["rollout", "session", "identity", "--file", str(rollout_file)],
@@ -304,7 +292,7 @@ class CodexVersionProbeMismatchTests(unittest.TestCase):
                     entries = [json.loads(line) for line in log_file.read_text(encoding="utf-8").splitlines()]
                     assert_probe_isolated(
                         entries,
-                        expected_count=9,
+                        expected_count=8,
                         orig_codex_home=codex_home,
                         orig_home=base_env["HOME"] if isinstance(base_env["HOME"], Path) else Path(base_env["HOME"]).resolve(),
                         orig_tmpdir=tmpdir,

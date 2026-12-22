@@ -1,4 +1,6 @@
 """Focused integration checks for plugin read-only CLI operations."""
+from verification.contracts import contracts
+from verification.versions import installed_version
 
 MEMBERS = ['cli.plugin.details', 'cli.plugin.tag.preview']
 
@@ -86,20 +88,20 @@ def check(home, port):
         if args[0] in ("cli launch", "cli logs", "cli stop", "cli.plugin.validate"):
             return p.stdout
         record=json.loads(p.stdout)
-        assert record["meta"]["implementation"] == ("discovery" if args[0] == "bindings" else "cli") and record["meta"]["outcome"]=="observed"
+        assert record["meta"]["outcome"]=="observed"
         return json.dumps(record["result"])
 
-    caps = json.loads(cli("bindings"))
-    assert caps["version_match"], caps["installed_version"]
-    assert caps["interfaces"]["cli"]["cli.plugin.details"]["implemented"] is True
-    assert caps["interfaces"]["cli"]["cli.plugin.details"]["available"] is True
-    assert caps["interfaces"]["cli"]["cli.plugin.tag.preview"]["implemented"] is True
-    assert caps["interfaces"]["cli"]["cli.plugin.tag.preview"]["available"] is True
+    caps = contracts("claude")
+
+    installed = installed_version("claude")
+    assert (installed == caps["reference_version"]), installed
+    assert "cli.plugin.details" in caps["interfaces"]["cli"]
+    assert "cli.plugin.tag.preview" in caps["interfaces"]["cli"]
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
         theme="dark",
-        lastOnboardingVersion=caps["installed_version"],
+        lastOnboardingVersion=installed,
         projects={str(home): dict(hasTrustDialogAccepted=True)},
     )))
 

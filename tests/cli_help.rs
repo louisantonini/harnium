@@ -114,8 +114,6 @@ fn harness_and_intermediate_help_show_immediate_children_only_with_no_trace_side
         (
             "claude",
             &[
-                "bindings",
-                "Report version, bindings and session availability as JSON",
                 "cli",
                 "Launch sessions, run prompts, manage plugins and settings",
                 "stream-json",
@@ -139,8 +137,6 @@ fn harness_and_intermediate_help_show_immediate_children_only_with_no_trace_side
         (
             "codex",
             &[
-                "bindings",
-                "Report version, implemented bindings and session availability as JSON",
                 "cli",
                 "Launch interactive sessions or run non-interactive requests",
                 "app-server",
@@ -156,8 +152,6 @@ fn harness_and_intermediate_help_show_immediate_children_only_with_no_trace_side
         (
             "antigravity",
             &[
-                "bindings",
-                "Report installed revision, commands and availability",
                 "cli",
                 "Launch AGY, run prompts, list models and plugins",
                 "extensions",
@@ -280,18 +274,10 @@ fn prefix_commands_retain_leaf_help_expose_children_and_full_invocation_usage() 
     assert!(launch_text.contains("[CLAUDE_ARGS]..."));
     assert_readable_widths(&launch_text, 160);
 
-    let bindings = run_isolated(&["claude", "bindings", "--help"]);
-    assert!(bindings.status.success(), "{}", stderr(&bindings));
-    let bindings_text = stdout(&bindings);
-    assert!(bindings_text.contains("Usage: harnctl claude bindings"));
-    assert!(bindings_text.contains("--summary"));
-    assert!(bindings_text.contains("[PATH]..."));
-    assert!(bindings_text.contains("--instance <ID>"));
-    assert_readable_widths(&bindings_text, 160);
 }
 
 #[test]
-fn completions_and_scoped_bindings_dispatch_cleanly() {
+fn completions_work_and_bindings_is_absent() {
     for shell in ["bash", "zsh", "fish"] {
         let out = run_isolated(&["completions", shell]);
         assert!(out.status.success(), "{shell}: {}", stderr(&out));
@@ -300,40 +286,9 @@ fn completions_and_scoped_bindings_dispatch_cleanly() {
     let bad_shell = run_isolated(&["completions", "tcsh"]);
     assert!(!bad_shell.status.success());
 
-    let dir = TempDir::new("bindings-dispatch");
-    for (bin, ver) in [
-        ("claude", format!("{} (Claude Code)", env!("CLAUDE_REVISION"))),
-        ("codex", format!("codex-cli {}", env!("CODEX_REVISION"))),
-        ("agy", env!("ANTIGRAVITY_REVISION").to_owned()),
-    ] {
-        let path = dir.0.join(bin);
-        let script = format!(
-            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf '%s\\n' '{ver}'; exit 0; fi\nexit 99\n"
-        );
-        fs::write(&path, script).expect("write fake harness");
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).expect("chmod fake");
+    for harness in ["claude", "codex", "antigravity"] {
+        assert!(!run_isolated(&[harness, "bindings"]).status.success());
     }
-    let out = Command::new(BIN)
-        .env_clear()
-        .env("PATH", format!("{}:/usr/bin:/bin", dir.0.display()))
-        .args(["codex", "bindings", "--summary", "app-server", "turn"])
-        .output()
-        .expect("run harnctl");
-    assert!(out.status.success(), "stderr: {}", stderr(&out));
-    let text = stdout(&out);
-    assert!(text.contains("app-server turn events"), "{text}");
-    assert!(!text.contains("cli launch"), "{text}");
-
-    let claude_out = Command::new(BIN)
-        .env_clear()
-        .env("PATH", format!("{}:/usr/bin:/bin", dir.0.display()))
-        .args(["claude", "bindings", "--summary", "cli", "print"])
-        .output()
-        .expect("run harnctl");
-    assert!(claude_out.status.success(), "stderr: {}", stderr(&claude_out));
-    let claude_text = stdout(&claude_out);
-    assert!(claude_text.contains("cli print"), "{claude_text}");
-    assert!(!claude_text.contains("sdk query"), "{claude_text}");
 }
 
 #[test]
@@ -453,4 +408,16 @@ fn diagnostics_guide_unknown_harness_groups_commands_and_flag_typos() {
             && err.contains("harnctl codex app-server turn events --help"),
         "{err}"
     );
+}
+
+#[test]
+fn acp_turn_start_contextual_help() {
+    let help = Command::new(BIN)
+        .args(["antigravity", "acp", "turn", "start", "--help"])
+        .env("PATH", "")
+        .output()
+        .expect("run acp turn start --help");
+    assert!(help.status.success());
+    let stdout = String::from_utf8_lossy(&help.stdout);
+    assert!(stdout.contains("Resume an existing session by ID without replaying history"));
 }

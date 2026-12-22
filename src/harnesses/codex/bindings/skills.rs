@@ -1,5 +1,5 @@
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
     AppServerClient, Config, codex_stdio_command,
 };
@@ -29,12 +29,7 @@ const SKILLS_ENTRY: Shape = Shape::Object(&[
 
 const SKILLS_LIST_RESPONSE: Shape = Shape::Object(&[("data", Shape::Array(&SKILLS_ENTRY))]);
 
-const APP_SERVER_LIST: &Implementation = &Implementation {
-    id: "app-server",
-    mechanism: crate::core::Mechanism::Stdio,
-    custom: false,
-    target: Target::Library(list),
-};
+const APP_SERVER_LIST: &Target = &Target::Library(list);
 
 fn list_args() -> Vec<Arg> {
     vec![
@@ -49,7 +44,6 @@ fn list_args() -> Vec<Arg> {
 pub const BINDINGS: &[Binding] = &[Binding::new(
     "protocol.skills.list",
     "List project skills on a separate App Server. Forced discovery refreshes only that server.",
-    "client->server skills/list · app-server-protocol/src/protocol/common.rs#ClientRequest::SkillsList",
     APP_SERVER_LIST,
 )
 .bind(Contract::read("app-server skills list", list_args, SKILLS_LIST_RESPONSE))];

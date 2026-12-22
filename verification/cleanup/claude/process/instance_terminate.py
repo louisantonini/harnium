@@ -1,4 +1,5 @@
 """Cleanup check for claude process/instance.terminate with live target and unaffected sibling."""
+from verification.versions import installed_version
 
 MEMBERS = ["instance.terminate"]
 
@@ -414,17 +415,7 @@ def main() -> None:
                 "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
                 "TERM": "xterm-256color",
             }
-            rev_res = subprocess.run(
-                [str(BINARY), "claude", "bindings"],
-                cwd=proj_a,
-                env=env,
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                timeout=10,
-                check=True,
-            )
-            revision = os.environ.get("HARNCTL_TARGET_REVISION") or json.loads(rev_res.stdout)["result"]["installed_version"]
+            revision = os.environ.get("HARNCTL_TARGET_REVISION") or installed_version("claude")
             (config / ".claude.json").write_text(
                 json.dumps(
                     {
@@ -539,7 +530,7 @@ def main() -> None:
                     "harness": "claude",
                     "namespace": "process",
                     "binding": "instance.terminate",
-                    "implementation": "process-signal",
+
                     "outcome": "confirmed",
                 }, payload
                 assert payload["result"] == {

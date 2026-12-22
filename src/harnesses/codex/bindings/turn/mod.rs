@@ -6,18 +6,12 @@ pub mod rpc;
 
 pub use daemon::{execute, handles, validate_args};
 
-use crate::core::{Binding, Implementation, Target, contract::*};
+use crate::core::{Binding, Target, contract::*};
 
 pub const STEER: Binding = Binding::new(
     "protocol.turn.steer",
     "Append steering input to an in-flight turn without interrupting it (context and client metadata require experimentalApi).",
-    "client->server turn/steer · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnSteer · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(daemon::STEER_SELECTOR),
-    },
+    &Target::Socket(daemon::STEER_SELECTOR),
 )
 .bind(Contract {
     path: "app-server turn steer",
@@ -29,13 +23,7 @@ pub const STEER: Binding = Binding::new(
 pub const INTERRUPT: Binding = Binding::new(
     "protocol.turn.interrupt",
     "Interrupt an in-flight turn on a thread.",
-    "client->server turn/interrupt · app-server-protocol/src/protocol/common.rs#ClientRequest::TurnInterrupt · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor",
-    &Implementation {
-        id: "daemon",
-        mechanism: crate::core::Mechanism::UnixSocket,
-        custom: false,
-        target: Target::Socket(daemon::INTERRUPT_SELECTOR),
-    },
+    &Target::Socket(daemon::INTERRUPT_SELECTOR),
 )
 .bind(Contract {
     path: "app-server turn interrupt",
@@ -64,8 +52,7 @@ mod tests {
         );
         for op in BINDINGS {
             assert!(op.parameter.is_none());
-            assert_eq!(op.implementation.id, "daemon");
-            assert!(matches!(op.implementation.target, Target::Socket(_)));
+            assert!(matches!(op.target, Target::Socket(_)));
         }
     }
 }

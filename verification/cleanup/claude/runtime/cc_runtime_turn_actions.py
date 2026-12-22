@@ -276,7 +276,7 @@ def assert_new_receipt(trace_file: Path, prev_count: int, binding: str, outcome:
         "harness": "claude",
         "namespace": "runtime",
         "binding": binding,
-        "implementation": "inspector",
+
         "outcome": outcome,
     }
     assert added[0] == expected, f"unexpected receipt for {binding}: {added[0]}"
@@ -546,7 +546,7 @@ def run_check() -> None:
                     "harness": "claude",
                     "namespace": "runtime",
                     "binding": "prompt.submit",
-                    "implementation": "inspector",
+
                     "outcome": "dispatched",
                 }, send_doc
                 assert send_doc["result"] == {"accepted": True}, send_doc
@@ -576,7 +576,7 @@ def run_check() -> None:
                     "harness": "claude",
                     "namespace": "runtime",
                     "binding": "prompt.queue",
-                    "implementation": "inspector",
+
                     "outcome": "queued",
                 }, q_doc
                 assert q_doc["result"] == {
@@ -634,7 +634,7 @@ def run_check() -> None:
                     "harness": "claude",
                     "namespace": "runtime",
                     "binding": "turn.steer",
-                    "implementation": "inspector",
+
                     "outcome": "dispatched",
                 }, steer_doc
                 assert steer_doc["result"] == {
@@ -696,7 +696,7 @@ def run_check() -> None:
                     "harness": "claude",
                     "namespace": "runtime",
                     "binding": "turn.cancel",
-                    "implementation": "inspector",
+
                     "outcome": "confirmed",
                 }, cancel_doc
                 assert cancel_doc["result"]["interrupted"] is True, cancel_doc

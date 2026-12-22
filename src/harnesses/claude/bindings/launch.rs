@@ -1,4 +1,4 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use clap::{Arg, ArgAction};
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
@@ -87,8 +87,7 @@ fn arguments() -> Vec<Arg> {
 pub const LAUNCH: Binding = Binding::new(
     "launch",
     "Launch Claude with composable session controls",
-    "claude --help · --settings and --bg",
-    &Implementation::cli(Target::Global(|args| Ok(Output::Exec(launch(args)?)))),
+    &Target::Global(|args| Ok(Output::Exec(launch(args)?))),
 )
 .bind(Contract {
     path: "cli launch",
@@ -97,74 +96,58 @@ pub const LAUNCH: Binding = Binding::new(
     response: Response::Native("Claude streams and exit status"),
 });
 
-macro_rules! control {
-    ($id:literal,$name:literal,$effect:literal) => {
-        control!($id, $name, $effect, concat!("claude --help · --", $name))
-    };
-    ($id:literal,$name:literal,$effect:literal,$source:expr) => {
-        LAUNCH.input($id, $name, $effect, $source)
-    };
-}
 pub const CONTROLS: &[Binding] = &[
-    control!("cli.session-id", "session-id", "Set the session ID"),
-    control!(
+    LAUNCH.input("cli.session-id", "session-id", "Set the session ID"),
+    LAUNCH.input(
         "cli.prompt",
         "prompt",
-        "Start an interactive session with an initial prompt",
-        "claude --help · [prompt]"
-    ),
-    control!("cli.model", "model", "Select the initial model"),
-    control!("cli.effort", "effort", "Set initial effort"),
-    control!("cli.resume", "resume", "Resume by explicit session ID. Independent clients can create divergent branches in the same transcript."),
-    control!(
+        "Start an interactive session with an initial prompt"),
+    LAUNCH.input("cli.model", "model", "Select the initial model"),
+    LAUNCH.input("cli.effort", "effort", "Set initial effort"),
+    LAUNCH.input("cli.resume", "resume", "Resume by explicit session ID. Independent clients can create divergent branches in the same transcript."),
+    LAUNCH.input(
         "cli.fork",
         "fork-session",
         "Resume under a new session identity"
     ),
-    control!(
+    LAUNCH.input(
         "cli.system-prompt",
         "system-prompt",
         "Replace the session system prompt"
     ),
-    control!(
+    LAUNCH.input(
         "cli.system-prompt.file",
         "system-prompt-file",
         "Supply --system-prompt from a file"
     ),
-    control!(
+    LAUNCH.input(
         "cli.system-prompt.append",
         "append-system-prompt",
         "Append instructions to the default system prompt"
     ),
-    control!(
+    LAUNCH.input(
         "cli.system-prompt.append.file",
         "append-system-prompt-file",
         "Supply --append-system-prompt from a file"
     ),
-    control!("cli.tools", "tools", "Select available built-in tools"),
-    control!(
+    LAUNCH.input("cli.tools", "tools", "Select available built-in tools"),
+    LAUNCH.input(
         "cli.tools.deny",
         "disallowed-tools",
         "Supply tool deny rules"
     ),
-    control!(
+    LAUNCH.input(
         "cli.permissions",
         "permission-mode",
-        "Set the initial permission mode without bypass",
-        "claude --help · --permission-mode"
-    ),
-    control!(
+        "Set the initial permission mode without bypass"),
+    LAUNCH.input(
         "cli.settings.sources",
         "setting-sources",
-        "Choose settings sources",
-        "claude --help · --setting-sources"
-    ),
-    control!(
+        "Choose settings sources"),
+    LAUNCH.input(
         "cli.settings",
         "settings",
-        "Supply session settings from a JSON file",
-        "claude --help · --settings"
-    ),
+        "Supply session settings from a JSON file"),
 ];
 pub const HELP: &str = "--on handlers receive native hook JSON on stdin. --inspect-socket grants full debugger access. Use an unused path in a private directory.";
 

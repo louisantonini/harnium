@@ -1,6 +1,6 @@
 use super::inspector;
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::fs;
@@ -54,13 +54,7 @@ use crate::harnesses::terminate as signal;
 pub const TERMINATE: Binding = Binding::new(
     "instance.terminate",
     "Request exit of one idle interactive Claude process by project, session, PID and start time",
-    "POSIX SIGTERM · Claude live registry identity and idle status",
-    &Implementation {
-        id: "process-signal",
-        mechanism: crate::core::Mechanism::ProcessSignal,
-        custom: true,
-        target: Target::Global(terminate),
-    },
+    &Target::Global(terminate),
 )
 .bind(Contract {
     path: "process instance terminate",
@@ -127,13 +121,7 @@ fn terminate(args: &[String]) -> Result<Output> {
 pub const DISCOVER: Binding = Binding::new(
     "session.discover",
     "[--project DIR] [--instance ID] [--socket PATH | --discover-inspector]  Discover registered Claude processes. Status applies to one process. Several processes may share a session ID.",
-    "<CLAUDE_CONFIG_DIR>/sessions/*.json · opt-in inspector socket · macOS PID-scoped lsof",
-    &Implementation {
-        id: "sessions-registry",
-        mechanism: crate::core::Mechanism::Filesystem,
-        custom: false,
-        target: Target::Global(handle),
-    },
+    &Target::Global(handle),
 )
 .bind(Contract::read(
     "registry session discover",
@@ -162,13 +150,7 @@ const PEER_FEATURES_SHAPE: Shape = Shape::Object(&[
 pub const PEER_FEATURES: Binding = Binding::new(
     "session.peer.features",
     "Read advertised peer protocol and features for one live registry instance",
-    "<CLAUDE_CONFIG_DIR>/sessions/*.json · peerProtocol, peerFeatures",
-    &Implementation {
-        id: "sessions-registry",
-        mechanism: crate::core::Mechanism::Filesystem,
-        custom: false,
-        target: Target::Global(peer_features),
-    },
+    &Target::Global(peer_features),
 )
 .bind(Contract::read(
     "registry session peer-features",

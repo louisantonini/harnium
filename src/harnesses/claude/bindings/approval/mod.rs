@@ -1,15 +1,10 @@
-use crate::core::{Binding, Implementation, Output, Result, Target, contract::*};
+use crate::core::{Binding, Output, Result, Target, contract::*};
 use crate::harnesses::claude::interfaces::inspector::Inspector;
 use clap::{Arg, ArgMatches};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
-const IMPLEMENTATION: &Implementation = &Implementation {
-    id: "inspector",
-    mechanism: crate::core::Mechanism::UnixSocket,
-    custom: true,
-    target: Target::Socket(include_str!("approval.js")),
-};
+const IMPLEMENTATION: &Target = &Target::Socket(include_str!("approval.js"));
 
 fn target() -> Vec<Arg> {
     crate::harnesses::claude::bindings::inspector_target()
@@ -54,7 +49,6 @@ const INSPECT_SHAPE: Shape = Shape::Object(&[("pending", Shape::Nullable(&PENDIN
 pub const INSPECT: Binding = Binding::new(
     "approval",
     "Inspect a pending interactive tool permission prompt (experimental)",
-    "Claude TUI · tool permission dialog payload and single-shot confirmation options",
     IMPLEMENTATION,
 )
 .bind(Contract::read(
@@ -66,7 +60,6 @@ pub const INSPECT: Binding = Binding::new(
 pub const RESOLVE: Binding = Binding::new(
     "approval.resolve",
     "Resolve a pending interactive tool permission prompt once by exact request ID (allow or deny)",
-    "Claude TUI · tool permission dialog single-shot onChange and wouldTakeAnswer",
     IMPLEMENTATION,
 )
 .bind(Contract {

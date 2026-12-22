@@ -24,7 +24,6 @@ fn expect_cursor_arg() -> clap::Arg {
 pub const CURSOR: Binding = Binding::new(
     "draft.cursor",
     "Move the cursor within a matching draft without submitting",
-    "Claude TUI composer · onChangeCursorOffset",
     IMPLEMENTATION,
 )
 .bind(Contract {
@@ -48,7 +47,6 @@ pub const CURSOR: Binding = Binding::new(
 pub const INSERT: Binding = Binding::new(
     "draft.insert",
     "Insert text at the cursor within a matching draft without submitting",
-    "Claude TUI composer · onChange and onChangeCursorOffset",
     IMPLEMENTATION,
 )
 .bind(Contract {

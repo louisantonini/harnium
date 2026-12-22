@@ -1,6 +1,6 @@
 use super::native;
 use crate::core::contract::*;
-use crate::core::{Binding, Implementation, Output, Result, Target};
+use crate::core::{Binding, Output, Result, Target};
 use serde_json::Value;
 use std::ffi::OsStr;
 use std::io::ErrorKind;
@@ -10,12 +10,11 @@ use std::process::Command;
 pub const LOGS: Binding = Binding::new(
     "logs",
     "ID  Print recent background session output",
-    "claude logs --help",
-    &Implementation::cli(Target::Session {
+    &Target::Session {
         include_stopped: true,
         accepts: background,
         handle: |args, _| native_session("logs", args),
-    }),
+    },
 )
 .bind(Contract {
     path: "cli logs",
@@ -26,12 +25,11 @@ pub const LOGS: Binding = Binding::new(
 pub const ATTACH: Binding = Binding::new(
     "attach",
     "ID  Open a background session in this terminal",
-    "claude attach --help",
-    &Implementation::cli(Target::Session {
+    &Target::Session {
         include_stopped: true,
         accepts: background,
         handle: |args, _| native_session("attach", args),
-    }),
+    },
 )
 .bind(Contract {
     path: "cli attach",
@@ -45,12 +43,11 @@ pub const ATTACH: Binding = Binding::new(
 pub const STOP: Binding = Binding::new(
     "stop",
     "ID  Stop a background session",
-    "claude stop --help · /stop",
-    &Implementation::cli(Target::Session {
+    &Target::Session {
         include_stopped: false,
         accepts: running,
         handle: |args, _| native_session("stop", args),
-    }),
+    },
 )
 .bind(Contract {
     path: "cli stop",
@@ -186,22 +183,14 @@ const SESSION_MESSAGE: Shape = Shape::Object(&[
     ("parent_tool_use_id", Shape::Nullable(&Shape::String)),
     ("parent_agent_id", Shape::Nullable(&Shape::String)),
 ]);
-pub(super) const fn sdk_impl(handle: fn(&clap::ArgMatches) -> Result<Output>) -> Implementation {
-    Implementation {
-        id: "sdk",
-        mechanism: crate::core::Mechanism::Library,
-        custom: false,
-        target: Target::Library(handle),
-    }
-}
-const SDK_LIST: &Implementation = &sdk_impl(crate::harnesses::claude::interfaces::sdk::list);
-const SDK_INFO: &Implementation = &sdk_impl(crate::harnesses::claude::interfaces::sdk::info);
-const SDK_MESSAGES: &Implementation =
-    &sdk_impl(crate::harnesses::claude::interfaces::sdk::messages);
-const SDK_SUBAGENTS: &Implementation =
-    &sdk_impl(crate::harnesses::claude::interfaces::sdk::subagents);
-const SDK_SUBAGENT_MESSAGES: &Implementation =
-    &sdk_impl(crate::harnesses::claude::interfaces::sdk::subagent_messages);
+const SDK_LIST: &Target = &Target::Library(crate::harnesses::claude::interfaces::sdk::list);
+const SDK_INFO: &Target = &Target::Library(crate::harnesses::claude::interfaces::sdk::info);
+const SDK_MESSAGES: &Target =
+    &Target::Library(crate::harnesses::claude::interfaces::sdk::messages);
+const SDK_SUBAGENTS: &Target =
+    &Target::Library(crate::harnesses::claude::interfaces::sdk::subagents);
+const SDK_SUBAGENT_MESSAGES: &Target =
+    &Target::Library(crate::harnesses::claude::interfaces::sdk::subagent_messages);
 
 pub(super) fn sdk_inputs() -> Vec<clap::Arg> {
     vec![
@@ -230,11 +219,6 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "sessions.list",
         "List persisted sessions for one project with optional pagination and SDK filters",
-        concat!(
-            "@anthropic-ai/claude-agent-sdk@",
-            env!("CLAUDE_SDK_REVISION"),
-            "/sdk.d.ts#listSessions"
-        ),
         SDK_LIST,
     )
     .bind(Contract::read(
@@ -254,11 +238,6 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.info",
         "Read persisted session metadata by ID",
-        concat!(
-            "@anthropic-ai/claude-agent-sdk@",
-            env!("CLAUDE_SDK_REVISION"),
-            "/sdk.d.ts#getSessionInfo"
-        ),
         SDK_INFO,
     )
     .bind(Contract::read(
@@ -273,11 +252,6 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.messages",
         "Read chronological conversation messages from a persisted session transcript",
-        concat!(
-            "@anthropic-ai/claude-agent-sdk@",
-            env!("CLAUDE_SDK_REVISION"),
-            "/sdk.d.ts#getSessionMessages"
-        ),
         SDK_MESSAGES,
     )
     .bind(Contract::read(
@@ -298,11 +272,6 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.subagents",
         "List subagent IDs recorded under a persisted session",
-        concat!(
-            "@anthropic-ai/claude-agent-sdk@",
-            env!("CLAUDE_SDK_REVISION"),
-            "/sdk.d.ts#listSubagents"
-        ),
         SDK_SUBAGENTS,
     )
     .bind(Contract::read(
@@ -317,11 +286,6 @@ pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.subagent-messages",
         "Read chronological conversation messages from a subagent transcript",
-        concat!(
-            "@anthropic-ai/claude-agent-sdk@",
-            env!("CLAUDE_SDK_REVISION"),
-            "/sdk.d.ts#getSubagentMessages"
-        ),
         SDK_SUBAGENT_MESSAGES,
     )
     .bind(Contract::read(
