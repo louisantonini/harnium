@@ -30,7 +30,7 @@ import time
 import uuid
 
 from verification.fixtures.filesystem_fixture import snapshot
-from verification.fixtures.claude.process_fixture import ps_info
+from verification.fixtures.claude.process_fixture import descendants_of, ps_info
 
 sys.dont_write_bytecode = True
 
@@ -903,6 +903,93 @@ time.sleep(20)
             for leaked in (on_marker, settings_marker, user_marker, proj_marker, persist_marker):
                 assert leaked not in fresh_blob, f"leaked marker {leaked} in fresh session"
             assert len(read_jsonl(hook_log)) == hook_count_pre_fresh
+            assert_config_and_project_untouched()
+
+            # 7b. Interactive --on with preexisting user+project settings active (normal exit, PTY disconnect, gated SIGKILL, fresh baseline).
+            hook_count_pre_coexist = len(read_jsonl(hook_log))
+            with PtySession(
+                [*cli, "cli", "launch", "--on", "UserPromptSubmit", str(on_hook), "--", "--permission-mode", "acceptEdits"],
+                cwd=project,
+                env=env,
+            ) as coexist_sess:
+                coexist_reqs = coexist_sess.send_turn("interactive-coexist-on", srv)
+                assert len(coexist_reqs) == 1, len(coexist_reqs)
+                coexist_blob = json.dumps(coexist_reqs[0]["messages"])
+                assert coexist_blob.count(f"{user_marker}_UserPromptSubmit") == 1, coexist_blob
+                assert coexist_blob.count(f"{proj_marker}_UserPromptSubmit") == 1, coexist_blob
+                assert coexist_blob.count(f"{on_marker}_UserPromptSubmit") == 1, coexist_blob
+                assert coexist_sess.close("exit") == 0
+            added_coexist = [r["tag"] for r in read_jsonl(hook_log)[hook_count_pre_coexist:]]
+            assert sorted(added_coexist) == ["on", "project", "user"], added_coexist
+            assert_config_and_project_untouched()
+
+            with PtySession(
+                [*cli_notrace, "cli", "launch", "--on", "UserPromptSubmit", str(on_hook), "--", "--permission-mode", "acceptEdits"],
+                cwd=project,
+                env=env,
+            ) as disc_sess:
+                disc_reqs = disc_sess.send_turn("interactive-coexist-disconnect", srv)
+                assert len(disc_reqs) == 1, len(disc_reqs)
+                assert disc_sess.close("disconnect") in (0, 129, -signal.SIGHUP)
+            assert_config_and_project_untouched()
+
+            gate_coexist = f"GATE_COEXIST_{secrets.token_hex(4)}"
+            srv.gate_prompt = gate_coexist
+            srv.gate_arrived.clear()
+            srv.gate_release.clear()
+            tracked_coexist: list[dict] = []
+            try:
+                with PtySession(
+                    [*cli_notrace, "cli", "launch", "--on", "UserPromptSubmit", str(on_hook), "--", "--permission-mode", "acceptEdits"],
+                    cwd=project,
+                    env=env,
+                ) as kill_sess:
+                    assert kill_sess.proc is not None
+                    os.write(kill_sess.master, gate_coexist.encode("utf-8"))
+                    time.sleep(0.15)
+                    os.write(kill_sess.master, b"\r")
+                    assert srv.gate_arrived.wait(timeout=15.0), "gated interactive --on request never arrived"
+                    for p in [
+                        ps_info(kill_sess.proc.pid, include_identity=True),
+                        *descendants_of(kill_sess.proc.pid, include_identity=True),
+                    ]:
+                        if p is not None:
+                            tracked_coexist.append(p)
+                    os.kill(kill_sess.proc.pid, signal.SIGKILL)
+                    assert kill_sess.proc.wait(timeout=EXIT_TIMEOUT_S) == -signal.SIGKILL
+                    settle = time.monotonic() + 2.0
+                    while time.monotonic() < settle and any(not is_gone(p["pid"]) for p in tracked_coexist):
+                        time.sleep(0.05)
+                    survivors = [
+                        p for p in tracked_coexist
+                        if not is_gone(p["pid"])
+                        and not (os.path.basename(p["comm"]) == "caffeinate" and p.get("args") == "caffeinate -i -t 300")
+                    ]
+                    assert not survivors, f"interactive --on SIGKILL left survivors: {survivors}"
+            finally:
+                srv.gate_prompt = None
+                srv.gate_release.set()
+                for p in tracked_coexist:
+                    reap_verified(p)
+            assert_config_and_project_untouched()
+
+            hook_count_pre_fresh_i = len(read_jsonl(hook_log))
+            with PtySession(
+                [*cli_notrace, "cli", "launch", "--", "--permission-mode", "acceptEdits"],
+                cwd=project,
+                env=env,
+            ) as fresh_sess:
+                fresh_reqs = fresh_sess.send_turn("interactive-fresh-default-sources", srv)
+                assert len(fresh_reqs) == 1, len(fresh_reqs)
+                fresh_i_blob = json.dumps(fresh_reqs[0]["messages"])
+                assert fresh_i_blob.count(f"{user_marker}_UserPromptSubmit") == 1, fresh_i_blob
+                assert fresh_i_blob.count(f"{proj_marker}_UserPromptSubmit") == 1, fresh_i_blob
+                for leaked in (on_marker, settings_marker, persist_marker):
+                    assert leaked not in fresh_i_blob, f"leaked marker {leaked} in fresh interactive session"
+                assert fresh_sess.close("exit") == 0
+            added_fresh = [r["tag"] for r in read_jsonl(hook_log)[hook_count_pre_fresh_i:]]
+            assert sorted(added_fresh) == ["project", "user"], added_fresh
+            assert_config_and_project_untouched()
 
             # 8. Negative pre-launch rejections fail closed without spawning Claude or touching files.
             req_before_bad = srv.snap()

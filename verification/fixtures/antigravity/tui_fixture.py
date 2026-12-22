@@ -350,3 +350,111 @@ def run_tui(
             os.close(slave)
         if master >= 0:
             os.close(master)
+
+
+class PtySession:
+    """Multi-turn interactive PTY session with VT100 tracking and owned-process cleanup."""
+
+    def __init__(self, cmd: list[str | Path], *, cwd: Path, env: dict[str, str]) -> None:
+        self.cmd = [str(c) for c in cmd]
+        self.master, slave = pty.openpty()
+        self.proc: subprocess.Popen | None = None
+        self._accepted_trust = False
+        self._closed = False
+        try:
+            fcntl.ioctl(slave, termios_winsz_const(), struct.pack("HHHH", PTY_ROWS, PTY_COLS, 0, 0))
+            self.proc = subprocess.Popen(
+                self.cmd,
+                cwd=cwd,
+                env=env,
+                stdin=slave,
+                stdout=slave,
+                stderr=slave,
+                start_new_session=True,
+                close_fds=True,
+            )
+        except Exception:
+            os.close(self.master)
+            raise
+        finally:
+            os.close(slave)
+        self.screen = VtScreen(PTY_ROWS, PTY_COLS)
+
+    def alive(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None and ps_info(self.proc.pid) is not None
+
+    def pump(self, duration: float = 0.1) -> None:
+        if self._closed:
+            return
+        end = time.monotonic() + duration
+        while True:
+            rem = end - time.monotonic()
+            if rem <= 0:
+                break
+            if not select.select([self.master], [], [], min(0.05, rem))[0]:
+                continue
+            try:
+                data = os.read(self.master, 65536)
+            except OSError:
+                break
+            if not data:
+                break
+            self.screen.feed(data)
+            if b"\x1b[6n" in data:
+                try:
+                    os.write(self.master, b"\x1b[1;1R")
+                except OSError:
+                    pass
+
+    def wait_for(self, tokens: tuple[str, ...], timeout: float = 12.0) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            self.pump(0.1)
+            txt = self.screen.text()
+            if "trust this folder" in txt and not self._accepted_trust:
+                self._accepted_trust = True
+                self.pump(0.15)
+                os.write(self.master, b"\r")
+            if all(t in txt for t in tokens):
+                return True
+            if self.proc is not None and self.proc.poll() is not None:
+                self.pump(0.2)
+                return all(t in self.screen.text() for t in tokens)
+        return False
+
+    def send_line(self, text: str) -> None:
+        os.write(self.master, text.encode("utf-8"))
+        self.pump(0.15)
+        os.write(self.master, b"\r")
+
+    def close(self, *, graceful: bool = True, exit_timeout: float = 5.0) -> dict:
+        if self._closed or self.proc is None:
+            return {"pid": None, "returncode": None, "exited_gracefully": False}
+        exited_gracefully = False
+        try:
+            if graceful and self.proc.poll() is None:
+                try:
+                    self.send_line("/exit")
+                    deadline = time.monotonic() + exit_timeout
+                    while time.monotonic() < deadline:
+                        if self.proc.poll() is not None:
+                            exited_gracefully = True
+                            break
+                        self.pump(0.1)
+                except OSError:
+                    pass
+            if self.proc.poll() is None:
+                terminate_pg(self.proc, signal.SIGTERM if graceful else signal.SIGKILL)
+            wait_for_exit(self.proc.pid, timeout=5.0)
+            wait_pgid_gone(self.proc.pid, timeout=5.0)
+            return {
+                "pid": self.proc.pid,
+                "returncode": self.proc.poll(),
+                "exited_gracefully": exited_gracefully,
+            }
+        finally:
+            self._closed = True
+            try:
+                os.close(self.master)
+            except OSError:
+                pass
