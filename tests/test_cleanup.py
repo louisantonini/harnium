@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 from verification.catalog import load
 from verification.contracts import contracts
-from verification.checks import invariant_report
+from verification.checks import property_report
 from verification.suite import Case, discover, execute
 
 
@@ -21,18 +21,18 @@ class Cleanup(unittest.TestCase):
                       Case(Path("sdk/normal.py"), ("launch",), ("sdk",))]
 
     def test_require_every_check_and_keep_namespaces_independent(self):
-        rows, gaps, counts = invariant_report(self.scope, self.bindings, self.cases, {
+        rows, gaps, counts = property_report(self.scope, self.bindings, self.cases, {
             "cli/normal": "passed", "cli/killed": "failed", "sdk/normal": "passed"})
-        self.assertEqual(counts, {"verified": 1, "failing": 1, "unverified": 1})
+        self.assertEqual(counts, {"verified": 1, "failing": 1, "unknown": 1})
         self.assertEqual(rows["cli"]["launch"]["result"], "failing")
         self.assertEqual(rows["sdk"]["launch"]["result"], "verified")
         self.assertEqual(gaps, ["cli/resume"])
 
     def test_partial_run_and_missing_prerequisites_cannot_verify(self):
-        rows, _, counts = invariant_report(self.scope, self.bindings, self.cases, {
+        rows, _, counts = property_report(self.scope, self.bindings, self.cases, {
             "cli/normal": "passed", "sdk/normal": "skipped"})
-        self.assertEqual(counts["unverified"], 3)
-        self.assertEqual(rows["cli"]["launch"]["result"], "unverified")
+        self.assertEqual(counts["unknown"], 3)
+        self.assertEqual(rows["cli"]["launch"]["result"], "unknown")
 
     def test_lifetime_checks_are_separate(self):
         for harness, case in [("claude", "sdk/lifetime"), ("codex", "app-server/skill_lifetime"),

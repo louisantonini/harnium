@@ -1,6 +1,6 @@
 """Transparency check for matched interactive Claude UserPromptSubmit user+project hooks plus --on."""
 
-MEMBERS = ["launch"]
+MEMBERS = ["launch.on"]
 
 import copy
 import json
@@ -451,7 +451,7 @@ def main() -> None:
             ]
             assert len(launch_receipts) == TRIALS, launch_receipts
             for r in launch_receipts:
-                assert r.get("controls", []) == [], f"unexpected controls attribution: {r}"
+                assert r.get("controls") == MEMBERS, f"unexpected controls attribution: {r}"
                 assert r.get("hooks") == [EVENT], f"unexpected hooks in trace: {r}"
     finally:
         signal.alarm(0)

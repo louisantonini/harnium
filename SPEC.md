@@ -21,7 +21,7 @@
 | Source | Defines |
 |---|---|
 | [Members](catalog/members.csv) | Contracts exposed by the harness |
-| [Bindings](catalog/bindings.csv) | Contracts exposed by Harnium |
+| [Bindings](catalog/bindings.csv) | Contracts exposed by Harnium and last known property outcomes |
 | [Dependencies](catalog/dependencies.csv) | Version requirements, artifact digests and CLI verification platforms |
 | [Contracts](src/core/contract.rs) | Command paths, input constraints, effects and response shapes |
 | [Harnesses](src/harnesses) | Binding implementations and native interfaces |
@@ -54,20 +54,26 @@
 - Bindings must not invoke other bindings.
 - Bindings that share a native operation must reuse its implementation.
 - Parameter bindings share the command’s implementation. Each has its own key.
+- Give each optional control on CLI launch, print, streaming print and exec its own parameter binding. Exclude the prompt and native arguments forwarded after `--`.
 
-## Invariants
+## Fidelity
 
-| Invariant | Scope | Litmus test |
-|---|---|---|
-| <a id="fidelity"></a>**Fidelity** | Native result | Can callers reconstruct the result without querying the harness again? |
-| <a id="transparency"></a>**Transparency** | All bindings during execution | Does Harnium change native behavior beyond the requested effects? |
-| <a id="cleanup"></a>**Cleanup** | All bindings after completion, disconnect or abnormal termination | Does any unintended residue remain? |
+Can callers reconstruct the native result without querying the harness again?
 
 - Native bindings must preserve source identity, records, fields, ordering, multiplicity, identifiers, relationships, pagination, truncation and completion or error semantics.
 - Each reduction must be explicit, verifiable and required by a caller-selected filter, sensitive-data protection or a resource limit.
 - Exclude credentials, secrets, hidden reasoning and private prompt dumps while preserving harness access protections.
 - The result must identify any unavoidable omissions or changes in meaning.
-- Preserve the original interactive client and unrelated behavior in concurrent sessions until temporary controls expire, including after handoff.
+
+## Binding properties
+
+| Property | Scope | Litmus test |
+|---|---|---|
+| <a id="transparency"></a>**Transparency** | All bindings during execution | Does Harnium change native behavior beyond the requested effects? |
+| <a id="cleanup"></a>**Cleanup** | All bindings after completion, disconnect or abnormal termination | Does any unintended residue remain? |
+
+- Assess both properties independently for each binding, including parameter bindings. A binding can be available with either property failing or unknown.
+- Include the original interactive client and concurrent sessions in transparency checks, including after handoff.
 
 ## Compatibility
 
@@ -82,12 +88,14 @@
 - [Catalog checks](src/cli/catalog.rs) require identical binding keys in the [catalog](catalog/) and Rust within each harness and interface.
 - [Conformance](verification/conformance) checks native [fidelity](#fidelity) and counts observed events separately from bindings.
 - [Derived binding checks](verification/bindings) must exercise every derived binding.
-- Verify [cleanup](verification/cleanup) and [transparency](verification/transparency) independently for every binding.
 - Optional execution traces identify the harness, interface, binding and exercised controls.
-- Shared checks earn credit only for the bindings and invariants explicitly exercised in the tested interface and execution mode.
+- Shared checks earn credit only for the bindings and properties explicitly exercised in the tested interface and execution mode.
 - Setup calls earn no credit across interfaces.
 - Conformance and derived binding results reflect the selected checks.
-- For each of cleanup and transparency, a binding fails if any check fails. It is verified if at least one check applies and all pass in one run. Otherwise it remains unverified.
+- [Transparency](verification/transparency) and [cleanup](verification/cleanup) are `verified` when at least one check applies and all applicable checks pass in one run.
+- Any failed check gives `failing`. Otherwise missing, skipped or incomplete checks give `unknown`. A failure requires diagnosis before attributing it to the binding.
+- New bindings start with both properties `unknown`. Each property suite updates its column on `--run`. Only `verified` or `failing` replaces a previous outcome.
+- The catalog records the last known outcome. Changes to a binding or harness version do not invalidate it automatically.
 - The `coverage` and `interface_coverage` views measure the share of non-TUI members with bindings and count derived bindings separately.
 
 ### Context

@@ -120,6 +120,21 @@ pub const EXEC: Binding = Binding::new(
 
 pub const CONTROLS: &[Binding] = &[
     EXEC.input(
+        "launch.exec.model",
+        "model",
+        "Select the model",
+    ),
+    EXEC.input(
+        "launch.exec.sandbox",
+        "sandbox",
+        "Select the sandbox policy",
+    ),
+    EXEC.input(
+        "launch.exec.cd",
+        "cd",
+        "Set the working directory",
+    ),
+    EXEC.input(
         "exec.control.resume",
         "resume",
         "Resume a saved session by explicit UUID via `codex exec resume <SESSION_ID>`",
@@ -1198,7 +1213,12 @@ mod tests {
         annotate(&mut receipt, &args_in).unwrap();
         assert_eq!(
             receipt["controls"],
-            json!(["exec.control.resume", "launch.exec.instructions"])
+            json!([
+                "launch.exec.sandbox",
+                "launch.exec.cd",
+                "exec.control.resume",
+                "launch.exec.instructions"
+            ])
         );
     }
 

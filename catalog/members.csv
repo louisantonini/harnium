@@ -329,6 +329,8 @@ claude.cli.plugin.update,claude plugin update --help,Update an installed plugin 
 claude.cli.plugin.url,claude --help · --plugin-url,Load session plugins from URLs
 claude.cli.plugin.validate,claude plugin validate --help,PATH [--strict] [--profile NAME]  Validate manifests or a directory of plugin components as JSON
 claude.cli.print,claude --help · --print,Run a prompt noninteractively and return the formatted result
+claude.cli.print.append-system-prompt,claude --help · --print --append-system-prompt,Append text to the system prompt
+claude.cli.print.disallowed-tools,claude --help · --print --disallowed-tools,Deny matching tools
 claude.cli.print.effort,claude --help · --print --effort,Set the reasoning effort for a print turn
 claude.cli.print.fork-session,claude --help · --print --fork-session,Create a new session ID on resume for a print turn
 claude.cli.print.forward-subagent-text,claude --help · --forward-subagent-text,Forward subagent text into the stream
@@ -341,12 +343,26 @@ claude.cli.print.no-session-persistence,claude --help · --no-session-persistenc
 claude.cli.print.output-format,claude --help · --output-format,Choose the print output format
 claude.cli.print.permission-mode,claude --help · --print --permission-mode,Set the initial permission mode for a print turn
 claude.cli.print.resume,claude --help · --print --resume,Resume a saved session by UUID for a print turn
+claude.cli.print.session-id,claude --help · --print --session-id,Choose the new session UUID
+claude.cli.print.setting-sources,claude --help · --print --setting-sources,Select settings sources
 claude.cli.print.stream,claude --help · --print --output-format=stream-json,Stream prompt events and partial responses noninteractively as NDJSON
+claude.cli.print.stream.append-system-prompt,claude --help · --print --output-format stream-json --append-system-prompt,Append text to the system prompt
+claude.cli.print.stream.disallowed-tools,claude --help · --print --output-format stream-json --disallowed-tools,Deny matching tools
 claude.cli.print.stream.effort,claude --help · --print --output-format stream-json --effort,Set the reasoning effort for a streaming print turn
 claude.cli.print.stream.fork-session,claude --help · --print --output-format stream-json --fork-session,Create a new session ID on resume for a streaming print turn
+claude.cli.print.stream.json-schema,claude --help · --print --output-format stream-json --json-schema,Require structured output matching a JSON Schema
+claude.cli.print.stream.max-budget-usd,claude --help · --print --output-format stream-json --max-budget-usd,Limit spending in US dollars
 claude.cli.print.stream.model,claude --help · --print --output-format stream-json --model,Select the model for a streaming print turn
+claude.cli.print.stream.no-session-persistence,claude --help · --print --output-format stream-json --no-session-persistence,Disable transcript persistence
 claude.cli.print.stream.permission-mode,claude --help · --print --output-format stream-json --permission-mode,Set the initial permission mode for a streaming print turn
+claude.cli.print.stream.permission-prompts,claude --help · --print --output-format stream-json --permission-prompts,Choose who answers permission prompts
 claude.cli.print.stream.resume,claude --help · --print --output-format stream-json --resume,Resume a saved session by UUID for a streaming print turn
+claude.cli.print.stream.session-id,claude --help · --print --output-format stream-json --session-id,Choose the new session UUID
+claude.cli.print.stream.setting-sources,claude --help · --print --output-format stream-json --setting-sources,Select settings sources
+claude.cli.print.stream.system-prompt,claude --help · --print --output-format stream-json --system-prompt,Replace the system prompt
+claude.cli.print.stream.tools,claude --help · --print --output-format stream-json --tools,Select available tools
+claude.cli.print.system-prompt,claude --help · --print --system-prompt,Replace the system prompt
+claude.cli.print.tools,claude --help · --print --tools,Select available tools
 claude.cli.prompt,claude --help · [prompt],Start an interactive session with an initial prompt
 claude.cli.prompt-suggestions,claude --help · --prompt-suggestions,Configure predicted prompts after each turn
 claude.cli.purge,claude purge --help,Delete local Claude data for selected projects
@@ -1070,6 +1086,7 @@ codex.cli.launch.debug.prompt_input,cli/src/main.rs#DebugSubcommand::PromptInput
 codex.cli.launch.debug.trace_reduce,cli/src/main.rs#DebugSubcommand::TraceReduce · cli/src/main.rs#DebugTraceReduceCommand,Replay a rollout trace bundle and write reduced state JSON (`codex debug trace-reduce`; hidden)
 codex.cli.launch.doctor,"cli/src/main.rs#Subcommand::Doctor, cli/src/doctor.rs#DoctorCommand","Diagnose local Codex installation, config, auth, and runtime health (`codex doctor` with `--json`, `--network-only`, `--summary`, `--all`, `--no-color`, `--ascii`, hidden `--feedback`/`--probe-filesystem-path`)"
 codex.cli.launch.exec,"cli/src/main.rs#Subcommand::Exec, exec/src/cli.rs#Cli, exec/src/exec_events.rs#ThreadEvent",Run a non-interactive Codex prompt via native exec JSON and return a structured assistant result
+codex.cli.launch.exec.cd,codex exec --help · --cd,Set the working directory
 codex.cli.launch.exec.color,exec/src/cli.rs#Cli::color,Control ANSI color formatting in `codex exec` via `--color <always|never|auto>`
 codex.cli.launch.exec.cyber_access_program,exec/src/cli.rs#Cli::cyber_access_program,"Request an experimental Cyber access program (`standard`, `daybreak_blue`, `daybreak_red`) for an `exec` turn via `--cyber-access-program` (experimental, OpenAI provider only, unsupported with `review`)"
 codex.cli.launch.exec.ephemeral,exec/src/cli.rs#Cli::ephemeral,Run `codex exec` without persisting session files to disk via `--ephemeral`
@@ -1078,9 +1095,11 @@ codex.cli.launch.exec.ignore_user_config,exec/src/cli.rs#Cli::ignore_user_config
 codex.cli.launch.exec.instructions,"core/src/config/mod.rs#Config::base_instructions, utils/cli/src/legacy_fields.rs#instructions",Set base system instructions for non-interactive exec. A configured model_instructions_file takes precedence over --instructions. Use --instructions-file to override it.
 codex.cli.launch.exec.instructions-file,utils/cli/src/legacy_fields.rs#model_instructions_file,Set model_instructions_file for non-interactive exec
 codex.cli.launch.exec.json,exec/src/cli.rs#Cli::json,Emit `codex exec` events to stdout as JSONL via `--json` (alias `--experimental-json`)
+codex.cli.launch.exec.model,codex exec --help · --model,Select the model
 codex.cli.launch.exec.output_last_message,exec/src/cli.rs#Cli::last_message_file,Write the final agent message from `codex exec` to a file via `-o`/`--output-last-message`
 codex.cli.launch.exec.output_schema,exec/src/cli.rs#Cli::output_schema,Constrain the final `codex exec` response to a JSON Schema file via `--output-schema` (unsupported with `review`)
 codex.cli.launch.exec.review,"exec/src/cli.rs#Command::Review, exec/src/cli.rs#ReviewArgs","Run a non-interactive code review via `codex exec review` against uncommitted changes, a base branch, a commit, or custom instructions"
+codex.cli.launch.exec.sandbox,codex exec --help · --sandbox,Select the sandbox policy
 codex.cli.launch.exec.skip_git_repo_check,exec/src/cli.rs#Cli::skip_git_repo_check,Allow running `codex exec` outside a Git repository via `--skip-git-repo-check`
 codex.cli.launch.exec.strict_config,exec/src/cli.rs#Cli::strict_config,Reject unknown configuration fields via `codex exec --strict-config`
 codex.cli.launch.exec.subagents,exec/src/launch_flags.rs#ExecLaunchFlags,"Enable or disable default subagent tools for a fresh local `exec` thread via `--subagents` / `--no-subagents` (local prompt only; incompatible with subcommands, `--remote`, and `--cloud`)"

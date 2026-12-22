@@ -379,7 +379,7 @@ with fx_mod.CodexFixture(responder=responder, default_text="cx-cli-exec-ok") as 
     assert all(r["binding"] == "launch.exec" and r["outcome"] == "dispatched" for r in records), records
     observed_controls = [tuple(r.get("controls", [])) for r in records]
     assert observed_controls == [
-        ("launch.exec.ephemeral", "launch.exec.skip_git_repo_check", "launch.exec.strict_config"),
+        ("launch.exec.sandbox", "launch.exec.ephemeral", "launch.exec.skip_git_repo_check", "launch.exec.strict_config"),
         (
             "launch.exec.instructions",
             "launch.exec.ephemeral",

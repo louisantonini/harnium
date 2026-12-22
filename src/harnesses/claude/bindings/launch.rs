@@ -148,6 +148,8 @@ pub const CONTROLS: &[Binding] = &[
         "settings",
         "settings",
         "Supply session settings from a JSON file"),
+    LAUNCH.input("launch.inspect-socket", "inspect-socket", "Expose the Bun inspector on a private Unix socket"),
+    LAUNCH.input("launch.on", "on", "Register a temporary Claude hook"),
 ];
 pub const HELP: &str = "--on handlers receive native hook JSON on stdin. --inspect-socket grants full debugger access. Use an unused path in a private directory.";
 
@@ -629,6 +631,21 @@ mod tests {
             &a[1..]
         );
         assert_eq!(launch(&[]).unwrap().get_args().count(), 0);
+    }
+
+    #[test]
+    fn trace_identifies_each_launch_control_once() {
+        let mut receipt = json!({});
+        annotate_args(
+            &mut receipt,
+            &args("--on Stop /bin/echo --inspect-socket /tmp/inspect.sock --on SessionStart /bin/echo"),
+        )
+        .unwrap();
+        assert_eq!(
+            receipt["controls"],
+            json!(["launch.inspect-socket", "launch.on"])
+        );
+        assert_eq!(receipt["hooks"], json!(["Stop", "SessionStart"]));
     }
 
     #[test]

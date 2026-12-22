@@ -2,6 +2,9 @@
 from verification.contracts import contracts
 
 MEMBERS = [
+    "launch.exec.model",
+    "launch.exec.sandbox",
+    "launch.exec.cd",
     'launch.exec',
     'launch.exec.output_schema',
     'launch.exec.ephemeral',
@@ -137,6 +140,7 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     assert dict(
         expected_meta,
         controls=[
+            "launch.exec.sandbox",
             "launch.exec.ephemeral",
             "launch.exec.skip_git_repo_check",
             "launch.exec.strict_config",
@@ -239,6 +243,9 @@ with fx_mod.CodexFixture(default_text="local-exec-ok") as fx:
     assert dict(
         expected_meta,
         controls=[
+            "launch.exec.model",
+            "launch.exec.sandbox",
+            "launch.exec.cd",
             "launch.exec.output_schema",
             "launch.exec.ephemeral",
             "launch.exec.skip_git_repo_check",

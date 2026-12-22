@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-from verification.catalog import harness_names, load, partition, validate
+from verification.catalog import harness_names, load, partition, record_outcomes, validate
 from verification.contracts import contracts, run_cargo_example
 from verification.versions import installed_version
 from verification.suite import coverage, discover, execute, exit_status
@@ -27,7 +27,7 @@ def verify_installed_version(harness, version):
 
 
 def main(*, suite):
-    invariant_suite = suite in ("cleanup", "transparency")
+    property_suite = suite in ("cleanup", "transparency")
     derived_suite = suite == "bindings"
     descriptions = {
         "cleanup": "Check binding cleanup independently of conformance.",
@@ -38,7 +38,8 @@ def main(*, suite):
     parser.add_argument("harness", choices=harness_names())
     parser.add_argument("interface", nargs="?")
     parser.add_argument("--binary", type=Path, default=ROOT.parent / "target/debug/harnctl")
-    parser.add_argument("--run", action="store_true")
+    parser.add_argument("--run", action="store_true",
+                        help="run checks and update catalog/bindings.csv" if property_suite else "run checks")
     parser.add_argument("--case", action="append", help="interface/script without .py")
     parser.add_argument("--strict", action="store_true", help="fail on missing checks or skipped execution")
     parser.add_argument("--sdk", type=Path, help="Claude Agent SDK package directory")
@@ -57,7 +58,7 @@ def main(*, suite):
     all_bindings = decls["interfaces"]
     native_bindings, derived_bindings = partition(all_bindings, native_catalog)
     root = ROOT / suite
-    if invariant_suite:
+    if property_suite:
         bindings, members = all_bindings, all_bindings
     elif derived_suite:
         bindings, members = derived_bindings, derived_catalog
@@ -106,8 +107,10 @@ def main(*, suite):
             child = live([binary, "antigravity"], Path(work).resolve())
         with ThreadPoolExecutor(max_workers=3) as pool:
             results = dict(zip((c.name for c in selected), pool.map(run, selected)))
-    if invariant_suite:
-        rows, gaps, counts = invariant_report(scope, bindings, cases, results)
+    if property_suite:
+        rows, gaps, counts = property_report(scope, bindings, cases, results)
+        if args.run:
+            record_outcomes(harness, suite, rows)
     else:
         rows, gaps, counts = coverage(scope, bindings, selected, results)
         if derived_suite:
@@ -123,12 +126,12 @@ def main(*, suite):
             for key, row in entries.items():
                 print(f"{namespace:12} {key:55} {row['result']}")
         print("Derived {derived}  With checks {with_checks}  Passed {passed}".format(**counts))
-    elif invariant_suite:
+    elif property_suite:
         print(f"{harness} {target['requirement']} {suite} ({installed_label})")
         for namespace, entries in rows.items():
             for key, row in entries.items():
                 print(f"{namespace:12} {key:55} {row['result']}")
-        print("Verified {verified}  Failing {failing}  Unverified {unverified}".format(**counts))
+        print("Verified {verified}  Failing {failing}  Unknown {unknown}".format(**counts))
     else:
         print(f"{harness} {target['requirement']} ({installed_label})")
         for namespace, entries in rows.items():
@@ -140,21 +143,21 @@ def main(*, suite):
         print("Native events with checks {events_with_checks}  Passed {events_passed}".format(**counts))
         if not args.run:
             print("Listing only. No checks executed.")
-    if invariant_suite and args.strict and counts["unverified"]:
+    if property_suite and args.strict and counts["unknown"]:
         return 1
     if derived_suite and gaps and not args.case:
         return 1
     return exit_status(results, gaps, run=args.run, strict=args.strict, explicit=bool(args.case))
 
 
-def invariant_report(scope, bindings, cases, results):
-    # A filtered run cannot verify a binding whose other invariant cases did not run.
+def property_report(scope, bindings, cases, results):
+    # A filtered run cannot verify a binding whose other property checks did not run.
     statuses = {case.name: results.get(case.name, "not-run") for case in cases}
     rows, gaps, _ = coverage(scope, bindings, cases, statuses)
-    counts = dict(verified=0, failing=0, unverified=0)
+    counts = dict(verified=0, failing=0, unknown=0)
     for entries in rows.values():
         for row in entries.values():
-            state = {"passed": "verified", "failed": "failing"}.get(row["result"], "unverified")
+            state = {"passed": "verified", "failed": "failing"}.get(row["result"], "unknown")
             row["result"] = state
             counts[state] += 1
     return rows, gaps, counts

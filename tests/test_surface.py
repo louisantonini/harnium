@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import shutil
 import sys
 import tempfile
@@ -6,8 +7,8 @@ from pathlib import Path
 
 import duckdb
 
-from verification.catalog import CATALOG, ROOT, _connect, harness_names, load, validate_interface
-from verification.contracts import validate_bindings, validate_contracts
+from verification.catalog import CATALOG, ROOT, _connect, harness_names, load, record_outcomes, validate_interface
+from verification.contracts import contracts, validate_bindings, validate_contracts
 
 
 def roadmap_version_rows():
@@ -32,6 +33,20 @@ def update_roadmap_versions():
 
 
 class Surface(unittest.TestCase):
+    def test_cli_launch_and_prompt_controls_have_parameter_bindings(self):
+        for harness in harness_names():
+            cli = contracts(harness)["interfaces"]["cli"]
+            for command in cli.values():
+                path = command["command"]
+                if command["parameter"] or path not in {"cli launch", "cli exec", "cli print", "cli print stream"}:
+                    continue
+                with self.subTest(harness=harness, command=path):
+                    self.assertCountEqual(
+                        [arg["name"] for arg in command["contract"]["inputs"]
+                         if not arg["after_separator"] and not arg["required"]],
+                        [b["parameter"] for b in cli.values() if b["command"] == path and b["parameter"]],
+                    )
+
     def test_roadmap_versions_match_catalog(self):
         roadmap = (ROOT / "ROADMAP.md").read_text()
         rows = [line for line in roadmap.splitlines() if "](catalog/dependencies.csv)" in line]
@@ -41,11 +56,11 @@ class Surface(unittest.TestCase):
         with _connect() as db:
             self.assertEqual(db.execute(
                 "SELECT sum(known), sum(implemented), sum(derived), sum(excluded) FROM coverage"
-            ).fetchone(), (941, 209, 43, 399))
+            ).fetchone(), (960, 228, 45, 399))
             self.assertEqual(db.execute(
                 "SELECT known, implemented, coverage_pct FROM interface_coverage "
                 "WHERE harness = 'codex' AND interface = 'cli'"
-            ).fetchone(), (116, 15, 12.9))
+            ).fetchone(), (119, 18, 15.1))
             for ns in ("process", "tui"):
                 rows = db.execute(
                     "SELECT known, implemented, coverage_pct, derived, excluded FROM interface_coverage "
@@ -55,6 +70,42 @@ class Surface(unittest.TestCase):
                 for known, implemented, percent, derived, excluded in rows:
                     self.assertEqual((known, implemented, percent), (0, 0, None))
                     self.assertGreater(derived if ns == "process" else excluded, 0)
+
+    def test_property_runs_merge_independently_and_preserve_known_outcomes(self):
+        with tempfile.TemporaryDirectory() as work:
+            root, dst = self._copy_catalog(work)
+            path = dst / "bindings.csv"
+            path.write_text("key,transparency,cleanup\n"
+                            "claude.cli.launch,unknown,unknown\n"
+                            "claude.cli.launch.on,verified,failing\n"
+                            "codex.cli.launch.interactive,unknown,verified\n")
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = [pool.submit(record_outcomes, "claude", suite, {"cli": {
+                    "launch": {"result": outcome}, "launch.on": {"result": "unknown"},
+                }}, dst) for suite, outcome in [("cleanup", "verified"), ("transparency", "failing")]]
+                for result in results:
+                    result.result()
+            with _connect(root) as db:
+                self.assertEqual(db.execute(
+                    "SELECT key, transparency, cleanup FROM catalog WHERE bound ORDER BY key"
+                ).fetchall(), [
+                    ("claude.cli.launch", "failing", "verified"),
+                    ("claude.cli.launch.on", "verified", "failing"),
+                    ("codex.cli.launch.interactive", "unknown", "verified"),
+                ])
+            before = path.stat().st_ino
+            record_outcomes("claude", "cleanup", {"cli": {"launch": {"result": "verified"}}}, dst)
+            self.assertEqual(before, path.stat().st_ino)
+            record_outcomes("claude", "transparency", {"cli": {"launch": {"result": "verified"}}}, dst)
+            self.assertIn("claude.cli.launch,verified,verified", path.read_text())
+
+    def test_invalid_outcome_rejected(self):
+        with tempfile.TemporaryDirectory() as work:
+            root, dst = self._copy_catalog(work)
+            (dst / "bindings.csv").write_text("key,transparency,cleanup\nclaude.cli.launch,yes,unknown\n")
+            with self.assertRaises(duckdb.Error):
+                with _connect(root):
+                    pass
 
     def _copy_catalog(self, tmpdir):
         dst = Path(tmpdir) / "catalog"
@@ -95,7 +146,7 @@ class Surface(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             root, dst = self._copy_catalog(tmpdir)
             bindings = dst / "bindings.csv"
-            bindings.write_text(bindings.read_text() + "codex.cli.cli\n")
+            bindings.write_text(bindings.read_text() + "codex.cli.cli,unknown,unknown\n")
             with self.assertRaises(duckdb.ConstraintException):
                 with _connect(root):
                     pass

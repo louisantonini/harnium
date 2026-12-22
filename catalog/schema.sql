@@ -13,8 +13,12 @@ CREATE TABLE members (
     description TEXT NOT NULL CHECK (length(trim(description)) > 0)
 );
 
+CREATE TYPE property_outcome AS ENUM ('unknown', 'verified', 'failing');
+
 CREATE TABLE bindings (
-    key TEXT PRIMARY KEY CHECK (regexp_full_match(key, '[^.[:space:]]+\.[^.[:space:]]+(\.[^.[:space:]]+)+') AND split_part(key, '.', 2) <> split_part(key, '.', 3))
+    key TEXT PRIMARY KEY CHECK (regexp_full_match(key, '[^.[:space:]]+\.[^.[:space:]]+(\.[^.[:space:]]+)+') AND split_part(key, '.', 2) <> split_part(key, '.', 3)),
+    transparency property_outcome NOT NULL DEFAULT 'unknown',
+    cleanup property_outcome NOT NULL DEFAULT 'unknown'
 );
 
 INSERT INTO dependencies
@@ -26,7 +30,7 @@ SELECT key, source, description
 FROM read_csv('catalog/members.csv', header = true, all_varchar = true, delim = ',');
 
 INSERT INTO bindings
-SELECT key
+SELECT key, transparency, cleanup
 FROM read_csv('catalog/bindings.csv', header = true, all_varchar = true, delim = ',');
 
 -- Views.
@@ -58,7 +62,9 @@ SELECT
     split_part(key, '.', 2) AS interface,
     key,
     CASE WHEN m.key IS NOT NULL THEN 'native' ELSE 'derived' END AS kind,
-    (b.key IS NOT NULL) AS bound
+    (b.key IS NOT NULL) AS bound,
+    b.transparency,
+    b.cleanup
 FROM members m
 FULL OUTER JOIN bindings b USING (key);
 

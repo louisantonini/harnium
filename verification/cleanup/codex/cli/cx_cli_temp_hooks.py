@@ -371,6 +371,7 @@ with th_mod.TempHooksFixture(responder=responder) as fx:
 
             outcome="dispatched",
             controls=[
+                "launch.exec.sandbox",
                 "launch.exec.ephemeral",
                 "launch.exec.skip_git_repo_check",
                 "launch.exec.strict_config",

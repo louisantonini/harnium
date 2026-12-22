@@ -107,6 +107,7 @@ with fx_mod.CodexFixture(default_text="local-instructions-ok") as fx:
 
         outcome="dispatched",
         controls=[
+            "launch.exec.sandbox",
             "launch.exec.instructions",
             "launch.exec.ephemeral",
             "launch.exec.skip_git_repo_check",

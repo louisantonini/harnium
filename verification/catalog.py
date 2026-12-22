@@ -1,5 +1,9 @@
 """Read development catalogs and compare them with Rust declarations."""
 from contextlib import contextmanager
+import csv
+import fcntl
+import os
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +25,49 @@ def _connect(root=ROOT):
         yield conn
     finally:
         conn.close()
+
+
+def record_outcomes(harness, suite, rows, catalog=CATALOG):
+    """Merge completed outcomes. Lock the directory because replacement changes the file inode."""
+    if suite not in ("cleanup", "transparency"):
+        raise ValueError(f"unexpected property {suite}")
+    updates = {f"{harness}.{ns}.{key}": row["result"]
+               for ns, entries in rows.items() for key, row in entries.items()
+               if row["result"] in ("verified", "failing")}
+    if not updates:
+        return
+
+    path = catalog / "bindings.csv"
+    directory = os.open(catalog, os.O_RDONLY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        with path.open(newline="") as src:
+            reader = csv.DictReader(src)
+            records = list(reader)
+        changed = False
+        for record in records:
+            outcome = updates.pop(record["key"], None)
+            if outcome and record[suite] != outcome:
+                record[suite] = outcome
+                changed = True
+        if updates:
+            raise ValueError(f"missing catalog bindings: {sorted(updates)}")
+        if not changed:
+            return
+
+        with tempfile.NamedTemporaryFile("w", dir=catalog, newline="", delete=False) as dst:
+            tmp = Path(dst.name)
+            try:
+                writer = csv.DictWriter(dst, reader.fieldnames, lineterminator="\n")
+                writer.writeheader()
+                writer.writerows(records)
+                dst.flush()
+                tmp.chmod(path.stat().st_mode & 0o777)
+                tmp.replace(path)
+            finally:
+                tmp.unlink(missing_ok=True)
+    finally:
+        os.close(directory)
 
 
 def _local_key(full_key):

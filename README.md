@@ -50,6 +50,13 @@ Query the catalog from the repository root with the DuckDB CLI. The Python verif
 duckdb -bail -cmd '.output /dev/null' -cmd '.read catalog/schema.sql' -cmd '.output' -c 'SELECT * FROM coverage;'
 ```
 
+[Bindings](catalog/bindings.csv) show the last known [transparency and cleanup](SPEC.md#binding-properties) outcomes. Running either suite updates its column automatically.
+
+```sh
+python3 -m verification.transparency claude cli --run
+python3 -m verification.cleanup claude cli --run
+```
+
 ## Architecture
 
 [`harnctl`](src/cli) calls the [`harnium` library](src/lib.rs). A binding can return data, stream events or prepare a native command.

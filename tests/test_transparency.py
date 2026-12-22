@@ -27,7 +27,7 @@ class Transparency(unittest.TestCase):
         self.assertEqual({ns: set(entries) for ns, entries in payload["interfaces"].items()},
                          {ns: set(entries) for ns, entries in bindings.items()})
         self.assertEqual(payload["counts"], {"verified": 0, "failing": 0,
-                                             "unverified": sum(len(v) for v in bindings.values())})
+                                             "unknown": sum(len(v) for v in bindings.values())})
 
     def test_discovery_is_independent_from_cleanup_across_native_and_derived(self):
         bindings = contracts("claude")["interfaces"]

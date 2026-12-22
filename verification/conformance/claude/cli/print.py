@@ -2,6 +2,22 @@
 from verification.contracts import contracts
 
 MEMBERS = [
+    "print.stream.system-prompt",
+    "print.stream.append-system-prompt",
+    "print.stream.tools",
+    "print.stream.disallowed-tools",
+    "print.stream.session-id",
+    "print.stream.setting-sources",
+    "print.stream.json-schema",
+    "print.stream.max-budget-usd",
+    "print.stream.no-session-persistence",
+    "print.stream.permission-prompts",
+    "print.system-prompt",
+    "print.append-system-prompt",
+    "print.tools",
+    "print.disallowed-tools",
+    "print.session-id",
+    "print.setting-sources",
     "print",
     "print.output-format",
     "print.json-schema",
@@ -398,6 +414,17 @@ def verify_real_claude():
                 env=env,
                 cwd=home,
             )
+            stream_sid = "22222222-2222-4333-8444-555555555555"
+            structured = run_cli(
+                ["claude", f"--trace={trace_file}", "cli", "print", "stream",
+                 "--system-prompt", "stream-system-marker", "--session-id", stream_sid,
+                 "--json-schema", schema, "return structured answer"],
+                env=env, cwd=home,
+            )
+            assert structured.returncode == 0, structured.stderr
+            result = json.loads(structured.stdout.splitlines()[-1])["result"]["event"]
+            assert result["session_id"] == stream_sid and result["structured_output"] == {"answer": "42"}, result
+            assert "stream-system-marker" in json.dumps(srv.requests[-1]["body"]["system"])
         finally:
             srv.structured_payload = None
         assert res_schema.returncode == 0, (res_schema.returncode, res_schema.stderr, res_schema.stdout)
@@ -462,6 +489,12 @@ def verify_real_claude():
                 "--effort",
                 "low",
                 "--no-session-persistence",
+                "--append-system-prompt", "stream-append-marker",
+                "--tools", "Read",
+                "--disallowed-tools", "Bash",
+                "--setting-sources", "",
+                "--permission-prompts", "none",
+                "--max-budget-usd", "0.50",
                 probe_stream,
             ],
             env=env,
@@ -469,6 +502,7 @@ def verify_real_claude():
         )
         assert res_stream.returncode == 0, (res_stream.returncode, res_stream.stderr, res_stream.stdout)
         lines = [json.loads(line) for line in res_stream.stdout.splitlines() if line.strip()]
+        assert "stream-append-marker" in json.dumps(srv.requests[-1]["body"]["system"])
         assert lines, "expected NDJSON events from print stream"
         for rec in lines:
             assert rec["meta"] == dict(
@@ -689,7 +723,7 @@ def verify_real_claude():
 
         assert not srv.unexpected, srv.unexpected
 
-        # Verify trace receipts recorded cli.print, cli.print.stream, and all 8 parameter bindings.
+        # Verify trace receipts recorded cli.print, cli.print.stream, and their parameter bindings.
         trace_entries = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
         assert dict(
             harness="claude",
@@ -701,6 +735,10 @@ def verify_real_claude():
                 "print.max-budget-usd",
                 "print.no-session-persistence",
                 "permission-prompts",
+                "print.append-system-prompt",
+                "print.tools",
+                "print.disallowed-tools",
+                "print.setting-sources",
             ],
 
             outcome="dispatched",
@@ -708,7 +746,7 @@ def verify_real_claude():
         assert dict(
             harness="claude",
             namespace="cli", binding="print",
-            controls=["print.json-schema"],
+            controls=["print.json-schema", "print.session-id"],
 
             outcome="dispatched",
         ) in trace_entries, trace_entries
@@ -720,6 +758,13 @@ def verify_real_claude():
                 "print.include-partial-messages",
                 "print.include-hook-events",
                 "print.forward-subagent-text",
+                "print.stream.append-system-prompt",
+                "print.stream.tools",
+                "print.stream.disallowed-tools",
+                "print.stream.setting-sources",
+                "print.stream.max-budget-usd",
+                "print.stream.no-session-persistence",
+                "print.stream.permission-prompts",
             ],
 
             outcome="streamed",

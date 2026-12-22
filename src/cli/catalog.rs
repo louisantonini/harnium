@@ -13,7 +13,7 @@ fn registered_bindings_match_csv() {
         .expect("failed to read catalog/bindings.csv headers");
     assert_eq!(
         headers.iter().collect::<Vec<_>>(),
-        ["key"],
+        ["key", "transparency", "cleanup"],
         "unexpected headers in catalog/bindings.csv"
     );
 

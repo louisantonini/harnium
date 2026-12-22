@@ -2,6 +2,7 @@
 
 MEMBERS = [
     "launch",
+    "launch.on",
     "settings",
     "settings.sources",
     "resume",

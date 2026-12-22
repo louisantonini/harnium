@@ -171,6 +171,32 @@ pub const CONTROLS: &[Binding] = &[
         "permission-prompts",
         "Who answers permission prompts in print mode",
     ),
+    PRINT.input(
+        "print.system-prompt",
+        "system-prompt",
+        "Replace the system prompt",
+    ),
+    PRINT.input(
+        "print.append-system-prompt",
+        "append-system-prompt",
+        "Append text to the system prompt",
+    ),
+    PRINT.input("print.tools", "tools", "Select available tools"),
+    PRINT.input(
+        "print.disallowed-tools",
+        "disallowed-tools",
+        "Deny matching tools",
+    ),
+    PRINT.input(
+        "print.session-id",
+        "session-id",
+        "Choose the new session UUID",
+    ),
+    PRINT.input(
+        "print.setting-sources",
+        "setting-sources",
+        "Select settings sources",
+    ),
     PRINT_STREAM.input(
         "print.stream.resume",
         "resume",
@@ -210,6 +236,52 @@ pub const CONTROLS: &[Binding] = &[
         "print.forward-subagent-text",
         "forward-subagent-text",
         "Forward subagent text and thinking blocks",
+    ),
+    PRINT_STREAM.input(
+        "print.stream.system-prompt",
+        "system-prompt",
+        "Replace the system prompt",
+    ),
+    PRINT_STREAM.input(
+        "print.stream.append-system-prompt",
+        "append-system-prompt",
+        "Append text to the system prompt",
+    ),
+    PRINT_STREAM.input("print.stream.tools", "tools", "Select available tools"),
+    PRINT_STREAM.input(
+        "print.stream.disallowed-tools",
+        "disallowed-tools",
+        "Deny matching tools",
+    ),
+    PRINT_STREAM.input(
+        "print.stream.session-id",
+        "session-id",
+        "Choose the new session UUID",
+    ),
+    PRINT_STREAM.input(
+        "print.stream.setting-sources",
+        "setting-sources",
+        "Select settings sources",
+    ),
+    PRINT_STREAM.input(
+        "print.stream.json-schema",
+        "json-schema",
+        "Require structured output matching a JSON Schema",
+    ),
+    PRINT_STREAM.input(
+        "print.stream.max-budget-usd",
+        "max-budget-usd",
+        "Limit spending in US dollars",
+    ),
+    PRINT_STREAM.input(
+        "print.stream.no-session-persistence",
+        "no-session-persistence",
+        "Disable transcript persistence",
+    ),
+    PRINT_STREAM.input(
+        "print.stream.permission-prompts",
+        "permission-prompts",
+        "Choose who answers permission prompts",
     ),
 ];
 
