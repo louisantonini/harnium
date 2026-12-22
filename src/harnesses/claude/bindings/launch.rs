@@ -69,7 +69,7 @@ fn arguments() -> Vec<Arg> {
         option("settings", "FILE")
             .help("Load additional session settings from a JSON object file (cannot combine with --on)"),
         option("inspect-socket", "PATH")
-            .help("Expose the Bun inspector on an unused private Unix socket (grants full debugger access)"),
+            .help("Expose the Bun inspector on an unused private Unix socket (full debugger access). Child processes inherit BUN_INSPECT and can fail to start. The socket file may remain after exit"),
         option("on", "EVENT")
             .help("Register an executable hook for a Claude hook event (receives hook JSON on stdin; cannot combine with --settings)")
             .num_args(2)

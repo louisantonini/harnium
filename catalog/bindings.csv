@@ -73,7 +73,7 @@ claude.cli.auto-mode.defaults,unknown,verified
 claude.cli.effort,unknown,verified
 claude.cli.fork,unknown,verified
 claude.cli.launch,verified,verified
-claude.cli.launch.inspect-socket,failing,unknown
+claude.cli.launch.inspect-socket,failing,verified
 claude.cli.launch.on,verified,verified
 claude.cli.logs,unknown,verified
 claude.cli.model,unknown,verified

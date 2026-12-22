@@ -113,15 +113,24 @@ def exercise(sdk=None):
                 skill = project / ".claude/skills/sample/SKILL.md"
                 skill.parent.mkdir(parents=True)
                 description = secrets.token_hex(10)
-                skill.write_text(f"---\nname: sample\ndescription: {description}\n---\nBody\n")
+                first, second = secrets.token_hex(12), secrets.token_hex(12)
+                skill.write_text(f"---\nname: sample\ndescription: {description}\n---\n{first}\n")
                 assert description in json.dumps(control(target, "reload"))
                 control(target, "clear", {"hooks": {"UserPromptSubmit": []}})
                 after = target.turn("second")
                 assert description in after and after.count(marker) == 1, "expected only historical hook output"
                 assert description not in sibling.turn("sibling")
+                assert first not in after
+                assert first in target.turn("/sample")
+                skill.write_text(skill.read_text().replace(first, second))
+                control(target, "replace")
+                replaced = target.turn("/sample")
+                assert first in replaced and second in replaced
                 skill.unlink()
                 assert description not in json.dumps(control(target, "remove"))
+                retained = target.turn("after removal")
+                assert first in retained and second in retained
             assert marker not in sibling.turn("surviving client")
         with launch() as fresh:
             body = fresh.turn("new client")
-            assert marker not in body and description not in body
+            assert all(value not in body for value in (marker, description, first, second))
