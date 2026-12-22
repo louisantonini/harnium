@@ -130,7 +130,7 @@ const TURN_START: Binding = Binding::new(
             a.extend(turn_option_args());
             a.extend([
                 option("append-system-prompt", "INSTRUCTIONS")
-                    .help("Append session instructions on session/new, session/resume, or session/load (requires server append capability)"),
+                    .help("Append instructions. Initial instructions persist on resume and load. Later additions apply only to that connection"),
                 Arg::new("context").long("context").num_args(2).value_names(["URI", "TEXT"])
                     .action(clap::ArgAction::Append).help("Embed the supplied text under this resource URI (repeatable; requires embeddedContext capability)"),
                 flag("include-context")

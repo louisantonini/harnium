@@ -4,7 +4,7 @@ use std::process::Command;
 
 pub const DISCOVER: Binding = Binding::new(
     "skill.discover",
-    "List skills discovered by Antigravity for a project (requires authentication)",
+    "List project skills in a separate authenticated CLI process. This does not reload skills in running sessions.",
     &Target::Call(discover),
 )
 .bind(Contract {

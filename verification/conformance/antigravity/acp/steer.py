@@ -21,4 +21,7 @@ with tempfile.TemporaryDirectory() as work:
         cwd=project, env=dict(os.environ, BROWSER="/usr/bin/false"), timeout=90)
     result = json.loads(raw)["result"]
     assert result["session_id"] and result["stop_reason"] == result["steer_stop_reason"] == "end_turn"
-    assert marker in result["text"], "steering accepted but no marker returned"
+    assert marker not in result["pre_steer_text"]
+    assert marker in result["post_steer_text"], "no marker after steering"
+    assert result["post_steer_text"] == result["concurrent_text"] + result["post_initial_reply_text"]
+    assert result["text"] == result["pre_steer_text"] + result["post_steer_text"]

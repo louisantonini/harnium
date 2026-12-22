@@ -19,14 +19,21 @@ with tempfile.TemporaryDirectory() as work:
     skill = project / ".agents" / "skills" / name / "SKILL.md"
     skill.parent.mkdir(parents=True)
     skill.write_text(f"---\nname: {name}\ndescription: Probe skill.\n---\nNo actions.\n")
-    for cwd in (project, other):
+
+    def discover(cwd):
         raw = subprocess.check_output([*cli, "extensions", "skill", "discover", "--project", cwd],
                                       cwd=root, env=dict(os.environ, BROWSER="/usr/bin/false"), timeout=35)
         result = json.loads(raw)["result"]
         assert result["project"] == str(cwd)
-        found = [s for s in result["skills"] if s["name"] == name]
-        if cwd == project:
-            entry, = found
-            assert Path(entry["path"]).resolve() == skill and entry["description"] == "Probe skill."
-        else:
-            assert not found
+        return [s for s in result["skills"] if s["name"] == name]
+
+    def expect(description):
+        entry, = discover(project)
+        assert Path(entry["path"]).resolve() == skill and entry["description"] == description
+
+    expect("Probe skill.")
+    assert not discover(other)
+    skill.write_text(skill.read_text().replace("Probe skill.", "Revised skill."))
+    expect("Revised skill.")
+    skill.unlink()
+    assert not discover(project)
