@@ -21,6 +21,22 @@ CREATE TABLE bindings (
     cleanup property_outcome NOT NULL DEFAULT 'unknown'
 );
 
+CREATE TABLE properties (
+    property TEXT CHECK (regexp_full_match(property, '[^.[:space:]]+(\.[^.[:space:]]+)+')),
+    value TEXT CHECK (regexp_full_match(value, '[^[:space:]]+')),
+    description TEXT NOT NULL CHECK (length(trim(description)) > 0),
+    PRIMARY KEY (property, value)
+);
+
+CREATE TABLE prerequisites (
+    binding TEXT REFERENCES bindings(key),
+    property TEXT,
+    value TEXT NOT NULL,
+    PRIMARY KEY (binding, property),
+    FOREIGN KEY (property, value) REFERENCES properties(property, value),
+    CHECK (split_part(binding, '.', 1) = split_part(property, '.', 1))
+);
+
 INSERT INTO dependencies
 SELECT key, requirement, sha256, platform
 FROM read_csv('catalog/dependencies.csv', header = true, all_varchar = true, delim = ',');
@@ -32,6 +48,14 @@ FROM read_csv('catalog/members.csv', header = true, all_varchar = true, delim = 
 INSERT INTO bindings
 SELECT key, transparency, cleanup
 FROM read_csv('catalog/bindings.csv', header = true, all_varchar = true, delim = ',');
+
+INSERT INTO properties
+SELECT property, value, description
+FROM read_csv('catalog/properties.csv', header = true, all_varchar = true, delim = ',');
+
+INSERT INTO prerequisites
+SELECT binding, property, value
+FROM read_csv('catalog/prerequisites.csv', header = true, all_varchar = true, delim = ',');
 
 -- Views.
 CREATE VIEW harnesses AS
@@ -55,6 +79,15 @@ WHERE split_part(m.key, '.', 1) NOT IN (SELECT key FROM harnesses);
 SELECT error('bindings: unknown harness for key ' || b.key)
 FROM bindings b
 WHERE split_part(b.key, '.', 1) NOT IN (SELECT key FROM harnesses);
+
+SELECT error('properties: unknown harness for property ' || property)
+FROM properties
+WHERE split_part(property, '.', 1) NOT IN (SELECT key FROM harnesses);
+
+CREATE VIEW binding_conflicts AS
+SELECT a.binding AS binding_a, b.binding AS binding_b, a.property, a.value AS value_a, b.value AS value_b
+FROM prerequisites a
+JOIN prerequisites b ON a.property = b.property AND a.binding < b.binding AND a.value <> b.value;
 
 CREATE VIEW catalog AS
 SELECT

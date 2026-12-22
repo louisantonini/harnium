@@ -36,7 +36,7 @@ harnctl --help
 harnctl claude --help
 ```
 
-Commands that use a harness CLI require a [supported version](ROADMAP.md#supported-versions) on `PATH`.
+Commands that use a harness CLI require a [supported version](catalog/dependencies.csv) on `PATH`.
 
 Claude SDK commands require the local SDK package and a Node.js version satisfying its manifest. Saved-session reads work without the Claude CLI. Live queries also require `claude` on `PATH`.
 
@@ -49,6 +49,8 @@ Query the catalog from the repository root with the DuckDB CLI. The Python verif
 ```sh
 duckdb -bail -cmd '.output /dev/null' -cmd '.read catalog/schema.sql' -cmd '.output' -c 'SELECT * FROM coverage;'
 ```
+
+Query `binding_conflicts` for conflicting [prerequisites](SPEC.md#prerequisites) on the same live target.
 
 [Bindings](catalog/bindings.csv) show the last known [transparency and cleanup](SPEC.md#checked-behaviors) outcomes. Running either suite updates its column automatically.
 

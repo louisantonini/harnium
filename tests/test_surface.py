@@ -1,35 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
 import shutil
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 import duckdb
 
-from verification.catalog import CATALOG, ROOT, _connect, harness_names, load, record_outcomes, validate_interface
+from verification.catalog import CATALOG, _connect, harness_names, load, record_outcomes, validate_interface
 from verification.contracts import contracts, validate_bindings, validate_contracts
-
-
-def roadmap_version_rows():
-    rendered = []
-    for harness in harness_names():
-        target, _, _ = load(harness)
-        label = {"claude": "Claude Code"}.get(harness, harness.title())
-        sdk = target["sdk"]["requirement"] if "sdk" in target else "—"
-        rendered.append(f"| [{label}](catalog/dependencies.csv) | {target['requirement']} | {sdk} | {target['platform']} |")
-    return rendered
-
-
-def update_roadmap_versions():
-    path = ROOT / "ROADMAP.md"
-    lines = path.read_text().splitlines()
-    start = next(i for i, line in enumerate(lines) if "](catalog/dependencies.csv)" in line)
-    end = start
-    while end < len(lines) and "](catalog/dependencies.csv)" in lines[end]:
-        end += 1
-    lines[start:end] = roadmap_version_rows()
-    path.write_text("\n".join(lines) + "\n")
 
 
 class Surface(unittest.TestCase):
@@ -46,11 +24,6 @@ class Surface(unittest.TestCase):
                          if not arg["after_separator"] and not arg["required"]],
                         [b["parameter"] for b in cli.values() if b["command"] == path and b["parameter"]],
                     )
-
-    def test_roadmap_versions_match_catalog(self):
-        roadmap = (ROOT / "ROADMAP.md").read_text()
-        rows = [line for line in roadmap.splitlines() if "](catalog/dependencies.csv)" in line]
-        self.assertEqual(rows, roadmap_version_rows())
 
     def test_coverage_counts_only_bound_non_tui_operations(self):
         with _connect() as db:
@@ -71,9 +44,97 @@ class Surface(unittest.TestCase):
                     self.assertEqual((known, implemented, percent), (0, 0, None))
                     self.assertGreater(derived if ns == "process" else excluded, 0)
 
+    def test_prerequisites_match_rust_targets_and_parameter_owners(self):
+        facts = {}
+        with _connect() as db:
+            for binding, prop, value in db.execute("SELECT * FROM prerequisites").fetchall():
+                facts.setdefault(binding, {})[prop] = value
+
+        instance_constraints = {
+            ("claude", "runtime"): ("claude.inspector", "enabled"),
+            ("claude", "cli"): ("claude.registration", "background"),
+            ("codex", "app-server"): ("codex.app-server", "accessible"),
+        }
+        for harness in harness_names():
+            declaration = contracts(harness)
+            for ns, bindings in declaration["interfaces"].items():
+                for key, binding in bindings.items():
+                    name = f"{harness}.{ns}.{key}"
+                    constraints = facts.get(name, {})
+                    with self.subTest(binding=name):
+                        if binding["requires_instance"]:
+                            prop, value = instance_constraints[harness, ns]
+                            self.assertEqual(constraints.get(prop), value)
+                        if binding["parameter"]:
+                            owner = declaration["commands"][binding["command"]]
+                            required = facts.get(f"{harness}.{ns}.{owner}", {})
+                            self.assertLessEqual(required.items(), constraints.items())
+
+    def test_live_target_conditions_and_exceptions(self):
+        with _connect() as db:
+            def constraints(key):
+                return dict(db.execute(
+                    "SELECT property, value FROM prerequisites WHERE binding = ?", [key]
+                ).fetchall())
+
+            self.assertEqual(constraints("claude.runtime.subagent.send-message"), {"claude.inspector": "enabled"})
+            self.assertEqual(constraints("claude.runtime.model.set"),
+                             {"claude.inspector": "enabled", "claude.client": "interactive"})
+            self.assertEqual(constraints("claude.cli.launch"), {})
+            self.assertEqual(constraints("claude.sdk.session.messages"), {})
+            self.assertEqual(constraints("claude.sdk.skills.reload")["claude.input"], "stream-json")
+            self.assertEqual(constraints("codex.cli.launch.interactive"), {"codex.client": "interactive"})
+            self.assertEqual(constraints("codex.cli.launch.exec")["codex.app-server"], "inaccessible")
+            self.assertEqual(constraints("codex.app-server.session.thread.read"), {})
+            self.assertEqual(constraints("antigravity.acp.session.list"), {})
+            self.assertEqual(constraints("antigravity.acp.session.resume"), {"antigravity.client": "acp"})
+
+    def test_conflicts_explain_only_contradictions_on_one_target(self):
+        with _connect() as db:
+            def conflicts(left, right):
+                return db.execute(
+                    "SELECT property, value_a, value_b FROM binding_conflicts "
+                    "WHERE binding_a = ? AND binding_b = ?", [left, right]
+                ).fetchall()
+
+            steer = "codex.app-server.protocol.turn.steer"
+            self.assertEqual(conflicts(steer, "codex.cli.launch.control.on"),
+                             [("codex.app-server", "accessible", "inaccessible")])
+            self.assertEqual(conflicts("claude.runtime.draft", "claude.stream-json.reload_skills"),
+                             [("claude.client", "interactive", "print")])
+            self.assertEqual(conflicts("claude.cli.print.stream", "claude.stream-json.reload_skills"),
+                             [("claude.input", "prompt", "stream-json")])
+            self.assertEqual(conflicts("antigravity.acp.turn.steer", "antigravity.cli.launch.interactive"),
+                             [("antigravity.client", "acp", "interactive")])
+            self.assertEqual(conflicts("claude.runtime.draft", "claude.runtime.turn.steer"), [])
+            self.assertEqual(conflicts(steer, "codex.app-server.session.thread.start.on"), [])
+            self.assertEqual(conflicts(steer, "codex.cli.launch.interactive"), [])
+            self.assertEqual(db.execute(
+                "SELECT property, value FROM prerequisites WHERE binding = 'claude.cli.launch.inspect-socket'"
+            ).fetchall(), [("claude.inspector", "enabled")])
+
+    def test_structural_constraints_reject_invalid_catalog_rows(self):
+        for table, row in [
+            ("properties", "claude.client,interactive,Duplicate"),
+            ("properties", "absent.client,interactive,Unknown harness"),
+            ("properties", "claude,interactive,Missing property name"),
+            ("prerequisites", "claude.runtime.draft,claude.client,print"),
+            ("prerequisites", "claude.runtime.absent,claude.client,print"),
+            ("prerequisites", "claude.cli.launch.on,claude.client,absent"),
+            ("prerequisites", "claude.cli.launch.on,codex.app-server,accessible"),
+        ]:
+            with self.subTest(row=row), tempfile.TemporaryDirectory() as work:
+                root, dst = self._copy_catalog(work)
+                with (dst / f"{table}.csv").open("a") as f:
+                    f.write(row + "\n")
+                with self.assertRaises(duckdb.Error):
+                    with _connect(root):
+                        pass
+
     def test_property_runs_merge_independently_and_preserve_known_outcomes(self):
         with tempfile.TemporaryDirectory() as work:
             root, dst = self._copy_catalog(work)
+            (dst / "prerequisites.csv").write_text("binding,property,value\n")
             path = dst / "bindings.csv"
             path.write_text("key,transparency,cleanup\n"
                             "claude.cli.launch,unknown,unknown\n"
@@ -281,7 +342,4 @@ class Surface(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--update-roadmap"]:
-        update_roadmap_versions()
-    else:
-        unittest.main()
+    unittest.main()
