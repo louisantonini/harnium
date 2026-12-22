@@ -3,7 +3,10 @@ import argparse
 import json
 from pathlib import Path
 
-from catalog import CATALOG, ROOT, load, partition, report, validate
+if __package__:
+    from tools.catalog import CATALOG, ROOT, load, partition, report, validate
+else:
+    from catalog import CATALOG, ROOT, load, partition, report, validate
 
 
 def _match_unmapped_parameter(command_key, param, members, bindings):

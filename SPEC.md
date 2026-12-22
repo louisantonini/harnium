@@ -76,11 +76,15 @@ Either binding → implementation.mechanism + implementation.custom (true or fal
 | Subject | Check |
 |---|---|
 | Catalog | [Catalog validation](tools/catalog.py) rejects unknown, duplicate, shadowed, or malformed declarations. |
-| Native bindings | [Conformance](conformance) checks [fidelity](#fidelity) at the pinned real harness. |
-| Derived bindings | [Binding tests](tests/bindings) cover every derived ID. |
+| Native bindings | [Conformance](verification/conformance) checks [fidelity](#fidelity) at the pinned real harness. |
+| Derived bindings | [Binding tests](verification/bindings) cover every derived ID. |
 | Software | [Tests](tests) verify CLI contracts and tooling. |
-| Residue | [Cleanup checks](cleanup) verify native and derived bindings independently. |
+| Residue | [Cleanup checks](verification/cleanup) verify native and derived bindings independently. |
+| Transparency | [Transparency checks](verification/transparency) use matched direct and harnctl runs to check unrelated behavior during execution. |
 
+- Verify each applicable invariant independently for every binding.
+- Implementations and verification checks may be shared across bindings.
+- A check earns credit only for the bindings and invariants it explicitly exercises and verifies.
 - [Coverage](tools/surface.py) compares native bindings against the non-TUI native catalog by harness and interface, excluding derived bindings.
 - Dependencies may use fixtures.
 - Setup calls earn no credit across interfaces.

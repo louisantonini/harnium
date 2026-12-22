@@ -5,11 +5,10 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
 
-from checks import cleanup_report
-from catalog import load, report
-from suite import Case, discover, execute
+from tools.catalog import load, report
+from verification.checks import invariant_report
+from verification.suite import Case, discover, execute
 
 
 class Cleanup(unittest.TestCase):
@@ -21,7 +20,7 @@ class Cleanup(unittest.TestCase):
                       Case(Path("sdk/normal.py"), ("launch",), ("sdk",))]
 
     def test_require_every_check_and_keep_namespaces_independent(self):
-        rows, gaps, counts = cleanup_report(self.scope, self.bindings, self.cases, {
+        rows, gaps, counts = invariant_report(self.scope, self.bindings, self.cases, {
             "cli/normal": "passed", "cli/killed": "failed", "sdk/normal": "passed"})
         self.assertEqual(counts, {"verified": 1, "failing": 1, "unverified": 1})
         self.assertEqual(rows["cli"]["launch"]["result"], "failing")
@@ -29,7 +28,7 @@ class Cleanup(unittest.TestCase):
         self.assertEqual(gaps, ["cli/resume"])
 
     def test_partial_run_and_missing_prerequisites_cannot_verify(self):
-        rows, _, counts = cleanup_report(self.scope, self.bindings, self.cases, {
+        rows, _, counts = invariant_report(self.scope, self.bindings, self.cases, {
             "cli/normal": "passed", "sdk/normal": "skipped"})
         self.assertEqual(counts["unverified"], 3)
         self.assertEqual(rows["cli"]["launch"]["result"], "unverified")
@@ -39,7 +38,7 @@ class Cleanup(unittest.TestCase):
                               ("antigravity", "cli/acp_lifetime")]:
             _, interfaces, _ = load(harness)
             bindings = report(ROOT / "target/debug/harnctl", harness)["interfaces"]
-            checks = discover(harness, bindings, ROOT / "cleanup", bindings=bindings)
+            checks = discover(harness, bindings, ROOT / "verification" / "cleanup", bindings=bindings)
             self.assertIn(case, [c.name for c in checks])
             self.assertNotIn(case, [c.name for c in discover(harness, interfaces)])
 

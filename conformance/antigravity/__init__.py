@@ -1,1 +1,0 @@
-"""Antigravity harness conformance fixtures."""

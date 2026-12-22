@@ -6,10 +6,9 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-import surface
-from catalog import CATALOG, ROOT, load, validate_interface
-from surface import interface_rows, parameter_advisories, select
+from tools import surface
+from tools.catalog import CATALOG, ROOT, load, validate_interface
+from tools.surface import interface_rows, parameter_advisories, select
 
 
 class Surface(unittest.TestCase):

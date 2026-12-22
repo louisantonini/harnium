@@ -1,4 +1,4 @@
-"""Verify cleanup/antigravity/acp/context.py exact-ID cleanup on normal and failure paths in isolated loopback."""
+"""Verify verification/cleanup/antigravity/acp/context.py exact-ID cleanup on normal and failure paths in isolated loopback."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -12,16 +12,13 @@ import threading
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "cleanup"))
-sys.path.insert(0, str(ROOT / "cleanup" / "antigravity"))
-sys.path.insert(0, str(ROOT / "tools"))
 
-from catalog import load, report
-from loopback_fixture import UUID_RE, init_dummy_auth, isolated_env
-from suite import check_trace
+from tools.catalog import load, report
+from verification.fixtures.antigravity.loopback_fixture import UUID_RE, init_dummy_auth, isolated_env
+from verification.suite import check_trace
 
 BINARY = Path(os.environ.get("HARNCTL_BIN", ROOT / "target/debug/harnctl")).resolve()
-CONTEXT_SCRIPT = ROOT / "cleanup" / "antigravity" / "acp" / "context.py"
+CONTEXT_SCRIPT = ROOT / "verification" / "cleanup" / "antigravity" / "acp" / "context.py"
 LABEL_RE = re.compile(r"Public label: ([0-9a-f]+)\.")
 SECRET_RE = re.compile(r"Recall value: ([0-9a-f]+)\.")
 
@@ -140,12 +137,7 @@ class AcpContextCleanupTest(unittest.TestCase):
         return [item["id"] for item in json.loads(res.stdout)["result"]["sessions"]]
 
     def _run_context_case(self, env: dict[str, str], trace_path: Path) -> subprocess.CompletedProcess[str]:
-        run_env = dict(
-            env,
-            PYTHONPATH=os.pathsep.join(
-                str(p) for p in (ROOT / "cleanup" / "antigravity", ROOT / "cleanup")
-            ),
-        )
+        run_env = dict(env, PYTHONPATH=str(ROOT))
         return subprocess.run(
             [sys.executable, "-B", CONTEXT_SCRIPT, BINARY, trace_path],
             env=run_env, cwd=ROOT, stdin=subprocess.DEVNULL,

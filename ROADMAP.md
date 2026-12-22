@@ -25,4 +25,4 @@
 - Share native operation implementations between native and derived bindings.
 - Expose every non-TUI native operation, parameter, lifecycle event, and supported response at each pinned revision.
 - Expose terminal-accessible operations through independent programmatic interfaces.
-- Verify every native binding in [conformance](conformance), every derived binding in [tests/bindings](tests/bindings), and [cleanup](cleanup) for every binding.
+- Verify every native binding in [conformance](verification/conformance), every derived binding in [bindings](verification/bindings), and [cleanup](verification/cleanup) for every binding.

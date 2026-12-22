@@ -6,7 +6,10 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from catalog import load
+if __package__:
+    from tools.catalog import load
+else:
+    from catalog import load
 
 
 def methods(directory):

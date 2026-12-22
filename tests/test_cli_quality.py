@@ -7,8 +7,7 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from catalog import CATALOG, ROOT, report
+from tools.catalog import CATALOG, ROOT, report
 
 BINARY = Path(os.environ.get("HARNCTL_BIN", ROOT / "target/debug/harnctl"))
 PLACEHOLDER_TOKENS = frozenset({"todo", "tbd", "fixme", "xxx", "placeholder"})

@@ -12,17 +12,15 @@ import threading
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "cleanup"))
-sys.path.insert(0, str(ROOT / "cleanup" / "codex"))
 
-from filesystem_fixture import snapshot  # noqa: E402
-from version_probe_fixture import (  # noqa: E402
+from verification.fixtures.codex.version_probe_fixture import (
     LAYOUTS,
     _diff_paths,
     _normalize_snapshot,
     invoke_checked,
     setup_layout,
 )
+from verification.fixtures.filesystem_fixture import snapshot
 
 BINARY = Path(os.environ.get("HARNCTL_BIN", ROOT / "target/debug/harnctl")).resolve(strict=True)
 REVISION = json.loads((ROOT / "catalog/codex/target.json").read_text(encoding="utf-8"))["revision"]

@@ -5,7 +5,10 @@ import re
 import sys
 import tarfile
 
-from catalog import load
+if __package__:
+    from tools.catalog import load
+else:
+    from catalog import load
 
 
 EXCLUDED_FUNCTIONS = {

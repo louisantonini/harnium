@@ -1,17 +1,18 @@
 from contextlib import redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "conformance")]
-from catalog import CATALOG, load, partition, report, validate
-import checks
-from suite import OUTCOMES, Case, check_trace, coverage, discover, execute, exit_status
+from tools.catalog import CATALOG, load, partition, report, validate
+from verification import checks
+from verification.suite import OUTCOMES, Case, check_trace, coverage, discover, execute, exit_status
 
 
 def _write_catalog(root, *, revision="1", platform="test", complete=False, native=None, derived=None):
@@ -39,7 +40,7 @@ class Correspondence(unittest.TestCase):
             if folder.is_dir():
                 target, native, derived = load(folder.name)
                 self.assertTrue(discover(folder.name, native))
-                bindings_cases = discover(folder.name, derived, ROOT / "tests" / "bindings", bindings=derived)
+                bindings_cases = discover(folder.name, derived, ROOT / "verification" / "bindings", bindings=derived)
                 _, gaps, _ = coverage(derived, derived, bindings_cases, {c.name: "not-run" for c in bindings_cases})
                 self.assertEqual(gaps, [])
                 validate(target, native, derived, report(binary, folder.name))
@@ -551,16 +552,15 @@ class Correspondence(unittest.TestCase):
                 "interfaces": bindings,
             }
             target = {"revision": "1", "platform": "test", "complete": True}
-            fake_tools = root / "tools"
-            fake_tools.mkdir()
-            bindings_dir = root / "tests" / "bindings" / "claude"
+            fake_verification = root / "verification"
+            bindings_dir = fake_verification / "bindings" / "claude"
             (bindings_dir / "discovery").mkdir(parents=True)
             (bindings_dir / "discovery" / "bindings.py").write_text("MEMBERS = ['bindings']\n")
             (root / "harnctl").write_text("")
-            with patch.object(checks, "ROOT", fake_tools), \
+            with patch.object(checks, "ROOT", fake_verification), \
                  patch.object(checks, "load", return_value=(target, {}, derived)), \
                  patch.object(checks, "report", return_value=caps), \
-                 patch.object(sys, "argv", ["tests/bindings", "claude", "--binary", str(root / "harnctl"), "--json"]):
+                 patch.object(sys, "argv", ["verification.bindings", "claude", "--binary", str(root / "harnctl"), "--json"]):
                 with redirect_stdout(io.StringIO()):
                     self.assertEqual(checks.main(suite="bindings"), 1)
                 (bindings_dir / "cli").mkdir(parents=True)
@@ -570,6 +570,33 @@ class Correspondence(unittest.TestCase):
                 (bindings_dir / "cli" / "extra.py").write_text("EVENTS = ['extra']\n")
                 with self.assertRaisesRegex(ValueError, "expected native events"):
                     checks.main(suite="bindings")
+
+    def test_verification_suites_and_runner_pythonpath(self):
+        binary = ROOT / "target/debug/harnctl"
+        for suite in ("conformance", "bindings", "cleanup", "transparency"):
+            with self.subTest(suite=suite):
+                res = subprocess.run(
+                    [sys.executable, "-B", "-m", f"verification.{suite}", "claude", "--binary", str(binary), "--json"],
+                    cwd=ROOT, capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(res.returncode, 0, res.stderr)
+                payload = json.loads(res.stdout)
+                self.assertEqual(payload["suite"], suite)
+                self.assertTrue(payload["cases"])
+
+        ref = {"status": self._command_binding("cli status", "json", "read")}
+        record = dict(harness="sample", namespace="cli", binding="status", implementation="cli", outcome="observed")
+        with tempfile.TemporaryDirectory() as work:
+            case_path = Path(work) / "sample" / "cli" / "env_check.py"
+            case_path.parent.mkdir(parents=True)
+            case_path.write_text(
+                "import json, os, sys\n"
+                "from pathlib import Path\n"
+                f"assert os.environ.get('PYTHONPATH') == {str(ROOT)!r}, os.environ.get('PYTHONPATH')\n"
+                f"assert Path.cwd() == Path({str(ROOT)!r}), Path.cwd()\n"
+                f"Path(sys.argv[2]).write_text(json.dumps({json.dumps(record)}) + '\\n')\n"
+            )
+            execute(Case(case_path, ("status",), ()), "sample", "1", Path(sys.executable), ref, None, None)
 
 
 if __name__ == "__main__":
