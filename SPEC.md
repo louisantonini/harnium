@@ -1,21 +1,5 @@
 # Harnium specification
 
-## Execution
-
-- The [`harnctl` CLI](src/cli) is a client of the [`harnium` Rust library](src/lib.rs). The library must compile without the CLI module.
-- The CLI parses arguments, formats results and traces, replaces its process on handoff and sets the exit status.
-- A Rust caller supplies [inputs and streams](src/core/execution.rs) directly to [Harness::execute](src/harnesses/mod.rs).
-- Callers of supervised operations supply the supervisor executable and any output descriptor to monitor.
-- Native handoff gives the original interactive client direct access to the caller’s terminal.
-- Resumption continues a saved conversation in a new client process.
-- Attachment connects to a running client or daemon.
-- Callers own policy, target selection, coordination and persistent application state.
-- Each invocation must work without state retained by Harnium from previous invocations.
-- Keep inspection read-only.
-- Make targets and persistent effects explicit.
-- Run persistent processes only when the interface requires them.
-- Use custom instrumentation only for gaps in provider interfaces, with an explicit target, explicit lifetime and temporary setup.
-
 ## Sources of truth
 
 | Source | Defines |
@@ -33,7 +17,27 @@
 - Document each command, input and validation constraint in help.
 - Generate help and completions without invoking a harness.
 
-## Catalog
+## Invariants
+
+These requirements apply wherever their scope matches, regardless of test coverage. Violating one is a defect.
+
+### Execution
+
+- The [`harnctl` CLI](src/cli) is a client of the [`harnium` Rust library](src/lib.rs). The library must compile without the CLI module.
+- The CLI parses arguments, formats results and traces, replaces its process on handoff and sets the exit status.
+- A Rust caller supplies [inputs and streams](src/core/execution.rs) directly to [Harness::execute](src/harnesses/mod.rs).
+- Callers of supervised operations supply the supervisor executable and any output descriptor to monitor.
+- Native handoff gives the original interactive client direct access to the caller’s terminal.
+- Resumption continues a saved conversation in a new client process.
+- Attachment connects to a running client or daemon.
+- Callers own policy, target selection, coordination and persistent application state.
+- Each invocation must work without state retained by Harnium from previous invocations.
+- Keep inspection read-only.
+- Make targets and persistent effects explicit.
+- Run persistent processes only when the interface requires them.
+- Use custom instrumentation only for gaps in provider interfaces, with an explicit target, explicit lifetime and temporary setup.
+
+### Catalog
 
 - **If Harnium disappeared, would this contract still be identifiable in the harness?**
 - Record each native member once, with its source and description. A callable member is an operation.
@@ -44,7 +48,7 @@
 - A binding with an exact member key is native. Every other binding is derived.
 - A binding can use several operations. Only the contract it exposes earns coverage.
 
-## Bindings
+### Bindings
 
 - Each command binding must run without CLI arguments, parser state or terminal capture.
 - Reject invalid inputs and bindings from another harness before invoking the target.
@@ -56,7 +60,7 @@
 - Parameter bindings share the command’s implementation. Each has its own key.
 - Give each optional control on CLI launch, print, streaming print and exec its own parameter binding. Exclude the prompt and native arguments forwarded after `--`.
 
-## Fidelity
+### Fidelity
 
 Can callers reconstruct the native result without querying the harness again?
 
@@ -65,22 +69,25 @@ Can callers reconstruct the native result without querying the harness again?
 - Exclude credentials, secrets, hidden reasoning and private prompt dumps while preserving harness access protections.
 - The result must identify any unavoidable omissions or changes in meaning.
 
-## Binding properties
-
-| Property | Scope | Litmus test |
-|---|---|---|
-| <a id="transparency"></a>**Transparency** | All bindings during execution | Does Harnium change native behavior beyond the requested effects? |
-| <a id="cleanup"></a>**Cleanup** | All bindings after completion, disconnect or abnormal termination | Does any unintended residue remain? |
-
-- Assess both properties independently for each binding, including parameter bindings. A binding can be available with either property failing or unknown.
-- Include the original interactive client and concurrent sessions in transparency checks, including after handoff.
-
-## Compatibility
+### Compatibility
 
 - Declare one Cargo version requirement per independently distributed CLI or SDK in the catalog.
 - Apply that requirement uniformly across all bindings that use the dependency.
 - Production and verification use the same evaluator against the actual executable, package or connected process.
 - Enforce any declared artifact digest before loading the dependency.
+
+## Checked behaviors
+
+The catalog reports what the checks observed for each binding. A passing result covers the scenarios exercised.
+
+| Behavior | When to check | Question |
+|---|---|---|
+| <a id="transparency"></a>**Transparency** | During execution | Does Harnium change native behavior beyond the requested effects? |
+| <a id="cleanup"></a>**Cleanup** | After completion, disconnect or abnormal termination | Does any unintended residue remain? |
+
+- Check each binding and parameter independently. A failing or unknown outcome does not disqualify a binding from coverage.
+- An observation can also reveal an invariant violation. For example, an inspection that edits project settings violates the read-only requirement.
+- For interactive sessions, check the original client and concurrent sessions through handoff and until temporary controls expire.
 
 ## Verification
 
@@ -89,12 +96,12 @@ Can callers reconstruct the native result without querying the harness again?
 - [Conformance](verification/conformance) checks native [fidelity](#fidelity) and counts observed events separately from bindings.
 - [Derived binding checks](verification/bindings) must exercise every derived binding.
 - Optional execution traces identify the harness, interface, binding and exercised controls.
-- Shared checks earn credit only for the bindings and properties explicitly exercised in the tested interface and execution mode.
+- Shared checks earn credit only for the bindings and behaviors explicitly exercised in the tested interface and execution mode.
 - Setup calls earn no credit across interfaces.
 - Conformance and derived binding results reflect the selected checks.
 - [Transparency](verification/transparency) and [cleanup](verification/cleanup) are `verified` when at least one check applies and all applicable checks pass in one run.
 - Any failed check gives `failing`. Otherwise missing, skipped or incomplete checks give `unknown`. A failure requires diagnosis before attributing it to the binding.
-- New bindings start with both properties `unknown`. Each property suite updates its column on `--run`. Only `verified` or `failing` replaces a previous outcome.
+- New bindings start with both outcomes `unknown`. Each suite updates its own column on `--run`. Only `verified` or `failing` replaces a previous outcome.
 - The catalog records the last known outcome. Changes to a binding or harness version do not invalidate it automatically.
 - The `coverage` and `interface_coverage` views measure the share of non-TUI members with bindings and count derived bindings separately.
 

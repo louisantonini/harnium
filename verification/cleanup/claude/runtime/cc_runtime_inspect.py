@@ -72,7 +72,9 @@ def snap(root: Path, *, include_sock: bool = False) -> dict[Path, tuple[int, str
 
 def wait_settled(root: Path, timeout: float = 8.0) -> dict[Path, tuple[int, str | bytes | None]]:
     """Wait for native Claude background startup writes (e.g. plugin extraction) to settle."""
+    # The prompt can precede marketplace extraction by more than one poll.
     prev = None
+    stable_since = None
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -81,7 +83,9 @@ def wait_settled(root: Path, timeout: float = 8.0) -> dict[Path, tuple[int, str 
             prev = None
             time.sleep(0.2)
             continue
-        if prev is not None and cur == prev:
+        if cur != prev:
+            stable_since = time.monotonic()
+        elif stable_since is not None and time.monotonic() - stable_since >= 1.5:
             return cur
         prev = cur
         time.sleep(0.35)

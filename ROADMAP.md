@@ -30,7 +30,8 @@
 
 - Cover every non-TUI [member](catalog/members.csv) of each supported harness.
 - Include terminal commands wherever the harness also exposes a programmatic interface.
-- Verify every binding against its [applicable requirements](SPEC.md#verification).
+- Enforce the applicable [invariants](SPEC.md#invariants) for every binding.
+- Check [transparency and cleanup](SPEC.md#checked-behaviors) for every binding and record the outcomes.
 
 ## Native implementation reuse
 
