@@ -43,9 +43,14 @@ fn connect_with_identity(socket: &str, pid: Option<u64>) -> Result<(Inspector, P
         "Runtime.evaluate",
         json!({"expression":"({revision:process.env.HARNCTL_CLAUDE_REVISION,pid:process.pid})","returnByValue":true}),
     )?;
-    if revision["result"]["value"]["revision"] != super::super::TARGET {
-        return Err("missing or unsupported launch revision".into());
-    }
+    let launched = revision["result"]["value"]["revision"]
+        .as_str()
+        .ok_or("missing or unsupported launch revision")?;
+    crate::compatibility::check(
+        super::super::REQUIREMENT,
+        launched,
+        "missing or unsupported launch revision",
+    )?;
     let actual_pid = revision["result"]["value"]["pid"].as_u64();
     check_pid(pid, actual_pid)?;
     Ok((inspector, path, actual_pid.unwrap()))
@@ -98,10 +103,6 @@ pub fn endpoint(raw: &str) -> Result<String> {
     match path.symlink_metadata() {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
         _ => return Err("socket path must be unused".into()),
-    }
-    let banner = super::super::native(&["--version"])?;
-    if banner.split_whitespace().next() != Some(super::super::TARGET) {
-        return Err("unsupported Claude Code revision for live inspection".into());
     }
     Ok(format!("ws+unix://{}", path.display()))
 }

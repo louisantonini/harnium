@@ -1,5 +1,4 @@
 """Cleanup check for stream-json usage: fresh/repeat writes, sibling isolation, and signal child cleanup."""
-from verification.versions import installed_version
 
 MEMBERS = ["usage"]
 
@@ -557,7 +556,7 @@ def verify_sibling_isolation(crt: Path, proxy: FakeAnthropicTlsProxy, trace_file
         os.chmod(tmp, 0o700)
         root = Path(tmp).resolve()
         home, cfg, proj, tmpd = make_dirs(root)
-        installed = installed_version("claude")
+        installed = os.environ["HARNCTL_TARGET_REVISION"]
         (cfg / ".claude.json").write_text(
             json.dumps(
                 {

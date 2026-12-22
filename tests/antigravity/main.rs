@@ -1,3 +1,6 @@
+#[path = "../../src/compatibility.rs"]
+mod compatibility;
+
 mod acp;
 mod acp_cancel;
 mod acp_child;

@@ -1,6 +1,6 @@
 """Cleanup verification for cli.print and cli.print.stream with hooks (--include-hook-events, --setting-sources)."""
 
-MEMBERS = ["cli.print", "cli.print.stream", "cli.print.include-hook-events"]
+MEMBERS = ["print", "print.stream", "print.include-hook-events"]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -588,13 +588,13 @@ if name in ("SessionStart", "UserPromptSubmit", "PostToolUse"):
 
             # 6. Verify trace receipts for cli.print, cli.print.stream, and cli.print.include-hook-events.
             entries = read_jsonl(trace_file)
-            for binding, outcome in (("cli.print", "dispatched"), ("cli.print.stream", "streamed")):
+            for binding, outcome in (("print", "dispatched"), ("print.stream", "streamed")):
                 assert any(
                     e.get("harness") == "claude"
                     and e.get("namespace") == "cli"
                     and e.get("binding") == binding
                     and e.get("outcome") == outcome
-                    and (binding != "cli.print.stream" or "cli.print.include-hook-events" in e.get("controls", []))
+                    and (binding != "print.stream" or "print.include-hook-events" in e.get("controls", []))
                     for e in entries
                 ), (binding, entries)
     finally:

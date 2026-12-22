@@ -90,9 +90,7 @@ fn validate_id(id: &str) -> Result<()> {
 }
 
 fn session_store_provably_empty() -> bool {
-    let installed = super::super::installed().ok();
-    let config_dir = resolve_config_dir();
-    is_session_store_provably_empty(installed.as_deref(), config_dir.as_deref())
+    is_session_store_provably_empty(resolve_config_dir().as_deref())
 }
 
 fn resolve_config_dir() -> Option<PathBuf> {
@@ -113,13 +111,7 @@ fn valid_non_empty_dir_var(raw: &OsStr) -> Option<&str> {
     Some(text)
 }
 
-fn is_session_store_provably_empty(
-    installed_revision: Option<&str>,
-    config_dir: Option<&Path>,
-) -> bool {
-    if installed_revision != Some(super::TARGET) {
-        return false;
-    }
+fn is_session_store_provably_empty(config_dir: Option<&Path>) -> bool {
     let Some(dir) = config_dir else {
         return false;
     };
@@ -352,32 +344,29 @@ mod tests {
     }
 
     #[test]
-    fn empty_session_store_check_preserves_revision_and_presence_bounds() {
+    fn empty_session_store_check_preserves_presence_bounds() {
         let tmp = TempDir::new("claude-session-empty");
         let missing = tmp.0.join("missing");
         let empty = tmp.0.join("empty");
         fs::create_dir_all(&empty).unwrap();
         fs::write(empty.join(".claude.json"), "{}").unwrap();
 
-        let rev = Some(super::super::TARGET);
-        assert!(is_session_store_provably_empty(rev, Some(&missing)));
-        assert!(is_session_store_provably_empty(rev, Some(&empty)));
-        assert!(!is_session_store_provably_empty(Some("other"), Some(&empty)));
-        assert!(!is_session_store_provably_empty(None, Some(&empty)));
-        assert!(!is_session_store_provably_empty(rev, None));
+        assert!(is_session_store_provably_empty(Some(&missing)));
+        assert!(is_session_store_provably_empty(Some(&empty)));
+        assert!(!is_session_store_provably_empty(None));
 
         let file_cfg = tmp.0.join("plain.txt");
         fs::write(&file_cfg, "not-a-dir").unwrap();
-        assert!(!is_session_store_provably_empty(rev, Some(&file_cfg)));
+        assert!(!is_session_store_provably_empty(Some(&file_cfg)));
 
         let dangling = tmp.0.join("dangling");
         symlink(tmp.0.join("nowhere"), &dangling).unwrap();
-        assert!(!is_session_store_provably_empty(rev, Some(&dangling)));
+        assert!(!is_session_store_provably_empty(Some(&dangling)));
 
         for entry in ["jobs", "daemon", "sessions"] {
             let populated = tmp.0.join(format!("with-{entry}"));
             fs::create_dir_all(populated.join(entry)).unwrap();
-            assert!(!is_session_store_provably_empty(rev, Some(&populated)));
+            assert!(!is_session_store_provably_empty(Some(&populated)));
         }
     }
 }

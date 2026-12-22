@@ -13,7 +13,6 @@ import threading
 import time
 from http.server import ThreadingHTTPServer
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 sys.dont_write_bytecode = True
 from verification.fixtures.claude.fixture import Messages, harnctl, requests
@@ -68,8 +67,7 @@ def run_test(home: Path, port: int) -> None:
 
     caps = contracts("claude")
 
-    installed = installed_version("claude")
-    assert (installed == caps["reference_version"]), installed
+    installed = os.environ["HARNCTL_TARGET_REVISION"]
     disc_cap = caps["interfaces"]["registry"]["session.discover"]
     assert disc_cap["command"] == "registry session discover", disc_cap
 

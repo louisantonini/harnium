@@ -4,7 +4,7 @@ use bindings::turn::rpc::{
     TurnTarget, interrupt_turn, interrupt_turn_and_wait, parse_turn_notification, steer_turn,
 };
 use interfaces::app_server::{
-    AppServerClient, Config, Error, TARGET_CODEX_REVISION, codex_stdio_command,
+    AppServerClient, CODEX_REQUIREMENT, Config, Error, codex_stdio_command,
 };
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -741,9 +741,10 @@ fn verifies_isolated_real_codex_turn_steer_and_interrupt_sequence() {
         .expect("run codex --version");
     assert!(version_out.status.success(), "codex --version failed");
     let version = String::from_utf8(version_out.stdout).expect("UTF-8 version");
+    let parsed = super::support::parse_version(&version).expect("parse codex version");
     assert!(
-        version.trim().ends_with(TARGET_CODEX_REVISION),
-        "expected codex {TARGET_CODEX_REVISION}, got `{}`",
+        crate::compatibility::allows(CODEX_REQUIREMENT, &parsed),
+        "expected codex matching {CODEX_REQUIREMENT}, got `{}`",
         version.trim()
     );
 

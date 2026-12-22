@@ -1,6 +1,6 @@
 """Verify Codex SubagentStart and SubagentStop lifecycle observation hook registration and execution."""
 
-EVENTS = ['hooks.subagent_start.observe', 'hooks.subagent_stop.observe', 'hooks.subagent_start.inject_context']
+EVENTS = ['subagent_start.observe', 'subagent_stop.observe', 'subagent_start.inject_context']
 
 import json
 from pathlib import Path

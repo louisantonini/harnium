@@ -29,7 +29,6 @@ from verification.fixtures.codex.codex_hook_fixture import (
     write_local_config,
 )
 from verification.fixtures.codex.daemon_fixture import LocalDaemonWs
-from verification.versions import installed_version
 
 REVISION = os.environ["HARNCTL_TARGET_REVISION"]
 EXPECTED_VERSION = f"codex-cli {REVISION}"
@@ -134,9 +133,6 @@ def check_user_scope_hooks(binary, trace_path, root, server):
 
     env_1 = isolated_env(home, tmpdir, codex_home_1)
     env_2 = isolated_env(home, tmpdir, codex_home_2)
-
-    version = installed_version("codex")
-    assert version == REVISION, f"Expected {REVISION}, got {version!r}"
 
     trace_file = trace_path if trace_path is not None else root / "trace.jsonl"
     if not trace_file.exists():

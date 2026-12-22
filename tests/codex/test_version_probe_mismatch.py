@@ -25,7 +25,7 @@ from verification.fixtures.codex.version_probe_fixture import (
 from verification.fixtures.filesystem_fixture import snapshot
 
 BINARY = Path(os.environ.get("HARNCTL_BIN", ROOT / "target/debug/harnctl")).resolve(strict=True)
-REVISION = load("codex")[0]["revision"]
+REQUIREMENT = load("codex")[0]["requirement"]
 
 
 def write_mismatch_codex(bin_dir: Path, log_file: Path, version_output: str) -> Path:
@@ -147,7 +147,7 @@ def run_mismatch_checked(
 
     assert res.returncode != 0, (layout, args, res.returncode, res.stderr)
     assert res.stdout == "", (layout, args, res.stdout)
-    assert f"unsupported Codex revision {expected_version} (expected {REVISION})" in res.stderr, (
+    assert f"unsupported Codex revision {expected_version} (expected {REQUIREMENT})" in res.stderr, (
         layout, args, res.stderr
     )
     assert "WARNING:" not in res.stderr, (layout, args, res.stderr)

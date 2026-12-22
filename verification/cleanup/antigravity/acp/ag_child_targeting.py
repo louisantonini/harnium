@@ -1,5 +1,5 @@
 """Check disposable ACP child lifetime, fail-closed targeting, and transcript isolation for child load/resume/prompt/fork."""
-MEMBERS = ["acp.session.load", "acp.session.resume", "acp.turn.prompt", "acp.session.fork"]
+MEMBERS = ["session.load", "session.resume", "turn.prompt", "session.fork"]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -441,7 +441,7 @@ with tempfile.TemporaryDirectory() as work:
 
         target = ["--project", project, "--parent", parent_id, "--session", child_id]
 
-        # 3. acp.session.load on completed child (SIGTERM, SIGKILL, normal).
+        # 3. session.load on completed child (SIGTERM, SIGKILL, normal).
         for sig in (signal.SIGTERM, signal.SIGKILL, None):
             res = run_checked(cli, ["acp", "session", "load", *target], env, root, tmp, project, other, before_project, before_other, srv, sig)
             if sig is None:
@@ -449,7 +449,7 @@ with tempfile.TemporaryDirectory() as work:
         assert child_tx.read_text(encoding="utf-8") == child_tx_before
         assert parent_tx.read_text(encoding="utf-8") == parent_tx_before
 
-        # 4. acp.session.fork on completed child (SIGTERM, SIGKILL, normal) + isolated follow-up.
+        # 4. session.fork on completed child (SIGTERM, SIGKILL, normal) + isolated follow-up.
         fork_id = None
         for sig in (signal.SIGTERM, signal.SIGKILL, None):
             res = run_checked(cli, ["acp", "session", "fork", *target], env, root, tmp, project, other, before_project, before_other, srv, sig)
@@ -467,7 +467,7 @@ with tempfile.TemporaryDirectory() as work:
         assert child_tx.read_text(encoding="utf-8") == child_tx_before
         assert parent_tx.read_text(encoding="utf-8") == parent_tx_before
 
-        # 5. acp.session.resume + acp.turn.prompt on completed child (SIGTERM, SIGKILL on isolated children, normal on child_id).
+        # 5. session.resume + turn.prompt on completed child (SIGTERM, SIGKILL on isolated children, normal on child_id).
         for sig in (signal.SIGTERM, signal.SIGKILL):
             sig_parent = json.loads(subprocess.check_output(
                 [*setup_cli, "acp", "turn", "start", "--project", project, "--text", "PARENT_SPAWN_M1"],
@@ -499,4 +499,4 @@ with tempfile.TemporaryDirectory() as work:
         exercised = {r.get("binding") for r in records if r.get("outcome") in ("confirmed", "observed")}
         for r in records:
             exercised.update(r.get("controls", []))
-        assert {"acp.session.load", "acp.session.resume", "acp.turn.prompt", "acp.session.fork"} <= exercised, records
+        assert {"session.load", "session.resume", "turn.prompt", "session.fork"} <= exercised, records

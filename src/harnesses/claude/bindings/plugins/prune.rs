@@ -3,7 +3,7 @@ use crate::core::{Binding, Output, Result, Target};
 use serde_json::json;
 
 pub(super) const BINDING: Binding = Binding::new(
-    "cli.plugin.prune.preview",
+    "plugin.prune.preview",
     "[--scope user|project|local]  Preview unneeded automatic dependencies",
     &Target::Global(handle),
 )

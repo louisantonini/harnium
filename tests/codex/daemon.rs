@@ -1,5 +1,5 @@
 use super::support::interfaces::daemon;
-use daemon::{Config, DaemonClient, Error, RequestId, TARGET_CODEX_REVISION};
+use daemon::{CODEX_REQUIREMENT, Config, DaemonClient, Error, RequestId};
 use serde_json::{Value, json};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -143,7 +143,11 @@ fn connect_handshake_notifications_and_loaded_list() {
 
     let mut client = DaemonClient::connect(sock.to_str().unwrap(), Config::default()).unwrap();
     assert_eq!(client.socket_path(), fs::canonicalize(dir.path()).unwrap().join("daemon.sock"));
-    assert_eq!(client.initialize_response().version, TARGET_CODEX_REVISION);
+    assert!(
+        crate::compatibility::allows(CODEX_REQUIREMENT, &client.initialize_response().version),
+        "unexpected daemon version {}",
+        client.initialize_response().version
+    );
     assert_eq!(client.initialize_response().codex_home, "/tmp/mock-codex-home");
 
     let first = client.thread_loaded_list(None, None).unwrap();
@@ -189,7 +193,7 @@ fn rejects_mismatched_daemon_revision() {
         .err()
         .expect("expected revision mismatch error");
     assert!(
-        matches!(err, Error::UnsupportedRevision { ref expected, ref actual } if expected == "0.179.0" && actual == "0.178.0"),
+        matches!(err, Error::UnsupportedRevision { ref expected, ref actual } if expected == CODEX_REQUIREMENT && actual == "0.178.0"),
         "unexpected error: {err}"
     );
     server.join().unwrap();
@@ -473,7 +477,11 @@ trust_level = "trusted"
 
     // 1. Fresh isolated daemon has zero loaded threads.
     let mut reader = DaemonClient::connect(sock_path.to_str().unwrap(), Config::default()).unwrap();
-    assert_eq!(reader.initialize_response().version, TARGET_CODEX_REVISION);
+    assert!(
+        crate::compatibility::allows(CODEX_REQUIREMENT, &reader.initialize_response().version),
+        "unexpected daemon version {}",
+        reader.initialize_response().version
+    );
     let empty = reader.thread_loaded_list(None, None).unwrap();
     assert!(empty.data.is_empty());
     assert_eq!(empty.next_cursor, None);

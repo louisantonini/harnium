@@ -1,14 +1,14 @@
 """Cleanup checks for Claude CLI plugin read/preview/validate bindings comparing fresh and repeat native writes."""
 
 MEMBERS = [
-    "cli.plugin.available",
-    "cli.plugin.configure",
-    "cli.plugin.details",
-    "cli.plugin.list",
-    "cli.plugin.marketplace.list",
-    "cli.plugin.prune.preview",
-    "cli.plugin.tag.preview",
-    "cli.plugin.validate",
+    "plugin.available",
+    "plugin.configure",
+    "plugin.details",
+    "plugin.list",
+    "plugin.marketplace.list",
+    "plugin.prune.preview",
+    "plugin.tag.preview",
+    "plugin.validate",
 ]
 
 import json
@@ -122,7 +122,7 @@ def main() -> None:
                 port=srv.port,
                 native_args=["plugin", "list", "--json"],
                 harnctl_args=["cli", "plugin", "list"],
-                compare_outputs=_compare_wrapped("cli.plugin.list"),
+                compare_outputs=_compare_wrapped("plugin.list"),
             )
             compare_fresh_and_repeat(
                 binary=BINARY,
@@ -130,7 +130,7 @@ def main() -> None:
                 port=srv.port,
                 native_args=["plugin", "list", "--available", "--json"],
                 harnctl_args=["cli", "plugin", "available"],
-                compare_outputs=_compare_wrapped("cli.plugin.available"),
+                compare_outputs=_compare_wrapped("plugin.available"),
             )
             compare_fresh_and_repeat(
                 binary=BINARY,
@@ -138,7 +138,7 @@ def main() -> None:
                 port=srv.port,
                 native_args=["plugin", "marketplace", "list", "--json"],
                 harnctl_args=["cli", "plugin", "marketplace", "list"],
-                compare_outputs=_compare_wrapped("cli.plugin.marketplace.list"),
+                compare_outputs=_compare_wrapped("plugin.marketplace.list"),
             )
             compare_fresh_and_repeat(
                 binary=BINARY,
@@ -146,7 +146,7 @@ def main() -> None:
                 port=srv.port,
                 native_args=["plugin", "configure", "--json", "cc-plugin-agents-md@builtin"],
                 harnctl_args=["cli", "plugin", "configure", "cc-plugin-agents-md@builtin"],
-                compare_outputs=_compare_wrapped("cli.plugin.configure"),
+                compare_outputs=_compare_wrapped("plugin.configure"),
             )
             compare_fresh_and_repeat(
                 binary=BINARY,
@@ -154,7 +154,7 @@ def main() -> None:
                 port=srv.port,
                 native_args=["plugin", "details", "cc-plugin-agents-md@builtin"],
                 harnctl_args=["cli", "plugin", "details", "cc-plugin-agents-md@builtin"],
-                compare_outputs=_compare_text_wrapped("cli.plugin.details"),
+                compare_outputs=_compare_text_wrapped("plugin.details"),
             )
             compare_fresh_and_repeat(
                 binary=BINARY,
@@ -162,7 +162,7 @@ def main() -> None:
                 port=srv.port,
                 native_args=["plugin", "prune", "--dry-run"],
                 harnctl_args=["cli", "plugin", "prune", "preview"],
-                compare_outputs=_compare_text_wrapped("cli.plugin.prune.preview"),
+                compare_outputs=_compare_text_wrapped("plugin.prune.preview"),
             )
 
             def setup_validate(root, home, config, project, tmpdir, env):
@@ -189,7 +189,7 @@ def main() -> None:
                 assert doc["meta"] == {
                     "harness": "claude",
                     "namespace": "cli",
-                    "binding": "cli.plugin.tag.preview",
+                    "binding": "plugin.tag.preview",
 
                     "outcome": "observed",
                 }, doc["meta"]

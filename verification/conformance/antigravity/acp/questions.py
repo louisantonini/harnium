@@ -1,6 +1,6 @@
 """Authenticated ACP form interaction with a disposable project."""
 
-MEMBERS = ['acp.elicitation.question']
+MEMBERS = ['elicitation.question']
 REQUIRES = ["account"]
 
 import json

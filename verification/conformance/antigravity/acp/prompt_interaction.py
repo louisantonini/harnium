@@ -1,6 +1,6 @@
 """Loopback conformance for AGY ACP permission prompt and elicitation question fidelity against native agy acp oracle."""
 
-MEMBERS = ["acp.permission.prompt", "acp.elicitation.question"]
+MEMBERS = ["permission.prompt", "elicitation.question"]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json

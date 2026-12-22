@@ -92,7 +92,7 @@ esac
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let payload: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(payload["meta"]["harness"], "claude");
-    assert_eq!(payload["meta"]["binding"], "cli.agents");
+    assert_eq!(payload["meta"]["binding"], "agents");
     assert_eq!(payload["meta"]["outcome"], "observed");
     assert_eq!(
         payload["result"],
@@ -117,7 +117,7 @@ esac
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 
     let trace: Value = serde_json::from_slice(&out.stderr).unwrap();
-    expected["controls"] = json!(["cli.agents.all", "cli.agents.cwd"]);
+    expected["controls"] = json!(["agents.all", "agents.cwd"]);
     assert_eq!(trace, expected);
 
     let calls = fs::read_to_string(&log_file).unwrap();
@@ -125,7 +125,9 @@ esac
     assert_eq!(
         lines,
         vec![
+            "--version".to_owned(),
             "agents --json".to_owned(),
+            "--version".to_owned(),
             format!("agents --json --all --cwd {}", proj.display()),
         ]
     );
@@ -146,9 +148,11 @@ fn agents_fails_closed_before_provider_on_invalid_and_dispatch_args() {
         &bin_dir,
         &format!(
             r#"#!/bin/sh
+if [ "$1" = "--version" ]; then echo '{} (Claude Code)'; exit 0; fi
 echo "CALLED:$*" >> "{}"
 exit 0
 "#,
+            crate::CLAUDE_TEST_VERSION,
             log_file.display()
         ),
     );
@@ -208,7 +212,7 @@ if [ "$1" = "--version" ]; then echo '2.1.332 (Claude Code)'; exit 0; fi"#,
             .lines()
             .find_map(|line| serde_json::from_str(line).ok())
             .unwrap_or_else(|| panic!("missing trace in {stderr:?}"));
-        assert_eq!(trace["binding"], "cli.agents");
+        assert_eq!(trace["binding"], "agents");
         assert_eq!(trace["outcome"], "unknown");
     }
 }
@@ -235,7 +239,7 @@ case "$1" in
 esac
 "#,
             log_file.display(),
-            env!("CLAUDE_REVISION")
+            "2.1.332"
         ),
     );
     let out = run_harnctl(
@@ -267,7 +271,7 @@ logs) echo "native-log:$2" ;;
 esac
 "#,
             log_file.display(),
-            env!("CLAUDE_REVISION")
+            "2.1.332"
         ),
     );
     let partial = run_harnctl(&bin_dir, &home, &["claude", "cli", "logs", "abcd"]);
@@ -277,7 +281,7 @@ esac
     assert!(exact.status.success(), "{}", String::from_utf8_lossy(&exact.stderr));
     assert_eq!(String::from_utf8_lossy(&exact.stdout), "native-log:abcd1234\n");
 
-    // 3. Non-pinned revision still delegates to `claude agents --json --all` even on empty config dir.
+    // 3. Non-pinned revision is rejected by the CLI gate before delegating.
     let empty_cfg = tmp.path().join("other-cfg");
     fs::create_dir_all(&empty_cfg).unwrap();
     fs::remove_file(&log_file).unwrap();
@@ -307,6 +311,8 @@ esac
         .env("CLAUDE_CONFIG_DIR", &empty_cfg)
         .output()
         .unwrap();
-    assert!(other.status.success(), "{}", String::from_utf8_lossy(&other.stderr));
-    assert_eq!(String::from_utf8_lossy(&other.stdout), "other-log:xyz999\n");
+    assert!(!other.status.success());
+    assert!(other.stdout.is_empty());
+    let calls = fs::read_to_string(&log_file).unwrap();
+    assert_eq!(calls.lines().collect::<Vec<_>>(), vec!["--version"]);
 }

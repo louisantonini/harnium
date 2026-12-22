@@ -22,31 +22,7 @@ pub enum Target {
     Socket(&'static str),
 }
 
-#[derive(Clone, Copy)]
-pub enum Revision {
-    Unchecked,
-    ExactCli(&'static str),
-    Package(#[cfg_attr(not(test), allow(dead_code))] &'static str),
-}
-
-impl Revision {
-    pub fn allows_cli(self, installed: &str) -> bool {
-        !matches!(self, Self::ExactCli(expected) if installed != expected)
-    }
-
-    pub fn check_cli(self, installed: fn() -> Result<String>, error: &str) -> Result<()> {
-        if let Self::ExactCli(expected) = self {
-            let actual = installed()?;
-            if !self.allows_cli(&actual) {
-                return Err(format!("{error} {actual} (expected {expected})").into());
-            }
-        }
-        Ok(())
-    }
-}
-
 pub struct Interface {
-    pub revision: Revision,
     pub name: &'static str,
     pub summary: &'static str,
     entries: &'static [&'static [Binding]],
@@ -55,12 +31,10 @@ pub struct Interface {
 impl Interface {
     pub const fn new(
         name: &'static str,
-        revision: Revision,
         entries: &'static [&'static [Binding]],
     ) -> Self {
         Self {
             name,
-            revision,
             summary: "",
             entries,
         }

@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Message, WebSocket};
 
-/// Target Codex App Server daemon revision verified with this client.
-pub const TARGET_CODEX_REVISION: &str = env!("CODEX_REVISION");
+/// Cargo version requirement for supported Codex App Server daemons.
+pub const CODEX_REQUIREMENT: &str = env!("CODEX_REQUIREMENT");
 
 /// Default per-request wall-clock I/O deadline.
 pub const DEFAULT_IO_TIMEOUT: Duration = Duration::from_secs(5);
@@ -94,7 +94,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             client_info: ClientInfo::default(),
-            expected_revision: Some(TARGET_CODEX_REVISION.to_string()),
+            expected_revision: Some(CODEX_REQUIREMENT.to_string()),
             timeout: DEFAULT_IO_TIMEOUT,
             max_message_bytes: DEFAULT_MAX_MESSAGE_BYTES,
             max_skipped_messages: DEFAULT_MAX_SKIPPED_MESSAGES,
@@ -469,7 +469,7 @@ impl DaemonClient {
         };
 
         if let Some(expected) = &client.config.expected_revision
-            && &init_response.version != expected
+            && !crate::compatibility::allows(expected, &init_response.version)
         {
             let actual = init_response.version.clone();
             let expected = expected.clone();

@@ -1,5 +1,5 @@
 """Check disposable ACP child and workspace lifetime for available commands."""
-MEMBERS = ["acp.session.available-commands"]
+MEMBERS = ["session.available-commands"]
 
 import json
 import os

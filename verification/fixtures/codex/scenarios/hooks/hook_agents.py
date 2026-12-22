@@ -8,7 +8,6 @@ import subprocess
 import sys
 import threading
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 sys.dont_write_bytecode = True
 import verification.fixtures.codex.codex_fixture as codex_fixture
@@ -203,9 +202,6 @@ timeout = 5
 """
 
     with codex_fixture.CodexFixture(responder=responder, extra_config=extra_config) as fx:
-        version = installed_version("codex")
-        assert version == REVISION, f"Expected {REVISION}, got {version!r}"
-
         trace_file = trace_path if trace_path is not None else fx.root / "trace.jsonl"
         if not trace_file.exists():
             trace_file.touch(mode=0o600)

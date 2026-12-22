@@ -1,5 +1,5 @@
 """Check disposable ACP child, loopback model/system-prompt effects, non-leakage, and cleanup for turn start."""
-MEMBERS = ["acp.turn.prompt", "acp.turn.model", "acp.system-prompt.append"]
+MEMBERS = ["turn.prompt", "turn.model", "system-prompt.append"]
 
 import json
 import os
@@ -159,14 +159,14 @@ with tempfile.TemporaryDirectory() as work, HoldableGeminiServer(response_text="
         assert bad.returncode != 0 and not bad.stdout, bad
         assert srv.snapshot_len() == before_reqs, f"invalid args submitted model request: {bad_args}"
 
-    # 2. acp.turn.prompt alone (SIGTERM, SIGKILL, normal completion).
+    # 2. turn.prompt alone (SIGTERM, SIGKILL, normal completion).
     prompt_marker = f"PROMPT_ONLY_{secrets.token_hex(6)}"
     base_args = ["acp", "turn", "start", "--project", str(project), "--text", prompt_marker]
     for sig in (signal.SIGTERM, signal.SIGKILL):
         run_held_signal_check(cli, base_args, env, root, tmp, project, other, before_project, before_other, srv, sig)
 
     payload, reqs = run_turn(cli, base_args, env, root, tmp, project, other, before_project, before_other, srv)
-    assert payload["meta"]["binding"] == "acp.turn.prompt", payload
+    assert payload["meta"]["binding"] == "turn.prompt", payload
     assert payload["meta"]["outcome"] == "confirmed", payload
     assert payload["meta"]["controls"] == [], payload
     res = payload["result"]
@@ -179,16 +179,16 @@ with tempfile.TemporaryDirectory() as work, HoldableGeminiServer(response_text="
     base_sid = res["session_id"]
     proj_sids = {base_sid}
 
-    # 3. acp.turn.model alone (SIGTERM, SIGKILL, normal completion) + fresh-turn non-leakage check.
+    # 3. turn.model alone (SIGTERM, SIGKILL, normal completion) + fresh-turn non-leakage check.
     model_marker = f"MODEL_ONLY_{secrets.token_hex(6)}"
     model_args = ["acp", "turn", "start", "--project", str(project), "--model", MODEL_NAME, "--text", model_marker]
     for sig in (signal.SIGTERM, signal.SIGKILL):
         run_held_signal_check(cli, model_args, env, root, tmp, project, other, before_project, before_other, srv, sig)
 
     payload, reqs = run_turn(cli, model_args, env, root, tmp, project, other, before_project, before_other, srv)
-    assert payload["meta"]["binding"] == "acp.turn.prompt", payload
+    assert payload["meta"]["binding"] == "turn.prompt", payload
     assert payload["meta"]["outcome"] == "confirmed", payload
-    assert payload["meta"]["controls"] == ["acp.turn.model"], payload
+    assert payload["meta"]["controls"] == ["turn.model"], payload
     res = payload["result"]
     assert res["session_id"] and res["stop_reason"] == "end_turn" and res["text"] == "TURN_START_OK", res
     assert res["settings"] == {"model": MODEL_NAME}, res
@@ -211,7 +211,7 @@ with tempfile.TemporaryDirectory() as work, HoldableGeminiServer(response_text="
     assert MODEL_NAME not in fresh_main[0][0], fresh_main
     proj_sids.add(payload_fresh["result"]["session_id"])
 
-    # 4. acp.system-prompt.append on new, resumed, and loaded sessions (SIGTERM, SIGKILL, normal completion),
+    # 4. system-prompt.append on new, resumed, and loaded sessions (SIGTERM, SIGKILL, normal completion),
     # same-session persistence vs connection-only limits, and cross-session/project non-leakage.
     append_marker = f"APPEND_NEW_{secrets.token_hex(6)}"
     append_prompt = f"APPEND_NEW_USER_{secrets.token_hex(6)}"
@@ -223,9 +223,9 @@ with tempfile.TemporaryDirectory() as work, HoldableGeminiServer(response_text="
         run_held_signal_check(cli, append_args, env, root, tmp, project, other, before_project, before_other, srv, sig)
 
     payload, reqs = run_turn(cli, append_args, env, root, tmp, project, other, before_project, before_other, srv)
-    assert payload["meta"]["binding"] == "acp.turn.prompt", payload
+    assert payload["meta"]["binding"] == "turn.prompt", payload
     assert payload["meta"]["outcome"] == "confirmed", payload
-    assert payload["meta"]["controls"] == ["acp.system-prompt.append"], payload
+    assert payload["meta"]["controls"] == ["system-prompt.append"], payload
     res = payload["result"]
     assert res["session_id"] and res["stop_reason"] == "end_turn" and res["text"] == "TURN_START_OK", res
     assert res["settings"] == {}, res
@@ -262,9 +262,9 @@ with tempfile.TemporaryDirectory() as work, HoldableGeminiServer(response_text="
         "--append-system-prompt", resume_append_marker, "--text", resume_prompt,
     ]
     payload, reqs = run_turn(cli, resume_append_args, env, root, tmp, project, other, before_project, before_other, srv)
-    assert payload["meta"]["binding"] == "acp.turn.prompt", payload
+    assert payload["meta"]["binding"] == "turn.prompt", payload
     assert payload["meta"]["outcome"] == "confirmed", payload
-    assert set(payload["meta"]["controls"]) == {"acp.session.resume", "acp.system-prompt.append"}, payload
+    assert set(payload["meta"]["controls"]) == {"session.resume", "system-prompt.append"}, payload
     res = payload["result"]
     assert res["session_id"] == base_sid and res["stop_reason"] == "end_turn" and res["text"] == "TURN_START_OK", res
     assert res["resume"] and res["resume"]["session_id"] == base_sid and res["load"] is None, res
@@ -298,9 +298,9 @@ with tempfile.TemporaryDirectory() as work, HoldableGeminiServer(response_text="
         "--append-system-prompt", load_append_marker, "--text", load_prompt,
     ]
     payload, reqs = run_turn(cli, load_append_args, env, root, tmp, project, other, before_project, before_other, srv)
-    assert payload["meta"]["binding"] == "acp.turn.prompt", payload
+    assert payload["meta"]["binding"] == "turn.prompt", payload
     assert payload["meta"]["outcome"] == "confirmed", payload
-    assert payload["meta"]["controls"] == ["acp.system-prompt.append"], payload
+    assert payload["meta"]["controls"] == ["system-prompt.append"], payload
     res = payload["result"]
     assert res["session_id"] == base_sid and res["stop_reason"] == "end_turn" and res["text"] == "TURN_START_OK", res
     assert res["resume"] is None and isinstance(res["load"], dict), res
@@ -364,14 +364,14 @@ with tempfile.TemporaryDirectory() as work, HoldableGeminiServer(response_text="
         for r in records
         if r.get("harness") == "antigravity"
         and r.get("namespace") == "acp"
-        and r.get("binding") == "acp.turn.prompt"
+        and r.get("binding") == "turn.prompt"
         and r.get("outcome") == "confirmed"
     }
     expected_sets = {
         (),
-        ("acp.turn.model",),
-        ("acp.system-prompt.append",),
-        ("acp.session.resume", "acp.system-prompt.append"),
+        ("turn.model",),
+        ("system-prompt.append",),
+        ("session.resume", "system-prompt.append"),
     }
     assert expected_sets <= observed_controls, (expected_sets, observed_controls, records)
     assert all(tuple(sorted(r.get("controls", []))) in expected_sets for r in records), records

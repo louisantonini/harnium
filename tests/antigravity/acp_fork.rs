@@ -9,10 +9,11 @@
 use super::support::{interfaces, bindings, acp_runtime};
 use acp_runtime::AcpSessionRuntime;
 use bindings::acp_fork::{
-    ACP_PROTOCOL_VERSION, AcpForkWrapper, ForkError, ForkIdentityExpectation, ForkLineageTracker,
-    METHOD_SESSION_FORK, SessionForkRequest, SessionForkResponse, TARGET_ANTIGRAVITY_AGENT_NAME,
-    TARGET_ANTIGRAVITY_REVISION, VERIFICATION_SCOPE, fork_session_with_client,
+    AcpForkWrapper, ForkError, ForkIdentityExpectation, ForkLineageTracker, METHOD_SESSION_FORK,
+    SessionForkRequest, SessionForkResponse, TARGET_ANTIGRAVITY_AGENT_NAME, VERIFICATION_SCOPE,
+    fork_session_with_client,
 };
+use interfaces::acp::{ACP_PROTOCOL_VERSION, ANTIGRAVITY_REQUIREMENT};
 use bindings::acp_session::{
     AcpRequest, JsonRpcId, ServerSessionCapabilities, SessionCapability, SessionCloseRequest,
     SessionLoadRequest, SessionNewRequest, WorkspaceFilter,
@@ -104,7 +105,10 @@ fn full_fork_result_fixture(child_session_id: &str) -> Value {
 fn verification_scope_and_constants_are_truthful() {
     assert_eq!(ACP_PROTOCOL_VERSION, 1);
     assert_eq!(TARGET_ANTIGRAVITY_AGENT_NAME, "Antigravity ACP Server");
-    assert_eq!(TARGET_ANTIGRAVITY_REVISION, "1.5.31");
+    assert!(crate::compatibility::allows(
+        ANTIGRAVITY_REQUIREMENT,
+        "1.5.31"
+    ));
     assert_eq!(METHOD_SESSION_FORK, "session/fork");
     assert_eq!(SessionForkRequest::METHOD, "session/fork");
     assert_eq!(SessionForkRequest::CAPABILITY, SessionCapability::Fork);
@@ -605,7 +609,10 @@ for raw in sys.stdin:
     assert!(forked.has_independent_child_id());
     assert_ne!(forked.child_session_id(), forked.parent_session_id());
     assert_eq!(forked.agent_name, TARGET_ANTIGRAVITY_AGENT_NAME);
-    assert_eq!(forked.agent_version, TARGET_ANTIGRAVITY_REVISION);
+    assert!(crate::compatibility::allows(
+        ANTIGRAVITY_REQUIREMENT,
+        &forked.agent_version
+    ));
     assert_eq!(forked.protocol_version, ACP_PROTOCOL_VERSION);
 
     // 3. Verify workspace-filtered `session/list` contains both parent and child (and excludes unrelated).

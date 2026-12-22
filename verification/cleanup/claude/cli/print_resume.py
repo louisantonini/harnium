@@ -1,10 +1,10 @@
 """Cleanup check for cli.print and cli.print.stream --resume and --fork-session controls."""
 
 MEMBERS = [
-    "cli.print.resume",
-    "cli.print.fork-session",
-    "cli.print.stream.resume",
-    "cli.print.stream.fork-session",
+    "print.resume",
+    "print.fork-session",
+    "print.stream.resume",
+    "print.stream.fork-session",
 ]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -413,7 +413,7 @@ def _parse_print_output(mode: str, stdout: str) -> tuple[str, str]:
         assert doc["meta"] == {
             "harness": "claude",
             "namespace": "cli",
-            "binding": "cli.print",
+            "binding": "print",
 
             "outcome": "dispatched",
         }, doc["meta"]
@@ -432,7 +432,7 @@ def _parse_print_output(mode: str, stdout: str) -> tuple[str, str]:
         assert rec["meta"] == {
             "harness": "claude",
             "namespace": "cli",
-            "binding": "cli.print.stream",
+            "binding": "print.stream",
 
             "outcome": "observed",
         }, rec["meta"]
@@ -709,10 +709,10 @@ def _verify_mode(mode: str, trace_file: Path) -> None:
 def _verify_trace_receipts(trace_file: Path) -> None:
     entries = [json.loads(line) for line in trace_file.read_text(encoding="utf-8").splitlines() if line.strip()]
     expected = [
-        ("cli.print", "dispatched", ["cli.print.resume", "cli.print.fork-session"]),
-        ("cli.print", "dispatched", ["cli.print.resume"]),
-        ("cli.print.stream", "streamed", ["cli.print.stream.resume", "cli.print.stream.fork-session"]),
-        ("cli.print.stream", "streamed", ["cli.print.stream.resume"]),
+        ("print", "dispatched", ["print.resume", "print.fork-session"]),
+        ("print", "dispatched", ["print.resume"]),
+        ("print.stream", "streamed", ["print.stream.resume", "print.stream.fork-session"]),
+        ("print.stream", "streamed", ["print.stream.resume"]),
     ]
     assert len(entries) == len(expected), f"expected exact {len(expected)} receipts (no setup credit), got {entries}"
     seen_controls: set[str] = set()

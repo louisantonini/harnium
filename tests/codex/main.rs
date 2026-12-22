@@ -1,3 +1,5 @@
+#[path = "../../src/compatibility.rs"]
+mod compatibility;
 mod app_server;
 mod background_terminals;
 mod compact;

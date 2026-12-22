@@ -1,6 +1,5 @@
 """Scoped Codex interactive launch --effort verification against an isolated fake endpoint."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 MEMBERS = ['launch.control.effort']
 
@@ -120,8 +119,6 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
 
     # Capabilities report exposes launch.control.effort as verified launch parameter with typed choices.
     caps = contracts("codex")
-    installed = installed_version("codex")
-    assert (installed == caps["reference_version"]) is True
     effort_ref = caps["interfaces"]["cli"]["launch.control.effort"]
     assert effort_ref["command"] == "cli launch", effort_ref
     assert effort_ref["parameter"] == "effort", effort_ref

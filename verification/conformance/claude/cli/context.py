@@ -1,8 +1,7 @@
 """Integration checks for cli.system-prompt and cli.system-prompt.append with a disposable Claude home and local Messages API."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
-MEMBERS = ['cli.system-prompt', 'cli.system-prompt.append', 'cli.system-prompt.file', 'cli.system-prompt.append.file']
+MEMBERS = ['system-prompt', 'system-prompt.append', 'system-prompt.file', 'system-prompt.append.file']
 
 import json
 import os
@@ -60,8 +59,7 @@ def check(home, port):
 
     caps = contracts("claude")
 
-    installed = installed_version("claude")
-    assert (installed == caps["reference_version"]), installed
+    installed = os.environ["HARNCTL_TARGET_REVISION"]
 
     for key in MEMBERS:
         entry = caps["interfaces"]["cli"][key]

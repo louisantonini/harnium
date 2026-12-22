@@ -1,4 +1,4 @@
-"""Synthetic end-to-end CLI checks for `harnctl antigravity acp turn stream` (`acp.turn.text`).
+"""Synthetic end-to-end CLI checks for `harnctl antigravity acp turn stream` (`turn.text`).
 
 Uses a disposable local fake `agy` script in an isolated temporary PATH.
 Never invokes real `agy` or `antigravity`, never accesses user sessions or external networks,
@@ -175,7 +175,7 @@ with tempfile.TemporaryDirectory() as tmp:
         rec1 = json.loads(line1)
         assert rec1["meta"] == {
             "harness": "antigravity",
-            "namespace": "acp", "binding": "acp.turn.text",
+            "namespace": "acp", "binding": "turn.text",
 
             "outcome": "observed",
         }
@@ -214,7 +214,7 @@ with tempfile.TemporaryDirectory() as tmp:
     trace_records = [json.loads(line) for line in trace.read_text().splitlines() if line.strip()]
     assert trace_records[-1] == {
         "harness": "antigravity",
-        "namespace": "acp", "binding": "acp.turn.text",
+        "namespace": "acp", "binding": "turn.text",
 
         "outcome": "streamed",
     }

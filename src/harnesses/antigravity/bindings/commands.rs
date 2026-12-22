@@ -18,7 +18,7 @@ fn command_args() -> Vec<Arg> {
 }
 
 pub(super) const BINDING: Binding = Binding::new(
-    "acp.session.available-commands",
+    "session.available-commands",
     "Create or resume an ACP session and list its advertised commands, inputs, and session configuration",
     &Target::Library(run),
 )

@@ -1,6 +1,5 @@
 """Disposable Claude macOS PTY integration test for true active-turn steering without interrupt/restart."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 MEMBERS = ['turn.steer']
 
@@ -181,9 +180,8 @@ def run_test(home: Path, port: int) -> None:
 
     caps = contracts("claude")
 
-    installed = installed_version("claude")
+    installed = os.environ["HARNCTL_TARGET_REVISION"]
 
-    assert (installed == caps["reference_version"]), installed
     cap = caps["interfaces"]["runtime"]["turn.steer"]
     assert cap["command"] == "runtime turn steer", cap
     assert cap["contract"]["effect"] == "submit", cap

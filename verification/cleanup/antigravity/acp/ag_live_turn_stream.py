@@ -1,5 +1,5 @@
-"""Check disposable ACP child and workspace lifetime for turn stream (acp.turn.text)."""
-MEMBERS = ["acp.turn.text"]
+"""Check disposable ACP child and workspace lifetime for turn stream (turn.text)."""
+MEMBERS = ["turn.text"]
 REQUIRES = ["account"]
 
 import json

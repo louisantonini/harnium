@@ -1,5 +1,4 @@
 """Opt-in --discover-inspector leaves no residue and preserves live/exited targets."""
-from verification.versions import installed_version
 
 MEMBERS = ["session.discover"]
 
@@ -111,7 +110,7 @@ def main() -> None:
 
         env = _with_claude_path(build_env(home, config, tmpdir, srv.port))
         env["TERM"] = "xterm-256color"
-        installed = installed_version("claude")
+        installed = os.environ["HARNCTL_TARGET_REVISION"]
 
         (config / ".claude.json").write_text(
             json.dumps(

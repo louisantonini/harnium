@@ -1,12 +1,12 @@
 # Coverage roadmap
 
-## Pinned versions
+## Supported versions
 
 | Harness | CLI | Agent SDK | Platform |
 |---|---|---|---|
-| [Antigravity](catalog.sqlite3) | 1.5.31 | — | darwin-arm64 |
-| [Claude Code](catalog.sqlite3) | 2.1.332 | 0.3.332 | darwin-arm64 |
-| [Codex](catalog.sqlite3) | 0.179.0 | — | darwin-arm64 |
+| [Antigravity](catalog/dependencies.csv) | =1.5.31 | — | darwin-arm64 |
+| [Claude Code](catalog/dependencies.csv) | =2.1.332 | =0.3.332 | darwin-arm64 |
+| [Codex](catalog/dependencies.csv) | =0.179.0 | — | darwin-arm64 |
 
 ## Priorities
 
@@ -26,12 +26,8 @@
   - Cancel one Antigravity child while its parent and siblings continue running.
 - Find attachable sessions, their endpoints and conversation IDs by project or process where supported.
 
-### Binding implementation
-
-- Share each native operation’s implementation across [native and derived bindings](SPEC.md#interfaces-bindings-and-receipts).
-
 ### Coverage and verification
 
-- Cover every non-TUI operation, parameter, lifecycle event and supported response at each pinned revision.
+- Cover every non-TUI [member](catalog/members.csv) of each supported harness.
 - Include terminal commands wherever the harness also exposes a programmatic interface.
 - Verify every binding against its [applicable requirements](SPEC.md#verification).

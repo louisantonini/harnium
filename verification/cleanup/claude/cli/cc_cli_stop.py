@@ -1,9 +1,9 @@
 """Cleanup check for cli/stop using a scoped disposable foreground daemon."""
-from verification.versions import installed_version
 
 MEMBERS = ["stop"]
 
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -71,7 +71,7 @@ def main() -> None:
                 root = Path(work_tmp).resolve()
                 home, config, project, tmpdir = make_layout(root)
                 env = build_env(home, config, tmpdir, srv.port)
-                revision = installed_version("claude")
+                revision = os.environ["HARNCTL_TARGET_REVISION"]
                 seed_isolated_config(config, project, revision)
 
                 with DisposableBgDaemon(config, project, env) as daemon:

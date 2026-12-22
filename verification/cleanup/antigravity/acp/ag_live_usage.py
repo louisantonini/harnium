@@ -1,5 +1,5 @@
-"""Check disposable ACP child, home writes, and workspace lifetime for acp.usage."""
-MEMBERS = ["acp.usage"]
+"""Check disposable ACP child, home writes, and workspace lifetime for usage."""
+MEMBERS = ["usage"]
 
 import json
 from pathlib import Path
@@ -147,7 +147,7 @@ def main() -> None:
                     assert proc.returncode == (-sig if sig else 0), err
                     if not sig:
                         record = json.loads(out)
-                        assert "acp.usage" in record["meta"]["controls"], record["meta"]
+                        assert "usage" in record["meta"]["controls"], record["meta"]
                         result = record["result"]
                         assert result["stop_reason"] == "end_turn", result
                         assert result["text"].strip() == "USAGE_OK", result

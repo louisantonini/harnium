@@ -1,6 +1,6 @@
 """Opt-in authenticated AGY checks. Creates conversations and uses model quota."""
 
-MEMBERS = ['acp.session.fork', 'acp.session.list', 'acp.session.load', 'acp.session.mode', 'acp.session.model', 'acp.session.set-model', 'acp.session.new', 'acp.session.resume', 'acp.session.thought-level', 'acp.system-prompt.append', 'acp.turn.prompt', 'acp.session.mode.config-option', 'acp.turn.text', 'acp.usage']
+MEMBERS = ['session.fork', 'session.list', 'session.load', 'session.mode', 'session.model', 'session.set-model', 'session.new', 'session.resume', 'session.thought-level', 'system-prompt.append', 'turn.prompt', 'session.mode.config-option', 'turn.text', 'usage']
 REQUIRES = ["account"]
 
 import runpy

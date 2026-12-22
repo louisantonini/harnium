@@ -1,5 +1,5 @@
 """Check disposable ACP child and workspace lifetime for session set-model and session fork."""
-MEMBERS = ["acp.session.set-model", "acp.session.fork"]
+MEMBERS = ["session.set-model", "session.fork"]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json

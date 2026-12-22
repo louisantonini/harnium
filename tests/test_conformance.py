@@ -17,15 +17,6 @@ from verification.suite import OUTCOMES, Case, check_trace, coverage, discover, 
 
 
 class Correspondence(unittest.TestCase):
-    def test_package_revision_is_independent_of_cli(self):
-        target = dict(revision="1", sdk={"revision": "2"})
-        caps = dict(reference_version="1", interfaces={"sdk": {}}, commands={},
-                    compatibility={"sdk": {"check": "package", "revision": "2"}})
-        validate(target, {"sdk": {}}, {}, caps)
-        caps["compatibility"]["sdk"]["revision"] = "1"
-        with self.assertRaisesRegex(ValueError, "revision requirement"):
-            validate(target, {"sdk": {}}, {}, caps)
-
     def test_all_declarations_are_addressable(self):
         for harness in harness_names():
             target, native, derived = load(harness)
@@ -47,12 +38,9 @@ class Correspondence(unittest.TestCase):
                     discover("example", members, root)
 
     def test_missing_bindings_are_allowed_but_unknown_bindings_and_stale_derived_are_not(self):
-        caps = dict(reference_version="1", compatibility={"cli": {"check": "none"}},
-                    interfaces={"cli": {}}, commands={})
-        target = dict(revision="1")
+        caps = dict(interfaces={"cli": {}}, commands={})
+        target = dict(requirement=">=1.0.0")
         validate(target, {"new": {"unbound": {}}}, {}, caps)
-        with self.assertRaises(ValueError):
-            validate(dict(revision="2"), {}, {}, caps)
         with self.assertRaisesRegex(ValueError, "unimplemented derived"):
             validate(target, {}, {"cli": ("stale",)}, caps)
         with self.assertRaisesRegex(ValueError, "unimplemented derived"):
@@ -133,12 +121,12 @@ class Correspondence(unittest.TestCase):
                 check_trace([json.dumps(row | change)], "sample", "cli", ref, ["model"])
 
     def test_catalog_classifies_parameter_independently(self):
-        target = dict(revision="1")
+        target = dict(requirement=">=1.0.0")
         command = dict(namespace="rpc", command="rpc send", parameter=None,
                        contract={"command": "rpc send", "inputs": [{"name": "text"}]})
         text = dict(command, parameter="text", contract=None)
         members = {"rpc": {"send": {}, "send.text": {}}}
-        caps = dict(reference_version="1", commands={"rpc send": "send"}, compatibility={"rpc": {"check": "none"}},
+        caps = dict(commands={"rpc send": "send"},
                     interfaces={"rpc": {"send": command, "send.text": text}})
         validate_contracts(caps)
         validate(target, members, {}, caps)
@@ -152,7 +140,7 @@ class Correspondence(unittest.TestCase):
         self.assertEqual(derived, {"rpc": {"send.text": text}})
 
     def test_equal_ids_across_interfaces_stay_independent(self):
-        target = {"revision": "1"}
+        target = {"requirement": ">=1.0.0"}
         native = {"sdk": {"list": {}}, "cli": {"list": {}}}
         derived = {"hooks": ("list",)}
         entry = dict(namespace="cli", command="cli list",
@@ -161,9 +149,7 @@ class Correspondence(unittest.TestCase):
         hooks_derived = dict(namespace="hooks", command="hooks list",
                              contract={"command": "hooks list", "effect": "read", "output": {"mode": "json"}},
                              parameter=None)
-        caps = dict(reference_version="1",
-                    compatibility={"cli": {"check": "none"}, "hooks": {"check": "none"}},
-                    interfaces={"cli": {"list": entry}, "hooks": {"list": hooks_derived}},
+        caps = dict(interfaces={"cli": {"list": entry}, "hooks": {"list": hooks_derived}},
                     commands={"cli list": "list", "hooks list": "list"})
         validate(target, native, derived, caps)
         with self.assertRaises(ValueError):
@@ -381,13 +367,13 @@ class Correspondence(unittest.TestCase):
                        outcome="dispatched")
             check_trace([json.dumps(bad)], "codex", "app-server", codex_app, ["protocol.turn.settings.update"])
 
-        # Antigravity acp.turn.prompt (json/submit) emits confirmed.
-        prompt_row = dict(harness="antigravity", namespace="acp", binding="acp.turn.prompt",
+        # Antigravity turn.prompt (json/submit) emits confirmed.
+        prompt_row = dict(harness="antigravity", namespace="acp", binding="turn.prompt",
                           outcome="confirmed")
-        check_trace([json.dumps(prompt_row)], "antigravity", "acp", agy_acp, ["acp.turn.prompt"])
+        check_trace([json.dumps(prompt_row)], "antigravity", "acp", agy_acp, ["turn.prompt"])
         with self.assertRaises(ValueError):
             bad = dict(prompt_row, outcome="observed")
-            check_trace([json.dumps(bad)], "antigravity", "acp", agy_acp, ["acp.turn.prompt"])
+            check_trace([json.dumps(bad)], "antigravity", "acp", agy_acp, ["turn.prompt"])
 
         # Antigravity hooks has both bindings (subagents.events) and native events (SessionStart.injectSteps).
         event_row = dict(harness="antigravity", namespace="hooks", event="SessionStart.injectSteps")
@@ -427,12 +413,10 @@ class Correspondence(unittest.TestCase):
                 },
             }
             caps = {
-                "reference_version": "1",
-                "compatibility": {"discovery": {"check": "none"}, "cli": {"check": "none"}},
                 "commands": {"discovery index": "bindings", "cli extra": "extra"},
                 "interfaces": bindings,
             }
-            target = {"revision": "1", "platform": "test"}
+            target = {"requirement": ">=1.0.0", "platform": "test"}
             fake_verification = root / "verification"
             bindings_dir = fake_verification / "bindings" / "claude"
             (bindings_dir / "discovery").mkdir(parents=True)
@@ -441,7 +425,7 @@ class Correspondence(unittest.TestCase):
             with patch.object(checks, "ROOT", fake_verification), \
                  patch.object(checks, "load", return_value=(target, {}, derived)), \
                  patch.object(checks, "contracts", return_value=caps), \
-                 patch.object(checks, "installed_version", return_value="1"), \
+                 patch.object(checks, "installed_version", side_effect=AssertionError("must not probe on list")), \
                  patch.object(sys, "argv", ["verification.bindings", "claude", "--binary", str(root / "harnctl"), "--json"]):
                 with redirect_stdout(io.StringIO()):
                     self.assertEqual(checks.main(suite="bindings"), 1)

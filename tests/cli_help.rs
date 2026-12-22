@@ -297,7 +297,7 @@ fn passthrough_preserves_help_flag_after_separator() {
     let log_file = dir.0.join("claude.args");
     let fake_claude = dir.0.join("claude");
     let script = format!(
-        "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"{}\"\nexit 0\n",
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then\n  printf '2.1.332 (Claude Code)\\n'\n  exit 0\nfi\nprintf '%s\\n' \"$@\" > \"{}\"\nexit 0\n",
         log_file.display()
     );
     fs::write(&fake_claude, script).expect("write fake claude");

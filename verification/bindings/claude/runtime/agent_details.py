@@ -1,6 +1,5 @@
 """Disposable Claude macOS PTY integration test for subagents.details inspection."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 MEMBERS = ['subagents.details', 'turn.active']
 
@@ -195,8 +194,7 @@ def run_test(home: Path, server, interrupt_child: bool) -> None:
 
     # Pre-launch discovery and negative cases
     caps = contracts("claude")
-    installed = installed_version("claude")
-    assert (installed == caps["reference_version"]), installed
+    installed = os.environ["HARNCTL_TARGET_REVISION"]
     assert "subagents.details" in caps["interfaces"]["runtime"]
     assert invoke("runtime", "inspect", "subagents.details").returncode != 0
     assert invoke("runtime", "inspect", "subagents.details", "--socket", str(sock)).returncode != 0

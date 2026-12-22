@@ -329,7 +329,7 @@ impl Shape {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::{Binding, Revision, Target};
+    use crate::core::{Binding, Target};
 
     const TEST_IMPL: Target = Target::Global(|_| unreachable!());
 
@@ -364,7 +364,7 @@ mod tests {
         const PARAM_DERIVED: Binding =
             CMD.input("test.derived", "derived", "Binding help for derived");
         const ENTRIES: &[&[Binding]] = &[&[CMD, PARAM_EXPLICIT, PARAM_LONG, PARAM_DERIVED]];
-        const IFACE: Interface = Interface::new("test", Revision::Unchecked, ENTRIES);
+        const IFACE: Interface = Interface::new("test", ENTRIES);
 
         let cmd = SPEC.parser_for(&IFACE);
         let non_help: Vec<_> = cmd

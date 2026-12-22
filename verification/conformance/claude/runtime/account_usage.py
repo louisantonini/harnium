@@ -1,6 +1,5 @@
 """Disposable Claude macOS PTY integration test for read-only account usage allowance inspection."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 MEMBERS = ['account.usage']
 
@@ -254,8 +253,6 @@ def run_gateway_quota_lifecycle(port: int) -> None:
 
             caps_no_sock = contracts("claude")
 
-            installed = installed_version("claude")
-            assert (installed == caps_no_sock["reference_version"])
             assert "account.usage" in caps_no_sock["interfaces"]["runtime"]
             assert "interactive.command.usage" not in caps_no_sock["interfaces"]["runtime"]
 

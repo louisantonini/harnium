@@ -1,5 +1,5 @@
 """Probe resource delivery and recall after resume without an earlier assistant echo."""
-MEMBERS = ["acp.turn.prompt.embedded-context", "acp.session.resume"]
+MEMBERS = ["turn.prompt.embedded-context", "session.resume"]
 REQUIRES = ["account"]
 
 import json

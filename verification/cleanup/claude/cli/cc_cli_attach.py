@@ -1,5 +1,4 @@
 """Cleanup check for cli/attach using a scoped disposable foreground daemon and PTY."""
-from verification.versions import installed_version
 
 MEMBERS = ["attach"]
 
@@ -195,7 +194,7 @@ def main() -> None:
                 home, config, project, tmpdir = make_layout(root)
                 env = build_env(home, config, tmpdir, srv.port)
                 env["TERM"] = "xterm-256color"
-                revision = installed_version("claude")
+                revision = os.environ["HARNCTL_TARGET_REVISION"]
                 seed_isolated_config(config, project, revision)
 
                 with DisposableBgDaemon(config, project, env) as daemon:

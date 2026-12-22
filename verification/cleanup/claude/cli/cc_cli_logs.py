@@ -1,9 +1,9 @@
 """Cleanup check for cli/logs (background session log inspection) with fresh/repeat native write comparison."""
-from verification.versions import installed_version
 
 MEMBERS = ["logs"]
 
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -75,7 +75,7 @@ def main() -> None:
                 root = Path(work_tmp).resolve()
                 home, config, project, tmpdir = make_layout(root)
                 env = build_env(home, config, tmpdir, srv.port)
-                revision = installed_version("claude")
+                revision = os.environ["HARNCTL_TARGET_REVISION"]
 
                 (config / ".claude.json").write_text(
                     json.dumps(

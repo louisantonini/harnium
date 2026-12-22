@@ -1,5 +1,5 @@
 """Check disposable ACP child and workspace lifetime for acp permission prompt."""
-MEMBERS = ["acp.permission.prompt"]
+MEMBERS = ["permission.prompt"]
 REQUIRES = ["account"]
 
 import json

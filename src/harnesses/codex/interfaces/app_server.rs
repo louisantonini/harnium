@@ -15,8 +15,8 @@ use std::os::fd::AsRawFd;
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-/// Target Codex CLI / App Server revision verified with this client.
-pub const TARGET_CODEX_REVISION: &str = env!("CODEX_REVISION");
+/// Cargo version requirement for supported Codex CLI / App Server binaries.
+pub const CODEX_REQUIREMENT: &str = env!("CODEX_REQUIREMENT");
 
 /// Default per-request read deadline.
 pub const DEFAULT_IO_TIMEOUT: Duration = Duration::from_secs(10);

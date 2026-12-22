@@ -20,17 +20,10 @@
 use serde_json::{Map, Value, json};
 use std::fmt;
 
-/// ACP protocol version supported by Antigravity CLI `1.5.31`.
-pub const ACP_PROTOCOL_VERSION: u64 = 1;
-
-/// Target Antigravity CLI revision observed in the ACP probe.
-pub const TARGET_ANTIGRAVITY_REVISION: &str = env!("ANTIGRAVITY_REVISION");
-
-/// Expected `agentInfo.name` reported by `agy acp` during `initialize`.
-pub const TARGET_ANTIGRAVITY_AGENT_NAME: &str = "Antigravity ACP Server";
-
-/// JSON-RPC 2.0 protocol version string.
-pub const JSONRPC_VERSION: &str = "2.0";
+pub use super::super::interfaces::acp::{
+    ACP_PROTOCOL_VERSION, ANTIGRAVITY_REQUIREMENT,
+    EXPECTED_AGENT_NAME as TARGET_ANTIGRAVITY_AGENT_NAME, JSONRPC_VERSION,
+};
 
 /// JSON-RPC method name for `session/new`.
 pub const METHOD_SESSION_NEW: &str = "session/new";
@@ -434,7 +427,7 @@ impl ServerSessionCapabilities {
     pub fn is_target_antigravity(&self) -> bool {
         self.protocol_version == ACP_PROTOCOL_VERSION
             && self.agent_name == TARGET_ANTIGRAVITY_AGENT_NAME
-            && self.agent_version == TARGET_ANTIGRAVITY_REVISION
+            && crate::compatibility::allows(ANTIGRAVITY_REQUIREMENT, &self.agent_version)
     }
 }
 

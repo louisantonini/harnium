@@ -1,6 +1,5 @@
 """Isolated Claude verification for read-only quota retrieval via get_usage control request."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 MEMBERS = ['usage']
 
@@ -325,8 +324,6 @@ def verify_real_cli(root: Path) -> None:
 
         # 3. Capabilities discovery reports usage implemented and available.
         caps = contracts("claude")
-        installed = installed_version("claude")
-        assert (installed == caps["reference_version"]), installed
         assert caps["commands"]["stream-json account usage"] == "usage", caps["commands"]
         usage_cap = caps["interfaces"]["stream-json"]["usage"]
         assert usage_cap["command"] == "stream-json account usage", usage_cap

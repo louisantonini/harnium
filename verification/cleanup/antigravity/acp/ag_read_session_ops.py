@@ -1,5 +1,5 @@
 """Check disposable ACP child and workspace lifetime for session load, mode, and model."""
-MEMBERS = ["acp.session.load", "acp.session.mode", "acp.session.model"]
+MEMBERS = ["session.load", "session.mode", "session.model"]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json

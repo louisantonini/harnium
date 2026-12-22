@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use std::process::Command;
 
 pub const DISCOVER: Binding = Binding::new(
-    "extensions.skill.discover",
+    "skill.discover",
     "List skills discovered by Antigravity for a project (requires authentication)",
     &Target::Library(discover),
 )

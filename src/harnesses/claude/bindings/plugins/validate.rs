@@ -3,7 +3,7 @@ use crate::core::{Binding, Output, Result, Target};
 use std::process::Command;
 
 pub(super) const BINDING: Binding = Binding::new(
-    "cli.plugin.validate",
+    "plugin.validate",
     "PATH [--strict] [--profile NAME]  Validate manifests or a directory of plugin components as JSON",
     &Target::Global(handle),
 )

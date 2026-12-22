@@ -26,14 +26,7 @@ use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 use std::fmt;
 
-/// Target Antigravity CLI revision observed in the ACP probe.
-pub const TARGET_ANTIGRAVITY_REVISION: &str = env!("ANTIGRAVITY_REVISION");
-
-/// ACP protocol version observed during `initialize`.
-pub const ACP_PROTOCOL_VERSION: u64 = 1;
-
-/// JSON-RPC 2.0 protocol version string.
-pub const JSONRPC_VERSION: &str = "2.0";
+pub use super::super::interfaces::acp::JSONRPC_VERSION;
 
 /// JSON-RPC method name for `session/set_mode`.
 pub const METHOD_SESSION_SET_MODE: &str = "session/set_mode";

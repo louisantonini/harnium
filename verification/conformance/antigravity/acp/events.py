@@ -1,6 +1,6 @@
 """Authenticated ACP lifecycle, context and tool event checks."""
 
-MEMBERS = ['acp.session.close', 'acp.turn.events', 'acp.turn.tool-calls']
+MEMBERS = ['session.close', 'turn.events', 'turn.tool-calls']
 REQUIRES = ["account"]
 
 import json
@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as work:
         assert result.returncode == 0, result.stderr
         assert token not in result.stdout and "example.txt" not in result.stdout, result.stdout
         records = [json.loads(line) for line in result.stdout.splitlines()]
-        assert all(r["meta"]["binding"] == "acp.turn.events" for r in records)
+        assert all(r["meta"]["binding"] == "turn.events" for r in records)
         return [r["result"] for r in records]
 
     rows = run(project, "--tools", "--close", "--text", "Read example.txt once with read_file and reply only with its contents. No other tools.")

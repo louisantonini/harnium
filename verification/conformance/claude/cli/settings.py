@@ -1,8 +1,7 @@
 """Integration checks for cli.model and cli.effort with a disposable Claude home and local Messages API."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
-MEMBERS = ['cli.effort', 'cli.model']
+MEMBERS = ['effort', 'model']
 
 import json
 import os
@@ -36,10 +35,9 @@ def check(home, port):
 
     caps = contracts("claude")
 
-    installed = installed_version("claude")
-    assert (installed == caps["reference_version"]), installed
-    assert caps["interfaces"]["cli"]["cli.model"]["parameter"] == "model"
-    assert caps["interfaces"]["cli"]["cli.effort"]["parameter"] == "effort"
+    installed = os.environ["HARNCTL_TARGET_REVISION"]
+    assert caps["interfaces"]["cli"]["model"]["parameter"] == "model"
+    assert caps["interfaces"]["cli"]["effort"]["parameter"] == "effort"
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True, theme="dark", lastOnboardingVersion=installed,
         projects={str(home): dict(hasTrustDialogAccepted=True)})))

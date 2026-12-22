@@ -9,6 +9,7 @@
 //! `Antigravity ACP Server` `1.5.31`). No transport, no live `agy` / `antigravity` subprocess,
 //! no user data or host configuration, and no live TUI synchrony guarantee.
 
+use super::support::interfaces::acp::ACP_PROTOCOL_VERSION;
 use super::support::{bindings::acp_session, bindings::acp_turn};
 use acp_session::{
     AcpResponse, AcpSessionError, JsonRpcId, METHOD_SESSION_LIST, METHOD_SESSION_LOAD,
@@ -18,8 +19,8 @@ use acp_session::{
     parse_jsonrpc_response,
 };
 use acp_turn::{
-    ACP_PROTOCOL_VERSION, AggregatorLimits, AggregatorState, IngestDisposition, PromptResponse,
-    RequestId, SessionUpdate, StopReason, TARGET_ANTIGRAVITY_REVISION, TerminalFailure,
+    AggregatorLimits, AggregatorState, IngestDisposition, PromptResponse,
+    RequestId, SessionUpdate, StopReason, TerminalFailure,
     TurnAggregator, TurnError, TurnOutcome, UpdateOrigin, VERIFICATION_SCOPE,
 };
 use serde_json::{Value, json};
@@ -652,7 +653,7 @@ fn replay_versus_live_turn_boundaries_isolate_transcripts_metadata_and_phase_bud
         "protocolVersion": ACP_PROTOCOL_VERSION,
         "agentInfo": {
             "name": "Antigravity ACP Server",
-            "version": TARGET_ANTIGRAVITY_REVISION
+            "version": "1.5.31"
         },
         "agentCapabilities": {
             "sessionCapabilities": {

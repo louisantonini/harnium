@@ -1,6 +1,5 @@
 """Disposable Claude macOS PTY integration test for guarded queue submission while busy."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 MEMBERS = ['prompt.queue']
 
@@ -107,9 +106,8 @@ def run_test(home: Path, port: int) -> None:
 
     caps = contracts("claude")
 
-    installed = installed_version("claude")
+    installed = os.environ["HARNCTL_TARGET_REVISION"]
 
-    assert (installed == caps["reference_version"]), installed
     cap = caps["interfaces"]["runtime"]["prompt.queue"]
     assert cap["command"] == "runtime queue submit", cap
     assert cap["contract"]["effect"] == "queue", cap

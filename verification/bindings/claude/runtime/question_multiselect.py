@@ -1,6 +1,5 @@
 """Disposable Claude macOS PTY integration test for multi-select AskUserQuestion answering."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 MEMBERS = ['question.answer-multi']
 
@@ -343,8 +342,7 @@ def run_test(home: Path, port: int) -> None:
 
     caps = contracts("claude")
 
-    installed = installed_version("claude")
-    assert (installed == caps["reference_version"]), installed
+    installed = os.environ["HARNCTL_TARGET_REVISION"]
     assert "question.answer-multi" in caps["interfaces"]["runtime"]
 
     # Fails closed before launch

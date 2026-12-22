@@ -13,7 +13,7 @@ const MAX_STEER_TEXT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_STEER_UPDATES: usize = 65_536;
 
 pub(super) const BINDING: Binding = Binding::new(
-    "acp.turn.steer",
+    "turn.steer",
     "Steer a prompt once on its first assistant thought or message. Both prompts share one connection and output stream.",
     &Target::Library(run),
 )

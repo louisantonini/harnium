@@ -1,8 +1,7 @@
 """Focused integration checks for plugin read-only CLI operations."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
-MEMBERS = ['cli.plugin.details', 'cli.plugin.tag.preview']
+MEMBERS = ['plugin.details', 'plugin.tag.preview']
 
 import json
 import os
@@ -85,7 +84,7 @@ def check(home, port):
     def cli(*args, cwd=home):
         p = invoke(*harnctl, *args[0].replace(".", " ").split(), *args[1:], cwd=cwd)
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
-        if args[0] in ("cli launch", "cli logs", "cli stop", "cli.plugin.validate"):
+        if args[0] in ("cli launch", "cli logs", "cli stop", "plugin.validate"):
             return p.stdout
         record=json.loads(p.stdout)
         assert record["meta"]["outcome"]=="observed"
@@ -93,10 +92,9 @@ def check(home, port):
 
     caps = contracts("claude")
 
-    installed = installed_version("claude")
-    assert (installed == caps["reference_version"]), installed
-    assert "cli.plugin.details" in caps["interfaces"]["cli"]
-    assert "cli.plugin.tag.preview" in caps["interfaces"]["cli"]
+    installed = os.environ["HARNCTL_TARGET_REVISION"]
+    assert "plugin.details" in caps["interfaces"]["cli"]
+    assert "plugin.tag.preview" in caps["interfaces"]["cli"]
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
@@ -137,7 +135,7 @@ def check(home, port):
         assert help_result.returncode == 0 and "Usage:" in help_result.stdout and not help_result.stderr
 
     # cli.plugin.details positive cases
-    op = "cli.plugin.details"
+    op = "plugin.details"
     for name in ("iris@test", "iris", "cc-plugin-agents-md@builtin"):
         expected = invoke("claude", "plugin", "details", name)
         assert expected.returncode == 0, (name, expected.stderr, expected.stdout)
@@ -171,7 +169,7 @@ def check(home, port):
         g = invoke(*git_cmd, cwd=repo)
         assert g.returncode == 0, (git_cmd, g.stderr)
 
-    tag_op = "cli.plugin.tag.preview"
+    tag_op = "plugin.tag.preview"
     expected_cwd = invoke("claude", "plugin", "tag", "--dry-run", cwd=repo)
     assert expected_cwd.returncode == 0, (expected_cwd.stderr, expected_cwd.stdout)
     actual_cwd = json.loads(cli(tag_op, cwd=repo))

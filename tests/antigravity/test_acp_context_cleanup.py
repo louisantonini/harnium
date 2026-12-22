@@ -13,7 +13,6 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 
-from verification.catalog import load
 from verification.contracts import contracts
 from verification.fixtures.antigravity.loopback_fixture import UUID_RE, init_dummy_auth, isolated_env
 from verification.suite import check_trace
@@ -169,14 +168,13 @@ class AcpContextCleanupTest(unittest.TestCase):
             proc = self._run_context_case(env, trace)
             self.assertEqual(proc.returncode, 0, proc.stderr)
 
-            load("antigravity")
             caps = contracts("antigravity")
             check_trace(
                 trace.read_text().splitlines(),
                 "antigravity",
                 "acp",
                 caps["interfaces"]["acp"],
-                ("acp.turn.prompt.embedded-context", "acp.session.resume"),
+                ("turn.prompt.embedded-context", "session.resume"),
             )
             self._assert_only_unrelated_remains(env, root, other, unrelated_id)
 

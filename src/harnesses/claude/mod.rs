@@ -5,7 +5,7 @@ use bindings::{launch, session};
 use interfaces::{inspector, native::capture as native};
 
 pub const NAME: &str = "claude";
-const TARGET: &str = env!("CLAUDE_REVISION");
+const REQUIREMENT: &str = env!("CLAUDE_REQUIREMENT");
 pub const HELP: &str = launch::HELP;
 pub const PRINT_SUPERVISOR: crate::core::supervisor::SupervisorSpec =
     crate::core::supervisor::SupervisorSpec {
@@ -13,12 +13,10 @@ pub const PRINT_SUPERVISOR: crate::core::supervisor::SupervisorSpec =
         program: NAME,
     };
 
-use crate::core::{Interface, Revision};
-const RUNTIME_REVISION: Revision = Revision::ExactCli(TARGET);
+use crate::core::Interface;
 pub const INTERFACES: &[Interface] = &[
     Interface::new(
         "cli",
-        Revision::Unchecked,
         &[
             &[
                 bindings::agents::BINDING,
@@ -39,7 +37,6 @@ pub const INTERFACES: &[Interface] = &[
     .about("Launch sessions, run prompts, manage plugins and settings"),
     Interface::new(
         "stream-json",
-        Revision::ExactCli(TARGET),
         &[
             &[bindings::conversation::quota::BINDING],
             bindings::query::STREAM,
@@ -48,7 +45,6 @@ pub const INTERFACES: &[Interface] = &[
     .about("Emit stream-json control requests and read quota usage"),
     Interface::new(
         "runtime",
-        RUNTIME_REVISION,
         &[
             bindings::conversation::BINDINGS,
             bindings::approval::BINDINGS,
@@ -58,33 +54,20 @@ pub const INTERFACES: &[Interface] = &[
     .about("Inspect and steer live sessions, approvals and turns"),
     Interface::new(
         "registry",
-        Revision::Unchecked,
         &[&[
             bindings::discover::DISCOVER,
             bindings::discover::PEER_FEATURES,
         ]],
     )
     .about("Discover registered sessions and advertised peer features"),
-    Interface::new(
-        "process",
-        Revision::ExactCli(TARGET),
-        &[&[bindings::discover::TERMINATE]],
-    )
-    .about("Terminate idle interactive Claude processes"),
-    Interface::new("config", Revision::Unchecked, &[bindings::mcp::BINDINGS])
+    Interface::new("process", &[&[bindings::discover::TERMINATE]])
+        .about("Terminate idle interactive Claude processes"),
+    Interface::new("config", &[bindings::mcp::BINDINGS])
         .about("Read redacted local MCP server configuration"),
-    Interface::new(
-        "sdk",
-        Revision::Package(interfaces::sdk::REVISION),
-        &[session::BINDINGS, bindings::query::SDK],
-    )
-    .about("Run SDK queries and read persisted session transcripts"),
-    Interface::new(
-        "transcript",
-        Revision::ExactCli(TARGET),
-        &[bindings::transcript::BINDINGS],
-    )
-    .about("Read persisted message lineage, transcripts and turn settings"),
+    Interface::new("sdk", &[session::BINDINGS, bindings::query::SDK])
+        .about("Run SDK queries and read persisted session transcripts"),
+    Interface::new("transcript", &[bindings::transcript::BINDINGS])
+        .about("Read persisted message lineage, transcripts and turn settings"),
 ];
 
 pub fn installed() -> Result<String> {
@@ -138,9 +121,13 @@ pub fn execute(
     trace: Option<Box<dyn std::io::Write>>,
     matches: Option<&clap::ArgMatches>,
 ) -> Result<Output> {
-    interface
-        .revision
-        .check_cli(installed, "unsupported Claude revision")?;
+    let observed_version = if interface.name == "sdk" {
+        None
+    } else {
+        let version = installed()?;
+        crate::compatibility::check(REQUIREMENT, &version, "unsupported Claude revision")?;
+        Some(version)
+    };
     let mut selectors = Vec::new();
     if let Some(parsed) = matches {
         for key in ["instance", "socket", "sdk"] {
@@ -176,7 +163,13 @@ pub fn execute(
             }
             handle(options)
         }
-        Target::Global(handle) => handle(args),
+        Target::Global(handle) => {
+            if interface.name == "cli" && op.command() == launch::LAUNCH.command() {
+                launch::launch_with_version(args, observed_version.as_deref()).map(Output::Exec)
+            } else {
+                handle(args)
+            }
+        }
         Target::Socket(selector) => {
             let (target, path) = resolve(target_args)?;
             let path = path.ok_or("expected --socket PATH")?;

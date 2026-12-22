@@ -1,6 +1,6 @@
 """Verify Codex PreCompact hook registration, trust gating, observation, and veto over isolated stdio app-server."""
 
-EVENTS = ['hooks.pre_compact.veto']
+EVENTS = ['pre_compact.veto']
 
 import json
 from pathlib import Path

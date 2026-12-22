@@ -2,7 +2,7 @@ use crate::core::contract::*;
 use crate::core::{Binding, Output, Result, Target};
 
 pub(super) const BINDING: Binding = Binding::new(
-    "cli.plugin.configure",
+    "plugin.configure",
     "<PLUGIN>  Inspect plugin options and unset values",
     &Target::Global(handle),
 )

@@ -10,7 +10,6 @@ import sys
 import tempfile
 import threading
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 REVISION = os.environ["HARNCTL_TARGET_REVISION"]
 
@@ -104,9 +103,6 @@ def check(binary, trace_path, root, server):
     if not trace_file.exists():
         trace_file.touch(mode=0o600)
     trace_flag = f"--trace={trace_file}"
-
-    version = installed_version("codex")
-    assert version == REVISION, f"Expected {REVISION}, got {version!r}"
 
     # Verify help and bindings discovery before config setup.
     help_res = run_cli(binary, ["codex", "--trace", "app-server", "hooks", "pre-compact", "--help"], env=env, cwd=project)

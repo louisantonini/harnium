@@ -27,12 +27,15 @@ fn harnctl_bin() -> &'static str {
 }
 
 fn run_discover(config_dir: &Path, cwd: &Path, args: &[&str]) -> std::process::Output {
+    let bin_dir = config_dir.parent().unwrap().join("fake-claude-bin");
+    crate::install_version_only_claude(&bin_dir);
+    let path = format!("{}:/usr/bin:/bin", bin_dir.display());
     Command::new(harnctl_bin())
         .args(["claude", "registry", "session", "discover"])
         .args(args)
         .current_dir(cwd)
         .env_clear()
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", path)
         .env("HOME", config_dir)
         .env("TMPDIR", config_dir)
         .env("CLAUDE_CONFIG_DIR", config_dir)
@@ -41,12 +44,15 @@ fn run_discover(config_dir: &Path, cwd: &Path, args: &[&str]) -> std::process::O
 }
 
 fn run_peer_features(config_dir: &Path, cwd: &Path, args: &[&str]) -> std::process::Output {
+    let bin_dir = config_dir.parent().unwrap().join("fake-claude-bin");
+    crate::install_version_only_claude(&bin_dir);
+    let path = format!("{}:/usr/bin:/bin", bin_dir.display());
     Command::new(harnctl_bin())
         .args(["claude", "registry", "session", "peer-features"])
         .args(args)
         .current_dir(cwd)
         .env_clear()
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", path)
         .env("HOME", config_dir)
         .env("TMPDIR", config_dir)
         .env("CLAUDE_CONFIG_DIR", config_dir)
@@ -354,10 +360,12 @@ fn discover_inspector_cli_guards_and_help() {
     fs::create_dir_all(&proj).unwrap();
 
     // Help exposes --discover-inspector and --instance without breaking registry help.
+    let bin_dir = root.join("fake-claude-bin");
+    crate::install_version_only_claude(&bin_dir);
     let help = Command::new(harnctl_bin())
         .args(["claude", "registry", "session", "discover", "--help"])
         .env_clear()
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", format!("{}:/usr/bin:/bin", bin_dir.display()))
         .output()
         .unwrap();
     assert!(help.status.success());

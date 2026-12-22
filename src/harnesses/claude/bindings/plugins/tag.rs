@@ -3,7 +3,7 @@ use crate::core::{Binding, Output, Result, Target};
 use serde_json::json;
 
 pub(super) const BINDING: Binding = Binding::new(
-    "cli.plugin.tag.preview",
+    "plugin.tag.preview",
     "[PATH] [--force] [--message MSG] [--remote NAME]  Preview a plugin release tag",
     &Target::Global(handle),
 )

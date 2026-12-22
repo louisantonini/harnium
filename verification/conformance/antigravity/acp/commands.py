@@ -1,6 +1,6 @@
 """Authenticated ACP available_commands_update discovery on a disposable workspace."""
 
-MEMBERS = ['acp.session.available-commands']
+MEMBERS = ['session.available-commands']
 REQUIRES = ["account"]
 
 import json
@@ -38,4 +38,4 @@ with tempfile.TemporaryDirectory() as work:
     assert Path(result["project"]).resolve() == project, result
     commands = result.get("commands", [])
     assert any(c.get("name") == skill_name and "description" in c for c in commands), result
-    print(f"Verified acp.session.available-commands with unique skill {skill_name}.")
+    print(f"Verified session.available-commands with unique skill {skill_name}.")

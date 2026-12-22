@@ -19,19 +19,40 @@ def unique(pairs):
     return result
 
 
+def cargo_env(extra_env=None):
+    """Build environment for cargo commands with local toolchain fallback."""
+    env = dict(os.environ)
+    if extra_env:
+        env.update(extra_env)
+    local = ROOT / ".toolchain"
+    if not shutil.which("cargo") and (local / "cargo/bin/cargo").is_file():
+        env.update(CARGO_HOME=str(local / "cargo"), RUSTUP_HOME=str(local / "rustup"),
+                   PATH=f"{local}/cargo/bin:{env.get('PATH', '')}")
+    return env
+
+
+def run_cargo_test(test_name, extra_env=None, *, check=True):
+    """Run an ignored harnctl binary test with local toolchain fallback."""
+    return subprocess.run(
+        ["cargo", "test", "--locked", "--quiet", "--bin", "harnctl", test_name, "--", "--ignored", "--exact"],
+        cwd=ROOT, check=check, stdout=subprocess.DEVNULL, env=cargo_env(extra_env),
+    )
+
+
+def run_cargo_example(example_name, args=(), extra_env=None, *, check=True):
+    """Run a verification-only Cargo example with local toolchain fallback."""
+    return subprocess.run(
+        ["cargo", "run", "--locked", "--quiet", "--example", example_name, "--", *args],
+        cwd=ROOT, check=check, stdout=subprocess.DEVNULL, env=cargo_env(extra_env),
+    )
+
+
 @cache
 def declarations():
     """Export the current Rust declarations once per development process."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "contracts.json"
-        env = dict(os.environ, HARNCTL_CONTRACTS_OUTPUT=str(path))
-        local = ROOT / ".toolchain"
-        if not shutil.which("cargo") and (local / "cargo/bin/cargo").is_file():
-            env.update(CARGO_HOME=str(local / "cargo"), RUSTUP_HOME=str(local / "rustup"),
-                       PATH=f"{local}/cargo/bin:{env['PATH']}")
-        subprocess.run(["cargo", "test", "--locked", "--quiet", "--bin", "harnctl", "cli::contracts::export",
-                        "--", "--ignored", "--exact"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
-                       env=env)
+        run_cargo_test("cli::contracts::export", {"HARNCTL_CONTRACTS_OUTPUT": str(path)})
         loaded = json.loads(path.read_text(), object_pairs_hook=unique)
         for caps in loaded.values():
             validate_contracts(caps)

@@ -1,5 +1,5 @@
 """Confirm AGY's native discovery result, including project isolation."""
-MEMBERS = ["extensions.skill.discover"]
+MEMBERS = ["skill.discover"]
 REQUIRES = ["account"]
 
 import json

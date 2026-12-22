@@ -1,19 +1,19 @@
 """Cleanup checks for Claude cli.print and cli.print.stream model, effort, and permission-mode controls."""
 
 MEMBERS = [
-    "cli.print.model",
-    "cli.print.effort",
-    "cli.print.permission-mode",
-    "cli.print.output-format",
-    "cli.print.json-schema",
-    "cli.print.max-budget-usd",
-    "cli.print.no-session-persistence",
-    "cli.permission-prompts",
-    "cli.print.stream.model",
-    "cli.print.stream.effort",
-    "cli.print.stream.permission-mode",
-    "cli.print.include-partial-messages",
-    "cli.print.forward-subagent-text",
+    "print.model",
+    "print.effort",
+    "print.permission-mode",
+    "print.output-format",
+    "print.json-schema",
+    "print.max-budget-usd",
+    "print.no-session-persistence",
+    "permission-prompts",
+    "print.stream.model",
+    "print.stream.effort",
+    "print.stream.permission-mode",
+    "print.include-partial-messages",
+    "print.forward-subagent-text",
 ]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -523,7 +523,7 @@ def parse_print_json(proc: subprocess.CompletedProcess, *, expected_text: str = 
     assert doc["meta"] == {
         "harness": "claude",
         "namespace": "cli",
-        "binding": "cli.print",
+        "binding": "print",
 
         "outcome": "dispatched",
     }, doc["meta"]
@@ -546,7 +546,7 @@ def parse_stream_ndjson(
         assert rec["meta"] == {
             "harness": "claude",
             "namespace": "cli",
-            "binding": "cli.print.stream",
+            "binding": "print.stream",
 
             "outcome": "observed",
         }, rec["meta"]
@@ -1217,22 +1217,22 @@ def check_negative_validation(srv: GatedControlsServer) -> None:
 def verify_trace_receipts(trace_file: Path) -> None:
     entries = [json.loads(line) for line in trace_file.read_text(encoding="utf-8").splitlines() if line.strip()]
     expected_by_binding = {
-        ("cli.print", "dispatched"): {
-            "cli.print.model",
-            "cli.print.effort",
-            "cli.print.permission-mode",
-            "cli.print.output-format",
-            "cli.print.json-schema",
-            "cli.print.max-budget-usd",
-            "cli.print.no-session-persistence",
-            "cli.permission-prompts",
+        ("print", "dispatched"): {
+            "print.model",
+            "print.effort",
+            "print.permission-mode",
+            "print.output-format",
+            "print.json-schema",
+            "print.max-budget-usd",
+            "print.no-session-persistence",
+            "permission-prompts",
         },
-        ("cli.print.stream", "streamed"): {
-            "cli.print.stream.model",
-            "cli.print.stream.effort",
-            "cli.print.stream.permission-mode",
-            "cli.print.include-partial-messages",
-            "cli.print.forward-subagent-text",
+        ("print.stream", "streamed"): {
+            "print.stream.model",
+            "print.stream.effort",
+            "print.stream.permission-mode",
+            "print.include-partial-messages",
+            "print.forward-subagent-text",
         },
     }
     for (binding, outcome), expected in expected_by_binding.items():

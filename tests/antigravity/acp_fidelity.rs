@@ -1,11 +1,11 @@
 //! Synthetic end-to-end fidelity tests for AGY ACP bindings using a disposable fake `agy`
 //! CLI peer:
-//! - Full-fidelity `acp.session.load` ordering, multiplicity, relation IDs, non-text & unknown
+//! - Full-fidelity `session.load` ordering, multiplicity, relation IDs, non-text & unknown
 //!   updates, response metadata, and explicit redaction markers for hidden reasoning & tool detail.
 //! - Bypassing accidental 256/1024 caps while enforcing explicit `--max-updates` bounds.
 //! - Fail-closed rejection of malformed replay updates and mismatched prompt response sessionIds.
-//! - Full event/usage/metadata preservation in `acp.turn.events`, `acp.turn.prompt`,
-//!   `acp.session.list`, `acp.session.new`, `acp.session.fork`, and `acp.turn.steer`.
+//! - Full event/usage/metadata preservation in `turn.events`, `turn.prompt`,
+//!   `session.list`, `session.new`, `session.fork`, and `turn.steer`.
 
 use super::support::bindings::{acp_stream, acp_turn};
 use super::support::interfaces::acp::{AcpClient, Config};

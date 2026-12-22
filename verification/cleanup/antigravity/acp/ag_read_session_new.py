@@ -1,5 +1,5 @@
 """Check disposable ACP child and workspace lifetime for session new."""
-MEMBERS = ["acp.session.new"]
+MEMBERS = ["session.new"]
 
 import json
 import os

@@ -17,12 +17,12 @@ import threading
 import time
 import unittest
 
-from verification.catalog import load
+from . import REVISION
+from verification.checks import verify_installed_version
 from verification.versions import installed_version
 
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = Path(os.environ.get("HARNCTL_BIN", ROOT / "target/debug/harnctl")).resolve(strict=True)
-REVISION = load("claude")[0]["revision"]
 
 MOCK_CLAUDE = f"""#!{sys.executable}
 import json, os, signal, sys, time
@@ -325,7 +325,7 @@ class PrintLifetimeMockTests(unittest.TestCase):
             line = _readline_bounded(proc.stdout, timeout=5.0)
             self.assertTrue(line, "expected first NDJSON event before disconnect")
             rec = json.loads(line)
-            self.assertEqual(rec["meta"]["binding"], "cli.print.stream")
+            self.assertEqual(rec["meta"]["binding"], "print.stream")
             self.assertEqual(rec["result"]["type"], "system")
 
             proc.stdout.close()
@@ -876,10 +876,10 @@ class PrintLifetimeNativePreReadyTests(unittest.TestCase):
         claude_bin = shutil.which("claude")
         if not claude_bin:
             raise AssertionError("real native claude binary not found in PATH")
-        version = installed_version("claude")
-        if version != REVISION:
-            raise AssertionError(f"expected pinned claude {REVISION}, got {version!r}")
         cls.claude_bin = claude_bin
+        cls.revision = installed_version("claude")
+        if not verify_installed_version("claude", cls.revision):
+            raise AssertionError(f"installed claude {cls.revision} does not satisfy compatibility requirement")
 
     @staticmethod
     def _mode_cli_args(mode: str) -> list[str]:
@@ -1011,7 +1011,7 @@ class PrintLifetimeNativePreReadyTests(unittest.TestCase):
                             self.assertEqual(claude_rows[0]["ppid"], sup_pid)
                             self.assertFalse(claude_rows[0]["stat"].startswith("Z"), claude_rows[0])
                             self.assertTrue(
-                                "claude" in claude_rows[0]["comm"].lower() or REVISION in claude_rows[0]["comm"],
+                                "claude" in claude_rows[0]["comm"].lower() or self.revision in claude_rows[0]["comm"],
                                 claude_rows[0],
                             )
                             self.assertEqual(claude_rows[0]["pgid"], claude_pid)

@@ -1,24 +1,13 @@
 //! Parser contract export and contract checks.
 use super::HARNESSES;
-use crate::core::{Revision, Target};
+use crate::core::Target;
 use serde_json::{Value, json};
 
 fn declarations(name: &str) -> Value {
     let harness = HARNESSES.iter().find(|h| h.name == name).unwrap();
-    let revision = match name {
-        "claude" => env!("CLAUDE_REVISION"),
-        "codex" => env!("CODEX_REVISION"),
-        "antigravity" => env!("ANTIGRAVITY_REVISION"),
-        _ => unreachable!(),
-    };
-    let mut result = json!({"reference_version": revision, "interfaces": {}, "commands": {}, "compatibility": {}});
+    let mut result = json!({"interfaces": {}, "commands": {}});
     for interface in harness.interfaces {
         let ns = interface.name;
-        result["compatibility"][ns] = match interface.revision {
-            Revision::Unchecked => json!({"check":"none"}),
-            Revision::ExactCli(r) => json!({"check":"cli","revision":r}),
-            Revision::Package(r) => json!({"check":"package","revision":r}),
-        };
         for b in interface.bindings() {
             if let Some(contract) = b.contract {
                 assert!(result["commands"][contract.path].is_null());
@@ -61,7 +50,7 @@ fn input<'a>(binding: &'a Value, name: &str) -> &'a Value {
 #[test]
 fn antigravity_acp_turn_start_preserves_contextual_help_and_symmetric_conflicts() {
     let report = declarations("antigravity");
-    let turn_start = &report["interfaces"]["acp"]["acp.turn.prompt"];
+    let turn_start = &report["interfaces"]["acp"]["turn.prompt"];
 
     let session = input(turn_start, "session");
     let load_session = input(turn_start, "load-session");
@@ -77,7 +66,7 @@ fn antigravity_acp_turn_start_preserves_contextual_help_and_symmetric_conflicts(
     );
     assert_ne!(
         session_desc,
-        report["interfaces"]["acp"]["acp.session.resume"]["usage"]
+        report["interfaces"]["acp"]["session.resume"]["usage"]
             .as_str()
             .unwrap()
     );

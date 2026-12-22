@@ -6,7 +6,7 @@ use bindings::decisions::rpc::{
     parse_server_request_frame, parse_server_request_resolved, parse_server_request_value,
 };
 use interfaces::app_server::{
-    Config, Notification, RequestId, TARGET_CODEX_REVISION, codex_stdio_command,
+    CODEX_REQUIREMENT, Config, Notification, RequestId, codex_stdio_command,
 };
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -832,9 +832,10 @@ fn real_isolated_codex_app_server_command_and_file_approvals_one_time_allow_and_
         .expect("run codex --version");
     assert!(version_out.status.success(), "codex --version failed");
     let version = String::from_utf8(version_out.stdout).expect("UTF-8 version");
+    let parsed = super::support::parse_version(&version).expect("parse codex version");
     assert!(
-        version.trim().ends_with(TARGET_CODEX_REVISION),
-        "expected codex {TARGET_CODEX_REVISION}, got `{}`",
+        crate::compatibility::allows(CODEX_REQUIREMENT, &parsed),
+        "expected codex matching {CODEX_REQUIREMENT}, got `{}`",
         version.trim()
     );
 

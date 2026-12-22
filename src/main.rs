@@ -1,4 +1,5 @@
 mod cli;
+mod compatibility;
 mod core;
 mod harnesses;
 

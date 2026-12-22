@@ -1,5 +1,4 @@
 """Read-only registry discovery and peer-features inspection leave no residue."""
-from verification.versions import installed_version
 
 MEMBERS = [
     "session.discover",
@@ -153,7 +152,7 @@ def main() -> None:
         (proj_a / "a.txt").write_text("alpha\n", encoding="utf-8")
         (proj_b / "b.txt").write_text("beta\n", encoding="utf-8")
 
-        installed = installed_version("claude")
+        installed = os.environ["HARNCTL_TARGET_REVISION"]
         (config / ".claude.json").write_text(
             json.dumps(
                 {

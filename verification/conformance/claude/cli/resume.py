@@ -1,8 +1,8 @@
 """Verify continuation, explicit settings and fork identity in both print formats."""
 MEMBERS = [
-    "cli.print.resume", "cli.print.model", "cli.print.effort", "cli.print.permission-mode", "cli.print.fork-session",
-    "cli.print.stream.resume", "cli.print.stream.model", "cli.print.stream.effort", "cli.print.stream.permission-mode",
-    "cli.print.stream.fork-session",
+    "print.resume", "print.model", "print.effort", "print.permission-mode", "print.fork-session",
+    "print.stream.resume", "print.stream.model", "print.stream.effort", "print.stream.permission-mode",
+    "print.stream.fork-session",
 ]
 
 from http.server import ThreadingHTTPServer

@@ -16,14 +16,7 @@
 use serde_json::{Map, Value, json};
 use std::fmt;
 
-/// Target Antigravity CLI revision observed in the ACP probe.
-pub const TARGET_ANTIGRAVITY_REVISION: &str = env!("ANTIGRAVITY_REVISION");
-
-/// ACP protocol version observed during `initialize`.
-pub const ACP_PROTOCOL_VERSION: u64 = 1;
-
-/// JSON-RPC 2.0 version tag required on ACP stdio frames.
-pub const JSONRPC_VERSION: &str = "2.0";
+pub use super::super::interfaces::acp::JSONRPC_VERSION;
 
 /// JSON-RPC method for submitting a conversational turn.
 pub const METHOD_SESSION_PROMPT: &str = "session/prompt";

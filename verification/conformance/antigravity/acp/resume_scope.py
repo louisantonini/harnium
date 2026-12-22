@@ -1,6 +1,6 @@
 """Resuming a conversation on a second connection leaves cancellation scoped to its sender."""
 
-MEMBERS = ["acp.session.resume"]
+MEMBERS = ["session.resume"]
 REQUIRES = ["account"]
 
 import json

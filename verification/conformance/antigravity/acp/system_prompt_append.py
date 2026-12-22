@@ -1,6 +1,6 @@
 """Loopback conformance for AGY ACP _meta.antigravity.systemPrompt.append across new, resume, and load."""
 
-MEMBERS = ["acp.system-prompt.append"]
+MEMBERS = ["system-prompt.append"]
 
 from http.server import BaseHTTPRequestHandler
 import json

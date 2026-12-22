@@ -7,15 +7,16 @@
 //! transport, host config, or TUI synchrony is exercised here.
 
 use super::support::bindings::acp_session;
+use super::support::interfaces::acp::{ACP_PROTOCOL_VERSION, ANTIGRAVITY_REQUIREMENT};
 use acp_session::{
-    ACP_PROTOCOL_VERSION, AcpRequest, AcpResponse, AcpSessionError, ContentBlock, JsonRpcError,
-    JsonRpcId, METHOD_SESSION_CLOSE, METHOD_SESSION_LIST, METHOD_SESSION_LOAD, METHOD_SESSION_NEW,
+    AcpRequest, AcpResponse, AcpSessionError, ContentBlock, JsonRpcError, JsonRpcId,
+    METHOD_SESSION_CLOSE, METHOD_SESSION_LIST, METHOD_SESSION_LOAD, METHOD_SESSION_NEW,
     METHOD_SESSION_RESUME, METHOD_SESSION_UPDATE, ServerSessionCapabilities, SessionCapability,
     SessionCloseRequest, SessionCloseResponse, SessionListRequest, SessionListResponse,
     SessionLoadRequest, SessionLoadResponse, SessionNewRequest, SessionNewResponse,
     SessionReplayAccumulator, SessionResumeRequest, SessionResumeResponse, SessionUpdate,
-    SessionUpdateKind, TARGET_ANTIGRAVITY_AGENT_NAME, TARGET_ANTIGRAVITY_REVISION, WorkspaceFilter,
-    build_jsonrpc_request, parse_jsonrpc_response,
+    SessionUpdateKind, TARGET_ANTIGRAVITY_AGENT_NAME, WorkspaceFilter, build_jsonrpc_request,
+    parse_jsonrpc_response,
 };
 use serde_json::{Map, Value, json};
 
@@ -55,7 +56,10 @@ fn initialize_capabilities_match_antigravity_1_5_31_probe_fixture() {
 
     assert_eq!(caps.protocol_version, ACP_PROTOCOL_VERSION);
     assert_eq!(caps.agent_name, TARGET_ANTIGRAVITY_AGENT_NAME);
-    assert_eq!(caps.agent_version, TARGET_ANTIGRAVITY_REVISION);
+    assert!(crate::compatibility::allows(
+        ANTIGRAVITY_REQUIREMENT,
+        &caps.agent_version
+    ));
     assert!(caps.is_target_antigravity());
 
     assert_eq!(SessionNewRequest::CAPABILITY, SessionCapability::New);

@@ -7,11 +7,10 @@ import sys
 import tempfile
 import unittest
 
-from verification.catalog import load
+from . import REVISION
 
 root = Path(__file__).resolve().parents[2]
 binary = Path(os.environ.get("HARNCTL_BIN", root / "target/debug/harnctl")).resolve()
-REVISION = load("codex")[0]["revision"]
 
 
 def run_cli(args, *, env, cwd):
@@ -371,7 +370,7 @@ sys.exit(42)
 import json, sys
 from pathlib import Path
 if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.178.0")
+    print("codex-cli {REVISION}")
     sys.exit(0)
 with open({str(calls)!r}, "a") as fh:
     fh.write(json.dumps(sys.argv[1:]) + "\\n")
@@ -485,7 +484,7 @@ sys.exit(0)
                 f"""#!{sys.executable}
 import json, sys
 if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.178.0")
+    print("codex-cli {REVISION}")
     sys.exit(0)
 with open({str(calls)!r}, "a") as fh:
     fh.write(json.dumps(sys.argv[1:]) + "\\n")
@@ -592,7 +591,7 @@ sys.exit(0)
                 f"""#!{sys.executable}
 import json, sys
 if sys.argv[1:] == ["--version"]:
-    print("codex-cli 0.178.0")
+    print("codex-cli {REVISION}")
     sys.exit(0)
 with open({str(calls)!r}, "a") as fh:
     fh.write(json.dumps(sys.argv[1:]) + "\\n")

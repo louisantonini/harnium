@@ -1,6 +1,4 @@
 """Disposable Claude macOS PTY integration test for model inspection and guarded switching."""
-from verification.catalog import load
-from verification.versions import installed_version
 
 MEMBERS = ['model', 'model.set']
 
@@ -201,8 +199,6 @@ def run_default_and_switching(port: int) -> None:
             wait_ready()
 
             # Discovery reports model and model.set
-            installed = installed_version("claude")
-            assert installed == load("claude")[0]["revision"], installed
 
 
             # Respect --instance identity: fake session with mismatched PID must fail closed

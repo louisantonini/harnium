@@ -16,8 +16,8 @@ use std::os::fd::AsRawFd;
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-/// Target Antigravity CLI revision verified with this client.
-pub const TARGET_ANTIGRAVITY_REVISION: &str = env!("ANTIGRAVITY_REVISION");
+/// Target Antigravity CLI version requirement verified with this client.
+pub const ANTIGRAVITY_REQUIREMENT: &str = env!("ANTIGRAVITY_REQUIREMENT");
 
 /// Expected ACP protocol version negotiated during `initialize`.
 pub const ACP_PROTOCOL_VERSION: u64 = 1;
@@ -117,7 +117,7 @@ impl Default for Config {
             client_info: ClientInfo::default(),
             client_capabilities: json!({}),
             expected_agent_name: Some(EXPECTED_AGENT_NAME.to_string()),
-            expected_agent_version: Some(TARGET_ANTIGRAVITY_REVISION.to_string()),
+            expected_agent_version: Some(ANTIGRAVITY_REQUIREMENT.to_string()),
             timeout: DEFAULT_IO_TIMEOUT,
             shutdown_timeout: DEFAULT_SHUTDOWN_TIMEOUT,
             max_line_bytes: DEFAULT_MAX_LINE_BYTES,
@@ -1538,7 +1538,7 @@ fn validate_initialize(config: &Config, result: &InitializeResult) -> Result<(),
         });
     }
     if let Some(expected_version) = &config.expected_agent_version
-        && result.agent_info.version != *expected_version
+        && !crate::compatibility::allows(expected_version, &result.agent_info.version)
     {
         return Err(Error::AgentVersionMismatch {
             expected: expected_version.clone(),

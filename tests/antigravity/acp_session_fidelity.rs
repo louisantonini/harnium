@@ -1,5 +1,5 @@
-//! Integration tests for `acp.session.new`, `acp.session.fork`, `acp.session.resume`,
-//! and `acp.session.available-commands` fidelity against a fake `agy` stdio peer.
+//! Integration tests for `session.new`, `session.fork`, `session.resume`,
+//! and `session.available-commands` fidelity against a fake `agy` stdio peer.
 
 use serde_json::{Value, json};
 use std::fs;
@@ -555,7 +555,7 @@ fn turn_start_append_system_prompt_works_across_new_resume_and_load_with_strict_
     );
     assert!(new_out.status.success(), "{}", String::from_utf8_lossy(&new_out.stderr));
     let new_payload: Value = serde_json::from_slice(&new_out.stdout).unwrap();
-    assert_eq!(new_payload["meta"]["controls"], json!(["acp.system-prompt.append"]));
+    assert_eq!(new_payload["meta"]["controls"], json!(["system-prompt.append"]));
     assert!(new_payload["result"]["resume"].is_null());
     assert!(new_payload["result"]["load"].is_null());
     let rpcs = env.take_rpcs();
@@ -576,7 +576,7 @@ fn turn_start_append_system_prompt_works_across_new_resume_and_load_with_strict_
     let res_payload: Value = serde_json::from_slice(&res_out.stdout).unwrap();
     assert_eq!(
         res_payload["meta"]["controls"],
-        json!(["acp.session.resume", "acp.system-prompt.append"])
+        json!(["session.resume", "system-prompt.append"])
     );
     assert_eq!(res_payload["result"]["resume"]["session_id"], SESS_EXISTING);
     assert!(res_payload["result"]["load"].is_null());
@@ -646,7 +646,7 @@ fn turn_start_append_system_prompt_works_across_new_resume_and_load_with_strict_
     let la_payload: Value = serde_json::from_slice(&load_append.stdout).unwrap();
     assert_eq!(
         la_payload["meta"]["controls"],
-        json!(["acp.system-prompt.append", "acp.session.thought-level"])
+        json!(["system-prompt.append", "session.thought-level"])
     );
     let la_res = &la_payload["result"];
     assert_eq!(la_res["settings"], json!({"thought_level": "high"}));

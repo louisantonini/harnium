@@ -1,5 +1,5 @@
 """Exercise derived behavior with the same native fixture."""
-MEMBERS = ['acp.turn.model']
+MEMBERS = ['turn.model']
 REQUIRES = ["account"]
 
 import runpy

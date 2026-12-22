@@ -26,14 +26,28 @@ harnctl claude runtime inspect turn.active --socket "$SOCKET"
 
 Omit `--resume "$SESSION_ID"` for a fresh session.
 
-## Install and discovery
+## Installation
 
-Build on Apple silicon macOS with Rust edition 2024 and the system `sqlite3` command. The [pinned harness](ROADMAP.md#pinned-versions) must be on `PATH`.
+Build on Apple silicon macOS with Rust edition 2024.
 
 ```sh
 cargo install --path . --locked
 harnctl --help
 harnctl claude --help
+```
+
+Commands that use a harness CLI require a [supported version](ROADMAP.md#supported-versions) on `PATH`.
+
+Claude SDK commands require the local SDK package and a Node.js version satisfying its manifest. Saved-session reads work without the Claude CLI. Live queries also require `claude` on `PATH`.
+
+## Catalog query
+
+Browse [native members](catalog/members.csv), [harnctl bindings](catalog/bindings.csv) and [dependencies](catalog/dependencies.csv).
+
+Query the catalog from the repository root with the DuckDB CLI. The Python verification suites use the `duckdb` package.
+
+```sh
+duckdb -bail -cmd '.output /dev/null' -cmd '.read catalog/schema.sql' -cmd '.output' -c 'SELECT * FROM coverage;'
 ```
 
 ## Architecture

@@ -1,6 +1,5 @@
 """Scoped Codex interactive launch --sandbox and --approval-policy verification."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 MEMBERS = ['launch.control.approval_policy', 'launch.control.sandbox']
 
@@ -176,8 +175,6 @@ trust_level = "trusted"
 
     # Capabilities report exposes both controls as verified typed launch parameters.
     caps = contracts("codex")
-    installed = installed_version("codex")
-    assert (installed == caps["reference_version"]) is True
     for op_name, param in (
         ("launch.control.sandbox", "sandbox"),
         ("launch.control.approval_policy", "approval-policy"),

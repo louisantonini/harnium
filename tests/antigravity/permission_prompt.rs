@@ -1,5 +1,5 @@
 //! Synthetic end-to-end CLI tests for `harnctl antigravity acp permission prompt`
-//! (`acp.permission.prompt`), exercising the public typed one-time stdin permission
+//! (`permission.prompt`), exercising the public typed one-time stdin permission
 //! interaction backed by `acp_permission_client`.
 //!
 //! Verification scope: synthetic local Python mock `agy` placed in a disposable temp dir on a

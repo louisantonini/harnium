@@ -1,8 +1,7 @@
 """Integration checks with a disposable Claude home and local Messages API."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
-MEMBERS = ['attach', 'cli.auto-mode.config', 'cli.auto-mode.defaults', 'cli.plugin.available', 'cli.plugin.configure', 'cli.plugin.list', 'cli.plugin.marketplace.list', 'cli.plugin.prune.preview', 'cli.plugin.validate', 'launch', 'cli.agents', 'cli.agents.all', 'logs', 'stop']
+MEMBERS = ['attach', 'auto-mode.config', 'auto-mode.defaults', 'plugin.available', 'plugin.configure', 'plugin.list', 'plugin.marketplace.list', 'plugin.prune.preview', 'plugin.validate', 'launch', 'agents', 'agents.all', 'logs', 'stop']
 
 import fcntl
 import pty
@@ -38,7 +37,7 @@ def check(home, port):
     def cli(*args):
         p = invoke(*harnctl, *args[0].replace(".", " ").split(), *args[1:])
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
-        if args[0] in ("cli launch", "cli logs", "cli stop", "cli.plugin.validate"):
+        if args[0] in ("cli launch", "cli logs", "cli stop", "plugin.validate"):
             return p.stdout
         record=json.loads(p.stdout)
         assert record["meta"]["outcome"]=="observed"
@@ -46,8 +45,7 @@ def check(home, port):
 
     caps = contracts("claude")
 
-    installed = installed_version("claude")
-    assert (installed == caps["reference_version"]), installed
+    installed = os.environ["HARNCTL_TARGET_REVISION"]
     assert all(item["command"] in caps["commands"]
                for entries in caps["interfaces"].values() for item in entries.values())
     assert "send" not in caps["interfaces"]["cli"]
@@ -64,14 +62,14 @@ def check(home, port):
         assert actual == json.loads(expected.stdout), (operation, options)
         return actual
 
-    rules = "cli.auto-mode.defaults"
+    rules = "auto-mode.defaults"
     defaults = compare(rules, ["auto-mode", "defaults"])
     filtered = compare(rules, ["auto-mode", "defaults"], "--label", "Test")
     assert filtered != defaults and filtered == json.loads(cli(rules, "--label=test"))
-    auto_config = compare("cli.auto-mode.config", ["auto-mode", "config"])
+    auto_config = compare("auto-mode.config", ["auto-mode", "config"])
     assert isinstance(auto_config, dict) and auto_config
-    compare("cli.plugin.marketplace.list", ["plugin", "marketplace", "list", "--json"])
-    plugins = "cli.plugin.list"
+    compare("plugin.marketplace.list", ["plugin", "marketplace", "list", "--json"])
+    plugins = "plugin.list"
     native = ["plugin", "list", "--json"]
     # Built-ins appear in plugin list but cannot be targeted by --data-size.
     root = config / "plugins"
@@ -88,11 +86,11 @@ def check(home, port):
     assert sized == json.loads(cli(plugins, "--data-size=iris@test"))
     missing = invoke(*harnctl, *plugins.split("."), "--data-size", "missing-test-plugin")
     assert missing.returncode != 0 and not missing.stdout
-    available = compare("cli.plugin.available", ["plugin", "list", "--available", "--json"])
+    available = compare("plugin.available", ["plugin", "list", "--available", "--json"])
     assert any(p["id"] == "iris@test" for p in available["installed"]) and "available" in available
-    configured = compare("cli.plugin.configure", ["plugin", "configure", "--json"], "cc-plugin-agents-md@builtin")
+    configured = compare("plugin.configure", ["plugin", "configure", "--json"], "cc-plugin-agents-md@builtin")
     assert configured["pluginId"] == "cc-plugin-agents-md@builtin"
-    validate = "cli.plugin.validate"
+    validate = "plugin.validate"
     valid = compare(validate, ["plugin", "validate", "--json"], str(plugin))
     assert valid["success"] is True and valid["strict"] is False
     strict_valid = compare(validate, ["plugin", "validate", "--json"], str(plugin), "--strict")
@@ -105,7 +103,7 @@ def check(home, port):
     assert strict_expected.returncode != 0 and strict_actual.returncode == strict_expected.returncode
     assert json.loads(strict_actual.stdout) == json.loads(strict_expected.stdout)
     assert json.loads(strict_actual.stdout)["success"] is False
-    prune = "cli.plugin.prune.preview"
+    prune = "plugin.prune.preview"
     for options in ([], ["--scope", "user"], ["--scope", "project"], ["--scope", "local"]):
         expected = invoke("claude", "plugin", "prune", "--dry-run", *options)
         assert expected.returncode == 0, expected.stderr

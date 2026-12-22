@@ -9,11 +9,10 @@ import sys
 import tempfile
 import threading
 
-from verification.versions import installed_version
 
 sys.dont_write_bytecode = True
 
-EVENTS = ["hooks.session_start.inject_context", "hooks.user_prompt_submit.inject_context", "hooks.user_prompt_submit.veto"]
+EVENTS = ["session_start.inject_context", "user_prompt_submit.inject_context", "user_prompt_submit.veto"]
 EXPECTED_VERSION = "codex-cli " + os.environ["HARNCTL_TARGET_REVISION"]
 TIMEOUT_SEC = 25
 
@@ -284,10 +283,6 @@ def check(root, server):
         "TMPDIR": str(home),
         "CODEX_HOME": str(codex_home),
     }
-
-    version = installed_version("codex")
-    expected_revision = os.environ["HARNCTL_TARGET_REVISION"]
-    assert version == expected_revision, f"Expected {expected_revision}, got {version!r}"
 
     session_log, prompt_log = write_hooks_and_config(codex_home, project, server.server_port)
 

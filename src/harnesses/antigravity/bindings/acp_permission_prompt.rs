@@ -56,7 +56,7 @@ const STREAM_SHAPE: Shape =
 
 
 pub const BINDINGS: &[Binding] = &[Binding::new(
-    "acp.permission.prompt",
+    "permission.prompt",
     "Submit a caller-owned ACP prompt with one-time explicit stdin permission interaction",
     &Target::Library(run_cli),
 )

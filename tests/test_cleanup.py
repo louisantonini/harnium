@@ -46,12 +46,12 @@ class Cleanup(unittest.TestCase):
     def test_cleanup_execute_preserves_grouped_controls_and_rejects_bad_outcome(self):
         cli_bindings = contracts("claude")["interfaces"]["cli"]
         valid = dict(harness="claude", namespace="cli", binding="launch",
-                     controls=["cli.model", "cli.effort"], outcome="handoff_requested")
+                     controls=["model", "effort"], outcome="handoff_requested")
         invalid = dict(valid, outcome="observed")
         with tempfile.TemporaryDirectory() as work:
             case_path = Path(work) / "claude" / "cli" / "probe.py"
             case_path.parent.mkdir(parents=True)
-            case = Case(case_path, ("launch", "cli.model", "cli.effort"), ())
+            case = Case(case_path, ("launch", "model", "effort"), ())
 
             case_path.write_text(
                 "import json, sys\nfrom pathlib import Path\n"

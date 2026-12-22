@@ -1,5 +1,4 @@
 """Cleanup check for claude process/instance.terminate with live target and unaffected sibling."""
-from verification.versions import installed_version
 
 MEMBERS = ["instance.terminate"]
 
@@ -415,7 +414,7 @@ def main() -> None:
                 "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
                 "TERM": "xterm-256color",
             }
-            revision = os.environ.get("HARNCTL_TARGET_REVISION") or installed_version("claude")
+            revision = os.environ["HARNCTL_TARGET_REVISION"]
             (config / ".claude.json").write_text(
                 json.dumps(
                     {

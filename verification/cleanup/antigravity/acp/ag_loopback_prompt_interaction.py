@@ -1,6 +1,6 @@
 """Check disposable ACP child, abrupt signal exit, workspace isolation, and cleanup for permission_prompt and elicitation.question."""
 
-MEMBERS = ["acp.permission.prompt", "acp.elicitation.question"]
+MEMBERS = ["permission.prompt", "elicitation.question"]
 
 import json
 from pathlib import Path
@@ -79,4 +79,4 @@ with tempfile.TemporaryDirectory() as work:
                 assert not list(root.glob("harnctl-acp-*"))
             srv.hold = False
 
-print("AGY loopback cleanup verified for acp.permission.prompt and acp.elicitation.question.")
+print("AGY loopback cleanup verified for permission.prompt and elicitation.question.")

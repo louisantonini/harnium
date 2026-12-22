@@ -1,14 +1,14 @@
 """Loopback conformance for ACP turn streams (events, tool-calls, text) and session new/list against raw agy acp."""
 
 MEMBERS = [
-    "acp.turn.events",
-    "acp.turn.tool-calls",
-    "acp.turn.text",
-    "acp.turn.prompt",
-    "acp.turn.steer",
-    "acp.session.close",
-    "acp.session.new",
-    "acp.session.list",
+    "turn.events",
+    "turn.tool-calls",
+    "turn.text",
+    "turn.prompt",
+    "turn.steer",
+    "session.close",
+    "session.new",
+    "session.list",
 ]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -478,7 +478,7 @@ with tempfile.TemporaryDirectory() as work:
             frames = wire.snapshot()
             return proc, frames, extract_rpcs(frames)
 
-        # 1. acp.session.new exact same-execution parity with agy acp session/new
+        # 1. session.new exact same-execution parity with agy acp session/new
         new_proc, _, new_rpcs = run_cli("acp", "session", "new", "--project", project)
         raw_new_rpc = next(r for r in new_rpcs if r["method"] == "session/new")
         assert raw_new_rpc["params"]["cwd"] == str(project)
@@ -495,7 +495,7 @@ with tempfile.TemporaryDirectory() as work:
         known_session_keys = {"sessionId", "models", "modes", "configOptions", "_meta"}
         assert new_res["extra"] == ({k: v for k, v in raw_new_res.items() if k not in known_session_keys} or None)
 
-        # 2. acp.turn.events + acp.turn.tool-calls exact same-execution parity against agy acp wire updates
+        # 2. turn.events + turn.tool-calls exact same-execution parity against agy acp wire updates
         ev_proc, ev_frames, ev_rpcs = run_cli(
             "acp", "turn", "events", "--tools", "--project", project, "--text", "EVENTS_TOOL_PROBE"
         )
@@ -518,7 +518,7 @@ with tempfile.TemporaryDirectory() as work:
             for r in ev_rows
         ), ev_rows
 
-        # 2b. acp.turn.prompt (acp turn start) exact same-execution parity against wire session/update notifications
+        # 2b. turn.prompt (acp turn start) exact same-execution parity against wire session/update notifications
         prompt_proc, prompt_frames, prompt_rpcs = run_cli(
             "acp", "turn", "start", "--project", project, "--include-context", "--text", "EVENTS_TOOL_PROBE"
         )
@@ -598,7 +598,7 @@ with tempfile.TemporaryDirectory() as work:
             assert tc_out["redacted"] is True
         assert any(tc["name"] == "read_file" and tc["status"] == "completed" for tc in prompt_res["tool_calls"])
 
-        # 2c. acp.session.close (acp turn events --close) exact same-execution parity
+        # 2c. session.close (acp turn events --close) exact same-execution parity
         close_proc, close_frames, close_rpcs = run_cli(
             "acp", "turn", "events", "--close", "--project", project, "--text", "DEFAULT_OK"
         )
@@ -612,7 +612,7 @@ with tempfile.TemporaryDirectory() as work:
         assert close_rows[-1]["event"] == "session_closed" and close_rows[-1]["session_id"] == close_sid
         assert close_rows[-1].get("meta") == close_rpc["result"].get("_meta")
 
-        # 2d. acp.turn.steer exact same-execution parity for boundary attribution, updates, thought omissions, and usage
+        # 2d. turn.steer exact same-execution parity for boundary attribution, updates, thought omissions, and usage
         steer_proc, steer_frames, steer_rpcs = run_cli(
             "acp", "turn", "steer", "--project", project, "--text", "STEER_FIRST_PROBE", "--steer", "STEER_SECOND_PROBE"
         )
@@ -653,7 +653,7 @@ with tempfile.TemporaryDirectory() as work:
         )
         assert steer_res["truncated"] is False and steer_res["truncation_reason"] is None
 
-        # 3. acp.turn.text (acp turn stream) exact same-execution parity and --max-chunks truncation
+        # 3. turn.text (acp turn stream) exact same-execution parity and --max-chunks truncation
         stream_proc, stream_frames, stream_rpcs = run_cli(
             "acp", "turn", "stream", "--project", project, "--text", "STREAM_TEXT_PROBE"
         )
@@ -697,7 +697,7 @@ with tempfile.TemporaryDirectory() as work:
         assert trunc_rows[-1]["event"] == "truncated" and trunc_rows[-1]["reason"] == "max_chunks"
         assert trunc_rows[-1]["chunks"] == 1 and trunc_rows[-1]["bytes"] == len(first_wire_text.encode("utf-8"))
 
-        # 4. acp.session.list exact same-execution parity (filtered to exact project) and exclusion count
+        # 4. session.list exact same-execution parity (filtered to exact project) and exclusion count
         run_cli("acp", "turn", "start", "--project", other, "--text", "OTHER_PROJ_MARKER")
         list_proc, _, list_rpcs = run_cli("acp", "session", "list", "--project", project)
         raw_list_res = next(r for r in list_rpcs if r["method"] == "session/list")["result"]

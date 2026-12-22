@@ -1,5 +1,5 @@
 """Check disposable ACP child and workspace lifetime for session close."""
-MEMBERS = ["acp.session.close"]
+MEMBERS = ["session.close"]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json

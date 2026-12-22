@@ -6,8 +6,8 @@
 
 use super::support::interfaces::acp;
 use acp::{
-    ACP_PROTOCOL_VERSION, AcpClient, ClientInfo, Config, EXPECTED_AGENT_NAME, Error, RequestId,
-    TARGET_ANTIGRAVITY_REVISION,
+    ACP_PROTOCOL_VERSION, ANTIGRAVITY_REQUIREMENT, AcpClient, ClientInfo, Config,
+    EXPECTED_AGENT_NAME, Error, RequestId,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -205,7 +205,10 @@ for raw in sys.stdin:
     let init = client.initialize_result();
     assert_eq!(init.protocol_version, ACP_PROTOCOL_VERSION);
     assert_eq!(init.agent_info.name, EXPECTED_AGENT_NAME);
-    assert_eq!(init.agent_info.version, TARGET_ANTIGRAVITY_REVISION);
+    assert!(crate::compatibility::allows(
+        ANTIGRAVITY_REQUIREMENT,
+        &init.agent_info.version
+    ));
     assert!(init.agent_capabilities.session.resume);
     assert!(init.agent_capabilities.session.close);
     assert!(init.agent_capabilities.session.load);
@@ -300,11 +303,7 @@ sys.stdout.flush()
     };
 
     let err = AcpClient::connect(
-        mock_python_command(&make_script(
-            2,
-            EXPECTED_AGENT_NAME,
-            TARGET_ANTIGRAVITY_REVISION,
-        )),
+        mock_python_command(&make_script(2, EXPECTED_AGENT_NAME, "1.5.31")),
         Config::default(),
     )
     .err()
@@ -318,11 +317,7 @@ sys.stdout.flush()
     ));
 
     let err = AcpClient::connect(
-        mock_python_command(&make_script(
-            1,
-            "Other ACP Server",
-            TARGET_ANTIGRAVITY_REVISION,
-        )),
+        mock_python_command(&make_script(1, "Other ACP Server", "1.5.31")),
         Config::default(),
     )
     .err()
@@ -341,7 +336,7 @@ sys.stdout.flush()
     assert!(matches!(
         err,
         Error::AgentVersionMismatch { ref expected, ref actual }
-            if expected == "1.5.31" && actual == "1.5.30"
+            if expected == ANTIGRAVITY_REQUIREMENT && actual == "1.5.30"
     ));
 }
 

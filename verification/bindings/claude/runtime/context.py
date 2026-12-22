@@ -1,6 +1,5 @@
 """Disposable Claude macOS PTY integration test for read-only runtime context usage."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 MEMBERS = ['context.usage']
 
@@ -204,8 +203,6 @@ def run_context_lifecycle(port: int) -> None:
 
             caps_no_sock = contracts("claude")
 
-            installed = installed_version("claude")
-            assert (installed == caps_no_sock["reference_version"])
             assert "context.usage" in caps_no_sock["interfaces"]["runtime"]
             assert "context" not in caps_no_sock["interfaces"]["runtime"]
 

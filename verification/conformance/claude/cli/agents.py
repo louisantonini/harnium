@@ -1,8 +1,7 @@
 """Scoped isolated Claude verification for read-only cli.agents list."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
-MEMBERS = ['cli.agents', 'cli.agents.cwd']
+MEMBERS = ['agents', 'agents.cwd']
 
 import json
 import os
@@ -81,15 +80,13 @@ def check(home: Path) -> None:
                 i += 1
         expected = invoke(*native_args)
         assert expected.returncode == 0, (native_args, expected.stderr)
-        actual = cli_json("cli", "agents", *options, expected_binding="cli.agents")
+        actual = cli_json("cli", "agents", *options, expected_binding="agents")
         assert actual == json.loads(expected.stdout), (options, actual, expected.stdout)
         return actual
 
     caps = contracts("claude")
 
-    installed = installed_version("claude")
-    assert (installed == caps["reference_version"]), installed
-    ref = caps["interfaces"]["cli"]["cli.agents"]
+    ref = caps["interfaces"]["cli"]["agents"]
     assert ref["command"] == "cli agents", ref
 
     # Empty disposable home returns [] and matches native `claude agents --json`.

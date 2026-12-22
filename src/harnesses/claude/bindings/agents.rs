@@ -3,7 +3,7 @@ use crate::core::{Binding, Output, Result, Target};
 use std::path::Path;
 
 pub(crate) const BINDING: Binding = Binding::new(
-    "cli.agents",
+    "agents",
     "[--all] [--cwd DIR]  List native agent sessions as JSON",
     &Target::Global(handle),
 )
@@ -20,12 +20,12 @@ pub(crate) const BINDING: Binding = Binding::new(
 
 pub const CONTROLS: &[Binding] = &[
     BINDING.input(
-        "cli.agents.all",
+        "agents.all",
         "all",
         "Include completed background sessions",
     ),
     BINDING.input(
-        "cli.agents.cwd",
+        "agents.cwd",
         "cwd",
         "Filter sessions by working directory",
     ),

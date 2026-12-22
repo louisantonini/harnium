@@ -7,11 +7,10 @@ import sys
 import tempfile
 import unittest
 
-from verification.catalog import load
+from . import REVISION
 
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = Path(os.environ.get("HARNCTL_BIN", ROOT / "target/debug/harnctl")).resolve()
-REVISION = load("codex")[0]["revision"]
 
 
 def run_cli(args, *, env, cwd):

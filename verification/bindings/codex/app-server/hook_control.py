@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 from verification.fixtures.codex.codex_hook_fixture import AppServerClient, run_cli, read_jsonl, hook_notifications
-from verification.versions import installed_version
 import subprocess
 import sys
 import tempfile
@@ -238,9 +237,6 @@ def check(binary, trace_path, root):
     if not trace_file.exists():
         trace_file.touch(mode=0o600)
     trace_flag = f"--trace={trace_file}"
-
-    version = installed_version("codex")
-    assert version == REVISION, f"Expected {REVISION}, got {version!r}"
 
     vetoed_marker = project / "vetoed-marker.txt"
     allowed_marker = project / "allowed-marker.txt"

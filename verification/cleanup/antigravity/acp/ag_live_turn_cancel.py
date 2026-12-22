@@ -1,5 +1,5 @@
 """Check disposable ACP child and workspace lifetime on turn cancel via SIGINT."""
-MEMBERS = ["acp.turn.cancel"]
+MEMBERS = ["turn.cancel"]
 REQUIRES = ["account"]
 
 import os

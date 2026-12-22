@@ -1,12 +1,12 @@
 """Cleanup checks for read-only Claude CLI bindings comparing fresh and repeat native writes."""
 
 MEMBERS = [
-    "cli.agents",
-    "cli.agents.all",
-    "cli.agents.cwd",
-    "cli.auth.status",
-    "cli.auto-mode.config",
-    "cli.auto-mode.defaults",
+    "agents",
+    "agents.all",
+    "agents.cwd",
+    "auth.status",
+    "auto-mode.config",
+    "auto-mode.defaults",
 ]
 
 import json
@@ -54,7 +54,7 @@ def _check_auth_status(native_proc, harnctl_proc):
     assert doc["meta"] == {
         "harness": "claude",
         "namespace": "cli",
-        "binding": "cli.auth.status",
+        "binding": "auth.status",
 
         "outcome": "observed",
     }, doc["meta"]
@@ -109,7 +109,7 @@ def main() -> None:
                 port=srv.port,
                 native_args=["agents", "--json"],
                 harnctl_args=["cli", "agents"],
-                compare_outputs=_compare_json_result("cli.agents"),
+                compare_outputs=_compare_json_result("agents"),
             )
             compare_fresh_and_repeat(
                 binary=BINARY,
@@ -117,7 +117,7 @@ def main() -> None:
                 port=srv.port,
                 native_args=["agents", "--json", "--all"],
                 harnctl_args=["cli", "agents", "--all"],
-                compare_outputs=_compare_json_result("cli.agents"),
+                compare_outputs=_compare_json_result("agents"),
             )
             compare_fresh_and_repeat(
                 binary=BINARY,
@@ -125,7 +125,7 @@ def main() -> None:
                 port=srv.port,
                 native_args=["auto-mode", "config"],
                 harnctl_args=["cli", "auto-mode", "config"],
-                compare_outputs=_compare_json_result("cli.auto-mode.config"),
+                compare_outputs=_compare_json_result("auto-mode.config"),
             )
             compare_fresh_and_repeat(
                 binary=BINARY,
@@ -133,7 +133,7 @@ def main() -> None:
                 port=srv.port,
                 native_args=["auto-mode", "defaults"],
                 harnctl_args=["cli", "auto-mode", "defaults"],
-                compare_outputs=_compare_json_result("cli.auto-mode.defaults"),
+                compare_outputs=_compare_json_result("auto-mode.defaults"),
             )
             compare_fresh_and_repeat(
                 binary=BINARY,
@@ -141,7 +141,7 @@ def main() -> None:
                 port=srv.port,
                 native_args=["auto-mode", "defaults", "--label", "Test"],
                 harnctl_args=["cli", "auto-mode", "defaults", "--label=Test"],
-                compare_outputs=_compare_json_result("cli.auto-mode.defaults"),
+                compare_outputs=_compare_json_result("auto-mode.defaults"),
             )
 
             # 2. Fresh-dir negative fail-closed checks must write zero files (even without .claude.json).

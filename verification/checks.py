@@ -9,11 +9,21 @@ import sys
 import tempfile
 
 from verification.catalog import harness_names, load, partition, validate
-from verification.contracts import contracts
+from verification.contracts import contracts, run_cargo_example
 from verification.versions import installed_version
 from verification.suite import coverage, discover, execute, exit_status
 
 ROOT = Path(__file__).resolve().parent
+
+
+def verify_installed_version(harness, version):
+    """Evaluate observed CLI version against Rust compatibility requirements."""
+    result = run_cargo_example("compatible", [harness, version], check=False)
+    if result.returncode == 0:
+        return True
+    if result.returncode == 1:
+        return False
+    raise subprocess.CalledProcessError(result.returncode, result.args)
 
 
 def main(*, suite):
@@ -43,7 +53,7 @@ def main(*, suite):
     target, native_catalog, derived_catalog = load(harness)
     decls = contracts(harness)
     validate(target, native_catalog, derived_catalog, decls)
-    installed = installed_version(harness)
+    installed = None
     all_bindings = decls["interfaces"]
     native_bindings, derived_bindings = partition(all_bindings, native_catalog)
     root = ROOT / suite
@@ -68,8 +78,9 @@ def main(*, suite):
     if args.run:
         if not selected:
             parser.error("no checks in scope")
-        if installed != target["revision"]:
-            parser.error(f"requires installed {harness} {target['revision']}")
+        installed = installed_version(harness)
+        if not verify_installed_version(harness, installed):
+            parser.error(f"installed {harness} {installed} does not satisfy {target['requirement']}")
         if f"{sys.platform}-{platform.machine()}" != target["platform"]:
             parser.error(f"requires {target['platform']}")
     sdk = args.sdk.resolve(strict=True) if args.sdk else None
@@ -82,7 +93,7 @@ def main(*, suite):
             print(f"{case.name} skipped, requires {missing}", file=sys.stderr)
             return "skipped"
         try:
-            execute(case, harness, target["revision"], binary, all_bindings.get(case.namespace, {}), sdk, child)
+            execute(case, harness, installed, binary, all_bindings.get(case.namespace, {}), sdk, child)
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
             print(f"{case.name} failed: {error}", file=sys.stderr)
             return "failed"
@@ -102,23 +113,24 @@ def main(*, suite):
         if derived_suite:
             counts = dict(derived=counts["implemented"], with_checks=counts["bindings_with_checks"],
                           passed=counts["bindings_passed"])
+    installed_label = f"installed {installed}" if installed is not None else "installed not checked"
     if args.json:
         print(json.dumps(dict(suite=suite, harness=harness, target=target, installed=installed,
                               counts=counts, missing_checks=gaps, cases=results, interfaces=rows), indent=2))
     elif derived_suite:
-        print(f"{harness} {target['revision']} derived bindings (installed {installed})")
+        print(f"{harness} {target['requirement']} derived bindings ({installed_label})")
         for namespace, entries in rows.items():
             for key, row in entries.items():
                 print(f"{namespace:12} {key:55} {row['result']}")
         print("Derived {derived}  With checks {with_checks}  Passed {passed}".format(**counts))
     elif invariant_suite:
-        print(f"{harness} {target['revision']} {suite} (installed {installed})")
+        print(f"{harness} {target['requirement']} {suite} ({installed_label})")
         for namespace, entries in rows.items():
             for key, row in entries.items():
                 print(f"{namespace:12} {key:55} {row['result']}")
         print("Verified {verified}  Failing {failing}  Unverified {unverified}".format(**counts))
     else:
-        print(f"{harness} {target['revision']} (installed {installed})")
+        print(f"{harness} {target['requirement']} ({installed_label})")
         for namespace, entries in rows.items():
             for key, row in entries.items():
                 if row["kind"] != "unbound" or args.interface:

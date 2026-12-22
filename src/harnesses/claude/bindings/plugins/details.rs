@@ -3,7 +3,7 @@ use crate::core::{Binding, Output, Result, Target};
 use serde_json::json;
 
 pub(super) const BINDING: Binding = Binding::new(
-    "cli.plugin.details",
+    "plugin.details",
     "<NAME>  Report plugin components and estimated token cost",
     &Target::Global(handle),
 )

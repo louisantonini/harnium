@@ -1,5 +1,5 @@
 """Require indirect evidence of delivery from the second in-flight prompt."""
-MEMBERS = ["acp.turn.steer"]
+MEMBERS = ["turn.steer"]
 REQUIRES = ["account"]
 
 import json

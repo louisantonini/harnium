@@ -25,7 +25,14 @@ fn harnctl_bin() -> &'static str {
 
 fn write_fake_claude(dir: &Path, body: &str) {
     let bin = dir.join("claude");
-    fs::write(&bin, format!("#!/bin/sh\n{body}\n")).unwrap();
+    let version = crate::CLAUDE_TEST_VERSION;
+    fs::write(
+        &bin,
+        format!(
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo '{version} (Claude Code)'; exit 0; fi\n{body}\n"
+        ),
+    )
+    .unwrap();
     fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
 }
 
@@ -51,11 +58,18 @@ fn logged_out_redacts_paths_and_sets_no_traffic_env() {
     fs::create_dir_all(&home).unwrap();
     let log = root.join("invoked.txt");
 
-    write_fake_claude(
-        &root,
-        &format!(
-            r#"
-printf '%s|%s|%s\n' "$*" "$CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" "$DISABLE_AUTOUPDATER" > "{}"
+    let bin = root.join("claude");
+    let version = crate::CLAUDE_TEST_VERSION;
+    fs::write(
+        &bin,
+        format!(
+            r#"#!/bin/sh
+if [ "$1" = "--version" ]; then
+  printf '%s\n' "$*" >> "{0}"
+  echo '{version} (Claude Code)'
+  exit 0
+fi
+printf '%s|%s|%s\n' "$*" "$CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" "$DISABLE_AUTOUPDATER" >> "{0}"
 echo "secret-stderr-user@example.com" >&2
 cat <<'EOF'
 {{
@@ -73,7 +87,9 @@ exit 1
 "#,
             log.display()
         ),
-    );
+    )
+    .unwrap();
+    fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
 
     let out = run_auth_status(&root, &home, &[]);
     assert!(
@@ -101,7 +117,7 @@ exit 1
         body["meta"],
         json!({
             "harness": "claude",
-            "namespace": "cli", "binding": "cli.auth.status",
+            "namespace": "cli", "binding": "auth.status",
             "outcome": "observed"
         })
     );
@@ -120,7 +136,7 @@ exit 1
     );
     assert_eq!(
         fs::read_to_string(&log).unwrap().trim(),
-        "auth status --json|1|1"
+        "--version\nauth status --json|1|1"
     );
 
     let _ = fs::remove_dir_all(&root);

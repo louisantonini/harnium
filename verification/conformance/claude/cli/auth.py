@@ -1,8 +1,7 @@
 """Focused isolated Claude verification for read-only cli.auth.status (logged-out fake home only)."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
-MEMBERS = ['cli.auth.status']
+MEMBERS = ['auth.status']
 
 import json
 import os
@@ -88,9 +87,7 @@ def run_test(root: Path, port: int) -> None:
 
     # 1. Verify bindings discovery reports cli.auth.status cleanly.
     caps = contracts("claude")
-    installed = installed_version("claude")
-    assert (installed == caps["reference_version"]), installed
-    auth_cap = caps["interfaces"]["cli"]["cli.auth.status"]
+    auth_cap = caps["interfaces"]["cli"]["auth.status"]
     assert auth_cap["command"] == "cli auth status", auth_cap
 
     # 2. Compare logged-out and dummy logged-in / provider states against native oracle.
@@ -121,7 +118,7 @@ def run_test(root: Path, port: int) -> None:
         body = json.loads(status_proc.stdout)
         assert body["meta"] == {
             "harness": "claude",
-            "namespace": "cli", "binding": "cli.auth.status",
+            "namespace": "cli", "binding": "auth.status",
 
             "outcome": "observed",
         }, (label, body)

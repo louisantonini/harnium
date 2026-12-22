@@ -1,6 +1,6 @@
 """Loopback conformance for verified ACP child targeting (load, resume, prompt, fork) and history isolation."""
 
-MEMBERS = ["acp.session.load", "acp.session.resume", "acp.turn.prompt", "acp.session.fork"]
+MEMBERS = ["session.load", "session.resume", "turn.prompt", "session.fork"]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -521,7 +521,7 @@ with tempfile.TemporaryDirectory() as work:
         finally:
             dup_reg.unlink()
 
-        # 2. Verified acp.session.load on completed child and grandchild (0 model requests, no parent leakage, exact native oracle parity).
+        # 2. Verified session.load on completed child and grandchild (0 model requests, no parent leakage, exact native oracle parity).
         oracle_child_res, oracle_child_notes = raw_acp_session_load(env, project, child_id)
         assert any(n["params"]["update"]["sessionUpdate"] == "agent_thought_chunk" for n in oracle_child_notes), oracle_child_notes
         assert any(n["params"]["update"]["sessionUpdate"] == "tool_call" for n in oracle_child_notes), oracle_child_notes
@@ -555,7 +555,7 @@ with tempfile.TemporaryDirectory() as work:
         assert_matches_native_load_oracle(loaded_large, oracle_large_res, oracle_large_notes, session_id=large_sid, parent_id=None, root_id=None)
         run(cli, "acp", "session", "load", "--project", project, "--session", large_sid, "--max-updates", "5", expect_ok=False)
 
-        # 3. Verified independent acp.session.fork of completed child BEFORE mutating child via resume.
+        # 3. Verified independent session.fork of completed child BEFORE mutating child via resume.
         forked = run(cli, "acp", "session", "fork", *target_child)
         fork_id = forked["session_id"]
         assert fork_id and fork_id not in {parent_id, child_id, gc_id}
@@ -579,7 +579,7 @@ with tempfile.TemporaryDirectory() as work:
         assert child_tx.read_text(encoding="utf-8") == child_tx_before
         assert parent_tx.read_text(encoding="utf-8") == parent_tx_before
 
-        # 4. Verified acp.session.resume + acp.turn.prompt on completed child retains child-only history.
+        # 4. Verified session.resume + turn.prompt on completed child retains child-only history.
         idx = srv.snapshot_len()
         resumed_child = run(cli, "acp", "turn", "start", *target_child, "--text", "PROBE_FRESH_RESUME_PROMPT")
         assert resumed_child["session_id"] == child_id and resumed_child["stop_reason"] == "end_turn"

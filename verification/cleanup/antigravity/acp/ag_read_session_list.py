@@ -1,5 +1,5 @@
 """Check disposable ACP child and workspace isolation for session list."""
-MEMBERS = ["acp.session.list"]
+MEMBERS = ["session.list"]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json

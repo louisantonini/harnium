@@ -1,23 +1,22 @@
 """Cleanup check for cli launch and its composable session controls in an isolated PTY."""
-from verification.versions import installed_version
 
 MEMBERS = [
     "launch",
-    "cli.effort",
-    "cli.fork",
-    "cli.model",
-    "cli.permissions",
-    "cli.prompt",
-    "cli.resume",
-    "cli.session-id",
-    "cli.settings",
-    "cli.settings.sources",
-    "cli.system-prompt",
-    "cli.system-prompt.file",
-    "cli.system-prompt.append",
-    "cli.system-prompt.append.file",
-    "cli.tools",
-    "cli.tools.deny",
+    "effort",
+    "fork",
+    "model",
+    "permissions",
+    "prompt",
+    "resume",
+    "session-id",
+    "settings",
+    "settings.sources",
+    "system-prompt",
+    "system-prompt.file",
+    "system-prompt.append",
+    "system-prompt.append.file",
+    "tools",
+    "tools.deny",
 ]
 
 import errno
@@ -294,9 +293,7 @@ def tool_names(reqs: list[dict]) -> set[str]:
 
 
 def resolve_revision(env: dict, cwd: Path) -> str:
-    if rev := os.environ.get("HARNCTL_TARGET_REVISION"):
-        return rev
-    return installed_version("claude")
+    return os.environ["HARNCTL_TARGET_REVISION"]
 
 
 def drain_ready(master: int, output: bytearray) -> bool:

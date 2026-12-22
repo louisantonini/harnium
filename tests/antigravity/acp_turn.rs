@@ -1,10 +1,10 @@
 use super::support::bindings::acp_turn;
+use super::support::interfaces::acp::{ACP_PROTOCOL_VERSION, ANTIGRAVITY_REQUIREMENT};
 use acp_turn::{
-    ACP_PROTOCOL_VERSION, AggregatorLimits, AggregatorState, CancelNotification, ContentBlock,
-    IngestDisposition, METHOD_SESSION_CANCEL, METHOD_SESSION_LOAD, METHOD_SESSION_PROMPT,
-    PromptRequest, RPC_ERROR_REQUEST_CANCELLED, RequestId, SessionUpdate, StopReason,
-    TARGET_ANTIGRAVITY_REVISION, TerminalFailure, TurnAggregator, TurnError, TurnOutcome,
-    UpdateOrigin, VERIFICATION_SCOPE,
+    AggregatorLimits, AggregatorState, CancelNotification, ContentBlock, IngestDisposition,
+    METHOD_SESSION_CANCEL, METHOD_SESSION_LOAD, METHOD_SESSION_PROMPT, PromptRequest,
+    RPC_ERROR_REQUEST_CANCELLED, RequestId, SessionUpdate, StopReason, TerminalFailure,
+    TurnAggregator, TurnError, TurnOutcome, UpdateOrigin, VERIFICATION_SCOPE,
 };
 use serde_json::{Map, Value, json};
 
@@ -299,7 +299,10 @@ fn live_turn_streams_chunks_metadata_and_completes_end_turn() {
         summary.live.updates.last(),
         Some(SessionUpdate::Other { kind, .. }) if kind == "future_extension_event"
     ));
-    assert_eq!(TARGET_ANTIGRAVITY_REVISION, "1.5.31");
+    assert!(crate::compatibility::allows(
+        ANTIGRAVITY_REQUIREMENT,
+        "1.5.31"
+    ));
     assert_eq!(ACP_PROTOCOL_VERSION, 1);
     assert_eq!(summary.verification_scope, VERIFICATION_SCOPE);
 }

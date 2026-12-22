@@ -365,7 +365,7 @@ fn typed_permission_mode_launch_forwards_and_fails_closed_before_exec() {
     assert_eq!(recorded, ["--permission-mode", "plan", "-p", "probe"]);
     let trace: Value = serde_json::from_slice(&out.stderr).unwrap();
     assert_eq!(trace["binding"], "launch");
-    assert_eq!(trace["controls"], json!(["cli.permissions"]));
+    assert_eq!(trace["controls"], json!(["permissions"]));
 
     // Negative: bypass, invalid values, duplicates, and conflicts fail closed before exec.
     for bad in [

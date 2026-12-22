@@ -16,8 +16,6 @@ import termios
 import time
 import threading
 from http.server import ThreadingHTTPServer
-from verification.catalog import load
-from verification.versions import installed_version
 
 sys.dont_write_bytecode = True
 from verification.fixtures.claude.fixture import Messages, requests
@@ -65,9 +63,8 @@ def run_test(home: Path, port: int) -> None:
             text=True,
         )
 
-    installed = installed_version("claude")
+    installed = os.environ["HARNCTL_TARGET_REVISION"]
 
-    assert installed == load("claude")[0]["revision"], installed
     assert invoke("runtime", "inspect", "draft", "--socket", str(sock)).returncode != 0
     existing = home / "occupied"
     existing.write_text("unchanged")

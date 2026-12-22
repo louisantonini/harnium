@@ -29,7 +29,7 @@ sys.dont_write_bytecode = True
 
 BINARY = Path(sys.argv[1]).resolve(strict=True)
 TRACE_ARG = Path(sys.argv[2]).resolve(strict=True) if len(sys.argv) > 2 else None
-REVISION = os.environ.get("HARNCTL_TARGET_REVISION") or "2.1.332"
+REVISION = os.environ["HARNCTL_TARGET_REVISION"]
 HARNCTL_RAW = [str(BINARY), "claude"]
 SCRIPT_DEADLINE_S = 180
 READY_TIMEOUT_S = 20.0

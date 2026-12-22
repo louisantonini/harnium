@@ -1,6 +1,5 @@
 """Scoped Codex interactive launch --resume and --fork verification."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 MEMBERS = ['launch.control.fork', 'launch.control.resume']
 
@@ -115,8 +114,6 @@ with CodexFixture(default_text="seed-reply-918", model="default-local-model") as
 
     # Capabilities report exposes launch.control.resume and launch.control.fork as verified launch parameters.
     caps = contracts("codex")
-    installed = installed_version("codex")
-    assert (installed == caps["reference_version"]) is True
     for op_name, param in (
         ("launch.control.resume", "resume"),
         ("launch.control.fork", "fork"),

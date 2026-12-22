@@ -95,7 +95,7 @@ fn stream_arguments() -> Vec<Arg> {
 }
 
 pub const PRINT: Binding = Binding::new(
-    "cli.print",
+    "print",
     "Run a prompt noninteractively and return the formatted result",
     &Target::Global(run_print),
 )
@@ -107,7 +107,7 @@ pub const PRINT: Binding = Binding::new(
 });
 
 pub const PRINT_STREAM: Binding = Binding::new(
-    "cli.print.stream",
+    "print.stream",
     "Stream prompt events and partial responses noninteractively as NDJSON",
     &Target::Global(run_stream),
 )
@@ -122,92 +122,92 @@ pub const BINDINGS: &[Binding] = &[PRINT, PRINT_STREAM];
 
 pub const CONTROLS: &[Binding] = &[
     PRINT.input(
-        "cli.print.resume",
+        "print.resume",
         "resume",
         "Resume by explicit session ID",
     ),
     PRINT.input(
-        "cli.print.model",
+        "print.model",
         "model",
         "Select the model for this print turn",
     ),
     PRINT.input(
-        "cli.print.effort",
+        "print.effort",
         "effort",
         "Set effort for this print turn",
     ),
     PRINT.input(
-        "cli.print.permission-mode",
+        "print.permission-mode",
         "permission-mode",
         "Set the initial permission mode without bypass",
     ),
     PRINT.input(
-        "cli.print.fork-session",
+        "print.fork-session",
         "fork-session",
         "Resume under a new session identity",
     ),
     PRINT.input(
-        "cli.print.output-format",
+        "print.output-format",
         "output-format",
         "Output format: json (default) or text",
     ),
     PRINT.input(
-        "cli.print.json-schema",
+        "print.json-schema",
         "json-schema",
         "JSON Schema object string for structured output validation",
     ),
     PRINT.input(
-        "cli.print.max-budget-usd",
+        "print.max-budget-usd",
         "max-budget-usd",
         "Maximum dollar budget for API calls",
     ),
     PRINT.input(
-        "cli.print.no-session-persistence",
+        "print.no-session-persistence",
         "no-session-persistence",
         "Do not persist the session transcript to disk",
     ),
     PRINT.input(
-        "cli.permission-prompts",
+        "permission-prompts",
         "permission-prompts",
         "Who answers permission prompts in print mode",
     ),
     PRINT_STREAM.input(
-        "cli.print.stream.resume",
+        "print.stream.resume",
         "resume",
         "Resume by explicit session ID",
     ),
     PRINT_STREAM.input(
-        "cli.print.stream.model",
+        "print.stream.model",
         "model",
         "Select the model for this print turn",
     ),
     PRINT_STREAM.input(
-        "cli.print.stream.effort",
+        "print.stream.effort",
         "effort",
         "Set effort for this print turn",
     ),
     PRINT_STREAM.input(
-        "cli.print.stream.permission-mode",
+        "print.stream.permission-mode",
         "permission-mode",
         "Set the initial permission mode without bypass",
     ),
     PRINT_STREAM.input(
-        "cli.print.stream.fork-session",
+        "print.stream.fork-session",
         "fork-session",
         "Resume under a new session identity",
     ),
     PRINT_STREAM.input(
-        "cli.print.include-partial-messages",
+        "print.include-partial-messages",
         "include-partial-messages",
         "Emit partial stream_event deltas as they arrive",
     ),
     PRINT_STREAM.input(
-        "cli.print.include-hook-events",
+        "print.include-hook-events",
         "include-hook-events",
         "Emit hook lifecycle events in the stream",
     ),
     PRINT_STREAM.input(
-        "cli.print.forward-subagent-text",
+        "print.forward-subagent-text",
         "forward-subagent-text",
         "Forward subagent text and thinking blocks",
     ),
@@ -1160,11 +1160,11 @@ mod tests {
         assert_eq!(
             PRINT.controls(CONTROLS.iter(), &print_matches),
             [
-                "cli.print.output-format",
-                "cli.print.json-schema",
-                "cli.print.max-budget-usd",
-                "cli.print.no-session-persistence",
-                "cli.permission-prompts",
+                "print.output-format",
+                "print.json-schema",
+                "print.max-budget-usd",
+                "print.no-session-persistence",
+                "permission-prompts",
             ]
         );
 
@@ -1181,9 +1181,9 @@ mod tests {
         assert_eq!(
             PRINT_STREAM.controls(CONTROLS.iter(), &stream_matches),
             [
-                "cli.print.include-partial-messages",
-                "cli.print.include-hook-events",
-                "cli.print.forward-subagent-text",
+                "print.include-partial-messages",
+                "print.include-hook-events",
+                "print.forward-subagent-text",
             ]
         );
     }

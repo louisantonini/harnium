@@ -1,6 +1,5 @@
 """Disposable Claude macOS PTY integration test for live reply inspection."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 MEMBERS = ['reply']
 
@@ -449,8 +448,7 @@ def run_test(home: Path, port: int) -> None:
 
     caps = contracts("claude")
 
-    installed = installed_version("claude")
-    assert (installed == caps["reference_version"]), installed
+    installed = os.environ["HARNCTL_TARGET_REVISION"]
     reply_cap = caps["interfaces"]["runtime"]["reply"]
     assert reply_cap["command"] == "runtime inspect reply", reply_cap
 

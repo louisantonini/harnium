@@ -5,7 +5,7 @@ use crate::core::{Binding, Output, Result, Target};
 use interfaces::native::capture_version;
 
 pub const NAME: &str = "codex";
-pub const TARGET: &str = env!("CODEX_REVISION");
+pub const TARGET: &str = env!("CODEX_REQUIREMENT");
 pub const HELP: &str = "Use cli launch for an interactive session or cli exec for a non-interactive request. Use process instance list to find local processes. Live control requires an explicit App Server socket.";
 pub const EXEC_SUPERVISOR: crate::core::supervisor::SupervisorSpec =
     crate::core::supervisor::SupervisorSpec {
@@ -13,11 +13,10 @@ pub const EXEC_SUPERVISOR: crate::core::supervisor::SupervisorSpec =
         program: NAME,
     };
 
-use crate::core::{Interface, Revision};
+use crate::core::Interface;
 pub const INTERFACES: &[Interface] = &[
     Interface::new(
         "cli",
-        Revision::Unchecked,
         &[
             &[bindings::launch::LAUNCH],
             bindings::launch::CONTROLS,
@@ -28,7 +27,6 @@ pub const INTERFACES: &[Interface] = &[
     .about("Launch interactive sessions or run non-interactive requests"),
     Interface::new(
         "app-server",
-        Revision::ExactCli(TARGET),
         &[
             bindings::account::BINDINGS,
             bindings::models::BINDINGS,
@@ -62,7 +60,6 @@ pub const INTERFACES: &[Interface] = &[
     .about("Manage threads, turns, skills, models and approvals"),
     Interface::new(
         "process",
-        Revision::ExactCli(TARGET),
         &[
             bindings::instances::BINDINGS,
             bindings::thread_writer::BINDINGS,
@@ -71,7 +68,6 @@ pub const INTERFACES: &[Interface] = &[
     .about("Find Codex processes and thread writers"),
     Interface::new(
         "rollout",
-        Revision::ExactCli(TARGET),
         &[bindings::rollout::BINDINGS],
     )
     .about("Read persisted rollout events and thread identities"),
@@ -102,9 +98,7 @@ pub fn execute(
     matches: Option<&clap::ArgMatches>,
 ) -> Result<Output> {
     if !matches!(op.target, Target::Socket(_)) {
-        interface
-            .revision
-            .check_cli(installed, "unsupported Codex revision")?;
+        crate::compatibility::check(TARGET, &installed()?, "unsupported Codex revision")?;
     }
     let outcome = match *op.target {
         Target::Global(handle) => handle(args),
@@ -162,9 +156,7 @@ pub fn execute(
                     .get_one::<String>("socket")
                     .ok_or("expected --socket PATH")?,
             };
-            interface
-                .revision
-                .check_cli(installed, "unsupported Codex revision")?;
+            crate::compatibility::check(TARGET, &installed()?, "unsupported Codex revision")?;
             let mut config = interfaces::daemon::Config::default();
             if selector == bindings::daemon::QUEUE
                 || context.is_some()

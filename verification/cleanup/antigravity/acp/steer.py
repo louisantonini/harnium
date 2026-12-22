@@ -1,5 +1,5 @@
 """Check disposable ACP child and workspace lifetime."""
-MEMBERS = ["acp.turn.steer"]
+MEMBERS = ["turn.steer"]
 REQUIRES = ["account"]
 
 from verification.fixtures.antigravity.context_fixture import check

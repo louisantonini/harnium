@@ -97,55 +97,55 @@ pub const LAUNCH: Binding = Binding::new(
 });
 
 pub const CONTROLS: &[Binding] = &[
-    LAUNCH.input("cli.session-id", "session-id", "Set the session ID"),
+    LAUNCH.input("session-id", "session-id", "Set the session ID"),
     LAUNCH.input(
-        "cli.prompt",
+        "prompt",
         "prompt",
         "Start an interactive session with an initial prompt"),
-    LAUNCH.input("cli.model", "model", "Select the initial model"),
-    LAUNCH.input("cli.effort", "effort", "Set initial effort"),
-    LAUNCH.input("cli.resume", "resume", "Resume by explicit session ID. Independent clients can create divergent branches in the same transcript."),
+    LAUNCH.input("model", "model", "Select the initial model"),
+    LAUNCH.input("effort", "effort", "Set initial effort"),
+    LAUNCH.input("resume", "resume", "Resume by explicit session ID. Independent clients can create divergent branches in the same transcript."),
     LAUNCH.input(
-        "cli.fork",
+        "fork",
         "fork-session",
         "Resume under a new session identity"
     ),
     LAUNCH.input(
-        "cli.system-prompt",
+        "system-prompt",
         "system-prompt",
         "Replace the session system prompt"
     ),
     LAUNCH.input(
-        "cli.system-prompt.file",
+        "system-prompt.file",
         "system-prompt-file",
         "Supply --system-prompt from a file"
     ),
     LAUNCH.input(
-        "cli.system-prompt.append",
+        "system-prompt.append",
         "append-system-prompt",
         "Append instructions to the default system prompt"
     ),
     LAUNCH.input(
-        "cli.system-prompt.append.file",
+        "system-prompt.append.file",
         "append-system-prompt-file",
         "Supply --append-system-prompt from a file"
     ),
-    LAUNCH.input("cli.tools", "tools", "Select available built-in tools"),
+    LAUNCH.input("tools", "tools", "Select available built-in tools"),
     LAUNCH.input(
-        "cli.tools.deny",
+        "tools.deny",
         "disallowed-tools",
         "Supply tool deny rules"
     ),
     LAUNCH.input(
-        "cli.permissions",
+        "permissions",
         "permission-mode",
         "Set the initial permission mode without bypass"),
     LAUNCH.input(
-        "cli.settings.sources",
+        "settings.sources",
         "setting-sources",
         "Choose settings sources"),
     LAUNCH.input(
-        "cli.settings",
+        "settings",
         "settings",
         "Supply session settings from a JSON file"),
 ];
@@ -433,6 +433,10 @@ fn annotate_args(receipt: &mut Value, args: &[String]) -> Result<()> {
 }
 
 fn launch(args: &[String]) -> Result<Command> {
+    launch_with_version(args, None)
+}
+
+pub fn launch_with_version(args: &[String], observed_version: Option<&str>) -> Result<Command> {
     let matches = parse(args)?;
     let mut cmd = Command::new(super::NAME);
     let forwarded: Vec<_> = matches
@@ -593,8 +597,12 @@ fn launch(args: &[String]) -> Result<Command> {
         cmd.args(["--setting-sources", sources]);
     }
     if let Some(path) = matches.get_one::<String>("inspect-socket") {
+        let version = match observed_version {
+            Some(v) => v.to_owned(),
+            None => super::super::installed()?,
+        };
         cmd.env("BUN_INSPECT", super::inspector::endpoint(path)?)
-            .env("HARNCTL_CLAUDE_REVISION", super::TARGET);
+            .env("HARNCTL_CLAUDE_REVISION", version);
     }
     let mut hooks = std::collections::BTreeMap::<String, Vec<Value>>::new();
     for pair in matches
@@ -898,10 +906,10 @@ mod tests {
         let canonical = valid.canonicalize().unwrap();
 
         for (flag, binding_id) in [
-            ("--system-prompt-file", "cli.system-prompt.file"),
+            ("--system-prompt-file", "system-prompt.file"),
             (
                 "--append-system-prompt-file",
-                "cli.system-prompt.append.file",
+                "system-prompt.append.file",
             ),
         ] {
             let cmd = launch(&[
@@ -994,8 +1002,8 @@ mod tests {
     #[test]
     fn system_prompt_and_append_preserve_text_and_compose() {
         for (flag, binding_id) in [
-            ("--system-prompt", "cli.system-prompt"),
-            ("--append-system-prompt", "cli.system-prompt.append"),
+            ("--system-prompt", "system-prompt"),
+            ("--append-system-prompt", "system-prompt.append"),
         ] {
             let input = [
                 "--model".into(),
@@ -1022,7 +1030,7 @@ mod tests {
             );
             let mut receipt = json!({});
             annotate_args(&mut receipt, &input).unwrap();
-            assert_eq!(receipt["controls"], json!(["cli.model", binding_id]));
+            assert_eq!(receipt["controls"], json!(["model", binding_id]));
         }
     }
 
@@ -1162,7 +1170,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             receipt["controls"],
-            json!(["cli.settings.sources", "cli.settings"])
+            json!(["settings.sources", "settings"])
         );
 
         let invalid_json = dir.0.join("invalid.json");
@@ -1230,7 +1238,7 @@ mod tests {
             );
             let mut receipt = json!({});
             annotate_args(&mut receipt, &["--permission-mode".into(), mode.into()]).unwrap();
-            assert_eq!(receipt["controls"], json!(["cli.permissions"]));
+            assert_eq!(receipt["controls"], json!(["permissions"]));
         }
 
         let composed = launch(&[
@@ -1281,10 +1289,10 @@ mod tests {
         assert_eq!(
             receipt["controls"],
             json!([
-                "cli.model",
-                "cli.tools",
-                "cli.tools.deny",
-                "cli.permissions"
+                "model",
+                "tools",
+                "tools.deny",
+                "permissions"
             ])
         );
 
@@ -1373,7 +1381,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             combined_receipt["controls"],
-            json!(["cli.prompt", "cli.model", "cli.permissions"])
+            json!(["prompt", "model", "permissions"])
         );
 
         let hyphen = launch(&["--prompt=- leading dash".into()]).unwrap();
@@ -1396,7 +1404,7 @@ mod tests {
             ],
         )
         .unwrap();
-        assert_eq!(receipt["controls"], json!(["cli.prompt", "cli.model"]));
+        assert_eq!(receipt["controls"], json!(["prompt", "model"]));
 
         for blank in ["", "   \n\t ", "bad\x00prompt", "bad\x1bprompt"] {
             assert!(

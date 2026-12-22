@@ -1,5 +1,5 @@
 """Check native /skills discovery in an isolated home with direct native comparison."""
-MEMBERS = ["extensions.skill.discover"]
+MEMBERS = ["skill.discover"]
 
 import json
 from pathlib import Path
@@ -84,7 +84,7 @@ def main() -> None:
                     assert proc.returncode == (-sig if sig else 0), err
                     if not sig:
                         record = json.loads(out)
-                        assert record["meta"]["binding"] == "extensions.skill.discover", record["meta"]
+                        assert record["meta"]["binding"] == "skill.discover", record["meta"]
                         result = record["result"]
                         assert result["project"] == str(project), result
                         wrapped_skills = result["skills"]

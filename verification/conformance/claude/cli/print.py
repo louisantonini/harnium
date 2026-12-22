@@ -1,18 +1,17 @@
 """Scoped Claude noninteractive cli.print and cli.print.stream verification."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 MEMBERS = [
-    "cli.print",
-    "cli.print.output-format",
-    "cli.print.json-schema",
-    "cli.print.max-budget-usd",
-    "cli.print.no-session-persistence",
-    "cli.permission-prompts",
-    "cli.print.stream",
-    "cli.print.include-partial-messages",
-    "cli.print.include-hook-events",
-    "cli.print.forward-subagent-text",
+    "print",
+    "print.output-format",
+    "print.json-schema",
+    "print.max-budget-usd",
+    "print.no-session-persistence",
+    "permission-prompts",
+    "print.stream",
+    "print.include-partial-messages",
+    "print.include-hook-events",
+    "print.forward-subagent-text",
 ]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -259,16 +258,14 @@ def verify_real_claude():
 
         # 1. Capabilities and help discovery checks.
         caps = contracts("claude")
-        installed = installed_version("claude")
-        assert (installed == caps["reference_version"]), installed
-        assert caps["commands"]["cli print"] == "cli.print"
-        assert caps["commands"]["cli print stream"] == "cli.print.stream"
+        assert caps["commands"]["cli print"] == "print"
+        assert caps["commands"]["cli print stream"] == "print.stream"
 
-        print_ref = caps["interfaces"]["cli"]["cli.print"]
+        print_ref = caps["interfaces"]["cli"]["print"]
         assert print_ref["contract"]["effect"] == "submit"
         assert print_ref["contract"]["output"]["mode"] == "json"
 
-        stream_ref = caps["interfaces"]["cli"]["cli.print.stream"]
+        stream_ref = caps["interfaces"]["cli"]["print.stream"]
         assert stream_ref["contract"]["effect"] == "submit"
         assert stream_ref["contract"]["output"]["mode"] == "ndjson"
 
@@ -318,7 +315,7 @@ def verify_real_claude():
         parsed = json.loads(res_json.stdout)
         assert parsed["meta"] == dict(
             harness="claude",
-            namespace="cli", binding="cli.print",
+            namespace="cli", binding="print",
 
             outcome="dispatched",
         ), parsed["meta"]
@@ -476,7 +473,7 @@ def verify_real_claude():
         for rec in lines:
             assert rec["meta"] == dict(
                 harness="claude",
-                namespace="cli", binding="cli.print.stream",
+                namespace="cli", binding="print.stream",
 
                 outcome="observed",
             ), rec["meta"]
@@ -696,33 +693,33 @@ def verify_real_claude():
         trace_entries = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]
         assert dict(
             harness="claude",
-            namespace="cli", binding="cli.print",
+            namespace="cli", binding="print",
             controls=[
-                "cli.print.model",
-                "cli.print.effort",
-                "cli.print.output-format",
-                "cli.print.max-budget-usd",
-                "cli.print.no-session-persistence",
-                "cli.permission-prompts",
+                "print.model",
+                "print.effort",
+                "print.output-format",
+                "print.max-budget-usd",
+                "print.no-session-persistence",
+                "permission-prompts",
             ],
 
             outcome="dispatched",
         ) in trace_entries, trace_entries
         assert dict(
             harness="claude",
-            namespace="cli", binding="cli.print",
-            controls=["cli.print.json-schema"],
+            namespace="cli", binding="print",
+            controls=["print.json-schema"],
 
             outcome="dispatched",
         ) in trace_entries, trace_entries
         assert dict(
             harness="claude",
-            namespace="cli", binding="cli.print.stream",
+            namespace="cli", binding="print.stream",
             controls=[
-                "cli.print.stream.effort",
-                "cli.print.include-partial-messages",
-                "cli.print.include-hook-events",
-                "cli.print.forward-subagent-text",
+                "print.stream.effort",
+                "print.include-partial-messages",
+                "print.include-hook-events",
+                "print.forward-subagent-text",
             ],
 
             outcome="streamed",

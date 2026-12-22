@@ -2,7 +2,7 @@ use crate::core::contract::*;
 use crate::core::{Binding, Output, Result, Target};
 
 pub(super) const BINDING: Binding = Binding::new(
-    "cli.plugin.available",
+    "plugin.available",
     "List plugins available through marketplaces as JSON",
     &Target::Global(handle),
 )

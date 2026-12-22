@@ -1,8 +1,7 @@
 """Integration checks for cli.prompt with a disposable Claude home, PTY, and local Messages API."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
-MEMBERS = ['cli.prompt']
+MEMBERS = ['prompt']
 
 import errno
 import fcntl
@@ -139,10 +138,9 @@ def check(home: Path, port: int) -> None:
 
     caps = contracts("claude")
 
-    installed = installed_version("claude")
-    assert (installed == caps["reference_version"]), installed
+    installed = os.environ["HARNCTL_TARGET_REVISION"]
 
-    prompt_ref = caps["interfaces"]["cli"]["cli.prompt"]
+    prompt_ref = caps["interfaces"]["cli"]["prompt"]
     assert prompt_ref['parameter'] == 'prompt' and prompt_ref['command'] == 'cli launch'
     launch_inputs = {
         item["name"]: item for item in caps["interfaces"]["cli"]["launch"]["contract"]["inputs"]

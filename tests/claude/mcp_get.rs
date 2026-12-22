@@ -32,12 +32,15 @@ fn run_mcp_get(
     cwd: &Path,
     args: &[&str],
 ) -> std::process::Output {
+    let bin_dir = home.join("fake-claude-bin");
+    crate::install_version_only_claude(&bin_dir);
+    let path = format!("{}:/usr/bin:/bin", bin_dir.display());
     let mut cmd = Command::new(harnctl_bin());
     cmd.args(["claude", "config", "mcp", "get"])
         .args(args)
         .current_dir(cwd)
         .env_clear()
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", path)
         .env("HOME", home)
         .env("TMPDIR", home);
     if let Some(cfg) = config_dir {
@@ -431,7 +434,10 @@ fn fails_closed_on_missing_malformed_symlinked_or_invalid_inputs() {
         .args(["claude", "config", "mcp", "get", "s"])
         .current_dir(&project)
         .env_clear()
-        .env("PATH", "/usr/bin:/bin")
+        .env(
+            "PATH",
+            format!("{}:/usr/bin:/bin", root.join("fake-claude-bin").display()),
+        )
         .output()
         .unwrap();
     assert!(!no_env.status.success());

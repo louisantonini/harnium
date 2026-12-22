@@ -1,9 +1,9 @@
 use super::support::bindings::acp_permission;
+use super::support::interfaces::acp::{ACP_PROTOCOL_VERSION, ANTIGRAVITY_REQUIREMENT};
 use acp_permission::{
-    ACP_PROTOCOL_VERSION, METHOD_SESSION_REQUEST_PERMISSION, PermissionDecision, PermissionError,
-    PermissionOptionKind, PermissionOutcome, PermissionRequest, PermissionTracker,
-    PermissionTrackerLimits, RequestId, StaleReason, TARGET_ANTIGRAVITY_REVISION,
-    VERIFICATION_SCOPE, select_permission_response, validate_jsonrpc_response,
+    METHOD_SESSION_REQUEST_PERMISSION, PermissionDecision, PermissionError, PermissionOptionKind,
+    PermissionOutcome, PermissionRequest, PermissionTracker, PermissionTrackerLimits, RequestId,
+    StaleReason, VERIFICATION_SCOPE, select_permission_response, validate_jsonrpc_response,
 };
 use serde_json::{Map, Value, json};
 
@@ -44,7 +44,10 @@ fn permission_request_frame(
 
 #[test]
 fn parses_and_round_trips_valid_permission_request_with_int_and_string_ids() {
-    assert_eq!(TARGET_ANTIGRAVITY_REVISION, "1.5.31");
+    assert!(crate::compatibility::allows(
+        ANTIGRAVITY_REQUIREMENT,
+        "1.5.31"
+    ));
     assert_eq!(ACP_PROTOCOL_VERSION, 1);
     assert_eq!(
         METHOD_SESSION_REQUEST_PERMISSION,

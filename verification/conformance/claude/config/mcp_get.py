@@ -1,6 +1,5 @@
 """Isolated Claude verification for safe read-only mcp.get."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 MEMBERS = ['mcp.get']
 
@@ -67,8 +66,6 @@ def run_test(home: Path) -> None:
 
             caps = contracts("claude")
 
-            installed = installed_version("claude")
-            assert (installed == caps["reference_version"]), installed
             ref = caps["interfaces"]["config"]["mcp.get"]
             assert ref["command"] == "config mcp get", ref
 

@@ -8,13 +8,13 @@
 //! process, transport, host config, or TUI synchrony is exercised here.
 
 use super::support::bindings::acp_options;
+use super::support::interfaces::acp::{ACP_PROTOCOL_VERSION, ANTIGRAVITY_REQUIREMENT};
 use acp_options::{
-    ACP_PROTOCOL_VERSION, ConfigOptionCategory, ConfigOptionType, ConfigOptionValue,
-    METHOD_SESSION_SET_MODE, METHOD_SESSION_UPDATE, ModelSource, OptionsError, RequestId,
-    ResolvedModelState, SelectionStatus, SessionConfigOption, SessionModeState, SessionModelState,
+    ConfigOptionCategory, ConfigOptionType, ConfigOptionValue, METHOD_SESSION_SET_MODE,
+    METHOD_SESSION_UPDATE, ModelSource, OptionsError, RequestId, ResolvedModelState,
+    SelectionStatus, SessionConfigOption, SessionModeState, SessionModelState,
     SessionOptionsSnapshot, SessionOptionsTracker, SetModeOutcome, SetModeRequest, SetModeResponse,
-    TARGET_ANTIGRAVITY_REVISION, UPDATE_CONFIG_OPTION, UPDATE_CURRENT_MODE, UpdateDisposition,
-    VERIFICATION_SCOPE,
+    UPDATE_CONFIG_OPTION, UPDATE_CURRENT_MODE, UpdateDisposition, VERIFICATION_SCOPE,
 };
 use serde_json::{Map, Value, json};
 
@@ -137,7 +137,10 @@ fn config_option_update_frame(session_id: &str, config_options: Value) -> Value 
 #[test]
 fn parses_modes_models_and_config_options_from_probe_shaped_session_result() {
     assert_eq!(ACP_PROTOCOL_VERSION, 1);
-    assert_eq!(TARGET_ANTIGRAVITY_REVISION, "1.5.31");
+    assert!(crate::compatibility::allows(
+        ANTIGRAVITY_REQUIREMENT,
+        "1.5.31"
+    ));
     assert!(VERIFICATION_SCOPE.contains("synthetic"));
     assert!(VERIFICATION_SCOPE.contains("no TUI synchrony"));
 

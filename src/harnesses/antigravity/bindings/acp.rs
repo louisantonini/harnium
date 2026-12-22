@@ -110,7 +110,7 @@ const LOAD_STATE_SHAPE: Shape = Shape::Object(&[
 ]);
 
 const TURN_START: Binding = Binding::new(
-        "acp.turn.prompt",
+        "turn.prompt",
         "Submit a prompt and receive the turn stop reason (cancels own in-flight prompt via session/cancel on local SIGINT)",
         &Target::Library(prompt),
     )
@@ -180,7 +180,7 @@ const TURN_START: Binding = Binding::new(
     });
 
 const TURN_EVENTS: Binding = Binding::new(
-    "acp.turn.events",
+    "turn.events",
     "Submit a prompt and emit session, turn and usage events without message content",
     &Target::Library(events),
 )
@@ -204,7 +204,7 @@ pub const BINDINGS: &[Binding] = &[
     commands::BINDING,
     steer::BINDING,
     Binding::new(
-        "acp.session.new",
+        "session.new",
         "Create an ACP session in a disposable connection. Empty sessions may not persist",
         &Target::Library(create),
     )
@@ -228,7 +228,7 @@ pub const BINDINGS: &[Binding] = &[
         ])),
     }),
     Binding::new(
-        "acp.session.list",
+        "session.list",
         "List one page of stored sessions matching the exact project directory",
         &Target::Library(list),
     )
@@ -261,7 +261,7 @@ pub const BINDINGS: &[Binding] = &[
         ])),
     }),
     Binding::new(
-        "acp.session.load",
+        "session.load",
         "Replay stored updates by ID in native order with explicit redaction markers and response metadata (supports persisted partial snapshots of verified running children with --parent). Fails closed if replay limits are exceeded. Use session list for discovery.",
         &Target::Library(load),
     )
@@ -272,12 +272,12 @@ pub const BINDINGS: &[Binding] = &[
         response: Response::Json(LOAD_STATE_SHAPE),
     }),
     TURN_START.input(
-        "acp.session.resume",
+        "session.resume",
         "session",
         "Resume saved state on a new connection without replay. Other clients can overwrite intervening turns.",
     ),
     Binding::new(
-        "acp.session.fork",
+        "session.fork",
         "Fork a session by ID (supports persisted partial snapshots of verified running children with --parent)",
         &Target::Library(fork),
     )
@@ -303,12 +303,12 @@ pub const BINDINGS: &[Binding] = &[
     }),
     TURN_EVENTS,
     TURN_EVENTS.input(
-        "acp.session.close",
+        "session.close",
         "close",
         "Close the ACP session on this connection after the prompt finishes",
     ),
     Binding::new(
-        "acp.session.mode",
+        "session.mode",
         "Select the mode for the active ACP session",
         &Target::Library(mode),
     )
@@ -341,35 +341,35 @@ pub const BINDINGS: &[Binding] = &[
         ])),
     }),
     Binding::new(
-        "acp.session.model",
+        "session.model",
         "Set the ACP model configuration option with same-connection readback",
         &Target::Library(|m| model(m, ModelSelectionMethod::model_config())),
     )
     .bind(model_contract::<false>("acp session model")),
     Binding::new(
-        "acp.session.set-model",
+        "session.set-model",
         "Select an advertised models entry with same-connection readback",
         &Target::Library(|m| model(m, ModelSelectionMethod::SetModel)),
     )
     .bind(model_contract::<true>("acp session set-model")),
     TURN_START.input(
-        "acp.turn.model",
+        "turn.model",
         "model",
         "Select the ACP model family before effort on this connection",
     ),
     TURN_START.input(
-        "acp.session.mode.config-option",
+        "session.mode.config-option",
         "mode",
         "Set the mode configuration option before submitting the prompt",
     ),
     TURN_START,
     TURN_START.input(
-        "acp.turn.cancel",
+        "turn.cancel",
         "cancel-grace-ms",
         "Cancel an in-flight prompt on our own ACP connection via local SIGINT (session/cancel)",
     ),
     Binding::new(
-        "acp.turn.text",
+        "turn.text",
         "Submit a prompt and stream assistant text chunks as NDJSON before completion",
         &Target::Library(stream_text),
     )
@@ -393,32 +393,32 @@ pub const BINDINGS: &[Binding] = &[
         response: Response::Stream(STREAM_SHAPE),
     }),
     TURN_START.input(
-        "acp.usage",
+        "usage",
         "include-context",
         "Observe session usage updates",
     ),
     TURN_START.input(
-        "acp.system-prompt.append",
+        "system-prompt.append",
         "append-system-prompt",
         "Append session instructions on session/new, session/resume, or session/load through the Antigravity extension",
     ),
     TURN_START.input(
-        "acp.session.thought-level",
+        "session.thought-level",
         "effort",
         "Select an advertised reasoning level before submitting the prompt on this connection",
     ),
     TURN_START.input(
-        "acp.turn.prompt.embedded-context",
+        "turn.prompt.embedded-context",
         "context",
         "Attach text resources to this prompt when the server advertises embeddedContext. Resource content can remain available after resume.",
     ),
     TURN_EVENTS.input(
-        "acp.turn.tool-calls",
+        "turn.tool-calls",
         "tools",
         "Observe tool creation and status updates during a submitted turn",
     ),
     Binding::new(
-        "acp.elicitation.question",
+        "elicitation.question",
         "Submit a prompt and answer one ACP string-valued form via a request-bound stdin reply",
         &Target::Library(questions::run),
     )
@@ -1474,7 +1474,7 @@ fn events(m: &ArgMatches) -> Result<Output> {
         writeln!(
             out,
             "{}",
-            json!({"meta":{"harness":super::super::NAME,"namespace":"acp","binding":"acp.turn.events","outcome":"observed"},"result":event})
+            json!({"meta":{"harness":super::super::NAME,"namespace":"acp","binding":"turn.events","outcome":"observed"},"result":event})
         )?;
         out.flush()?;
         Ok(())
@@ -1668,7 +1668,7 @@ fn stream_text(m: &ArgMatches) -> Result<Output> {
         let record = json!({
             "meta": {
                 "harness": super::super::NAME,
-                "namespace":"acp","binding": "acp.turn.text",
+                "namespace":"acp","binding": "turn.text",
 
                 "outcome": "observed"
             },
@@ -1831,9 +1831,9 @@ mod tests {
     fn session_model_contract_is_typed_and_scoped() {
         let op = BINDINGS
             .iter()
-            .find(|op| op.name == "acp.session.model")
-            .expect("acp.session.model registered in BINDINGS");
-        let spec = op.contract.expect("acp.session.model has contract");
+            .find(|op| op.name == "session.model")
+            .expect("session.model registered in BINDINGS");
+        let spec = op.contract.expect("session.model has contract");
         assert_eq!(spec.path, "acp session model");
         assert!(matches!(spec.effect, Effect::Edit));
         assert!(matches!(spec.response, Response::Json(_)));
@@ -1897,9 +1897,9 @@ mod tests {
         let parent_id = "11111111-1111-4111-8111-111111111111";
         let child_id = "22222222-2222-4222-8222-222222222222";
         for (name, extra) in [
-            ("acp.session.load", vec![]),
-            ("acp.session.fork", vec![]),
-            ("acp.turn.prompt", vec!["--text", "hi"]),
+            ("session.load", vec![]),
+            ("session.fork", vec![]),
+            ("turn.prompt", vec!["--text", "hi"]),
         ] {
             let parser = BINDINGS
                 .iter()
@@ -1943,13 +1943,13 @@ mod tests {
         }
 
         for (name, extra) in [
-            ("acp.session.mode", vec!["--expect", "default", "--mode", "plan"]),
-            ("acp.session.model", vec!["--model", "gemini-4-hydrogen"]),
-            ("acp.session.set-model", vec!["--model", "gemini-4-hydrogen-low"]),
-            ("acp.turn.events", vec!["--text", "hi"]),
-            ("acp.turn.text", vec!["--text", "hi"]),
-            ("acp.turn.steer", vec!["--text", "hi", "--steer", "now"]),
-            ("acp.elicitation.question", vec!["--text", "hi", "--timeout-ms", "1000"]),
+            ("session.mode", vec!["--expect", "default", "--mode", "plan"]),
+            ("session.model", vec!["--model", "gemini-4-hydrogen"]),
+            ("session.set-model", vec!["--model", "gemini-4-hydrogen-low"]),
+            ("turn.events", vec!["--text", "hi"]),
+            ("turn.text", vec!["--text", "hi"]),
+            ("turn.steer", vec!["--text", "hi", "--steer", "now"]),
+            ("elicitation.question", vec!["--text", "hi", "--timeout-ms", "1000"]),
         ] {
             let parser = BINDINGS
                 .iter()
@@ -2002,35 +2002,35 @@ mod tests {
             fields.iter().map(|(k, _)| *k).collect()
         };
 
-        let prompt_keys = shape_keys("acp.turn.prompt");
+        let prompt_keys = shape_keys("turn.prompt");
         for k in ["usage_updates", "settings", "session_state", "usage", "response_meta", "rpc_error", "updates", "turn_updates", "tool_calls", "omitted", "resume", "load"] {
-            assert!(prompt_keys.contains(&k), "acp.turn.prompt missing {k}");
+            assert!(prompt_keys.contains(&k), "turn.prompt missing {k}");
         }
-        let load_keys = shape_keys("acp.session.load");
+        let load_keys = shape_keys("session.load");
         for k in ["session_id", "project", "parent_id", "root_id", "agent_text", "tools", "user_text", "chunks", "replayed_updates", "updates", "ignored_other_notifications", "response", "limits", "truncated"] {
-            assert!(load_keys.contains(&k), "acp.session.load missing {k}");
+            assert!(load_keys.contains(&k), "session.load missing {k}");
         }
-        let new_keys = shape_keys("acp.session.new");
+        let new_keys = shape_keys("session.new");
         for k in ["session_id", "project", "model", "mode", "models", "modes", "config_options", "meta", "extra"] {
-            assert!(new_keys.contains(&k), "acp.session.new missing {k}");
+            assert!(new_keys.contains(&k), "session.new missing {k}");
         }
-        let list_keys = shape_keys("acp.session.list");
+        let list_keys = shape_keys("session.list");
         for k in ["project", "sessions", "excluded_count", "next_cursor", "meta"] {
-            assert!(list_keys.contains(&k), "acp.session.list missing {k}");
+            assert!(list_keys.contains(&k), "session.list missing {k}");
         }
-        let fork_keys = shape_keys("acp.session.fork");
+        let fork_keys = shape_keys("session.fork");
         for k in ["session_id", "parent_id", "project", "model", "mode", "models", "modes", "config_options", "meta", "extra"] {
-            assert!(fork_keys.contains(&k), "acp.session.fork missing {k}");
+            assert!(fork_keys.contains(&k), "session.fork missing {k}");
         }
-        let steer_keys = shape_keys("acp.turn.steer");
+        let steer_keys = shape_keys("turn.steer");
         for k in ["usage", "steer_usage", "response_meta", "steer_response_meta", "settings", "session_state", "usage_updates", "updates", "pre_steer_text", "post_steer_text", "concurrent_text", "post_initial_reply_text", "steer_boundary", "turn_updates", "tool_calls", "omitted", "truncated", "truncation_reason"] {
-            assert!(steer_keys.contains(&k), "acp.turn.steer missing {k}");
+            assert!(steer_keys.contains(&k), "turn.steer missing {k}");
         }
-        let mode_keys = shape_keys("acp.session.mode");
+        let mode_keys = shape_keys("session.mode");
         for k in ["session_id", "mode", "models", "modes", "config_options", "meta", "readback_meta"] {
-            assert!(mode_keys.contains(&k), "acp.session.mode missing {k}");
+            assert!(mode_keys.contains(&k), "session.mode missing {k}");
         }
-        for name in ["acp.session.model", "acp.session.set-model"] {
+        for name in ["session.model", "session.set-model"] {
             let keys = shape_keys(name);
             for k in ["session_id", "model", "method", "verified", "readback", "thought_level", "models", "modes", "config_options", "meta", "readback_meta"] {
                 assert!(keys.contains(&k), "{name} missing {k}");
@@ -2042,13 +2042,13 @@ mod tests {
     fn turn_start_supports_append_on_new_resume_load_and_conflicts_selectors() {
         let append_bindings = BINDINGS
             .iter()
-            .filter(|op| op.name == "acp.system-prompt.append")
+            .filter(|op| op.name == "system-prompt.append")
             .count();
-        assert_eq!(append_bindings, 1, "acp.system-prompt.append must not be duplicated");
+        assert_eq!(append_bindings, 1, "system-prompt.append must not be duplicated");
 
         let parser = BINDINGS
             .iter()
-            .find(|op| op.name == "acp.turn.prompt")
+            .find(|op| op.name == "turn.prompt")
             .unwrap()
             .contract
             .unwrap()
@@ -2090,21 +2090,21 @@ mod tests {
             String::from_utf8(buf).unwrap()
         };
 
-        for name in ["acp.session.load", "acp.session.fork"] {
+        for name in ["session.load", "session.fork"] {
             let help = render_help(name);
             assert!(
                 help.contains("partial snapshots of running children"),
                 "{name} help missing partial snapshot note: {help}"
             );
         }
-        let turn_help = render_help("acp.turn.prompt");
+        let turn_help = render_help("turn.prompt");
         assert!(
             turn_help.contains("when targeting a completed child"),
-            "acp.turn.prompt help must keep completed child restriction: {turn_help}"
+            "turn.prompt help must keep completed child restriction: {turn_help}"
         );
         assert!(
             !turn_help.contains("partial snapshots"),
-            "acp.turn.prompt help must not advertise partial snapshots: {turn_help}"
+            "turn.prompt help must not advertise partial snapshots: {turn_help}"
         );
     }
 }

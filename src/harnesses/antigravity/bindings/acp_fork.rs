@@ -35,17 +35,10 @@ use super::super::interfaces::acp::{
     AcpClient, Config as AcpConfig, Error as TransportError, InitializeResult,
 };
 
-/// ACP protocol version supported by Antigravity CLI `1.5.31`.
-pub const ACP_PROTOCOL_VERSION: u64 = 1;
-
-/// Target Antigravity CLI revision observed in the ACP probe.
-pub const TARGET_ANTIGRAVITY_REVISION: &str = env!("ANTIGRAVITY_REVISION");
-
-/// Expected `agentInfo.name` reported by `agy acp` during `initialize`.
-pub const TARGET_ANTIGRAVITY_AGENT_NAME: &str = "Antigravity ACP Server";
-
-/// JSON-RPC 2.0 protocol version string.
-pub const JSONRPC_VERSION: &str = "2.0";
+pub use super::super::interfaces::acp::{
+    ACP_PROTOCOL_VERSION, ANTIGRAVITY_REQUIREMENT,
+    EXPECTED_AGENT_NAME as TARGET_ANTIGRAVITY_AGENT_NAME,
+};
 
 /// JSON-RPC method name for `session/fork`.
 pub const METHOD_SESSION_FORK: &str = "session/fork";
@@ -240,7 +233,7 @@ impl ForkIdentityExpectation {
         Self {
             protocol_version: ACP_PROTOCOL_VERSION,
             expected_agent_name: Some(TARGET_ANTIGRAVITY_AGENT_NAME.to_string()),
-            expected_agent_version: Some(TARGET_ANTIGRAVITY_REVISION.to_string()),
+            expected_agent_version: Some(ANTIGRAVITY_REQUIREMENT.to_string()),
         }
     }
 
@@ -264,7 +257,7 @@ impl ForkIdentityExpectation {
             });
         }
         if let Some(expected_version) = &self.expected_agent_version
-            && capabilities.agent_version != *expected_version
+            && !crate::compatibility::allows(expected_version, &capabilities.agent_version)
         {
             return Err(ForkError::IdentityMismatch {
                 field: "agentInfo.version",

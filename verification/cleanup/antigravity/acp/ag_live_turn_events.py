@@ -1,5 +1,5 @@
 """Check disposable ACP child, real tool-call event streaming, abrupt exit cleanup, and non-leakage."""
-MEMBERS = ["acp.turn.events", "acp.turn.tool-calls"]
+MEMBERS = ["turn.events", "turn.tool-calls"]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -285,7 +285,7 @@ with tempfile.TemporaryDirectory() as work:
         assert bad.returncode != 0 and not bad.stdout, bad
         assert srv.snapshot_len() == before_reqs, "invalid session submitted model request"
 
-        # 2. acp.turn.events alone (no --tools) on a real tool-calling turn.
+        # 2. turn.events alone (no --tools) on a real tool-calling turn.
         base_args = ["acp", "turn", "events", "--project", str(project), "--text", "Read fixture_target.txt"]
         for sig in (signal.SIGTERM, signal.SIGKILL):
             run_abrupt(
@@ -302,7 +302,7 @@ with tempfile.TemporaryDirectory() as work:
         assert all(
             e["meta"]["harness"] == "antigravity"
             and e["meta"]["namespace"] == "acp"
-            and e["meta"]["binding"] == "acp.turn.events"
+            and e["meta"]["binding"] == "turn.events"
             and e["meta"]["outcome"] == "observed"
             for e in events_plain
         ), events_plain
@@ -315,7 +315,7 @@ with tempfile.TemporaryDirectory() as work:
             "tool events emitted without --tools", results_plain
         )
 
-        # 3. acp.turn.tool-calls (--tools) with real observed tool_call + tool_call_update and abrupt cleanup.
+        # 3. turn.tool-calls (--tools) with real observed tool_call + tool_call_update and abrupt cleanup.
         tools_args = ["acp", "turn", "events", "--tools", "--project", str(project), "--text", "Read fixture_target.txt"]
         for mode in (signal.SIGTERM, signal.SIGKILL, "pipe"):
             run_abrupt(
@@ -332,7 +332,7 @@ with tempfile.TemporaryDirectory() as work:
         assert all(
             e["meta"]["harness"] == "antigravity"
             and e["meta"]["namespace"] == "acp"
-            and e["meta"]["binding"] == "acp.turn.events"
+            and e["meta"]["binding"] == "turn.events"
             and e["meta"]["outcome"] == "observed"
             for e in events_tools
         ), events_tools
@@ -385,11 +385,11 @@ with tempfile.TemporaryDirectory() as work:
         # 5. Verify isolated trace receipts.
         records = [json.loads(line) for line in trace_path.read_text(encoding="utf-8").splitlines() if line.strip()]
         assert all(len(r.get("controls", [])) <= 1 for r in records), records
-        for expected_controls in ([], ["acp.turn.tool-calls"]):
+        for expected_controls in ([], ["turn.tool-calls"]):
             assert any(
                 r.get("harness") == "antigravity"
                 and r.get("namespace") == "acp"
-                and r.get("binding") == "acp.turn.events"
+                and r.get("binding") == "turn.events"
                 and r.get("outcome") == "streamed"
                 and r.get("controls") == expected_controls
                 for r in records

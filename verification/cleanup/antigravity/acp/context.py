@@ -1,5 +1,5 @@
 """Embedded context belongs to saved history. Interrupt resume at PreInvocation."""
-MEMBERS = ["acp.turn.prompt.embedded-context", "acp.session.resume"]
+MEMBERS = ["turn.prompt.embedded-context", "session.resume"]
 REQUIRES = ["account"]
 
 import json

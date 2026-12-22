@@ -1,6 +1,4 @@
 """Integrated disposable Claude test for opt-in --discover-inspector discovery."""
-from verification.catalog import load
-from verification.versions import installed_version
 
 MEMBERS = ["session.discover"]
 
@@ -171,8 +169,7 @@ def run_test(home: Path, port: int) -> None:
     unrelated_thread.start()
 
     env = _build_env(home, config, port)
-    installed = installed_version("claude")
-    assert installed == load("claude")[0]["revision"], installed
+    installed = os.environ["HARNCTL_TARGET_REVISION"]
 
     (config / ".claude.json").write_text(
         json.dumps(

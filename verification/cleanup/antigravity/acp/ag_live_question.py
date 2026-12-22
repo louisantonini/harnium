@@ -1,5 +1,5 @@
 """Check disposable ACP child and workspace lifetime for acp question prompt."""
-MEMBERS = ["acp.elicitation.question"]
+MEMBERS = ["elicitation.question"]
 REQUIRES = ["account"]
 
 import json

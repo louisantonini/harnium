@@ -1,13 +1,13 @@
 """Loopback conformance comparing agy acp native session responses against harnctl."""
 
 MEMBERS = [
-    "acp.session.new",
-    "acp.session.fork",
-    "acp.session.resume",
-    "acp.session.available-commands",
-    "acp.session.model",
-    "acp.session.set-model",
-    "acp.session.mode",
+    "session.new",
+    "session.fork",
+    "session.resume",
+    "session.available-commands",
+    "session.model",
+    "session.set-model",
+    "session.mode",
 ]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -219,13 +219,13 @@ with tempfile.TemporaryDirectory() as work, _EchoGeminiServer() as srv:
     )
     native_new_cmds = native_new_cmds_note["update"]["availableCommands"]
 
-    # 1. acp.session.new parity with native oracle
+    # 1. session.new parity with native oracle
     h_new = run(cli, "acp", "session", "new", "--project", project)
     assert h_new["session_id"] and h_new["session_id"] != native_new["sessionId"]
     assert h_new["project"] == str(project)
     _assert_matches_native_session(h_new, native_new)
 
-    # 2. acp.session.available-commands (session/new) parity with native oracle
+    # 2. session.available-commands (session/new) parity with native oracle
     h_cmds_new = run(cli, "acp", "session", "commands", "--project", project)
     assert h_cmds_new["session_id"] == h_cmds_new["echoed_session_id"]
     assert h_cmds_new["project"] == str(project)
@@ -260,7 +260,7 @@ with tempfile.TemporaryDirectory() as work, _EchoGeminiServer() as srv:
     )
     native_res_cmds = native_res_cmds_note["update"]["availableCommands"]
 
-    # 3. acp.session.available-commands --session (session/resume) parity
+    # 3. session.available-commands --session (session/resume) parity
     h_cmds_res = run(cli, "acp", "session", "commands", "--project", project, "--session", sid)
     assert h_cmds_res["session_id"] == sid
     assert h_cmds_res["echoed_session_id"] == native_res.get("sessionId")
@@ -271,14 +271,14 @@ with tempfile.TemporaryDirectory() as work, _EchoGeminiServer() as srv:
     assert h_cmds_res["commands_meta"] == native_res_cmds_note["update"].get("_meta")
     assert h_cmds_res["notification_meta"] == native_res_cmds_note.get("_meta")
 
-    # 4. acp.session.fork parity
+    # 4. session.fork parity
     h_fork = run(cli, "acp", "session", "fork", "--project", project, "--session", sid)
     assert h_fork["session_id"] and h_fork["session_id"] not in {sid, native_fork["sessionId"]}
     assert h_fork["parent_id"] == sid
     assert h_fork["project"] == str(project)
     _assert_matches_native_session(h_fork, native_fork)
 
-    # 5. acp.session.resume via acp turn start --session (with explicit override to verify pre-override state)
+    # 5. session.resume via acp turn start --session (with explicit override to verify pre-override state)
     h_resumed_turn = run(
         cli,
         "acp", "turn", "start", "--project", project, "--session", sid,
@@ -293,7 +293,7 @@ with tempfile.TemporaryDirectory() as work, _EchoGeminiServer() as srv:
     assert resume_obj["project"] == str(project)
     _assert_matches_native_session(resume_obj, native_res)
 
-    # 6. acp.session.model, acp.session.set-model, acp.session.mode parity against native oracle
+    # 6. session.model, session.set-model, session.mode parity against native oracle
     oracle_model = _open_native(env, project)
     try:
         _rpc_call(oracle_model, 2, "session/resume", {"sessionId": sid, "cwd": str(project), "mcpServers": []})

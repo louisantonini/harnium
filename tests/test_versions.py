@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from verification import contracts, versions
+from verification import checks, contracts, versions
 
 
 class TestVersions(unittest.TestCase):
@@ -129,8 +129,48 @@ class TestVersions(unittest.TestCase):
 
     def test_contracts_returns_declarations_without_probing_installed_version(self):
         with (
-            patch.object(contracts, "declarations", return_value={"claude": {"reference_version": "2.1.332"}}),
+            patch.object(contracts, "declarations", return_value={"claude": {"interfaces": {}, "commands": {}}}),
             patch.object(versions, "installed_version", side_effect=AssertionError("must not probe")),
         ):
             result = contracts.contracts("claude")
-        self.assertEqual(result, {"reference_version": "2.1.332"})
+        self.assertEqual(result, {"interfaces": {}, "commands": {}})
+
+    def test_verify_installed_version_handles_exit_codes(self):
+        cmd = ["cargo", "run", "--locked", "--quiet", "--example", "compatible", "--", "claude", "2.1.332"]
+        with patch.object(
+            checks,
+            "run_cargo_example",
+            return_value=subprocess.CompletedProcess(cmd, 0),
+        ) as mock_run:
+            self.assertTrue(checks.verify_installed_version("claude", "2.1.332"))
+            mock_run.assert_called_once_with("compatible", ["claude", "2.1.332"], check=False)
+
+        with patch.object(
+            checks,
+            "run_cargo_example",
+            return_value=subprocess.CompletedProcess(cmd, 1),
+        ):
+            self.assertFalse(checks.verify_installed_version("claude", "2.1.332"))
+
+        for code in (2, 101):
+            with self.subTest(returncode=code):
+                with patch.object(
+                    checks,
+                    "run_cargo_example",
+                    return_value=subprocess.CompletedProcess(cmd, code),
+                ):
+                    with self.assertRaises(subprocess.CalledProcessError) as ctx:
+                        checks.verify_installed_version("unknown", "1.0.0")
+                    self.assertEqual(ctx.exception.returncode, code)
+
+    def test_run_cargo_example_invokes_locked_example(self):
+        with patch.object(contracts.subprocess, "run") as mock_run:
+            contracts.run_cargo_example("compatible", ["claude", "2.1.332"], check=False)
+        args, kwargs = mock_run.call_args
+        self.assertEqual(
+            args[0],
+            ["cargo", "run", "--locked", "--quiet", "--example", "compatible", "--", "claude", "2.1.332"],
+        )
+        self.assertEqual(kwargs["cwd"], contracts.ROOT)
+        self.assertFalse(kwargs["check"])
+        self.assertEqual(kwargs["stdout"], subprocess.DEVNULL)

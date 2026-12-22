@@ -1,7 +1,7 @@
 use super::support::interfaces::app_server;
 use app_server::{
-    AppServerClient, ClientInfo, Config, Error, InitializeCapabilities, RequestId, RpcRequest,
-    RpcResponse, TARGET_CODEX_REVISION, codex_stdio_command,
+    AppServerClient, CODEX_REQUIREMENT, ClientInfo, Config, Error, InitializeCapabilities,
+    RequestId, RpcRequest, RpcResponse, codex_stdio_command,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -460,9 +460,10 @@ fn verifies_isolated_real_codex_thread_list() {
         .expect("run codex --version");
     assert!(version_out.status.success(), "codex --version failed");
     let version = String::from_utf8(version_out.stdout).expect("UTF-8 version");
+    let parsed = super::support::parse_version(&version).expect("parse codex version");
     assert!(
-        version.trim().ends_with(TARGET_CODEX_REVISION),
-        "expected codex {TARGET_CODEX_REVISION}, got `{}`",
+        crate::compatibility::allows(CODEX_REQUIREMENT, &parsed),
+        "expected codex matching {CODEX_REQUIREMENT}, got `{}`",
         version.trim()
     );
 

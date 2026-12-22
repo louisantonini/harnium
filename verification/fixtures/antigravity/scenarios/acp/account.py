@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory() as work:
     assert len(records) >= 2, records
     assert all(
         r["meta"]["harness"] == "antigravity"
-        and r["meta"]["binding"] == "acp.turn.text"
+        and r["meta"]["binding"] == "turn.text"
         for r in records
     )
     chunks = [r["result"] for r in records[:-1]]

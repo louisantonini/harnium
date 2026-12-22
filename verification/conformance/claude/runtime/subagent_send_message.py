@@ -1,6 +1,5 @@
 """Disposable Claude conformance check for native runtime subagent.send-message."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
 MEMBERS = ["subagent.send-message"]
 
@@ -246,7 +245,7 @@ def _make_env(root: Path, port: int, *, settings: dict | None = None) -> tuple[P
     (cfg / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,
         theme="dark",
-        lastOnboardingVersion=os.environ.get("HARNCTL_TARGET_REVISION", "2.1.332"),
+        lastOnboardingVersion=os.environ["HARNCTL_TARGET_REVISION"],
         projects={str(proj): dict(hasTrustDialogAccepted=True)},
     )))
     if settings is not None:
@@ -764,8 +763,6 @@ def main() -> None:
 
         caps = contracts("claude")
 
-        installed = installed_version("claude")
-        assert (installed == caps["reference_version"]), installed
         cap = caps["interfaces"]["runtime"]["subagent.send-message"]
         assert cap['command'] == 'runtime subagent send-message'
         allowed_outcomes = JSON_OUTCOMES[cap["contract"]["effect"]]

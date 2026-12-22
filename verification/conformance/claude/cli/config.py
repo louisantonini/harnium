@@ -1,8 +1,7 @@
 """Integration checks for cli.settings.sources and cli.settings with a disposable Claude home and local Messages API."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
-MEMBERS = ['cli.settings', 'cli.settings.sources']
+MEMBERS = ['settings', 'settings.sources']
 
 import json
 import os
@@ -51,11 +50,10 @@ def check(home, port):
 
     caps = contracts("claude")
 
-    installed = installed_version("claude")
-    assert (installed == caps["reference_version"]), installed
-    sources_ref = caps["interfaces"]["cli"]["cli.settings.sources"]
+    installed = os.environ["HARNCTL_TARGET_REVISION"]
+    sources_ref = caps["interfaces"]["cli"]["settings.sources"]
     assert sources_ref['parameter'] == 'setting-sources'
-    settings_ref = caps["interfaces"]["cli"]["cli.settings"]
+    settings_ref = caps["interfaces"]["cli"]["settings"]
     assert settings_ref['parameter'] == 'settings'
 
     (config / ".claude.json").write_text(json.dumps(dict(

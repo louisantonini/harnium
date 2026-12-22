@@ -7,7 +7,7 @@ use bindings::user_input::rpc::{
     parse_server_request_value,
 };
 use interfaces::app_server::{
-    Config, InitializeCapabilities, Notification, RequestId, TARGET_CODEX_REVISION,
+    CODEX_REQUIREMENT, Config, InitializeCapabilities, Notification, RequestId,
     codex_stdio_command,
 };
 use serde_json::{Value, json};
@@ -1118,9 +1118,10 @@ fn real_isolated_codex_app_server_request_user_input_choice_and_free_text() {
         .expect("run codex --version");
     assert!(version_out.status.success(), "codex --version failed");
     let version = String::from_utf8(version_out.stdout).expect("UTF-8 version");
+    let parsed = super::support::parse_version(&version).expect("parse codex version");
     assert!(
-        version.trim().ends_with(TARGET_CODEX_REVISION),
-        "expected codex {TARGET_CODEX_REVISION}, got `{}`",
+        crate::compatibility::allows(CODEX_REQUIREMENT, &parsed),
+        "expected codex matching {CODEX_REQUIREMENT}, got `{}`",
         version.trim()
     );
 

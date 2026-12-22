@@ -1,6 +1,6 @@
 """Authenticated ACP cancellation and request-bound permission decisions."""
 
-MEMBERS = ['acp.permission.prompt', 'acp.turn.cancel']
+MEMBERS = ['permission.prompt', 'turn.cancel']
 REQUIRES = ["account"]
 
 import json

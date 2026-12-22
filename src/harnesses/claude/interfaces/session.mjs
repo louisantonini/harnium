@@ -3,13 +3,12 @@ import {createHash} from "node:crypto";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 
-const [root, action, raw, revision, sha256] = process.argv.slice(1);
+const [root, action, raw, sha256] = process.argv.slice(1);
 try {
     const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
     const entry = join(root, "sdk.mjs");
     const digest = createHash("sha256").update(readFileSync(entry)).digest("hex");
-    if (manifest.name !== "@anthropic-ai/claude-agent-sdk" || manifest.version !== revision ||
-        digest !== sha256)
+    if (manifest.name !== "@anthropic-ai/claude-agent-sdk" || digest !== sha256)
         throw new Error("unsupported package");
     const {query, startup, listSessions, getSessionInfo, getSessionMessages, listSubagents, getSubagentMessages} =
         await import(pathToFileURL(entry).href);

@@ -1,40 +1,77 @@
 """Read development catalogs and compare them with Rust declarations."""
-from contextlib import closing
+from contextlib import contextmanager
 from pathlib import Path
-import sqlite3
 
 ROOT = Path(__file__).resolve().parents[1]
-CATALOG = ROOT / "catalog.sqlite3"
+CATALOG = ROOT / "catalog"
 
 
-def _connect():
-    return closing(sqlite3.connect(CATALOG.as_uri() + "?mode=ro", uri=True))
+@contextmanager
+def _connect(root=ROOT):
+    import duckdb
+
+    root_path = Path(root).resolve()
+    catalog_path = root_path / "catalog"
+    schema_path = catalog_path / "schema.sql"
+    escaped_catalog = str(catalog_path).replace("'", "''")
+    schema_sql = schema_path.read_text().replace("'catalog/", f"'{escaped_catalog}/")
+    conn = duckdb.connect(":memory:")
+    try:
+        conn.execute(schema_sql)
+        yield conn
+    finally:
+        conn.close()
 
 
-def harness_names():
-    with _connect() as db:
-        return [row[0] for row in db.execute("SELECT name FROM harnesses ORDER BY name")]
+def _local_key(full_key):
+    return full_key.split(".", 2)[2]
 
 
-def load(harness):
-    with _connect() as db:
-        row = db.execute("SELECT revision, platform, sdk_revision, sdk_sha256 "
-                         "FROM harnesses WHERE name = ?", (harness,)).fetchone()
+def harness_names(root=ROOT):
+    with _connect(root) as db:
+        return [row[0] for row in db.execute("SELECT key FROM harnesses ORDER BY key").fetchall()]
+
+
+_CLI_NAMES = {
+    "claude": "claude",
+    "codex": "codex",
+    "antigravity": "agy",
+}
+_SDK_NAME = "@anthropic-ai/claude-agent-sdk"
+
+
+def load(harness, root=ROOT):
+    with _connect(root) as db:
+        row = db.execute("SELECT key, platform FROM harnesses WHERE key = ?", [harness]).fetchone()
         if row is None:
             raise ValueError(f"unknown harness {harness}")
-        revision, platform, sdk_revision, sha256 = row
-        target = dict(revision=revision, platform=platform)
-        if sdk_revision is not None:
-            target["sdk"] = dict(revision=sdk_revision, sha256=sha256)
+        _, platform = row
+        prefix = f"{harness}."
+        deps = {
+            key[len(prefix):]: (requirement, sha256)
+            for key, requirement, sha256 in db.execute(
+                "SELECT key, requirement, sha256 FROM dependencies WHERE starts_with(key, ?)",
+                [prefix],
+            ).fetchall()
+        }
+        cli_name = _CLI_NAMES.get(harness)
+        if cli_name is None or cli_name not in deps:
+            raise ValueError(f"missing CLI dependency {cli_name!r} for harness {harness}")
+        cli_requirement, _ = deps[cli_name]
+        target = dict(requirement=cli_requirement, platform=platform)
+        if _SDK_NAME in deps:
+            sdk_requirement, sdk_sha256 = deps[_SDK_NAME]
+            target["sdk"] = dict(requirement=sdk_requirement, sha256=sdk_sha256)
         native, derived = {}, {}
         for ns, key, kind, source, description in db.execute(
-                "SELECT c.interface, c.key, c.kind, o.source, o.description "
-                "FROM catalog c LEFT JOIN operations o ON o.id = c.operation_id "
-                "WHERE c.harness = ? ORDER BY c.interface, c.key", (harness,)):
+                "SELECT c.interface, c.key, c.kind, m.source, m.description "
+                "FROM catalog c LEFT JOIN members m ON m.key = c.key "
+                "WHERE c.harness = ? ORDER BY c.interface, c.key", [harness]).fetchall():
+            local_key = _local_key(key)
             if kind == "derived":
-                derived.setdefault(ns, []).append(key)
+                derived.setdefault(ns, []).append(local_key)
             else:
-                native.setdefault(ns, {})[key] = dict(source=source, description=description)
+                native.setdefault(ns, {})[local_key] = dict(source=source, description=description)
         return target, native, {ns: tuple(keys) for ns, keys in derived.items()}
 
 
@@ -64,23 +101,8 @@ def partition(bindings, native_catalog):
 
 
 def validate(target, native, derived, caps):
-    if target["revision"] != caps["reference_version"]:
-        raise ValueError("binary and catalog target different revisions")
-    requirements = caps["compatibility"]
-    if requirements.keys() != caps["interfaces"].keys():
-        raise ValueError("revision requirements differ from registered interfaces")
     for namespace in sorted(set(derived) - set(caps["interfaces"])):
         if derived[namespace]:
             raise ValueError(f"unimplemented derived declarations in {namespace}: {sorted(derived[namespace])}")
     for namespace, bindings in caps["interfaces"].items():
-        gate = requirements[namespace]
-        package = target.get(namespace)
-        if isinstance(package, dict):
-            expected = {"check": "package", "revision": package["revision"]}
-        elif gate["check"] == "cli":
-            expected = {"check": "cli", "revision": target["revision"]}
-        else:
-            expected = {"check": "none"}
-        if gate != expected:
-            raise ValueError(f"invalid revision requirement for {namespace}")
         validate_interface(namespace, native.get(namespace, {}), bindings, derived.get(namespace, ()))

@@ -8,11 +8,10 @@ import sys
 import tempfile
 import unittest
 
-from verification.catalog import load
+from . import REVISION as revision
 
 root = Path(__file__).resolve().parents[2]
 binary = Path(os.environ.get("HARNCTL_BIN", root / "target/debug/harnctl")).resolve()
-revision = load("claude")[0]["revision"]
 
 
 def run_cli(args, *, env, cwd, timeout=30):
@@ -38,7 +37,7 @@ def verify_mock_guards():
 import json, sys
 from pathlib import Path
 if sys.argv[1:] == ["--version"]:
-    print("0.0.0 (Claude Code)")
+    print("{revision} (Claude Code)")
     sys.exit(0)
 with open({str(calls)!r}, "a") as fh:
     fh.write(json.dumps(sys.argv[1:]) + "\\n")
@@ -115,7 +114,7 @@ sys.exit(0)
         assert err_doc_proc.returncode == 0, (err_doc_proc.returncode, err_doc_proc.stderr)
         err_doc = json.loads(err_doc_proc.stdout)
         assert err_doc["meta"] == dict(
-            harness="claude", namespace="cli", binding="cli.print", outcome="dispatched"
+            harness="claude", namespace="cli", binding="print", outcome="dispatched"
         ), err_doc["meta"]
         err_res = err_doc["result"]
         assert err_res["is_error"] is True and err_res["exit_code"] == 1, err_res
@@ -136,7 +135,7 @@ sys.exit(0)
             assert expected_err in failed.stderr, (mode, failed.stderr)
             traces = [json.loads(l) for l in failed.stderr.splitlines() if l.startswith("{")]
             assert traces == [
-                dict(harness="claude", namespace="cli", binding="cli.print", outcome="unknown")
+                dict(harness="claude", namespace="cli", binding="print", outcome="unknown")
             ], (mode, traces)
 
         # Fail-closed runtime error modes for cli.print.stream.
@@ -161,7 +160,7 @@ sys.exit(0)
                 assert streamed[1]["event"]["usage"] == {"input_tokens": 4, "output_tokens": 1}, streamed[1]
             traces = [json.loads(l) for l in failed.stderr.splitlines() if l.startswith("{")]
             assert traces == [
-                dict(harness="claude", namespace="cli", binding="cli.print.stream", outcome="unknown")
+                dict(harness="claude", namespace="cli", binding="print.stream", outcome="unknown")
             ], (mode, traces)
 
 

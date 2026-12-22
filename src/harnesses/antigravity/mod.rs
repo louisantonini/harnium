@@ -53,13 +53,12 @@ use bindings::{acp, extensions, launch, models, print, session};
 use serde_json::json;
 
 pub const NAME: &str = "antigravity";
-pub const TARGET: &str = interfaces::acp::TARGET_ANTIGRAVITY_REVISION;
+pub const TARGET: &str = interfaces::acp::ANTIGRAVITY_REQUIREMENT;
 pub const HELP: &str = "Antigravity CLI (agy). ACP commands start a disposable stdio server. Session targets are scoped to a canonical project directory. A saved session ID does not identify a running TUI.";
-use crate::core::{Interface, Revision};
+use crate::core::Interface;
 pub const INTERFACES: &[Interface] = &[
     Interface::new(
         "cli",
-        Revision::ExactCli(TARGET),
         &[
             launch::BINDINGS,
             print::BINDINGS,
@@ -69,27 +68,14 @@ pub const INTERFACES: &[Interface] = &[
         ],
     )
     .about("Launch AGY, run prompts, list models and plugins"),
-    Interface::new(
-        "extensions",
-        Revision::ExactCli(TARGET),
-        &[&[bindings::skills::DISCOVER]],
-    )
-    .about("Discover workspace skills known to Antigravity"),
-    Interface::new(
-        "hooks",
-        Revision::ExactCli(TARGET),
-        &[bindings::subagents::HOOKS],
-    )
-    .about("Filter AGY hook payloads into subagent events"),
-    Interface::new(
-        "hook-config",
-        Revision::ExactCli(TARGET),
-        &[bindings::hooks::BINDINGS],
-    )
-    .about("Create workspace hook configuration files"),
+    Interface::new("extensions", &[&[bindings::skills::DISCOVER]])
+        .about("Discover workspace skills known to Antigravity"),
+    Interface::new("hooks", &[bindings::subagents::HOOKS])
+        .about("Filter AGY hook payloads into subagent events"),
+    Interface::new("hook-config", &[bindings::hooks::BINDINGS])
+        .about("Create workspace hook configuration files"),
     Interface::new(
         "conversation",
-        Revision::ExactCli(TARGET),
         &[
             bindings::conversation::BINDINGS,
             bindings::subagents::BINDINGS,
@@ -98,7 +84,6 @@ pub const INTERFACES: &[Interface] = &[
     .about("Read scoped parent and subagent transcripts and mailboxes"),
     Interface::new(
         "process",
-        Revision::ExactCli(TARGET),
         &[&[
             bindings::instances::DISCOVER,
             bindings::instances::TERMINATE,
@@ -107,7 +92,6 @@ pub const INTERFACES: &[Interface] = &[
     .about("List and terminate local Antigravity processes"),
     Interface::new(
         "acp",
-        Revision::ExactCli(TARGET),
         &[acp::BINDINGS, bindings::acp_permission_prompt::BINDINGS],
     )
     .about("Run ACP sessions, turns, steering and approvals"),
@@ -126,9 +110,7 @@ pub fn execute(
     let route = op.target;
     let spec = op.contract.ok_or("missing contract")?;
     let result: Result<Output> = (|| {
-        interface
-            .revision
-            .check_cli(installed, "unsupported Antigravity revision")?;
+        crate::compatibility::check(TARGET, &installed()?, "unsupported Antigravity version")?;
         let output = match *route {
             Target::Global(f) => f(args)?,
             Target::Library(f) => f(matches.ok_or("missing arguments")?)?,

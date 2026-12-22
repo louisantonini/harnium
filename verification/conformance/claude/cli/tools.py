@@ -1,8 +1,7 @@
 """Integration checks for cli.tools and cli.tools.deny in a disposable Claude home."""
 from verification.contracts import contracts
-from verification.versions import installed_version
 
-MEMBERS = ['cli.tools', 'cli.tools.deny']
+MEMBERS = ['tools', 'tools.deny']
 
 import json
 import os
@@ -77,12 +76,11 @@ def check(home, server):
 
     caps = contracts("claude")
 
-    installed = installed_version("claude")
-    assert (installed == caps["reference_version"]), installed
-    for key, param in (("cli.tools", "tools"), ("cli.tools.deny", "disallowed-tools")):
+    installed = os.environ["HARNCTL_TARGET_REVISION"]
+    for key, param in (("tools", "tools"), ("tools.deny", "disallowed-tools")):
         ref = caps["interfaces"]["cli"][key]
         assert ref['parameter'] == param
-    assert "cli.tools.allow" not in caps["interfaces"]["cli"]
+    assert "tools.allow" not in caps["interfaces"]["cli"]
 
     (config / ".claude.json").write_text(json.dumps(dict(
         hasCompletedOnboarding=True,

@@ -1,6 +1,6 @@
 """Cleanup check for cli.print and cli.print.stream child lifetime on SIGTERM, SIGKILL, and downstream disconnect."""
 
-MEMBERS = ["cli.print", "cli.print.stream"]
+MEMBERS = ["print", "print.stream"]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -378,7 +378,7 @@ def verify_normal_case(mode: str, trace_file: Path) -> None:
                     assert doc["meta"] == {
                         "harness": "claude",
                         "namespace": "cli",
-                        "binding": "cli.print",
+                        "binding": "print",
 
                         "outcome": "dispatched",
                     }, doc["meta"]
@@ -391,7 +391,7 @@ def verify_normal_case(mode: str, trace_file: Path) -> None:
                         assert rec["meta"] == {
                             "harness": "claude",
                             "namespace": "cli",
-                            "binding": "cli.print.stream",
+                            "binding": "print.stream",
 
                             "outcome": "observed",
                         }, rec["meta"]
@@ -603,18 +603,18 @@ def verify_trace_receipts(trace_file: Path) -> None:
         {
             "harness": "claude",
             "namespace": "cli",
-            "binding": "cli.print",
+            "binding": "print",
 
             "outcome": "dispatched",
-            "control": "cli.print.permission-mode",
+            "control": "print.permission-mode",
         },
         {
             "harness": "claude",
             "namespace": "cli",
-            "binding": "cli.print.stream",
+            "binding": "print.stream",
 
             "outcome": "streamed",
-            "control": "cli.print.stream.permission-mode",
+            "control": "print.stream.permission-mode",
         },
     ]
     for exp in expected:

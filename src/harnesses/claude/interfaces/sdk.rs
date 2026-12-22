@@ -3,10 +3,63 @@ use serde_json::{Map, Value, json};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-pub const REVISION: &str = env!("CLAUDE_SDK_REVISION");
+pub const REQUIREMENT: &str = env!("CLAUDE_SDK_REQUIREMENT");
+
+fn detect_node_version() -> Result<String> {
+    let output = Command::new("node")
+        .env_remove("NODE_OPTIONS")
+        .env_remove("NODE_PATH")
+        .arg("--version")
+        .stdin(Stdio::null())
+        .output()?;
+    if !output.status.success() {
+        return Err("Node unavailable".into());
+    }
+    let raw = String::from_utf8(output.stdout)?;
+    let version = raw.trim().strip_prefix('v').unwrap_or(raw.trim());
+    if version.is_empty() {
+        return Err("Node returned no version".into());
+    }
+    Ok(version.to_owned())
+}
+
+fn check_node_engine(engine_req: &str, node_version: &str) -> Result<()> {
+    let req = engine_req.trim();
+    let Some(min_version) = req.strip_prefix(">=") else {
+        return Err(format!("unsupported engines.node requirement syntax: {engine_req}").into());
+    };
+    if semver::Version::parse(min_version).is_err() {
+        return Err(format!("unsupported engines.node requirement syntax: {engine_req}").into());
+    }
+    crate::compatibility::check(
+        req,
+        node_version,
+        &format!("unsupported Node version {node_version} for SDK requirement {req}"),
+    )?;
+    Ok(())
+}
+
+fn preflight(root: &Path) -> Result<()> {
+    let manifest_raw = std::fs::read_to_string(root.join("package.json"))?;
+    let manifest: Value = serde_json::from_str(&manifest_raw)?;
+    if manifest["name"].as_str() != Some("@anthropic-ai/claude-agent-sdk") {
+        return Err("unsupported SDK package".into());
+    }
+    let version = manifest["version"]
+        .as_str()
+        .ok_or("missing SDK package version")?;
+    crate::compatibility::check(REQUIREMENT, version, "unsupported Agent SDK version")?;
+    let engine_req = manifest["engines"]["node"]
+        .as_str()
+        .ok_or("missing SDK engines.node requirement")?;
+    let node_version = detect_node_version()?;
+    check_node_engine(engine_req, &node_version)?;
+    Ok(())
+}
 
 fn command(root: &str, action: &str, request: &Value) -> Result<Command> {
     let root = Path::new(root).canonicalize()?;
+    preflight(&root)?;
     let mut cmd = Command::new("node");
     cmd.env_remove("NODE_OPTIONS")
         .env_remove("NODE_PATH")
@@ -19,12 +72,17 @@ fn command(root: &str, action: &str, request: &Value) -> Result<Command> {
         .arg(root)
         .arg(action)
         .arg(request.to_string())
-        .arg(REVISION)
         .arg(env!("CLAUDE_SDK_SHA256"));
     Ok(cmd)
 }
 
 pub fn query(args: &clap::ArgMatches) -> Result<Output> {
+    let version = super::super::installed()?;
+    crate::compatibility::check(
+        super::super::REQUIREMENT,
+        &version,
+        "unsupported Claude revision",
+    )?;
     let (root, dir) = parse_sdk_project(args)?;
     let settings = args
         .get_one::<String>("apply-flag-settings")
@@ -230,6 +288,33 @@ mod tests {
             .contract
             .expect("sessions.list contract")
             .parser()
+    }
+
+    #[test]
+    fn validates_node_engine_requirement() {
+        assert!(check_node_engine(">=18.0.0", "18.0.0").is_ok());
+        assert!(check_node_engine(">=18.0.0", "22.1.0").is_ok());
+        assert!(check_node_engine(" >=18.0.0 ", "20.0.0").is_ok());
+        assert!(check_node_engine(">=18.0.0", "17.9.9").is_err());
+
+        for bad in [
+            "",
+            ">= ",
+            ">=18",
+            ">=18.0",
+            "^18.0.0",
+            "~18.0.0",
+            "18.0.0",
+            ">=18.0.0 <22.0.0",
+            ">=18.0.0 || >=20.0.0",
+            ">=18.0.0, <22.0.0",
+            ">=invalid",
+        ] {
+            assert!(
+                check_node_engine(bad, "22.0.0").is_err(),
+                "expected {bad:?} to be rejected"
+            );
+        }
     }
 
     #[test]

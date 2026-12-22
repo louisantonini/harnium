@@ -2,7 +2,7 @@ use crate::core::contract::*;
 use crate::core::{Binding, Output, Result, Target};
 
 pub(super) const BINDING: Binding = Binding::new(
-    "cli.plugin.list",
+    "plugin.list",
     "[--data-size [PLUGIN]]  List installed plugins as JSON",
     &Target::Global(list),
 )

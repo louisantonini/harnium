@@ -1,5 +1,5 @@
 """Check disposable ACP child and workspace lifetime for mode config-option and thought-level."""
-MEMBERS = ["acp.session.mode.config-option", "acp.session.thought-level"]
+MEMBERS = ["session.mode.config-option", "session.thought-level"]
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json

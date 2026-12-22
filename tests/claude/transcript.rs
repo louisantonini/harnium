@@ -28,10 +28,7 @@ fn run_transcript(args: &[&str]) -> std::process::Output {
     let cli = bin.join("claude");
     fs::write(
         &cli,
-        format!(
-            "#!/bin/sh\necho '{} (Claude Code)'\n",
-            env!("CLAUDE_REVISION")
-        ),
+        "#!/bin/sh\necho '2.1.332 (Claude Code)'\n",
     )
     .unwrap();
     fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
@@ -171,7 +168,7 @@ fn run_transcript_with_config(config: &std::path::Path, args: &[&str]) -> std::p
     let cli = bin.join("claude");
     fs::write(
         &cli,
-        format!("#!/bin/sh\necho '{} (Claude Code)'\n", env!("CLAUDE_REVISION")),
+        "#!/bin/sh\necho '2.1.332 (Claude Code)'\n",
     )
     .unwrap();
     fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();

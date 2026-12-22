@@ -1,13 +1,12 @@
 """Cleanup verification for Claude cli launch hooks (--on, --settings, --setting-sources, --resume, --fork-session)."""
-from verification.versions import installed_version
 
 MEMBERS = [
     "launch",
-    "cli.settings",
-    "cli.settings.sources",
-    "cli.resume",
-    "cli.fork",
-    "cli.session-id",
+    "settings",
+    "settings.sources",
+    "resume",
+    "fork",
+    "session-id",
 ]
 
 import errno
@@ -266,9 +265,7 @@ if {bool(context_prefix)!r} and name in ("SessionStart", "UserPromptSubmit", "Po
 
 
 def resolve_revision(env: dict, cwd: Path) -> str:
-    if rev := os.environ.get("HARNCTL_TARGET_REVISION"):
-        return rev
-    return installed_version("claude")
+    return os.environ["HARNCTL_TARGET_REVISION"]
 
 
 class PtySession:

@@ -31,7 +31,7 @@ const AUTH_STATUS_SHAPE: Shape = Shape::Object(&[
 ]);
 
 const AUTH_STATUS: Binding = Binding::new(
-    "cli.auth.status",
+    "auth.status",
     "Report read-only authentication status without identifying data",
     &Target::Global(auth_status),
 )
