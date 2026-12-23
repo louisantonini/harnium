@@ -305,7 +305,7 @@ class CodexVersionProbeMismatchTests(unittest.TestCase):
             root = Path(work).resolve()
             bin_dir = root / "bin"
             log_file = root / "calls.jsonl"
-            write_mismatch_codex(bin_dir, log_file, "codex 0.180.0\n")
+            write_mismatch_codex(bin_dir, log_file, "codex 0.181.0\n")
 
             for layout in LAYOUTS:
                 with self.subTest(layout=layout):
@@ -326,7 +326,7 @@ class CodexVersionProbeMismatchTests(unittest.TestCase):
                         run_mismatch_checked(
                             args,
                             env=env, cwd=project, watch_root=base, before=before,
-                            layout=layout, expected_version="0.180.0",
+                            layout=layout, expected_version="0.181.0",
                         )
 
                     self.assertEqual(keep_file.read_text(encoding="utf-8"), "preserve-me\n")

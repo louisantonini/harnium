@@ -34,13 +34,21 @@ fn rust_caller() -> Result<()> {
         let dir = std::env::temp_dir().join(format!("harnium-library-{}", std::process::id()));
         fs::create_dir(&dir)?;
         let result = (|| -> Result<_> {
-            for (name, version) in [
+            for (name, requirement) in [
                 ("codex", env!("CODEX_REQUIREMENT")),
                 ("claude", env!("CLAUDE_REQUIREMENT")),
                 ("agy", env!("ANTIGRAVITY_REQUIREMENT")),
             ] {
                 let script = dir.join(name);
-                let version = version.trim_start_matches('=');
+                let requirement = semver::VersionReq::parse(requirement).unwrap();
+                let version = requirement
+                    .comparators
+                    .iter()
+                    .map(|c| {
+                        semver::Version::new(c.major, c.minor.unwrap_or(0), c.patch.unwrap_or(0))
+                    })
+                    .find(|version| requirement.matches(version))
+                    .expect("fixture needs a concrete supported version");
                 fs::write(
                     &script,
                     format!("#!/bin/sh\n[ \"$1\" = --version ] || exit 1\necho '{version}'\n"),
