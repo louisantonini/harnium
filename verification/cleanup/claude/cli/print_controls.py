@@ -1,6 +1,12 @@
-"""Cleanup checks for Claude cli.print and cli.print.stream model, effort, and permission-mode controls."""
+"""Cleanup checks for Claude cli.print and cli.print.stream controls."""
 
 MEMBERS = [
+    "print.system-prompt",
+    "print.append-system-prompt",
+    "print.tools",
+    "print.disallowed-tools",
+    "print.session-id",
+    "print.setting-sources",
     "print.model",
     "print.effort",
     "print.permission-mode",
@@ -1182,6 +1188,47 @@ def check_additional_print_controls(trace_file: Path, srv: GatedControlsServer) 
         assert_clean_residue(config, project, home, tmpdir)
 
 
+def check_print_scope(trace_file: Path, srv: GatedControlsServer) -> None:
+    with tempfile.TemporaryDirectory(prefix="harnctl-cu-print-scope-") as tmp:
+        root = Path(tmp).resolve()
+        home, config, project, tmpdir = make_layout(root)
+        env = build_env(home, config, tmpdir, srv.port)
+        configured_model = "claude-sonnet-4-6"
+        (config / "settings.json").write_text(json.dumps({"model": configured_model}), encoding="utf-8")
+        session_id = "11111111-2222-4333-8444-555555555555"
+
+        def turn(*args: str) -> tuple[str, str, set[str], str]:
+            before = snapshot(root)
+            start = srv.snap()
+            result = parse_print_json(run_bounded(
+                harnctl_cmd("print", trace_file, "--no-session-persistence", *args, "scope-probe"),
+                cwd=project, env=env,
+            ))
+            req, = srv.since(start)
+            normalize_delta(before, snapshot(root), allow_repeat_native=True)
+            assert_clean_residue(config, project, home, tmpdir)
+            return req["model"], json.dumps(req["system"]), {t["name"] for t in req["tools"]}, result["session_id"]
+
+        _, system, _, _ = turn("--append-system-prompt", "scope-append")
+        assert "scope-append" in system
+        _, system, _, _ = turn("--system-prompt", "scope-replace")
+        assert "scope-replace" in system and "scope-append" not in system
+
+        _, system, tools, _ = turn("--tools", "Read,Bash")
+        assert "scope-replace" not in system and "scope-append" not in system
+        assert {"Read", "Bash"} <= tools and "Write" not in tools, tools
+        _, _, tools, _ = turn("--disallowed-tools", "Bash")
+        assert {"Read", "Write"} <= tools and "Bash" not in tools, tools
+
+        model, _, tools, _ = turn("--setting-sources", "")
+        assert {"Read", "Write", "Bash"} <= tools, tools
+        assert model == "claude-opus-5-5", model
+        model, _, _, sid = turn("--session-id", session_id)
+        assert model == configured_model and sid == session_id, (model, sid)
+        _, _, _, sid = turn()
+        assert sid and sid != session_id, sid
+
+
 def check_negative_validation(srv: GatedControlsServer) -> None:
     with tempfile.TemporaryDirectory(prefix="harnctl-cu-neg-") as tmp:
         root = Path(tmp).resolve()
@@ -1218,6 +1265,12 @@ def verify_trace_receipts(trace_file: Path) -> None:
     entries = [json.loads(line) for line in trace_file.read_text(encoding="utf-8").splitlines() if line.strip()]
     expected_by_binding = {
         ("print", "dispatched"): {
+            "print.system-prompt",
+            "print.append-system-prompt",
+            "print.tools",
+            "print.disallowed-tools",
+            "print.session-id",
+            "print.setting-sources",
             "print.model",
             "print.effort",
             "print.permission-mode",
@@ -1261,6 +1314,7 @@ def main() -> None:
                 check_model_and_effort_independently(trace_file, srv)
                 check_permission_modes(trace_file, srv)
                 check_additional_print_controls(trace_file, srv)
+                check_print_scope(trace_file, srv)
                 check_negative_validation(srv)
                 assert not srv.blocked_reqs, f"blocked external/unexpected requests: {srv.blocked_reqs}"
 

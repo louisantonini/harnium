@@ -2,6 +2,9 @@
 
 MEMBERS = [
     "launch.exec",
+    "launch.exec.cd",
+    "launch.exec.model",
+    "launch.exec.sandbox",
     "launch.exec.instructions",
     "launch.exec.instructions-file",
     "launch.exec.output_schema",
@@ -18,6 +21,7 @@ import signal
 import subprocess
 import sys
 import threading
+import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True
 import verification.fixtures.codex.codex_fixture as fx_mod
@@ -48,6 +52,23 @@ def rollout_files(codex_home: Path) -> dict[Path, bytes]:
                 if p.is_file():
                     files[p.relative_to(codex_home)] = p.read_bytes()
     return files
+
+
+def assert_exec_context(requests, *, model, cwd, writable):
+    req, = requests
+    assert req.body["model"] == model, req.body["model"]
+    context, = [
+        ET.fromstring(text) for text in req.input_texts(role="user")
+        if text.startswith("<environment_context>")
+    ]
+    assert context.findtext("cwd") == str(cwd), context.findtext("cwd")
+    policy = context.find("filesystem/permission_profile/file_system")
+    assert policy is not None and policy.get("type") == "restricted"
+    writes = policy.findall("entry[@access='write']")
+    if writable:
+        assert any(entry.findtext("path") == str(cwd) for entry in writes), ET.tostring(policy)
+    else:
+        assert not writes, ET.tostring(policy)
 
 
 kill_arrived = threading.Event()
@@ -81,7 +102,9 @@ with fx_mod.CodexFixture(responder=responder, default_text="cx-cli-exec-ok") as 
     config_before = (fx.codex_home / "config.toml").read_bytes()
     proj_before = set(fx.project.rglob("*"))
 
-    # 1. Ephemeral launch.exec verifies positive completion and leaves no rollout/project/config residue.
+    # 1. Verify turn-local overrides in the actual Responses request.
+    alternate = fx.root / "alternate"
+    alternate.mkdir()
     res_eph = run_cli(
         [
             "codex",
@@ -92,7 +115,11 @@ with fx_mod.CodexFixture(responder=responder, default_text="cx-cli-exec-ok") as 
             "--skip-git-repo-check",
             "--strict-config",
             "--sandbox",
-            "read-only",
+            "workspace-write",
+            "--model",
+            "gpt-local-exec",
+            "--cd",
+            str(alternate),
             "ephemeral-probe",
         ],
         env=fx.env,
@@ -109,6 +136,8 @@ with fx_mod.CodexFixture(responder=responder, default_text="cx-cli-exec-ok") as 
     }, eph_doc["meta"]
     assert eph_doc["result"]["status"] == "completed", eph_doc["result"]
     assert eph_doc["result"]["text"] == "cx-cli-exec-ok", eph_doc["result"]
+    assert_exec_context(fx.server.requests, model="gpt-local-exec", cwd=alternate, writable=True)
+    assert not list(alternate.iterdir())
     assert rollout_files(fx.codex_home) == {}, f"ephemeral exec left rollouts: {rollout_files(fx.codex_home).keys()}"
     assert set(fx.project.rglob("*")) == proj_before
     assert (fx.codex_home / "config.toml").read_bytes() == config_before
@@ -188,7 +217,10 @@ with fx_mod.CodexFixture(responder=responder, default_text="cx-cli-exec-ok") as 
     )
     assert res_plain.returncode == 0, res_plain.stderr
     assert json.loads(res_plain.stdout)["result"]["status"] == "completed"
-    plain_reqs = str(fx.server.requests[req_count_before:])
+    plain_requests = fx.server.requests[req_count_before:]
+    assert_exec_context(plain_requests, model=fx.model, cwd=fx.project, writable=False)
+    assert not list(alternate.iterdir())
+    plain_reqs = str(plain_requests)
     assert "UNIQUE_CLEANUP_INLINE_INSTR_MARKER" not in plain_reqs
     assert "UNIQUE_CLEANUP_FILE_INSTR_MARKER" not in plain_reqs
 
@@ -379,7 +411,14 @@ with fx_mod.CodexFixture(responder=responder, default_text="cx-cli-exec-ok") as 
     assert all(r["binding"] == "launch.exec" and r["outcome"] == "dispatched" for r in records), records
     observed_controls = [tuple(r.get("controls", [])) for r in records]
     assert observed_controls == [
-        ("launch.exec.sandbox", "launch.exec.ephemeral", "launch.exec.skip_git_repo_check", "launch.exec.strict_config"),
+        (
+            "launch.exec.model",
+            "launch.exec.sandbox",
+            "launch.exec.cd",
+            "launch.exec.ephemeral",
+            "launch.exec.skip_git_repo_check",
+            "launch.exec.strict_config",
+        ),
         (
             "launch.exec.instructions",
             "launch.exec.ephemeral",
