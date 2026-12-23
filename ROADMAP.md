@@ -15,13 +15,12 @@
 
 Observe lifecycle events, inject temporary context and steer live turns together in the original client, including after resumption.
 
-| Harness | Next target |
+| Harness | Open questions |
 |---|---|
-| Codex | Preserve native tools and external steering with temporary hooks. Check settings, authentication, history and shutdown on a dedicated local App Server. |
-| Claude Code | Verify hook delivery and inspector steering after interactive resume. Prevent child processes from inheriting the parent’s inspector socket. |
-| Antigravity | Check temporary hooks on launch and resume without project writes. Establish whether an external caller can steer an active terminal turn. |
+| Codex | Can a dedicated App Server preserve native tools, authentication, settings and history during external steering? Can a peer trigger temporary hooks after the launching client exits? |
+| Claude Code | After interactive resume, does the first model request include `SessionStart` context? Can the inspector steer an active turn without disrupting child processes? |
+| Antigravity | Can temporary hooks run on launch and resume without project writes? Can an external caller steer a turn in the running terminal client? |
 
-- Verify that Codex hooks deliver context on the first turn after a fork.
 - Resolve live targets by project or process and distinguish accessible endpoints from saved conversation IDs.
 - Support every native subagent and child session operation, including cancellation of one Antigravity child while its parent and siblings continue.
 
@@ -29,7 +28,6 @@ Observe lifecycle events, inject temporary context and steer live turns together
 
 - Cover every non-TUI [member](catalog/members.csv), including terminal commands with programmatic interfaces.
 - Expand transparency coverage first for launch controls, resumption and live intervention.
-- Complete the remaining [cleanup checks](catalog/bindings.csv) for the Claude Code inspector, Claude Code print controls and Codex exec controls.
 
 ## Open design questions
 
