@@ -1089,7 +1089,9 @@ codex.cli.launch.exec,"cli/src/main.rs#Subcommand::Exec, exec/src/cli.rs#Cli, ex
 codex.cli.launch.exec.cd,codex exec --help · --cd,Set the working directory
 codex.cli.launch.exec.color,exec/src/cli.rs#Cli::color,Control ANSI color formatting in `codex exec` via `--color <always|never|auto>`
 codex.cli.launch.exec.cyber_access_program,exec/src/cli.rs#Cli::cyber_access_program,"Request an experimental Cyber access program (`standard`, `daybreak_blue`, `daybreak_red`) for an `exec` turn via `--cyber-access-program` (experimental, OpenAI provider only, unsupported with `review`)"
+codex.cli.launch.exec.effort,codex exec --help · --effort,Select reasoning effort
 codex.cli.launch.exec.ephemeral,exec/src/cli.rs#Cli::ephemeral,Run `codex exec` without persisting session files to disk via `--ephemeral`
+codex.cli.launch.exec.feature_disable,codex exec --help · --disable,Disable a feature for this invocation (repeatable)
 codex.cli.launch.exec.ignore_rules,exec/src/cli.rs#Cli::ignore_rules,Skip loading user and project execpolicy `.rules` files in `codex exec` via `--ignore-rules`
 codex.cli.launch.exec.ignore_user_config,exec/src/cli.rs#Cli::ignore_user_config,Skip loading `$CODEX_HOME/config.toml` in `codex exec` while retaining `CODEX_HOME` auth via `--ignore-user-config`
 codex.cli.launch.exec.instructions,"core/src/config/mod.rs#Config::base_instructions, utils/cli/src/legacy_fields.rs#instructions",Set base system instructions for non-interactive exec. A configured model_instructions_file takes precedence over --instructions. Use --instructions-file to override it.
@@ -1098,6 +1100,7 @@ codex.cli.launch.exec.json,exec/src/cli.rs#Cli::json,Emit `codex exec` events to
 codex.cli.launch.exec.model,codex exec --help · --model,Select the model
 codex.cli.launch.exec.output_last_message,exec/src/cli.rs#Cli::last_message_file,Write the final agent message from `codex exec` to a file via `-o`/`--output-last-message`
 codex.cli.launch.exec.output_schema,exec/src/cli.rs#Cli::output_schema,Constrain the final `codex exec` response to a JSON Schema file via `--output-schema` (unsupported with `review`)
+codex.cli.launch.exec.read_memories,codex exec --help · --no-read-memories,Disable memory reads
 codex.cli.launch.exec.review,"exec/src/cli.rs#Command::Review, exec/src/cli.rs#ReviewArgs","Run a non-interactive code review via `codex exec review` against uncommitted changes, a base branch, a commit, or custom instructions"
 codex.cli.launch.exec.sandbox,codex exec --help · --sandbox,Select the sandbox policy
 codex.cli.launch.exec.skip_git_repo_check,exec/src/cli.rs#Cli::skip_git_repo_check,Allow running `codex exec` outside a Git repository via `--skip-git-repo-check`
@@ -1105,6 +1108,7 @@ codex.cli.launch.exec.strict_config,exec/src/cli.rs#Cli::strict_config,Reject un
 codex.cli.launch.exec.subagents,exec/src/launch_flags.rs#ExecLaunchFlags,"Enable or disable default subagent tools for a fresh local `exec` thread via `--subagents` / `--no-subagents` (local prompt only; incompatible with subcommands, `--remote`, and `--cloud`)"
 codex.cli.launch.exec.thread_source,exec/src/cli.rs#Cli::thread_source,Set the thread source classification for newly created or forked `exec` threads via `--thread-source`
 codex.cli.launch.exec.trust,exec/src/cli.rs#Cli::trust,Persist project trust via `codex exec --trust` unless explicitly untrusted
+codex.cli.launch.exec.web_search,codex exec --help · --web-search,Choose web search mode
 codex.cli.launch.exec_server.forward,exec-server-cli/src/command.rs#ExecServerSubcommand::Forward,Register an existing WebSocket exec-server as a remote environment (`codex exec-server forward --connect <URL> --remote <URL> --environment-id <ID>`; experimental)
 codex.cli.launch.exec_server.run,"cli/src/main.rs#Subcommand::ExecServer, exec-server-cli/src/command.rs#ExecServerCommand","Run the experimental standalone exec-server service over WebSocket, stdio, or remote registration (`codex exec-server`; Linux-only flags `--linux-sandbox-pid-namespace`/`--linux-sandbox-transparent-tcp`)"
 codex.cli.launch.execpolicy.check,"cli/src/main.rs#Subcommand::Execpolicy, execpolicy/src/execpolicycheck.rs#ExecPolicyCheckCommand",Evaluate a command against execpolicy `.rules` files and print JSON (`codex execpolicy check`; hidden subcommand)

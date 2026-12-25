@@ -91,6 +91,12 @@ fn arguments() -> Vec<Arg> {
             .help(
                 "Replace base system instructions from a file via `-c model_instructions_file=...`",
             ),
+        flag("ignore-user-config").help("Skip user configuration"),
+        flag("no-subagents").conflicts_with("resume").help("Disable subagent tools"),
+        flag("no-read-memories").conflicts_with("resume").help("Disable memory reads"),
+        option("effort", "LEVEL").help("Select reasoning effort"),
+        option("web-search", "MODE").value_parser(["disabled", "cached", "indexed", "live"]).help("Choose web search mode"),
+        option("disable", "FEATURE").action(clap::ArgAction::Append).help("Disable a feature for this invocation (repeatable)"),
         flag("ephemeral")
             .help("Run `codex exec` without persisting session files to disk via `--ephemeral`"),
         option("resume", "SESSION_ID")
@@ -102,7 +108,7 @@ fn arguments() -> Vec<Arg> {
         on_argument(),
         trust_hooks_argument(),
         positional("PROMPT")
-            .help("Prompt text passed to `codex exec` (non-empty; stdin sentinel `-` is not supported)"),
+            .help("Prompt text passed to `codex exec` (use - to read from stdin)"),
     ]
 }
 
@@ -119,6 +125,12 @@ pub const EXEC: Binding = Binding::new(
 });
 
 pub const CONTROLS: &[Binding] = &[
+    EXEC.input("launch.exec.ignore_user_config", "ignore-user-config", "Skip user configuration"),
+    EXEC.input("launch.exec.subagents", "no-subagents", "Disable subagent tools"),
+    EXEC.input("launch.exec.read_memories", "no-read-memories", "Disable memory reads"),
+    EXEC.input("launch.exec.effort", "effort", "Select reasoning effort"),
+    EXEC.input("launch.exec.web_search", "web-search", "Choose web search mode"),
+    EXEC.input("launch.exec.feature_disable", "disable", "Disable a feature for this invocation (repeatable)"),
     EXEC.input(
         "launch.exec.model",
         "model",
@@ -197,9 +209,6 @@ fn parse(args: &[String]) -> Result<crate::core::Inputs> {
 fn validate_prompt(prompt: &str) -> Result<()> {
     if prompt.trim().is_empty() {
         return Err("prompt must not be empty".into());
-    }
-    if prompt == "-" {
-        return Err("prompt '-' (stdin sentinel) is not supported by typed exec".into());
     }
     if prompt.contains('\0') {
         return Err("prompt must not contain NUL bytes".into());
@@ -314,6 +323,19 @@ fn build_exec_args_with_target(matches: &crate::core::Inputs) -> Result<(Vec<Str
         let val = format!("model_instructions_file={}", toml_basic_string(&resolved));
         native_args.extend(["-c".to_owned(), val.clone()]);
         extra_cli_flags.extend(["-c".to_owned(), val]);
+    }
+    for key in ["ignore-user-config", "no-subagents", "no-read-memories"] {
+        if matches.enabled(key) {
+            native_args.push(format!("--{key}"));
+        }
+    }
+    for key in ["effort", "web-search", "disable"] {
+        for value in matches.many(key).into_iter().flatten() {
+            if value.trim().is_empty() {
+                return Err(format!("empty --{key}").into());
+            }
+            native_args.extend([format!("--{key}"), value.clone()]);
+        }
     }
     if matches.enabled("ephemeral") {
         native_args.push("--ephemeral".to_owned());
@@ -744,13 +766,26 @@ fn run(
     matches: &crate::core::Inputs,
     streams: &mut crate::core::Streams<'_>,
 ) -> Result<Output> {
+    use crate::core::supervisor::{SupervisorOptions, drive_supervised_with};
     let (native_args, resume_id) = build_exec_args_with_target(matches)?;
+    let input = if matches.text("PROMPT").is_some_and(|p| p == "-") {
+        let fd = streams.input.ok_or("missing stdin")?.try_clone_to_owned()?;
+        let text = std::io::read_to_string(std::fs::File::from(fd))?;
+        validate_prompt(&text)?;
+        Some(text)
+    } else {
+        None
+    };
     let supervisor = streams.supervisor.ok_or("missing supervisor")?;
     let mut stdout_buf = Vec::new();
-    let (status, stderr) = crate::core::supervisor::drive_supervised(
+    let (status, stderr) = drive_supervised_with(
         supervisor,
         &super::super::EXEC_SUPERVISOR,
         &native_args,
+        SupervisorOptions {
+            stdin: input.as_deref().map(str::as_bytes),
+            ..Default::default()
+        },
         |chunk| {
             stdout_buf.extend_from_slice(chunk);
             Ok(())
@@ -886,12 +921,22 @@ mod tests {
     }
 
     #[test]
+    fn forwards_stdin_sentinel_and_exec_controls() {
+        let args = ["--ignore-user-config", "--no-subagents", "--no-read-memories",
+            "--effort", "low", "--web-search", "disabled", "--disable", "hooks",
+            "--disable", "plugins", "-"];
+        let cmd = build_command(&s(&args)).unwrap();
+        let actual: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(actual[2..], [&args[..args.len()-1], &["--", "-"]].concat());
+    }
+
+    #[test]
     fn rejects_invalid_inputs_before_spawn() {
         for bad in [
             vec![],
             s(&[""]),
             s(&["   \n\t  "]),
-            s(&["-"]),
+            s(&["--web-search", "bad", "-"]),
             s(&["--model", "", "hi"]),
             s(&["--model", "-bad", "hi"]),
             s(&["--model", "gpt 5", "hi"]),
