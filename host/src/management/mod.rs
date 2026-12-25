@@ -11,11 +11,13 @@ const HELP: &str = "harnium COMMAND
   whoami                Identify this Harnium session
   list                  List live sessions from inside Harnium
   operator help         List workspace controls for the Operator
-  status                Show the local host and active sessions
+  status [--json]       Show builds, host status and active session counts
   access                Show connection addresses and check local SSH port 22
   doctor                Check host, harnctl and optional harness versions
   install [--no-service] Install this build and its sibling harnctl for this account
   update DIRECTORY      Stage harnium-host and harnctl from a local release directory
+  update --activate [ID] Switch to the staged pair and restart a running service
+  rollback [ID]         Switch back to the previous pair and restart a running service
   start                 Start the installed user service
   stop                  Stop the service until started again or next login
   restart               Reopen saved conversations, the Operator and fresh shells
@@ -24,7 +26,7 @@ const HELP: &str = "harnium COMMAND
   connect               Bridge SSH standard input and output to the host
 
 Run service commands outside Harnium. Stopping loses drafts, shell state and active turns.
-Updates take effect on restart. SSH settings are never changed.";
+Only update --activate applies a staged update. SSH settings are never changed.";
 
 fn snapshot(folder: &Path) -> Result<Option<(u32, Value)>> {
     let path = match fs::read_to_string(folder.join("desktop")) {
@@ -168,6 +170,7 @@ pub fn run(folder: &Path, args: &[String]) -> Result<()> {
     let args = args.iter().map(String::as_str).collect::<Vec<_>>();
     match args.as_slice() {
         [] | ["help" | "--help" | "-h"] => println!("{HELP}"),
+        ["--protocol-version"] => println!("{}", transport::PROTOCOL_VERSION),
         ["--version"] => println!("harnium {}", host_build()),
         ["--probe-client", name] => {
             let client = harnium::harnesses::HARNESSES
@@ -180,6 +183,7 @@ pub fn run(folder: &Path, args: &[String]) -> Result<()> {
             };
             println!("{}", json!(report));
         }
+        ["status", "--json"] => println!("{}", Service::new(folder)?.update_status()?),
         ["status"] => {
             diagnostics::status(folder)?;
         }
@@ -187,8 +191,10 @@ pub fn run(folder: &Path, args: &[String]) -> Result<()> {
         ["doctor"] => diagnostics::doctor(folder)?,
         ["install"]
         | ["install", "--no-service"]
+        | ["update", "--activate", _]
+        | ["rollback", _]
         | ["update", _]
-        | ["uninstall" | "start" | "stop" | "restart"] => {
+        | ["rollback" | "uninstall" | "start" | "stop" | "restart"] => {
             let service = Service::new(folder)?;
             transport::private(folder)?;
             let lock = fs::OpenOptions::new()
@@ -203,6 +209,15 @@ pub fn run(folder: &Path, args: &[String]) -> Result<()> {
                     args.len() == 1,
                     false,
                 )?,
+                ["update", "--activate", ..] | ["rollback", ..] => {
+                    ensure!(
+                        env::var("TERM_PROGRAM").as_deref() != Ok("harnium")
+                            && env::var_os("HARNIUM_SESSION_ID").is_none(),
+                        "activate updates outside Harnium"
+                    );
+                    let rollback = args[0] == "rollback";
+                    service.switch(rollback, args.get(if rollback { 1 } else { 2 }).copied())?;
+                }
                 ["update", dir] => service.install(Path::new(dir), false, true)?,
                 ["start"] => service.start()?,
                 [action] => {

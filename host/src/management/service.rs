@@ -1,6 +1,8 @@
 use super::*;
 use std::os::unix::fs::{PermissionsExt, symlink};
-use std::process::{Command, Stdio};
+use std::process::Command;
+
+mod releases;
 
 pub(super) struct Service {
     #[cfg(target_os = "macos")]
@@ -66,36 +68,23 @@ impl Service {
     }
     pub fn install(&self, source: &Path, service: bool, update: bool) -> Result<()> {
         self.check_paths()?;
-        let previously_running = snapshot(&self.folder)?.is_some();
         let installed = self.bin.join("harnium-host");
-        if update {
-            ensure!(installed.is_file(), "install Harnium first")
+        if update
+            || installed.symlink_metadata().is_ok()
+            || self.bin.join("harnctl").symlink_metadata().is_ok()
+        {
+            self.stage(source)?;
+            if service && !self.unit.exists() {
+                println!("Existing foreground installation retained.");
+            }
+            return Ok(());
         }
-        if installed.exists() || self.bin.join("harnctl").exists() {
-            ensure!(
-                self.links.join("harnium-host").is_symlink(),
-                "existing installation is not managed by Harnium"
-            );
-        }
-        fs::create_dir_all(&self.bin)?;
+        ensure!(
+            snapshot(&self.folder)?.is_none(),
+            "stop the foreground host first"
+        );
         fs::create_dir_all(&self.links)?;
-        let stage = tempfile::tempdir_in(&self.bin)?;
-        let files = ["harnctl", "harnium-host"];
-        for file in files {
-            let src = source.join(file);
-            ensure!(
-                src.is_file() && src.metadata()?.permissions().mode() & 0o111 != 0,
-                "missing executable {}",
-                src.display()
-            );
-            let dst = stage.path().join(file);
-            fs::copy(src, &dst)?;
-            fs::set_permissions(&dst, fs::Permissions::from_mode(0o700))?;
-            checked(Command::new(dst).arg("--help").stdout(Stdio::null()))?;
-        }
-        for file in files {
-            fs::rename(stage.path().join(file), self.bin.join(file))?;
-        }
+        self.first_install(source)?;
         for name in ["harnium-host", "harnium"] {
             let path = self.links.join(name);
             if !path.is_symlink() {
@@ -108,17 +97,10 @@ impl Service {
             self.register()?;
             self.start()?;
         }
-        if previously_running {
-            println!("Host still running. Use harnium restart to activate the update.");
-        }
         Ok(())
     }
     pub fn uninstall(&self) -> Result<()> {
-        self.check_paths()?;
-        ensure!(
-            self.links.join("harnium-host").is_symlink(),
-            "no managed installation"
-        );
+        self.managed()?;
         if self.unit.exists() {
             #[cfg(target_os = "linux")]
             checked(Command::new("systemctl").args(["--user", "disable", &self.name]))?;
@@ -136,6 +118,7 @@ impl Service {
                 fs::remove_file(file)?
             }
         }
+        self.remove_releases()?;
         println!("Removed Harnium host. Kept {}", self.folder.display());
         Ok(())
     }

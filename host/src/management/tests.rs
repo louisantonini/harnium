@@ -35,7 +35,7 @@ fn isolated_restart() -> Result<()> {
     fs::write(
         &fixture,
         r#"#!/bin/sh
-[ "$1" = --help ] && exit 0
+[ "$1" = --version ] && { echo 'harnctl @VERSION@'; exit 0; }
 while [ $# -gt 0 ]; do
   if [ "$1" = --session-socket ]; then
     /usr/bin/nc -U -w 1 "$2" <<END
@@ -46,7 +46,8 @@ END
   shift
 done
 exec cat
-"#,
+"#
+        .replace("@VERSION@", &host_build()),
     )?;
     fs::set_permissions(fixture, fs::Permissions::from_mode(0o700))?;
     service.install(&release, true, false)?;
@@ -72,9 +73,44 @@ exec cat
     let mut bad = state.clone();
     bad["role"]["live"]["conversation"] = json!(uuid());
     assert!(preflight(&folder, &bad).is_err());
+    let original = fs::canonicalize(service.bin.join("harnctl"))?;
     service.install(&release, false, true)?;
+    assert_eq!(fs::canonicalize(service.bin.join("harnctl"))?, original);
+    assert_eq!(snapshot(&folder)?.unwrap().0, pid);
     service.stop(Some(pid))?;
     service.start()?;
+    verify(&folder, &state)?;
+    assert_eq!(fs::canonicalize(service.bin.join("harnctl"))?, original);
+    service.switch(false, None)?;
+    assert_ne!(fs::canonicalize(service.bin.join("harnctl"))?, original);
+    service.switch(true, None)?;
+    assert_eq!(fs::canonicalize(service.bin.join("harnctl"))?, original);
+
+    // Probe succeeds, but service startup fails after modifying workspace data.
+    let candidate = release.join("harnium-host");
+    fs::remove_file(&candidate)?;
+    fs::write(
+        &candidate,
+        format!(
+            r#"#!/bin/sh
+case "$1" in
+--version) echo 'harnium {}';;
+--protocol-version) echo '{}';;
+*) echo broken > "$HOME/Library/Application Support/Harnium/workspace-4787.json"; exit 1;;
+esac
+"#,
+            host_build(),
+            transport::PROTOCOL_VERSION
+        ),
+    )?;
+    fs::set_permissions(candidate, fs::Permissions::from_mode(0o700))?;
+    service.install(&release, false, true)?;
+    let err = service.switch(false, None).unwrap_err();
+    assert!(
+        err.to_string().contains("previous build restored"),
+        "{err:#}"
+    );
+    assert_eq!(fs::canonicalize(service.bin.join("harnctl"))?, original);
     verify(&folder, &state)?;
     let (new_pid, _) = snapshot(&folder)?.unwrap();
     assert_ne!(pid, new_pid);

@@ -25,7 +25,7 @@ The account commands are `~/.local/bin/harnium` and `~/.local/bin/harnium-host`.
 
 ## CLI
 
-Service commands run outside Harnium. Stopping the host interrupts active turns and discards unsent input. Binary updates take effect on restart.
+Service commands run outside Harnium. Stopping the host interrupts active turns and discards unsent input. Only explicit activation applies a staged update.
 
 | Command | Purpose |
 | --- | --- |
@@ -36,9 +36,19 @@ Service commands run outside Harnium. Stopping the host interrupts active turns 
 | `harnium doctor` | Running and installed host builds, local checks and native client compatibility |
 | `harnium access` | Account, addresses, local port 22 and Tailscale name |
 | `harnium start`, `stop`, `restart` | User service lifecycle and conversation recovery |
-| `harnium install` | Install the current build with its adjacent `harnctl` |
-| `harnium update DIRECTORY` | Replace installed binaries from a trusted local directory containing `harnium-host` and `harnctl` |
+| `harnium install` | Install the pair on first use or stage it for an existing installation |
+| `harnium update DIRECTORY` | Stage a matching `harnium-host` and `harnctl` from a trusted local directory |
+| `harnium update --activate` | Select the staged pair and restart the service if running |
+| `harnium rollback` | Select the previous pair and restart the service if running |
 | `harnium uninstall` | Remove the user service and host binaries, keeping workspace data |
+
+## Updates
+
+Staging executes version probes on both local binaries and checks the candidate host protocol. The first update from a flat installation prints the activation command for the new host executable.
+Run activation and rollback outside Harnium sessions. A foreground host must be stopped first. A stopped service stays stopped.
+A running service verifies saved conversations before switching. Failed startup restores the previous pair and workspace. Incomplete session recovery is reported separately after startup.
+`harnium status` includes the selected, staged and previous builds when present.
+`harnium status --json` exposes release IDs. An ID passed to `harnium update --activate ID` or `harnium rollback ID` must match the corresponding release when the command acquires the management lock.
 
 ## Session discovery
 

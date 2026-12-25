@@ -6,6 +6,7 @@ use std::{
 };
 
 pub fn status(folder: &Path) -> Result<Option<Value>> {
+    Service::new(folder)?.report_releases()?;
     let Some((pid, state)) = snapshot(folder)? else {
         println!("Host          stopped");
         return Ok(None);
