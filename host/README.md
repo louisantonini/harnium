@@ -4,9 +4,19 @@ Harnium Host runs shells and coding agents under a macOS or Linux user account.
 
 [Cargo manifest](Cargo.toml) · [Rust tests](src/tests.rs) · [Node.js 22+ integration tests](../test) · [MIT licence](../LICENSE)
 
+## Installation
+
+The [source installer](../install-host.sh) builds the host and its private copy of `harnctl` from the same [checkout](../README.md).
+The account commands are `~/.local/bin/harnium` and `~/.local/bin/harnium-host`.
+
+| Command at repository root | Service |
+| --- | --- |
+| `./install-host.sh` | Starts a launchd user agent on macOS or a systemd user service on Linux |
+| `./install-host.sh --no-service` | Foreground operation with `~/.local/bin/harnium serve` |
+
 ## CLI
 
-The [installer](../install-host.sh) provides `~/.local/bin/harnium` and a user service under launchd or systemd. The `--no-service` option supports foreground use with `harnium serve`.
+Service commands run outside Harnium. Stopping the host interrupts active turns and discards unsent input. Binary updates take effect on restart.
 
 | Command | Purpose |
 | --- | --- |

@@ -1,57 +1,83 @@
 # Harnium
 
-**Keep working in Claude Code, Codex or Antigravity. Add controls from your own scripts.**
+Harnium is a Rust library for controlling Claude Code, Codex and Antigravity through their native interfaces.
 
-Harnium is a Rust library for controlling coding agents. Its CLI, `harnctl`, can start the original client or resume a saved conversation in a new process.
+[Specification](SPEC.md) · [Roadmap](ROADMAP.md) · [Architecture](#architecture) · [MIT licence](LICENSE)
 
-[Specification](SPEC.md) · [Roadmap](ROADMAP.md) · [Architecture](#architecture) · [Host](host/README.md) · [MIT licence](LICENSE)
+| Component | Purpose | Source installation |
+| --- | --- | --- |
+| [`harnium`](src/lib.rs) | Rust API for harness discovery and execution | Cargo dependency on this repository |
+| [`harnctl`](src/cli) | CLI for scripts and interactive sessions | `cargo install --path . --locked` |
+| [Harnium Host](host/README.md) | Shared terminal sessions and conversation recovery | [Host installer](host/README.md#installation) |
 
-## Find a Claude Code session
+Source builds require Cargo and Rust with edition 2024 support.
+The [dependency catalogue](catalog/dependencies.csv) lists native client versions, target platforms and the required Claude Agent SDK version.
 
-List interactive clients registered in the current directory.
+## Rust library
+
+```toml
+[dependencies]
+harnium = { git = "https://github.com/louisantonini/harnium" }
+```
+
+[`HARNESSES`](src/harnesses/mod.rs) exposes the available interfaces and [bindings](src/core/binding.rs).
+Command discovery runs locally without launching a client.
+
+```rust
+use harnium::harnesses::HARNESSES;
+
+fn main() {
+    for harness in HARNESSES {
+        for interface in harness.interfaces {
+            for binding in interface.bindings() {
+                if let Some(command) = binding.contract.as_ref() {
+                    println!("{} {}", harness.name, command.path);
+                }
+            }
+        }
+    }
+}
+```
+
+## CLI
+
+Claude SDK commands require the local SDK package and a Node.js version satisfying its manifest. Live queries also require `claude` on `PATH`.
+
+### Claude Code sessions
+
+Session discovery and resume both require a [supported Claude Code version](catalog/dependencies.csv) on `PATH`.
+`--project` filters registered processes by directory. Each process has a distinct `pid`. Several processes can share a `session_id`.
 
 ```sh
 harnctl claude registry session discover --project "$PWD"
 ```
 
-Several clients can share a conversation. Use the process ID to distinguish them. Once the previous writer exits, resume the conversation using its `session_id`.
+`--resume` starts a new process for a saved conversation after the previous writer exits.
 
 ```sh
 harnctl claude cli launch --resume "$SESSION_ID"
 ```
 
-## Installation
+## Catalog
 
-Build on Apple silicon macOS with Rust edition 2024.
+[Native members](catalog/members.csv) · [Harnium bindings](catalog/bindings.csv) · [Dependencies](catalog/dependencies.csv)
 
-```sh
-cargo install --path . --locked
-harnctl --help
-harnctl claude --help
-```
-
-Commands that use a harness CLI require a [supported version](catalog/dependencies.csv) on `PATH`.
-
-Claude SDK commands require the local SDK package and a Node.js version satisfying its manifest. Saved-session reads work without the Claude CLI. Live queries also require `claude` on `PATH`.
-
-## Catalog query
-
-Browse [native members](catalog/members.csv), [Harnium bindings](catalog/bindings.csv) and [dependencies](catalog/dependencies.csv).
-
-Query the catalog from the repository root with the DuckDB CLI. The Python verification suites use the `duckdb` package.
+The [DuckDB schema](catalog/schema.sql) resolves file paths from the repository root.
+`coverage` reports binding coverage. `binding_conflicts` reports incompatible [prerequisites](SPEC.md#prerequisites) on the same live target.
 
 ```sh
 duckdb -bail -cmd '.output /dev/null' -cmd '.read catalog/schema.sql' -cmd '.output' -c 'SELECT * FROM coverage;'
 ```
 
-Query `binding_conflicts` for conflicting [prerequisites](SPEC.md#prerequisites) on the same live target.
+## Verification
 
-[Bindings](catalog/bindings.csv) show the last known [transparency and cleanup](SPEC.md#checked-behaviors) outcomes. Running either suite updates its column automatically.
+| Scope | Command |
+| --- | --- |
+| Rust library | `cargo test --locked --lib` |
+| Host | `cargo test --locked --manifest-path host/Cargo.toml` |
+| Host integration (Node.js 22+) | `cargo build --locked --manifest-path host/Cargo.toml && node --test test/*.test.mjs` |
 
-```sh
-python3 -m verification.transparency claude cli --run
-python3 -m verification.cleanup claude cli --run
-```
+The Python [verification suites](verification) require `duckdb`. Live [transparency and cleanup](SPEC.md#checked-behaviors) runs update the [binding catalogue](catalog/bindings.csv).
 
 ## Architecture
 
