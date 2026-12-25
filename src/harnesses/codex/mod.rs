@@ -1,3 +1,4 @@
+pub(super) use bindings::rollout::message_file;
 mod bindings;
 mod interfaces;
 

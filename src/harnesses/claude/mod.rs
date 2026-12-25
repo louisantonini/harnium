@@ -1,3 +1,4 @@
+pub(super) use bindings::transcript::message_file;
 mod bindings;
 mod interfaces;
 use crate::core::{Binding, Output, Result, Target};

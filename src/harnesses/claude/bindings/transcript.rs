@@ -1282,6 +1282,13 @@ fn handle_session_messages(matches: &crate::core::Inputs) -> Result<Output> {
     })))
 }
 
+pub(crate) fn message_file(project: &Path, session: &str) -> Result<File> {
+    let (uid, _, path) = resolve_session_store(
+        project.to_str().ok_or("invalid project path")?, session,
+    )?;
+    Ok(open_regular_nofollow(&path, Some(uid), "missing transcript", None)?.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

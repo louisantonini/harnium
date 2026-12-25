@@ -587,6 +587,15 @@ fn events(m: &Inputs, streams: &mut crate::core::Streams<'_>) -> Result<Output> 
     Ok(Output::Streamed)
 }
 
+pub(crate) fn message_file(session: &str) -> Result<fs::File> {
+    if !super::valid_id(session) {
+        return Err("invalid conversation ID".into());
+    }
+    let (_, brain) = super::acp::acp_child::resolve_authoritative_profile()?;
+    let logs = directory(&brain, &[session, ".system_generated", "logs"])?;
+    Ok(reader(&logs.join("transcript_full.jsonl"))?.into_inner())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

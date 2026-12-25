@@ -409,6 +409,17 @@ fn current_uid() -> u32 {
     unsafe { libc::geteuid() }
 }
 
+fn rollout_thread_id(name: &str) -> Option<&str> {
+    let stem = name.strip_prefix("rollout-")?.strip_suffix(".jsonl")?;
+    let base = match stem.split_once('_') {
+        Some((base, suffix)) if super::is_lowercase_uuid(suffix) => base,
+        Some(_) => return None,
+        None => stem,
+    };
+    let (prefix, id) = base.split_at_checked(base.len().checked_sub(36)?)?;
+    (prefix.ends_with('-') && super::is_lowercase_uuid(id)).then_some(id)
+}
+
 fn resolve_scoped_rollout_path(
     trusted_codex_home_raw: &str,
     verified_rollout_raw: &str,
@@ -480,8 +491,7 @@ fn resolve_scoped_rollout_path(
         .last()
         .and_then(|s| s.to_str())
         .ok_or("non-UTF-8 rollout file name")?;
-    let expected_suffix = format!("-{expected_thread_id}.jsonl");
-    if !file_name.starts_with("rollout-") || !file_name.ends_with(&expected_suffix) {
+    if rollout_thread_id(file_name) != Some(expected_thread_id) {
         return Err("verified thread rollout filename does not match expected thread ID".into());
     }
 
@@ -1145,6 +1155,41 @@ fn sanitize_rollout_record(line_index: usize, obj: &Map<String, Value>) -> Resul
     }))
 }
 
+// Bind to the writer's actual open rollout, including sessions resumed in another cwd.
+pub(crate) fn message_file(pid: u32, session: Option<&str>) -> Result<(File, String)> {
+    let home = std::env::var_os("CODEX_HOME").map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".codex")))
+        .ok_or("missing Codex home")?;
+    let output = Command::new("/usr/sbin/lsof")
+        .args(["-nP", "-a", "-p", &pid.to_string(), "-Fn0"]).output()?;
+    if !output.status.success() {
+        return Err("no open Codex session".into());
+    }
+    let mut files = output.stdout.split(|b| *b == 0)
+        .filter_map(|s| std::str::from_utf8(s).ok()?.strip_prefix('n'))
+        .filter(|s| s.ends_with(".jsonl") && s.contains("/rollout-"));
+    let path = files.next().ok_or("missing live rollout")?;
+    if files.next().is_some() {
+        return Err("ambiguous live rollout".into());
+    }
+    let id = Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(rollout_thread_id)
+        .ok_or("missing rollout ID")?;
+    if session.is_some_and(|expected| expected != id) {
+        return Err("unexpected live session".into());
+    }
+    let verified = resolve_scoped_rollout_path(
+        home.to_str().ok_or("invalid Codex home")?, path, id, current_uid(),
+    )?;
+    let (file, _) = open_regular_rollout_nofollow(&verified, current_uid())?;
+    if read_header(BufReader::new(&file))? != id {
+        return Err("unexpected rollout header".into());
+    }
+    Ok((file, id.to_owned()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1333,6 +1378,20 @@ mod tests {
             .unwrap(),
             archived_file
         );
+
+        for (tail, valid) in [
+            (format!("_{OTHER_TID}"), true),
+            ("_invalid".into(), false),
+            (format!("_{OTHER_TID}_{ROOT_TID}"), false),
+        ] {
+            let path = sessions.join(format!("rollout-2026-12-20T00-00-00-{CHILD_TID}{tail}.jsonl"));
+            fs::write(&path, "{}\n").unwrap();
+            let resolve = |id| resolve_scoped_rollout_path(
+                home.to_str().unwrap(), path.to_str().unwrap(), id, uid,
+            );
+            assert_eq!(resolve(CHILD_TID).is_ok(), valid);
+            assert!(resolve(OTHER_TID).is_err());
+        }
 
         // Symlinked rollout file must be rejected.
         let outside = dir.path().join("secret.jsonl");

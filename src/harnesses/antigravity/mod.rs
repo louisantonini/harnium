@@ -1,3 +1,4 @@
+pub(super) use bindings::subagents::message_file;
 mod bindings {
     pub mod acp;
     #[allow(dead_code)]
