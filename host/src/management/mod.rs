@@ -7,8 +7,10 @@ use service::Service;
 
 const HELP: &str = "harnium COMMAND
 
+  --version             Show this executable’s version and source revision
   whoami                Identify this Harnium session
   list                  List live sessions from inside Harnium
+  operator help         List workspace controls for the Operator
   status                Show the local host and active sessions
   access                Show connection addresses and check local SSH port 22
   doctor                Check host, harnctl and optional harness versions
@@ -16,7 +18,7 @@ const HELP: &str = "harnium COMMAND
   update DIRECTORY      Stage harnium-host and harnctl from a local release directory
   start                 Start the installed user service
   stop                  Stop the service until started again or next login
-  restart               Reopen saved conversations, the Supervisor and fresh shells
+  restart               Reopen saved conversations, the Operator and fresh shells
   uninstall             Remove service and binaries, keeping workspace data
   serve                 Run the host in the foreground
   connect               Bridge SSH standard input and output to the host
@@ -62,7 +64,7 @@ fn active(state: &Value) -> impl Iterator<Item = &Value> {
         .flatten()
         .filter(|t| t["exit"].is_null())
 }
-fn supervisor(state: &Value) -> Option<&Value> {
+fn operator_session(state: &Value) -> Option<&Value> {
     let live = &state["role"]["live"];
     (live.is_object() && live["exit"].is_null()).then_some(live)
 }
@@ -95,20 +97,25 @@ fn preflight(folder: &Path, state: &Value) -> Result<()> {
             tab["id"]
         );
     }
-    if let Some(live) = supervisor(state) {
-        let saved: Value = serde_json::from_slice(&fs::read(folder.join("supervisor-4787.json"))?)?;
+    if let Some(live) = operator_session(state) {
+        let current = folder.join("operator-4787.json");
+        let saved: Value = serde_json::from_slice(&fs::read(if current.try_exists()? {
+            current
+        } else {
+            folder.join("supervisor-4787.json")
+        })?)?;
         ensure!(
             valid_id(conversation(live))
                 && saved == state["role"]["saved"]
                 && saved["resume"] == conversation(live),
-            "Supervisor has no matching saved conversation"
+            "Operator has no matching saved conversation"
         );
     }
     Ok(())
 }
 
 fn verify(folder: &Path, before: &Value) -> Result<()> {
-    if supervisor(before).is_some() {
+    if operator_session(before).is_some() {
         let mut req = before["role"]["saved"].clone();
         req["op"] = json!("supervisor");
         req["action"] = json!("start");
@@ -120,10 +127,10 @@ fn verify(folder: &Path, before: &Value) -> Result<()> {
             let response: Value = serde_json::from_str(&transport::line(&mut reader, 4 << 20)?)?;
             ensure!(
                 response["error"].is_null(),
-                "Supervisor resume failed: {}",
+                "Operator resume failed: {}",
                 response["error"]
             );
-            if supervisor(&response).is_some() {
+            if operator_session(&response).is_some() {
                 break;
             }
         }
@@ -139,17 +146,17 @@ fn verify(folder: &Path, before: &Value) -> Result<()> {
             old["id"]
         );
     }
-    if let Some(old) = supervisor(before) {
+    if let Some(old) = operator_session(before) {
         ensure!(
-            supervisor(&after).is_some_and(|new| conversation(new) == conversation(old)),
-            "Supervisor did not resume"
+            operator_session(&after).is_some_and(|new| conversation(new) == conversation(old)),
+            "Operator did not resume"
         );
     }
     println!(
         "Verified {} reopened sessions{}",
         active(before).count(),
-        if supervisor(before).is_some() {
-            " and Supervisor"
+        if operator_session(before).is_some() {
+            " and Operator"
         } else {
             ""
         }
@@ -161,7 +168,7 @@ pub fn run(folder: &Path, args: &[String]) -> Result<()> {
     let args = args.iter().map(String::as_str).collect::<Vec<_>>();
     match args.as_slice() {
         [] | ["help" | "--help" | "-h"] => println!("{HELP}"),
-        ["--version"] => println!("harnium {}", env!("CARGO_PKG_VERSION")),
+        ["--version"] => println!("harnium {}", host_build()),
         ["--probe-client", name] => {
             let client = harnium::harnesses::HARNESSES
                 .iter()

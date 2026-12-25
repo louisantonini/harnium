@@ -84,11 +84,10 @@ fn call(
     );
     ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
     if kind == "claude" {
-        inputs["sdk"] = json!(
-            env::var_os("CLAUDE_SDK")
-                .map(PathBuf::from)
-                .unwrap_or(local_root()?.join(".local/node_modules/@anthropic-ai/claude-agent-sdk"))
-        );
+        inputs["sdk"] =
+            json!(env::var_os("CLAUDE_SDK").map(PathBuf::from).unwrap_or(
+                local_root()?.join(".local/node_modules/@anthropic-ai/claude-agent-sdk")
+            ));
     }
     let req = json!({"kind":kind,"binding":key,"inputs":inputs});
     read_json(
@@ -109,6 +108,18 @@ pub fn read_json(
     timeout: Duration,
     limit: u64,
 ) -> Result<Value> {
+    Ok(serde_json::from_slice(&read_bytes(
+        cmd, request, cancel, timeout, limit,
+    )?)?)
+}
+
+pub fn read_bytes(
+    cmd: &mut Command,
+    request: Option<Value>,
+    cancel: &AtomicBool,
+    timeout: Duration,
+    limit: u64,
+) -> Result<Vec<u8>> {
     let mut proc = cmd
         .process_group(0)
         .stdin(Stdio::piped())
@@ -117,11 +128,11 @@ pub fn read_json(
         .spawn()?;
     let mut input = proc.stdin.take().unwrap();
     let mut output = proc.stdout.take().unwrap();
-    let reader = thread::spawn(move || -> Result<Value> {
+    let reader = thread::spawn(move || -> Result<Vec<u8>> {
         let mut buf = vec![];
         (&mut output).take(limit + 1).read_to_end(&mut buf)?;
         ensure!(buf.len() <= limit as usize, "response too large");
-        Ok(serde_json::from_slice(&buf)?)
+        Ok(buf)
     });
     let sent = request
         .map(|req| input.write_all(req.to_string().as_bytes()))
@@ -368,7 +379,7 @@ impl Host {
                 .tabs
                 .get_mut(launch)
                 .filter(|t| t.role() && t.active())
-                .context("Supervisor launch has ended. Use the current launch instructions.")?;
+                .context("Operator launch has ended. Use the current launch instructions.")?;
             if role.info["operatorUsed"] != true {
                 role.info["operatorUsed"] = json!(true);
                 self.list(None);

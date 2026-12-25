@@ -6,13 +6,13 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import { connect } from 'node:net'
-import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 
 async function workspace(t, fixture = '') {
   const home = mkdtempSync('/tmp/hn-workspace-')
   const folder = hostFolder(home)
   const ctl = home + '/harnctl'
-  writeFileSync(ctl, '#!/usr/bin/env node\n' + fixture, { mode: 0o700 })
+  writeFileSync(ctl, '#!/usr/bin/env node\nif(process.argv[2]==="--version"){console.log("harnctl 0.1.0 (fixture)");process.exit(0)}\n' + fixture, { mode: 0o700 })
   let child, socket, lines
   async function stop() {
     socket?.destroy()
@@ -110,7 +110,7 @@ test('shell cwd follows cd without a prompt plugin', {timeout:5000}, async t=>{
   await read(m=>m.activity?.directory===realpathSync('/tmp'))
 })
 
-test('Supervisor persists only the reported reference per workspace', {timeout:6000},async t=>{
+test('Operator persists only the reported reference per workspace', {timeout:6000},async t=>{
   const id=randomUUID()
   const {send,read,start,folder}=await workspace(t,`
 const path=process.argv[process.argv.indexOf('--session-socket')+1]
@@ -120,10 +120,14 @@ process.stdin.resume()
   send({op:'supervisor',action:'start',kind:'codex',cwd:'/tmp',model:'test-model',effort:'low'})
   await read(m=>m.role?.saved?.resume===id)
   const saved={kind:'codex',cwd:realpathSync('/tmp'),resume:id,model:'test-model',effort:'low'}
-  const file=folder+'/supervisor-24134.json'
+  const file=folder+'/operator-24134.json'
   assert.equal(statSync(file).mode&0o777,0o600)
   assert.deepEqual(JSON.parse(readFileSync(file)),saved)
-  assert.deepEqual((await start()).role.saved,saved)
+  renameSync(file,folder+'/supervisor-24134.json')
+  const restored=await start()
+  assert.deepEqual(restored.role.saved,saved)
+  assert.deepEqual(restored.role.startsTurn,[])
+  assert.deepEqual(JSON.parse(readFileSync(file)),saved)
   assert.equal((await start(24135)).role.saved,null)
 })
 
@@ -187,7 +191,7 @@ console.log(JSON.stringify({result}))
   assert.deepEqual((await read(m=>m.catalog)).catalog.models,[])
 })
 
-test('Supervisor hook and command observations are independent and scoped to one launch', {timeout:8000}, async t=>{
+test('Operator hook and command observations are independent and scoped to one launch', {timeout:8000}, async t=>{
   const {send,read,home}=await workspace(t,`
 const socket=process.argv[process.argv.indexOf('--session-socket')+1]
 require('net').connect(socket).end(JSON.stringify({context_emitted:false}))
@@ -382,12 +386,12 @@ process.stdin.resume()
   assert.equal(restored.activity.revision,1)
 })
 
-test('Supervisor CLI edits the shared layout and preserves it across restarts', {timeout:12000}, async t=>{
+test('Operator CLI edits the shared layout and preserves it across restarts', {timeout:12000}, async t=>{
   const {send,read,start,folder,home}=await workspace(t,'process.stdin.resume()')
   send({op:'supervisor',action:'start',kind:'codex',cwd:home})
-  const supervisor=(await read(m=>m.role?.live)).role.live.id
+  const operatorId=(await read(m=>m.role?.live)).role.live.id
   function command(...args) {
-    return spawnSync('host/target/debug/harnium-host',['operator','--supervisor',supervisor,...args],{
+    return spawnSync('host/target/debug/harnium-host',['operator','--session',operatorId,...args],{
       env:{...process.env,HARNIUM_SOCKET:readFileSync(folder+'/desktop','utf8').trim()},
       encoding:'utf8',timeout:2000
     })
@@ -470,8 +474,12 @@ process.stdin.on('data',report)
     const {identity,workspace,operator}=await report(id,()=>true)
     assert.equal(identity.session.id,id)
     assert.equal(identity.session.kind,kind)
-    assert.equal(identity.session.supervisor,false)
+    assert.equal(identity.session.operator,false)
     assert.ok(identity.host)
+    assert.equal(identity.protocolVersion,1)
+    assert.equal(identity.build.harnctl,'0.1.0 (fixture)')
+    assert.deepEqual(identity.build,workspace.build)
+    assert.match(identity.build.host,/^\d+\.\d+\.\d+ \(.+\)$/)
     assert.equal(workspace.current,id)
     assert.deepEqual(workspace.sessions.map(s=>s.id),ids)
     assert.equal(operator,false)
@@ -484,16 +492,16 @@ process.stdin.on('data',report)
   send({op:'input',id,data:'x'})
   await report(id,r=>r.identity.session.name==='Fresh name')
   send({op:'supervisor',action:'start',kind:'codex',cwd:home})
-  const supervisor=(await read(m=>m.role?.live)).role.live.id
-  const role=await report(supervisor,()=>true)
-  assert.equal(role.identity.session.supervisor,true)
+  const operatorId=(await read(m=>m.role?.live)).role.live.id
+  const role=await report(operatorId,()=>true)
+  assert.equal(role.identity.session.operator,true)
   assert.equal(role.operator,true)
   assert.equal(role.workspace.sessions.length,4)
   rmSync(home+'/'+id)
   await start()
   await report(id,r=>r.identity.session.name==='Fresh name')
   const stale=spawnSync('host/target/debug/harnium-host',['whoami'],{
-    env:{HARNIUM_SESSION_ID:supervisor,HARNIUM_WORKSPACE:readFileSync(folder+'/desktop','utf8').trim()},
+    env:{HARNIUM_SESSION_ID:operatorId,HARNIUM_WORKSPACE:readFileSync(folder+'/desktop','utf8').trim()},
     encoding:'utf8',timeout:2000
   })
   assert.notEqual(stale.status,0)

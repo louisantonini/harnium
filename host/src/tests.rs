@@ -66,7 +66,7 @@ fn shell_executable_and_resume_validation() {
             launch::Session {
                 socket: Path::new("/tmp/test"),
                 id: "shell",
-                supervisor: false,
+                operator: false,
             },
         )
     };
@@ -101,7 +101,7 @@ fn private_status_channel_is_scoped_to_terminal() {
     assert!(!path.parent().unwrap().exists());
 }
 #[test]
-fn launch_flags_and_supervisor_isolation() {
+fn launch_flags_and_operator_isolation() {
     let (tx, _) = sync_channel(4);
     let status = pty::Status::new("term".into(), tx).unwrap();
     let command = |m: &Value, role: bool| {
@@ -113,7 +113,7 @@ fn launch_flags_and_supervisor_isolation() {
             launch::Session {
                 socket: Path::new("/tmp/test"),
                 id: "current-launch",
-                supervisor: role,
+                operator: role,
             },
         )
     };
@@ -127,17 +127,19 @@ fn launch_flags_and_supervisor_isolation() {
                         .map(|s| s.to_str().unwrap())
                         .collect::<Vec<_>>();
                     let flag = |name: &str| args.windows(2).find(|a| a[0] == name).map(|a| a[1]);
-                    let fresh = kind == "antigravity" && !role && resume.is_empty();
+                    let fresh = kind == "antigravity" && resume.is_empty();
                     assert_eq!(args[0] == "--new-agy", fresh);
                     let offset = if fresh { 3 } else { 0 };
                     assert_eq!(args[offset..offset + 3], [kind, "cli", "launch"]);
-                    if kind == "antigravity" && !role {
+                    if kind == "antigravity" {
                         let dir = status.directory().join("awareness");
                         let skill = fs::read_to_string(
                             dir.join(".agents/skills/harnium-workspace/SKILL.md"),
                         )
                         .unwrap();
                         assert!(skill.contains("whoami") && skill.contains("HARNIUM_CLI"));
+                        assert_eq!(skill.contains("Harnium Operator"), role);
+                        assert_eq!(skill.contains("operator --session"), role);
                         if !fresh {
                             assert_eq!(
                                 args.last().unwrap().to_string(),
@@ -157,22 +159,19 @@ fn launch_flags_and_supervisor_isolation() {
                             .any(|(k, v)| k == "HARNIUM_SOCKET" && v.unwrap() == "/tmp/test"),
                         role
                     );
-                    assert_eq!(format!("{cmd:?}").contains("Harnium Supervisor"), role);
+                    assert_eq!(
+                        format!("{cmd:?}").contains("Harnium Operator"),
+                        role && kind != "antigravity"
+                    );
                     assert!(
                         cmd.get_envs()
                             .any(|(k, v)| k == "HARNIUM_SESSION_ID"
                                 && v.unwrap() == "current-launch")
                     );
-                    assert_eq!(
-                        args.contains(&"--prompt-interactive"),
-                        role && kind == "antigravity"
-                    );
+                    assert!(!args.contains(&"--prompt-interactive"));
                     assert_eq!(args.contains(&"--session-context"), kind != "antigravity");
                     assert!(!args.contains(&"--append-system-prompt"));
-                    assert_eq!(
-                        format!("{cmd:?}").contains("whoami"),
-                        role || kind != "antigravity"
-                    );
+                    assert_eq!(format!("{cmd:?}").contains("whoami"), kind != "antigravity");
                     assert!(!args.iter().any(|a| {
                         ["--sandbox", "--approval", "--ephemeral", "--dangerously"]
                             .iter()

@@ -5,21 +5,26 @@ use std::{
     os::unix::fs::PermissionsExt,
 };
 
-pub fn status(folder: &Path) -> Result<bool> {
+pub fn status(folder: &Path) -> Result<Option<Value>> {
     let Some((pid, state)) = snapshot(folder)? else {
         println!("Host          stopped");
-        return Ok(false);
+        return Ok(None);
     };
     println!(
-        "Host          running (PID {pid})\nSessions      {} active\nSupervisor    {}",
+        "Host          running (PID {pid})\nSessions      {} active\nOperator      {}",
         active(&state).count(),
-        if supervisor(&state).is_some() {
+        if operator_session(&state).is_some() {
             "active"
         } else {
             "inactive"
         }
     );
-    Ok(true)
+    println!(
+        "Running build {}",
+        state["build"]["host"].as_str().unwrap_or("unavailable")
+    );
+    println!("Protocol      {}", state["protocolVersion"]);
+    Ok(Some(state))
 }
 
 fn addresses() -> Result<Vec<IpAddr>> {
@@ -99,6 +104,19 @@ pub fn access() -> Result<()> {
 }
 pub fn doctor(folder: &Path) -> Result<()> {
     let running = status(folder)?;
+    let installed = Service::new(folder)?.bin.join("harnium-host");
+    let build = binary_build(&installed, "harnium");
+    println!(
+        "Installed     {}",
+        build.as_deref().unwrap_or("unavailable")
+    );
+    if let (Some(active), Some(staged)) = (
+        running.as_ref().and_then(|s| s["build"]["host"].as_str()),
+        build.as_deref(),
+    ) && active != staged
+    {
+        println!("Running and installed builds differ. Restart to use the installed host.");
+    }
     let ctl = launch::ctl()?;
     let ok = ctl
         .metadata()
@@ -107,9 +125,9 @@ pub fn doctor(folder: &Path) -> Result<()> {
         "harnctl       {} ({})",
         ctl.display(),
         if ok {
-            "executable"
+            binary_build(&ctl, "harnctl").unwrap_or_else(|| "version unavailable".into())
         } else {
-            "missing or not executable"
+            "missing or not executable".to_string()
         }
     );
     access()?;
@@ -136,6 +154,6 @@ pub fn doctor(folder: &Path) -> Result<()> {
             .unwrap_or("version check failed or timed out");
         println!("{:<14}{}", h.name, message.escape_default());
     }
-    ensure!(running && ok, "host or harnctl unavailable");
+    ensure!(running.is_some() && ok, "host or harnctl unavailable");
     Ok(())
 }

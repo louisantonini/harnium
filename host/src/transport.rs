@@ -227,9 +227,9 @@ fn discovery(state: &Value, id: &str, action: &str) -> Result<Value> {
         .chain(state["role"].get("live"))
         .filter(|t| t["id"].is_string() && t["exit"].is_null() && t["unavailable"].is_null())
     {
-        let supervisor = tab["number"] == 0;
-        let name = if supervisor {
-            Some("Supervisor")
+        let is_operator = tab["number"] == 0;
+        let name = if is_operator {
+            Some("Operator")
         } else {
             layout
                 .iter()
@@ -239,7 +239,7 @@ fn discovery(state: &Value, id: &str, action: &str) -> Result<Value> {
         let activity = &tab["activity"];
         sessions.push(json!({
             "id": tab["id"], "name": name, "number": tab["number"], "kind": tab["kind"],
-            "supervisor": supervisor, "launchDirectory": tab["cwd"], "directory": activity["directory"],
+            "operator": is_operator, "launchDirectory": tab["cwd"], "directory": activity["directory"],
             "working": activity["working"], "waiting": activity["waiting"]
         }));
     }
@@ -248,16 +248,16 @@ fn discovery(state: &Value, id: &str, action: &str) -> Result<Value> {
         .find(|s| s["id"] == id)
         .context("This Harnium session is no longer active")?;
     Ok(if action == "whoami" {
-        json!({"host":state["host"], "session":current})
+        json!({"host":state["host"],"build":state["build"],"protocolVersion":state["protocolVersion"], "session":current})
     } else {
-        json!({"host":state["host"], "current":id, "sessions":sessions})
+        json!({"host":state["host"],"build":state["build"],"protocolVersion":state["protocolVersion"], "current":id, "sessions":sessions})
     })
 }
 
 pub fn operator(args: &[String]) -> Result<()> {
-    let (supervisor, args) = if args.first().is_some_and(|s| s == "--supervisor") {
-        let id = args.get(1).context("missing supervisor launch ID")?;
-        ensure!(valid_id(id), "invalid supervisor launch ID");
+    let (session, args) = if args.first().is_some_and(|s| s == "--session") {
+        let id = args.get(1).context("missing Operator session ID")?;
+        ensure!(valid_id(id), "invalid Operator session ID");
         (Some(id), &args[2..])
     } else {
         (None, args)
@@ -265,7 +265,7 @@ pub fn operator(args: &[String]) -> Result<()> {
     let action = args.first().map(String::as_str).unwrap_or("help");
     if matches!(action, "help" | "--help" | "-h") {
         println!(
-            "harnium-host operator [--supervisor LAUNCH_ID] COMMAND
+            "harnium operator [--session SESSION_ID] COMMAND
 
   list                              Show sessions and ordered layout
   rename ITEM NAME                  Rename a session or group
@@ -295,7 +295,7 @@ Quote names containing spaces. UUID is a saved conversation ID."
     writeln!(
         reader.get_mut(),
         "{}",
-        json!({"op":"operator","supervisor":supervisor,"action":action,"id":args.get(1),"args":rest})
+        json!({"op":"operator","supervisor":session,"action":action,"id":args.get(1),"args":rest})
     )?;
     loop {
         let v: Value = serde_json::from_str(&line(&mut reader, 8_000_000)?)?;

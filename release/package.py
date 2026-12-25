@@ -38,13 +38,14 @@ def notices(target, destination):
 
 
 def smoke(archive, directory, version):
+    revision = output("sh", "release/revision.sh")
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         home = Path(tmp)
         env = {"HOME": tmp, "PATH": "/usr/bin:/bin"}
         subprocess.run(["tar", "-xzf", archive, "-C", home], check=True)
         package = home / directory
         for binary, name in [("harnium-host", "harnium"), ("harnctl", "harnctl")]:
-            if output(package / binary, "--version") != f"{name} {version}":
+            if output(package / binary, "--version") != f"{name} {version} ({revision})":
                 raise RuntimeError(f"Unexpected version of {binary}")
         subprocess.run([package / "harnium-host", "install", "--no-service"], env=env, check=True)
         cli = home / ".local/bin/harnium"
@@ -53,7 +54,7 @@ def smoke(archive, directory, version):
                 if b"desktop ready" not in host.stdout.readline():
                     raise RuntimeError("Host startup failed")
                 status = subprocess.check_output([cli, "status"], env=env, timeout=10)
-                if b"running" not in status:
+                if b"running" not in status or f"{version} ({revision})".encode() not in status:
                     raise RuntimeError("Installed host unavailable")
             finally:
                 host.terminate()

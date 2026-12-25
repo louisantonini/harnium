@@ -6,7 +6,7 @@ pub(super) struct Service {
     #[cfg(target_os = "macos")]
     home: PathBuf,
     folder: PathBuf,
-    bin: PathBuf,
+    pub(super) bin: PathBuf,
     links: PathBuf,
     unit: PathBuf,
     name: String,

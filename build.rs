@@ -26,7 +26,51 @@ fn pin_requirement(name: &str, value: &str) {
     println!("cargo:rustc-env={name}={value}");
 }
 
+fn revision() {
+    use std::process::Command;
+    // Exclude the two target directories and local toolchains from Cargo's watches.
+    for dir in [".", "host"] {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            if !matches!(
+                entry.file_name().to_str(),
+                Some("target" | ".toolchain" | ".local" | ".git" | "host")
+            ) {
+                println!("cargo:rerun-if-changed={}", entry.path().display());
+            }
+        }
+    }
+    if std::path::Path::new(".git").exists() {
+        let git = |args: &[&str]| {
+            let out = Command::new("git").args(args).output().ok()?;
+            out.status
+                .success()
+                .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        };
+        let branch = git(&["symbolic-ref", "-q", "HEAD"]);
+        for name in ["HEAD", "index", "packed-refs"]
+            .into_iter()
+            .chain(branch.as_deref())
+        {
+            if let Some(path) = git(&["rev-parse", "--git-path", name])
+                && std::path::Path::new(&path).is_file()
+            {
+                println!("cargo:rerun-if-changed={path}");
+            }
+        }
+    }
+    let out = Command::new("sh")
+        .arg("release/revision.sh")
+        .output()
+        .expect("read source revision");
+    assert!(out.status.success(), "failed to determine source revision");
+    println!(
+        "cargo:rustc-env=HARNIUM_REVISION={}",
+        String::from_utf8(out.stdout).unwrap().trim()
+    );
+}
+
 fn main() {
+    revision();
     println!("cargo:rerun-if-changed=catalog/dependencies.csv");
     let mut reader = csv::Reader::from_path("catalog/dependencies.csv")
         .expect("failed to open catalog/dependencies.csv");

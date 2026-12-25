@@ -91,7 +91,7 @@ fn root_help_and_version_work_without_side_effects() {
         assert!(out.stderr.is_empty(), "{args:?} stderr: {}", stderr(&out));
         assert_eq!(
             stdout(&out).trim(),
-            format!("harnctl {}", env!("CARGO_PKG_VERSION"))
+            format!("harnctl {} ({})", env!("CARGO_PKG_VERSION"), harnium::REVISION)
         );
     }
 

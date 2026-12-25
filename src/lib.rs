@@ -1,3 +1,6 @@
 mod compatibility;
 pub mod core;
 pub mod harnesses;
+
+/// Source revision shared by the library, harnctl and the host.
+pub const REVISION: &str = env!("HARNIUM_REVISION");

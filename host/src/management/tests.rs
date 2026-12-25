@@ -60,14 +60,14 @@ exec cat
         writeln!(reader.get_mut(), "{msg}")?
     }
     for _ in 0..50 {
-        if folder.join("supervisor-4787.json").exists() {
+        if folder.join("operator-4787.json").exists() {
             break;
         }
         thread::sleep(Duration::from_millis(100));
     }
     let (pid, state) = snapshot(&folder)?.unwrap();
     assert_eq!(active(&state).count(), 2);
-    assert!(supervisor(&state).is_some());
+    assert!(operator_session(&state).is_some());
     preflight(&folder, &state)?;
     let mut bad = state.clone();
     bad["role"]["live"]["conversation"] = json!(uuid());

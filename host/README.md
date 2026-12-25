@@ -31,8 +31,9 @@ Service commands run outside Harnium. Stopping the host interrupts active turns 
 | --- | --- |
 | `harnium whoami` | Host and current Harnium session as JSON |
 | `harnium list` | Live sessions, names, directories and reported activity as JSON |
-| `harnium status` | Host process, active session count and Supervisor |
-| `harnium doctor` | Local checks and native client compatibility |
+| `harnium --version`, `harnctl --version` | Executable version and source revision |
+| `harnium status` | Running host build, protocol, active session count and Operator |
+| `harnium doctor` | Running and installed host builds, local checks and native client compatibility |
 | `harnium access` | Account, addresses, local port 22 and Tailscale name |
 | `harnium start`, `stop`, `restart` | User service lifecycle and conversation recovery |
 | `harnium install` | Install the current build with its adjacent `harnctl` |
@@ -41,10 +42,13 @@ Service commands run outside Harnium. Stopping the host interrupts active turns 
 
 ## Session discovery
 
+Both JSON responses include `protocolVersion` and `build`. The host records the `harnctl` version at startup.
+
 Host-launched processes inherit `HARNIUM_CLI`, `HARNIUM_SESSION_ID` and `HARNIUM_WORKSPACE`. Both discovery commands require a live session.
 Codex and Claude Code receive discovery instructions through temporary session-start hooks. Shells receive the environment only.
-Ordinary Antigravity sessions load a temporary workspace skill on resume. New sessions first create an empty ACP conversation in the selected directory.
-If ACP creation fails, Antigravity opens without the skill. The Antigravity Supervisor receives its own opening prompt.
+Antigravity sessions load a temporary workspace skill on resume. New sessions first create an empty ACP conversation in the selected directory.
+If ACP creation fails, ordinary Antigravity sessions open without the skill. The Operator requires its role instructions.
+The Harnium Operator is a dedicated session for user-directed workspace actions. `harnium operator help` lists the local controls.
 Session names and directories are workspace data. Harness conversation IDs and Harnium session IDs are independent.
 
 ## Configuration

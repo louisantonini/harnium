@@ -144,7 +144,7 @@ impl Host {
                 self.saved = t.launch.clone();
                 self.saved["resume"] = json!(id);
                 if let Err(e) = transport::save(&self.store, &self.saved.to_string()) {
-                    eprintln!("Could not save supervisor reference: {e}")
+                    eprintln!("Could not save Operator reference: {e}")
                 }
             }
             self.list(None)

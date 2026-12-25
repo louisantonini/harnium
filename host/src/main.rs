@@ -101,6 +101,7 @@ struct Host {
     saved: Value,
     shells: Vec<String>,
     hostname: String,
+    build: Value,
 }
 impl Host {
     fn visible(&self) -> Vec<&Value> {
@@ -113,12 +114,13 @@ impl Host {
         tabs.sort_by_key(|v| v["number"].as_u64());
         tabs
     }
-    fn supervisor(&self) -> Option<&Tab> {
+    fn operator_tab(&self) -> Option<&Tab> {
         self.tabs.values().find(|t| t.role())
     }
     fn list(&self, show: Option<(Uuid, &str)>) {
-        let mut m = json!({"protocolVersion":transport::PROTOCOL_VERSION,"tabs":self.visible(),"layout":self.layout.0,"shells":self.shells,"host":self.hostname});
-        let role = json!({"live":self.supervisor().map(|t|&t.info),"saved":self.saved,"startsTurn":["antigravity"]});
+        let mut m = json!({"protocolVersion":transport::PROTOCOL_VERSION,"tabs":self.visible(),"layout":self.layout.0,"shells":self.shells,"host":self.hostname,"build":self.build});
+        let role =
+            json!({"live":self.operator_tab().map(|t|&t.info),"saved":self.saved,"startsTurn":[]});
         for (id, peer) in &self.clients {
             m["role"] = role.clone();
             m["reveal"] = json!(
@@ -219,7 +221,7 @@ impl Host {
             launch::Session {
                 socket: &self.socket,
                 id: &key,
-                supervisor: role,
+                operator: role,
             },
         )?;
         let proc = pty::Pty::start(command, &key, status, self.tx.clone())?;
@@ -304,7 +306,7 @@ impl Host {
             }
             "supervisor" => match text(m, "action") {
                 "start" => {
-                    if self.supervisor().is_none() {
+                    if self.operator_tab().is_none() {
                         self.create(m, true)?;
                     }
                     self.list(None)
@@ -323,13 +325,13 @@ impl Host {
                 }
                 "show" => {
                     let key = text(
-                        &self.supervisor().context("No active Supervisor")?.info,
+                        &self.operator_tab().context("No active Operator")?.info,
                         "id",
                     )
                     .to_owned();
                     self.attach(id, &key)?
                 }
-                _ => bail!("Unknown Supervisor action"),
+                _ => bail!("Unknown Operator action"),
             },
             "tailscale" | "discover" | "preview" | "scan" | "supervisorModels" | "stopScan"
             | "cancelDiscovery" => self.read(id, m.clone())?,
@@ -467,6 +469,27 @@ impl Host {
         }
     }
 }
+fn host_build() -> String {
+    format!("{} ({})", env!("CARGO_PKG_VERSION"), harnium::REVISION)
+}
+
+fn binary_build(path: &Path, name: &str) -> Option<String> {
+    let output = history::read_bytes(
+        std::process::Command::new(path).arg("--version"),
+        None,
+        &AtomicBool::new(false),
+        Duration::from_secs(2),
+        512,
+    )
+    .ok()?;
+    let version = std::str::from_utf8(&output)
+        .ok()?
+        .trim()
+        .strip_prefix(name)?
+        .strip_prefix(' ')?;
+    (!version.is_empty() && !version.chars().any(char::is_control)).then(|| version.to_owned())
+}
+
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     if let [op, ctl, dir, launch @ ..] = args.as_slice()
@@ -535,7 +558,11 @@ fn main() -> Result<()> {
         lock
     };
     let socket = folder.join(format!("s-{}", std::process::id()));
-    let store = folder.join(format!("supervisor-{workspace}.json"));
+    let store = folder.join(format!("operator-{workspace}.json"));
+    let legacy = folder.join(format!("supervisor-{workspace}.json"));
+    if !store.try_exists()? && legacy.try_exists()? {
+        fs::rename(legacy, &store)?;
+    }
     let saved = fs::read(&store)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
@@ -554,6 +581,7 @@ fn main() -> Result<()> {
         store,
         saved,
         shells: launch::shells(),
+        build: json!({"host":host_build(), "harnctl":launch::ctl().ok().and_then(|path| binary_build(&path,"harnctl"))}),
         hostname: hostname::get()?.to_string_lossy().to_string(),
     };
     let mut signals =
