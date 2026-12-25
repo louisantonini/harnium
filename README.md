@@ -2,7 +2,7 @@
 
 Harnium is a Rust library for controlling Claude Code, Codex and Antigravity through their native interfaces.
 
-[Specification](SPEC.md) · [Roadmap](ROADMAP.md) · [Architecture](#architecture) · [MIT licence](LICENSE)
+[Downloads](https://github.com/louisantonini/harnium/releases/latest) · [Specification](SPEC.md) · [Roadmap](ROADMAP.md) · [Architecture](#architecture) · [MIT licence](LICENSE)
 
 | Component | Purpose | Source installation |
 | --- | --- | --- |

@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            platform: darwin-arm64
+          - runner: ubuntu-24.04-arm
+            platform: linux-arm64
+          - runner: ubuntu-24.04
+            platform: linux-x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - run: cargo test --locked --manifest-path host/Cargo.toml
+        env:
+          RUSTUP_TOOLCHAIN: 1.100.1
+      - run: python3 release/package.py ${{ matrix.platform }}
+        env:
+          RUSTUP_TOOLCHAIN: 1.100.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.platform }}
+          path: target/harnium-*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+      - name: Publish verified archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          files=("harnium-$version-"{darwin-arm64,linux-arm64,linux-x86_64}.tar.gz)
+          sha256sum "${files[@]}" > SHA256SUMS
+          cat > notes.md <<EOF
+          Each archive contains Harnium Host, harnctl, the MIT licence and third-party notices.
+          Extract the archive and run \`./harnium-host install\` from its directory, or use \`./harnctl\` on its own.
+
+          [Installation and removal](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/host/README.md) · [Native client compatibility](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/catalog/dependencies.csv)
+
+          The macOS binaries are not Developer ID signed or notarized. Linux builds use Ubuntu 24.04 with glibc.
+          Harnesses are installed separately. Linux host builds do not imply verified Linux harness support.
+          EOF
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "Harnium $version" --notes-file notes.md "${files[@]}" SHA256SUMS
+          gh release edit "$GITHUB_REF_NAME" --draft=false

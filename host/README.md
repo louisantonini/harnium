@@ -6,13 +6,22 @@ Harnium Host runs shells and coding agents under a macOS or Linux user account.
 
 ## Installation
 
+[Release archives](https://github.com/louisantonini/harnium/releases/latest) contain `harnium-host`, `harnctl`, the MIT licence and third-party notices. `SHA256SUMS` covers the compressed archives.
+The host installer requires both executables in the same directory. The CLI `harnctl` also runs independently.
+
+| Platform | Archive suffix |
+| --- | --- |
+| Apple silicon | `darwin-arm64.tar.gz` |
+| Linux ARM64 | `linux-arm64.tar.gz` |
+| Linux x86-64 | `linux-x86_64.tar.gz` |
+
 The [source installer](../install-host.sh) builds the host and its private copy of `harnctl` from the same [checkout](../README.md).
 The account commands are `~/.local/bin/harnium` and `~/.local/bin/harnium-host`.
 
-| Command at repository root | Service |
-| --- | --- |
-| `./install-host.sh` | Starts a launchd user agent on macOS or a systemd user service on Linux |
-| `./install-host.sh --no-service` | Foreground operation with `~/.local/bin/harnium serve` |
+| Extracted archive | Source checkout | Service |
+| --- | --- | --- |
+| `./harnium-host install` | `./install-host.sh` | Starts a launchd user agent on macOS or a systemd user service on Linux |
+| `./harnium-host install --no-service` | `./install-host.sh --no-service` | Foreground operation with `~/.local/bin/harnium serve` |
 
 ## CLI
 
