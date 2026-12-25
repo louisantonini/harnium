@@ -42,6 +42,7 @@ Service commands run outside Harnium. Stopping the host interrupts active turns 
 ## Connections
 
 The host listens on a private Unix socket. SSH clients run `~/.local/bin/harnium-host connect` without a PTY under the target account.
-The [protocol](src/transport.rs) uses newline-delimited JSON. The host sends the workspace state on connection. Operator requests require local access.
+The [protocol](src/transport.rs) uses newline-delimited JSON. Clients open with `{"op":"hello","protocolVersion":1}`.
+The host returns its `protocolVersion` with the workspace on a match or with an error before closing the connection on a mismatch. Operator requests require local access.
 
 [Workspace requests](src/main.rs) · [SSH and restart tests](../test/native.test.mjs) · [Terminal sessions](../test/terminals.test.mjs)

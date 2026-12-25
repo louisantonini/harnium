@@ -1,4 +1,4 @@
-import { hostFolder } from './paths.mjs'
+import { hello, hostFolder } from './paths.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -22,11 +22,23 @@ test('SSH command joins the private desktop workspace after restart', { timeout:
     assert.match(String(ready), /desktop ready/)
     const path = readFileSync(join(folder, 'desktop'), 'utf8').trim()
     assert.equal(statSync(path).mode & 0o777, 0o600)
+    for (const request of [{op:'observe'}, {op:'hello',protocolVersion:2}, {op:'layout',action:'group',name:'Rejected',parent:''}]) {
+      const bad = connect(path)
+      const replies = createInterface({ input: bad })[Symbol.asyncIterator]()
+      bad.write(JSON.stringify(request) + '\n')
+      const rejection = JSON.parse((await replies.next()).value)
+      assert.match(rejection.error, /Incompatible/)
+      assert.equal(rejection.protocolVersion, 1)
+      assert.equal(rejection.tabs, undefined)
+      assert.equal((await replies.next()).done, true)
+    }
     const mac = connect(path)
+    mac.write(hello)
     const messages = createInterface({ input: mac })[Symbol.asyncIterator]()
     assert.deepEqual(JSON.parse((await messages.next()).value).layout, layout)
     const phone = start(['connect'])
     t.after(() => phone.kill())
+    phone.stdin.write(hello)
     const lines = createInterface({input: phone.stdout})[Symbol.asyncIterator]()
     assert.deepEqual(JSON.parse((await lines.next()).value).layout, layout)
     phone.stdin.write('{"op":"operator","action":"list"}\n')

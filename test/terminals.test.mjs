@@ -1,3 +1,4 @@
+import { hello } from './paths.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -21,6 +22,7 @@ test(
     await once(host.stdout, 'data')
     function openSocket() {
       const child = start(['connect'])
+      child.stdin.write(hello)
       const socket = new EventEmitter()
       socket.send = msg => child.stdin.write(msg + '\n')
       socket.close = () => child.stdin.end()

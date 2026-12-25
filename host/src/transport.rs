@@ -12,6 +12,8 @@ use std::{
     },
 };
 
+pub const PROTOCOL_VERSION: u64 = 1;
+
 pub fn private(dir: &Path) -> Result<()> {
     use std::os::unix::fs::DirBuilderExt;
     fs::DirBuilder::new()
@@ -112,9 +114,22 @@ fn serve(
     mut input: impl BufRead,
     mut output: impl Write + Send + 'static,
     stop: impl Fn() + Send + 'static,
-    access: Access,
+    mut access: Access,
     tx: Bus,
 ) -> Result<()> {
+    let mut hello: Value = serde_json::from_str(&line(&mut input, 1024 * 1024)?)?;
+    if hello["op"] == "remote" {
+        access = Access::Remote;
+        hello = serde_json::from_str(&line(&mut input, 1024 * 1024)?)?;
+    }
+    if hello["op"] != "hello" || hello["protocolVersion"] != PROTOCOL_VERSION {
+        writeln!(
+            output,
+            "{}",
+            json!({"protocolVersion": PROTOCOL_VERSION, "error": format!("Incompatible Harnium client. Host requires protocol {PROTOCOL_VERSION}.")})
+        )?;
+        return Ok(());
+    }
     let id = Uuid::new_v4();
     let (send, recv) = channel::<String>();
     let queued = Arc::new(AtomicUsize::new(0));
@@ -173,6 +188,21 @@ pub fn listen(path: &Path, tx: Bus) -> Result<()> {
     });
     Ok(())
 }
+fn hello() -> Value {
+    json!({"op":"hello","protocolVersion":PROTOCOL_VERSION})
+}
+
+pub fn handshake(mut socket: UnixStream) -> Result<(BufReader<UnixStream>, Value)> {
+    writeln!(socket, "{}", hello())?;
+    let mut reader = BufReader::new(socket);
+    let initial: Value = serde_json::from_str(&line(&mut reader, 8_000_000)?)?;
+    ensure!(
+        initial["protocolVersion"] == PROTOCOL_VERSION && initial["tabs"].is_array(),
+        "Incompatible Harnium host. Expected protocol {PROTOCOL_VERSION}."
+    );
+    Ok((reader, initial))
+}
+
 pub fn operator(args: &[String]) -> Result<()> {
     let (supervisor, args) = if args.first().is_some_and(|s| s == "--supervisor") {
         let id = args.get(1).context("missing supervisor launch ID")?;
@@ -203,19 +233,19 @@ Quote names containing spaces. UUID is a saved conversation ID."
         );
         return Ok(());
     }
-    let mut socket = UnixStream::connect(env::var("HARNIUM_SOCKET")?)?;
+    let socket = UnixStream::connect(env::var("HARNIUM_SOCKET")?)?;
     socket.set_read_timeout(Some(Duration::from_secs(40)))?;
+    let (mut reader, _) = handshake(socket)?;
     let mut rest = args.get(2..).unwrap_or_default().to_vec();
     if action == "input" {
         ensure!(rest.is_empty(), "supply input on stdin");
         rest.push(io::read_to_string(io::stdin())?)
     }
     writeln!(
-        socket,
+        reader.get_mut(),
         "{}",
         json!({"op":"operator","supervisor":supervisor,"action":action,"id":args.get(1),"args":rest})
     )?;
-    let mut reader = BufReader::new(socket);
     loop {
         let v: Value = serde_json::from_str(&line(&mut reader, 8_000_000)?)?;
         if let Some(e) = v["error"].as_str() {
@@ -235,7 +265,7 @@ fn stalled_client_handles_fragmented_redraw_and_bounds_backlog() {
     let stopped = Arc::new(AtomicBool::new(false));
     let flag = stopped.clone();
     serve(
-        io::empty(),
+        io::Cursor::new(format!("{}\n", hello())),
         writer,
         move || flag.store(true, Ordering::Relaxed),
         Access::Remote,

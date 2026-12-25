@@ -117,7 +117,7 @@ impl Host {
         self.tabs.values().find(|t| t.role())
     }
     fn list(&self, show: Option<(Uuid, &str)>) {
-        let mut m = json!({"tabs":self.visible(),"layout":self.layout.0,"shells":self.shells,"host":self.hostname});
+        let mut m = json!({"protocolVersion":transport::PROTOCOL_VERSION,"tabs":self.visible(),"layout":self.layout.0,"shells":self.shells,"host":self.hostname});
         let role = json!({"live":self.supervisor().map(|t|&t.info),"saved":self.saved,"startsTurn":["antigravity"]});
         for (id, peer) in &self.clients {
             m["role"] = role.clone();
@@ -284,7 +284,6 @@ impl Host {
         let key = text(m, "id");
         let peer = &self.clients[&id];
         match op {
-            "remote" => self.clients.get_mut(&id).unwrap().access = Access::Remote,
             "observe" => self.clients.get_mut(&id).unwrap().observe = true,
             "layout" => {
                 let reveal = self.layout.edit(m)?;

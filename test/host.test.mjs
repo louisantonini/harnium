@@ -1,4 +1,4 @@
-import { hostFolder } from './paths.mjs'
+import { hello, hostFolder } from './paths.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -44,6 +44,7 @@ setInterval(() => {
   let output = ''
   async function attach(message) {
     const socket = connect(path)
+    socket.write(hello)
     clients.push(socket)
     const lines = createInterface({ input: socket })
     const selected = new Promise((resolve, reject) => {

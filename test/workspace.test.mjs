@@ -1,4 +1,4 @@
-import { hostFolder } from './paths.mjs'
+import { hello, hostFolder } from './paths.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
@@ -26,6 +26,7 @@ async function workspace(t, fixture = '') {
     })
     await once(child.stdout, 'data')
     socket = connect(readFileSync(folder + '/desktop','utf8').trim())
+    socket.write(hello)
     lines = createInterface({ input:socket })[Symbol.asyncIterator]()
     return read(m => m.tabs)
   }
@@ -237,6 +238,7 @@ process.stdout.write('ready')
   const {selected:id}=await read(m=>m.selected)
   await read(m=>m.data?.includes('ready'))
   const other=connect(readFileSync(folder+'/desktop','utf8').trim())
+  other.write(hello)
   t.after(()=>other.destroy())
   const lines=createInterface({input:other})[Symbol.asyncIterator]()
   const second=async()=>JSON.parse((await lines.next()).value)
@@ -285,6 +287,7 @@ process.stdout.write('\x1b]7501;?\x1b\\')
   await activity(a=>a.waiting)
   send({op:'seen',id,revision:0})
   const other=connect(readFileSync(folder+'/desktop','utf8').trim())
+  other.write(hello)
   t.after(()=>other.destroy())
   const lines=createInterface({input:other})[Symbol.asyncIterator]()
   const current=JSON.parse((await lines.next()).value).tabs[0].activity

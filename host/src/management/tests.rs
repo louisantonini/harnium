@@ -50,13 +50,14 @@ exec cat
     )?;
     fs::set_permissions(fixture, fs::Permissions::from_mode(0o700))?;
     service.install(&release, true, false)?;
-    let mut socket = UnixStream::connect(fs::read_to_string(folder.join("desktop"))?.trim())?;
+    let socket = UnixStream::connect(fs::read_to_string(folder.join("desktop"))?.trim())?;
+    let (mut reader, _) = transport::handshake(socket)?;
     for msg in [
         json!({"op":"new","kind":"zsh","shell":"/bin/sh","cwd":root}),
         json!({"op":"new","kind":"codex","cwd":root,"resume":uuid()}),
         json!({"op":"supervisor","action":"start","kind":"codex","cwd":root}),
     ] {
-        writeln!(socket, "{msg}")?
+        writeln!(reader.get_mut(), "{msg}")?
     }
     for _ in 0..50 {
         if folder.join("supervisor-4787.json").exists() {

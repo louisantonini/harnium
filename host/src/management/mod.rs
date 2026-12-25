@@ -1,5 +1,5 @@
 use crate::*;
-use std::io::{BufReader, Write};
+use std::io::Write;
 use std::os::unix::net::UnixStream;
 mod diagnostics;
 mod service;
@@ -49,9 +49,7 @@ fn snapshot(folder: &Path) -> Result<Option<(u32, Value)>> {
         Err(e) => return Err(e.into()),
     };
     socket.set_read_timeout(Some(Duration::from_secs(4)))?;
-    let state: Value =
-        serde_json::from_str(&transport::line(&mut BufReader::new(socket), 4 << 20)?)?;
-    ensure!(state["tabs"].is_array(), "invalid host response");
+    let (_, state) = transport::handshake(socket)?;
     Ok(Some((pid, state)))
 }
 
@@ -112,10 +110,10 @@ fn verify(folder: &Path, before: &Value) -> Result<()> {
         let mut req = before["role"]["saved"].clone();
         req["op"] = json!("supervisor");
         req["action"] = json!("start");
-        let mut socket = UnixStream::connect(fs::read_to_string(folder.join("desktop"))?.trim())?;
+        let socket = UnixStream::connect(fs::read_to_string(folder.join("desktop"))?.trim())?;
         socket.set_read_timeout(Some(Duration::from_secs(8)))?;
-        writeln!(socket, "{req}")?;
-        let mut reader = BufReader::new(socket);
+        let (mut reader, _) = transport::handshake(socket)?;
+        writeln!(reader.get_mut(), "{req}")?;
         for _ in 0..32 {
             let response: Value = serde_json::from_str(&transport::line(&mut reader, 4 << 20)?)?;
             ensure!(
