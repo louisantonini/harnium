@@ -96,7 +96,7 @@ pub const INTERFACES: &[Interface] = &[
     .about("Run ACP sessions, turns, steering and approvals"),
 ];
 
-fn installed() -> Result<String> {
+pub(super) fn installed() -> Result<String> {
     Ok(capture("agy", &["--version"])?.trim().to_owned())
 }
 pub(super) fn execute(

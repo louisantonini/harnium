@@ -47,6 +47,18 @@ pub const HARNESSES: &[Harness] = &[
 ];
 
 impl Harness {
+    /// Check the installed native client against its launch requirement.
+    pub fn compatible_version(&self) -> Result<String> {
+        let (version, requirement) = match self.name {
+            claude::NAME => (claude::installed()?, claude::REQUIREMENT),
+            codex::NAME => (codex::installed()?, codex::TARGET),
+            antigravity::NAME => (antigravity::installed()?, antigravity::TARGET),
+            _ => return Err("unknown harness".into()),
+        };
+        crate::compatibility::check(requirement, &version, "unsupported version")?;
+        Ok(version)
+    }
+
     pub fn execute(
         &self,
         binding: &Binding,

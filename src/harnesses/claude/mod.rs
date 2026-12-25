@@ -6,7 +6,7 @@ use bindings::{launch, session};
 use interfaces::{inspector, native::capture as native};
 
 pub const NAME: &str = "claude";
-const REQUIREMENT: &str = env!("CLAUDE_REQUIREMENT");
+pub(super) const REQUIREMENT: &str = env!("CLAUDE_REQUIREMENT");
 pub const HELP: &str = launch::HELP;
 pub const PRINT_SUPERVISOR: crate::core::supervisor::SupervisorSpec =
     crate::core::supervisor::SupervisorSpec {
