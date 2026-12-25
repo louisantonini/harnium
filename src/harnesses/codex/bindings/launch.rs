@@ -68,7 +68,7 @@ fn arguments() -> Vec<Arg> {
             .long("session-socket")
             .num_args(2)
             .value_names(["SOCKET", "HARNCTL"])
-            .help("Add a SessionStart hook to report the session ID via absolute socket and harnctl paths. Trust is separate."),
+            .help("Report the session ID via absolute socket and harnctl paths. With --session-context, a separate context_emitted event reports whether the hook wrote its response. Trust is separate."),
         option("model", "MODEL").help("Select the model for the interactive session via `-m`/`--model`"),
         effort::argument(),
     ];

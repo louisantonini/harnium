@@ -49,7 +49,15 @@ pub(super) fn session_hooks(m: &Inputs) -> Result<Inputs> {
         if env::var("HARNCTL_SESSION_CONTEXT").is_err() {
             return Err("set HARNCTL_SESSION_CONTEXT to the session instructions".into());
         }
-        add(format!("{} __terminal-callback context", quoted_path(exe)?));
+        let mut command = format!("{} __terminal-callback context", quoted_path(exe)?);
+        if let Some(paths) = m.values.get("session-socket") {
+            let [socket, _] = paths.as_slice() else {
+                return Err("expected SOCKET and HARNCTL".into());
+            };
+            command.push(' ');
+            command.push_str(&quoted_path(socket)?);
+        }
+        add(command);
     }
     if let Some(paths) = m.values.get("session-socket") {
         add(callback("codex", paths)?);
@@ -210,6 +218,30 @@ fn metadata(data: &Value) -> Value {
     out
 }
 
+fn report(socket: &str, out: &Value) {
+    if let Ok(mut stream) = UnixStream::connect(socket) {
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
+        let _ = stream.write_all(out.to_string().as_bytes());
+    }
+}
+
+// Only acknowledge a flushed hook response. Codex owns subsequent delivery.
+fn emit_context() -> Result<()> {
+    std::io::copy(&mut std::io::stdin(), &mut std::io::sink())?;
+    let context = env::var("HARNCTL_SESSION_CONTEXT")?;
+    if context.trim().is_empty() {
+        return Err("empty session context".into());
+    }
+    let mut stdout = std::io::stdout().lock();
+    writeln!(
+        stdout,
+        "{}",
+        json!({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":context}})
+    )?;
+    stdout.flush()?;
+    Ok(())
+}
+
 fn run(kind: &str, socket: &str, delegate: bool) -> Result<ExitCode> {
     let mut input = Vec::new();
     std::io::stdin().read_to_end(&mut input)?;
@@ -219,10 +251,7 @@ fn run(kind: &str, socket: &str, delegate: bool) -> Result<ExitCode> {
     } else {
         metadata(&data)
     };
-    if let Ok(mut stream) = UnixStream::connect(socket) {
-        let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
-        let _ = stream.write_all(out.to_string().as_bytes());
-    }
+    report(socket, &out);
     if delegate {
         let line = home_line(kind, &home().ok_or("missing HOME")?)?;
         let command = line["command"].as_str().ok_or("missing status command")?;
@@ -246,18 +275,16 @@ pub fn maybe_run() -> Option<ExitCode> {
     }
     let args: Vec<_> = args.map(|v| v.to_string_lossy().into_owned()).collect();
     Some(match args.as_slice() {
-        [kind] if kind == "context" => {
-            if std::io::copy(&mut std::io::stdin(), &mut std::io::sink()).is_err() {
-                return Some(ExitCode::FAILURE);
+        [kind, rest @ ..] if kind == "context" && rest.len() <= 1 => {
+            let emitted = emit_context().is_ok();
+            if let Some(socket) = rest.first() {
+                report(socket, &json!({"context_emitted":emitted}));
             }
-            let Ok(context) = env::var("HARNCTL_SESSION_CONTEXT") else {
-                return Some(ExitCode::FAILURE);
-            };
-            println!(
-                "{}",
-                json!({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":context}})
-            );
-            ExitCode::SUCCESS
+            if emitted {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
         }
         [kind, socket, rest @ ..]
             if matches!(kind.as_str(), "codex" | "claude" | "antigravity")
