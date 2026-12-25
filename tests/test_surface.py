@@ -29,7 +29,7 @@ class Surface(unittest.TestCase):
         with _connect() as db:
             self.assertEqual(db.execute(
                 "SELECT sum(known), sum(implemented), sum(derived), sum(excluded) FROM coverage"
-            ).fetchone(), (964, 213, 46, 399))
+            ).fetchone(), (964, 213, 47, 399))
             self.assertEqual(db.execute(
                 "SELECT known, implemented, coverage_pct FROM interface_coverage "
                 "WHERE harness = 'codex' AND interface = 'cli'"

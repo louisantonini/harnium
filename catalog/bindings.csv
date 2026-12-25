@@ -80,6 +80,7 @@ claude.cli.launch,verified,verified
 claude.cli.launch.inline,unknown,unknown
 claude.cli.launch.no-auto-update,unknown,unknown
 claude.cli.launch.on,verified,verified
+claude.cli.launch.session-context,unknown,unknown
 claude.cli.launch.status-socket,unknown,unknown
 claude.cli.logs,unknown,verified
 claude.cli.model,unknown,verified

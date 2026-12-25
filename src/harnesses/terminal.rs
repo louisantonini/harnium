@@ -36,6 +36,13 @@ fn callback(kind: &str, paths: &[String]) -> Result<String> {
     ))
 }
 
+fn context_callback(exe: &str) -> Result<String> {
+    if env::var("HARNCTL_SESSION_CONTEXT").is_err() {
+        return Err("set HARNCTL_SESSION_CONTEXT to the session instructions".into());
+    }
+    Ok(format!("{} __terminal-callback context", quoted_path(exe)?))
+}
+
 /// Expand the requested SessionStart handlers. Trust always comes from the caller.
 pub(super) fn session_hooks(m: &Inputs) -> Result<Inputs> {
     let mut args = m.clone();
@@ -46,10 +53,7 @@ pub(super) fn session_hooks(m: &Inputs) -> Result<Inputs> {
             .extend(["SessionStart".into(), command]);
     };
     if let Some(exe) = m.text("session-context") {
-        if env::var("HARNCTL_SESSION_CONTEXT").is_err() {
-            return Err("set HARNCTL_SESSION_CONTEXT to the session instructions".into());
-        }
-        let mut command = format!("{} __terminal-callback context", quoted_path(exe)?);
+        let mut command = context_callback(exe)?;
         if let Some(paths) = m.values.get("session-socket") {
             let [socket, _] = paths.as_slice() else {
                 return Err("expected SOCKET and HARNCTL".into());
@@ -142,6 +146,13 @@ fn layout(kind: &str, home: &Path, cwd: &Path, command: String) -> Result<Value>
 
 pub(super) fn settings(kind: &str, m: &Inputs) -> Result<Option<String>> {
     let mut settings = json!({});
+    if kind == "claude"
+        && let Some(exe) = m.text("session-context")
+    {
+        let command = context_callback(exe)?;
+        settings["hooks"] =
+            json!({"SessionStart":[{"hooks":[{"type":"command","command":command}]}]});
+    }
     if kind == "antigravity" && m.enabled("inline") {
         settings["altScreenMode"] = json!("never")
     }
@@ -225,7 +236,7 @@ fn report(socket: &str, out: &Value) {
     }
 }
 
-// Only acknowledge a flushed hook response. Codex owns subsequent delivery.
+// Only acknowledge a flushed hook response. The harness owns subsequent delivery.
 fn emit_context() -> Result<()> {
     std::io::copy(&mut std::io::stdin(), &mut std::io::sink())?;
     let context = env::var("HARNCTL_SESSION_CONTEXT")?;

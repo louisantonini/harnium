@@ -19,6 +19,8 @@ fn arguments() -> Vec<Arg> {
         flag("inline").help("Disable the alternate screen for this process"),
         flag("no-auto-update").help("Disable automatic updates for this process"),
         crate::harnesses::terminal::status_arg(),
+        option("session-context", "HARNCTL")
+            .help("Supply HARNCTL_SESSION_CONTEXT through a SessionStart hook using an absolute harnctl path. Conflicts with --settings and --on."),
         option("prompt", "TEXT").help("Start the interactive session with an initial prompt"),
         option("model", "MODEL").help("Initial model alias (e.g. sonnet, opus) or full model ID"),
         option("effort", "LEVEL")
@@ -100,6 +102,7 @@ pub const LAUNCH: Binding = Binding::new(
 pub const CONTROLS: &[Binding] = &[
     LAUNCH.input("launch.inline", "inline", "Disable the alternate screen for this process"),
     LAUNCH.input("launch.no-auto-update", "no-auto-update", "Disable automatic updates for this process"),
+    LAUNCH.input("launch.session-context", "session-context", "Inject instructions on SessionStart"),
     LAUNCH.input("launch.status-socket", "status-socket", "Report session status"),
     LAUNCH.input("session-id", "session-id", "Set the session ID"),
     LAUNCH.input(

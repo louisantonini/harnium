@@ -67,6 +67,16 @@ printf '%s\\n' "$CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN" "$DISABLE_AUTOUPDATER" "$
             (project / ".claude").mkdir()
             (project / ".claude/settings.json").write_text('{"statusLine":{"command":"exit 1"}}')
             assert "--settings" not in launch()
+            env["HARNCTL_SESSION_CONTEXT"] = "launch instructions"
+            args.extend(["--session-context", binary])
+            for resume in (False, True):
+                if resume:
+                    args.extend(["--resume", sid])
+                settings = json.loads(launch()[-1])
+                assert "statusLine" not in settings
+                command = settings["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+                assert json.loads(invoke()) == {"hookSpecificOutput": {
+                    "hookEventName": "SessionStart", "additionalContext": "launch instructions"}}
         else:
             config.write_text('{"statusLine":{"enabled":false}}')
             assert "statusLine" not in launch()[-1]
