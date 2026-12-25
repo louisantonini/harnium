@@ -330,7 +330,11 @@ with tempfile.TemporaryDirectory() as work:
         assert len(user_steps) == 1
         assert "MARKER_DIRECT_USER" in (user_steps[0]["record"].get("content") or "")
         assert "content.additional_metadata" in user_steps[0]["excluded_fields"]
-        assert "content.user_settings_change" in user_steps[0]["excluded_fields"]
+        raw_user, = [r for r in native_tf if r["type"] == "USER_INPUT"]
+        settings = "content.user_settings_change"
+        assert (settings in user_steps[0]["excluded_fields"]) == ("<USER_SETTINGS_CHANGE>" in raw_user["content"])
+        if settings in user_steps[0]["excluded_fields"]:
+            assert user_steps[0]["exclusion_reasons"][settings] == "internal_prompt"
         assert user_steps[0]["exclusion_reasons"]["content.additional_metadata"] == "private_context"
 
         # Pagination reassembly equals full transcript.

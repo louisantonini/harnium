@@ -785,7 +785,7 @@ for raw in sys.stdin:
             "id": msg["id"],
             "result": {
                 "protocolVersion": 1,
-                "agentInfo": {"name": "Antigravity ACP Server", "version": "1.5.99"},
+                "agentInfo": {"name": "Antigravity ACP Server", "version": "0.0.0"},
                 "agentCapabilities": {"sessionCapabilities": {"fork": {}}}
             }
         }) + "\n")

@@ -709,7 +709,8 @@ with tempfile.TemporaryDirectory() as work:
             assert act_s["title"] == raw_s.get("title")
             assert act_s["updated_at"] == raw_s.get("updatedAt")
             assert act_s["meta"] == raw_s.get("_meta")
-        assert list_res["excluded_count"] >= 1
+        # Some AGY versions already scope session/list to the requested directory.
+        assert expected_sessions and all(s["cwd"] != str(other) for s in list_res["sessions"])
         assert list_res["excluded_count"] == len(raw_list_res["sessions"]) - len(expected_sessions)
         assert list_res["next_cursor"] == raw_list_res.get("nextCursor")
         assert list_res["meta"] == raw_list_res.get("_meta")

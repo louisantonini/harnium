@@ -747,7 +747,7 @@ fn codex_session_token_usage_rejects_missing_socket_and_wrong_version() {
 
     // Wrong Codex version must fail before connecting.
     let tmp_old = TempDir::new("oldver");
-    write_fake_codex(tmp_old.path(), "0.178.0");
+    write_fake_codex(tmp_old.path(), "0.0.0");
     let out_old = run_harnctl(
         tmp_old.path(),
         &[

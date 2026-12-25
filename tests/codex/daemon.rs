@@ -180,7 +180,7 @@ fn rejects_mismatched_daemon_revision() {
             &json!({
                 "id": init["id"],
                 "result": {
-                    "userAgent": "codex_app_server_daemon/0.178.0",
+                    "userAgent": "codex_app_server_daemon/0.0.0",
                     "codexHome": "/tmp/mock",
                     "platformFamily": "unix",
                     "platformOs": "macos"
@@ -193,7 +193,7 @@ fn rejects_mismatched_daemon_revision() {
         .err()
         .expect("expected revision mismatch error");
     assert!(
-        matches!(err, Error::UnsupportedRevision { ref expected, ref actual } if expected == CODEX_REQUIREMENT && actual == "0.178.0"),
+        matches!(err, Error::UnsupportedRevision { ref expected, ref actual } if expected == CODEX_REQUIREMENT && actual == "0.0.0"),
         "unexpected error: {err}"
     );
     server.join().unwrap();

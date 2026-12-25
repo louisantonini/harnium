@@ -63,10 +63,14 @@ with tempfile.TemporaryDirectory() as work, ThreadedServer(("127.0.0.1", 0), Dum
         marker, other_marker = f"M_{secrets.token_hex(6)}", f"O_{secrets.token_hex(6)}"
 
         # Setup persisted sessions without trace credit.
-        sid = json.loads(subprocess.check_output(
+        initial = json.loads(subprocess.check_output(
             [*setup_cli, "acp", "turn", "start", "--project", project, "--text", marker],
             env=env, cwd=root, stdin=subprocess.DEVNULL, timeout=30,
-        ))["result"]["session_id"]
+        ))["result"]
+        sid = initial["session_id"]
+        state = initial["session_state"]
+        default_model = state["models"]["currentModelId"]
+        assert default_model and default_model != "gemini-4-hydrogen-low"
         other_sid = json.loads(subprocess.check_output(
             [*setup_cli, "acp", "turn", "start", "--project", other, "--text", other_marker],
             env=env, cwd=root, stdin=subprocess.DEVNULL, timeout=30,
@@ -83,7 +87,7 @@ with tempfile.TemporaryDirectory() as work, ThreadedServer(("127.0.0.1", 0), Dum
 
         fork_id = None
         for subcmd in (
-            ["acp", "session", "set-model", "--session", sid, "--expect", "gemini-3.1-pro-low", "--model", "gemini-4-hydrogen-low"],
+            ["acp", "session", "set-model", "--session", sid, "--expect", default_model, "--model", "gemini-4-hydrogen-low"],
             ["acp", "session", "fork", "--session", sid],
         ):
             for sig in (signal.SIGTERM, signal.SIGKILL, None):

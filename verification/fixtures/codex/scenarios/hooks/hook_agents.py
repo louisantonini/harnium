@@ -7,6 +7,7 @@ from verification.fixtures.codex.codex_hook_fixture import AppServerClient, run_
 import subprocess
 import sys
 import threading
+import time
 from verification.contracts import contracts
 
 sys.dont_write_bytecode = True
@@ -487,6 +488,12 @@ timeout = 5
             done_turn = events[-1]["params"]["turn"]
             assert done_turn["status"] == "completed" and done_turn["error"] is None, done_turn
 
+            # wait_agent can return as soon as either child finishes.
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                if all_stop_log.exists() and all_stop_log.read_bytes().count(b"\n") >= 2:
+                    break
+                time.sleep(0.05)
             client.close()
         except Exception:
             if proc.poll() is None:

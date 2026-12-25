@@ -95,7 +95,7 @@ def check(home, port, package):
 
     caps = contracts("claude")
     list_inputs = {i["name"] for i in caps["interfaces"]["sdk"]["sessions.list"]["contract"]["inputs"]}
-    assert list_inputs == {"sdk", "project", "limit", "offset", "include-worktrees", "exclude-programmatic"}
+    assert list_inputs == {"sdk", "project", "all-projects", "limit", "offset", "include-worktrees", "exclude-programmatic"}
     args = ["--project", home, "--sdk", package]
     assert cli("sdk", "listSessions", *args) == []
     result = run("claude", "-p", "--output-format", "json", "sdk-test-orchid")

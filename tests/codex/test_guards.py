@@ -943,7 +943,7 @@ sys.exit(42)
             root = Path(tmp).resolve()
             codex = root / "codex"
             codex.write_text("""#!/bin/sh
-if [ "$1" = "--version" ]; then echo "codex-cli 0.178.0"; exit 0; fi
+if [ "$1" = "--version" ]; then echo "codex-cli 0.0.0"; exit 0; fi
 echo called >> "$HOME/calls"
 exit 99
 """)

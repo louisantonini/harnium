@@ -34,8 +34,11 @@ def check(home, port):
         return subprocess.run(args, cwd=home, env=env, stdin=subprocess.DEVNULL,
                               capture_output=True, timeout=20, text=True)
 
+    def command(key):
+        return caps["interfaces"]["cli"][key]["command"].split()
+
     def cli(*args):
-        p = invoke(*harnctl, *args[0].replace(".", " ").split(), *args[1:])
+        p = invoke(*harnctl, *(args[0].split() if args[0].startswith("cli ") else command(args[0])), *args[1:])
         assert p.returncode == 0, (args, p.stderr, p.stdout[:300])
         if args[0] in ("cli launch", "cli logs", "cli stop", "plugin.validate"):
             return p.stdout
@@ -84,7 +87,7 @@ def check(home, port):
     compare(plugins, native, "--data-size")
     sized = compare(plugins, native, "--data-size", "iris@test")
     assert sized == json.loads(cli(plugins, "--data-size=iris@test"))
-    missing = invoke(*harnctl, *plugins.split("."), "--data-size", "missing-test-plugin")
+    missing = invoke(*harnctl, *command(plugins), "--data-size", "missing-test-plugin")
     assert missing.returncode != 0 and not missing.stdout
     available = compare("plugin.available", ["plugin", "list", "--available", "--json"])
     assert any(p["id"] == "iris@test" for p in available["installed"]) and "available" in available
@@ -99,7 +102,7 @@ def check(home, port):
     (warn / ".claude-plugin").mkdir(parents=True)
     (warn / ".claude-plugin/plugin.json").write_text(json.dumps(dict(name="warn", version="1.0.0")))
     strict_expected = invoke("claude", "plugin", "validate", "--json", str(warn), "--strict")
-    strict_actual = invoke(*harnctl, *validate.split("."), str(warn), "--strict")
+    strict_actual = invoke(*harnctl, *command(validate), str(warn), "--strict")
     assert strict_expected.returncode != 0 and strict_actual.returncode == strict_expected.returncode
     assert json.loads(strict_actual.stdout) == json.loads(strict_expected.stdout)
     assert json.loads(strict_actual.stdout)["success"] is False
@@ -110,7 +113,7 @@ def check(home, port):
         actual = json.loads(cli(prune, *options))
         assert actual == {"output": expected.stdout} and actual["output"], options
     assert json.loads(cli(prune, "--scope=user")) == json.loads(cli(prune, "--scope", "user"))
-    assert invoke(*harnctl, *prune.split("."), "--yes").returncode != 0
+    assert invoke(*harnctl, *command(prune), "--yes").returncode != 0
     print("Default rules, config, plugin, validate, configure, prune and marketplace outputs matched Claude CLI.")
     hook = home / "user's hook"
     hook.write_text("""#!/usr/bin/env python3

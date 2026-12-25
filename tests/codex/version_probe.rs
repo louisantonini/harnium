@@ -542,7 +542,7 @@ fn version_probe_preserves_missing_malformed_mismatch_and_unwritable_tmpdir_fail
         let rollout_file = sessions.join(format!("rollout-{tid}.jsonl"));
         fs::write(&rollout_file, format!("{}\n", json!({"type":"session_meta","payload":{"id":tid}}))).unwrap();
         let log_file = work.path().join("calls.jsonl");
-        write_fake_codex_script(&bin_dir, &log_file, "codex-cli 0.178.0\n", 0);
+        write_fake_codex_script(&bin_dir, &log_file, "codex-cli 0.0.0\n", 0);
         let before_ch = snapshot_tree(&codex_home);
         let before_tmp = snapshot_tree(&tmp_dir);
 
@@ -559,7 +559,7 @@ fn version_probe_preserves_missing_malformed_mismatch_and_unwritable_tmpdir_fail
             assert!(out.stdout.is_empty());
             let stderr = String::from_utf8_lossy(&out.stderr);
             assert!(
-                stderr.contains("unsupported Codex revision 0.178.0"),
+                stderr.contains("unsupported Codex revision 0.0.0"),
                 "unexpected stderr for {args:?}: {stderr}"
             );
         }

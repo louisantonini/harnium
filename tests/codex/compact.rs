@@ -477,7 +477,7 @@ fn compact_start_validates_locally_and_gates_version_before_connecting() {
 
     // Mismatched version fails before connecting.
     let vdir = TempDir::new("ver");
-    write_fake_codex(vdir.path(), "0.178.0");
+    write_fake_codex(vdir.path(), "0.0.0");
     let missing_sock = vdir.path().join("missing.sock");
     let out = run_harnctl(
         vdir.path(),

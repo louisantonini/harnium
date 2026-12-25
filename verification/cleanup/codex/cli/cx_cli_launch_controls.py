@@ -179,7 +179,7 @@ def run_pty_status(
                 if b"\x1b[6n" in chunk:
                     os.write(master, b"\x1b[1;1R")
                 clean = ANSI_RE.sub(b"", bytes(output))
-                if stage == 0 and b"OpenAI Codex" in clean and b"Ask Codex" in clean:
+                if stage == 0 and b"OpenAI Codex" in clean and b"Ask Codex" in clean and f"{DEFAULT_MODEL} medium".encode() in clean:
                     stage = 1
                     stage_at = time.monotonic()
                 if stage in (1, 2, 3) and b"Session status" in clean:

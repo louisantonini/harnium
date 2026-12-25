@@ -20,7 +20,6 @@ from verification.fixtures.antigravity.loopback_fixture import (
 )
 
 MODEL_NAME = "gemini-4-hydrogen"
-DEFAULT_MODEL_PATH = "gemini-3.1-pro-preview"
 
 
 def kill_if_alive(pid):
@@ -174,7 +173,8 @@ with tempfile.TemporaryDirectory() as work, HoldableGeminiServer(response_text="
     assert res["settings"] == {}, res
     main_reqs = main_requests(reqs)
     assert len(main_reqs) == 1, main_reqs
-    assert DEFAULT_MODEL_PATH in main_reqs[0][0], main_reqs[0][0]
+    default_model_path = main_reqs[0][0].split(":", 1)[0]
+    assert "/models/" in default_model_path and MODEL_NAME not in default_model_path
     assert prompt_marker in json.dumps(main_reqs[0][1].get("contents", [])), main_reqs[0][1]
     base_sid = res["session_id"]
     proj_sids = {base_sid}
@@ -207,7 +207,7 @@ with tempfile.TemporaryDirectory() as work, HoldableGeminiServer(response_text="
     )
     assert payload_fresh["result"]["settings"] == {}, payload_fresh
     fresh_main = main_requests(reqs_fresh)
-    assert len(fresh_main) == 1 and DEFAULT_MODEL_PATH in fresh_main[0][0], fresh_main
+    assert len(fresh_main) == 1 and fresh_main[0][0].split(":", 1)[0] == default_model_path, fresh_main
     assert MODEL_NAME not in fresh_main[0][0], fresh_main
     proj_sids.add(payload_fresh["result"]["session_id"])
 

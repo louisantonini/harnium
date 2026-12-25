@@ -83,6 +83,12 @@ def main() -> None:
             )
 
             # 2. launch.model alone (observed in loopback HTTP path + TUI) + fresh non-leak check.
+            _, baseline = run_tui(
+                ["agy"], cwd=project, env=env_native, srv=srv, type_prompt="DEFAULT_MODEL",
+                expect_bytes=(b"TUI_LOOPBACK_OK",), exit_mode="exit",
+            )
+            default_paths = {p.split(":", 1)[0] for p, _ in baseline if "/models/" in p and "flash-lite" not in p}
+            assert len(default_paths) == 1, baseline
             out_model, reqs_model = run_tui(
                 [*cli, "--model", "gemini-4-hydrogen"],
                 cwd=project,
@@ -103,7 +109,7 @@ def main() -> None:
                 expect_bytes=(b"TUI_LOOPBACK_OK",),
                 exit_mode="sigterm",
             )
-            assert any("/v1beta/models/gemini-3.1-pro-preview:" in p for p, _ in reqs_after_model), reqs_after_model
+            assert {p.split(":", 1)[0] for p, _ in reqs_after_model if "/models/" in p and "flash-lite" not in p} == default_paths
             assert not any("gemini-4-hydrogen" in p for p, _ in reqs_after_model), reqs_after_model
 
             # 3. launch.mode alone (observed in TUI) + fresh non-leak check.
@@ -119,19 +125,32 @@ def main() -> None:
             out_after_mode, _ = run_tui(setup_cli, cwd=project, env=env_wrapped, srv=srv, exit_mode="sigkill")
             assert "Plan mode: research & plan only" not in out_after_mode
 
-            # 4. launch.effort alone (observed in loopback thinkingBudget == -1 + TUI) + fresh non-leak check.
+            # Compare a non-default effort with the same native launch, then a fresh default.
+            def thinking(reqs):
+                main = [b for p, b in reqs if "flash-lite" not in p and isinstance(b, dict)]
+                return main[-1]["generationConfig"]["thinkingConfig"]
+
+            default_thinking = thinking(baseline)
+            for effort in ("high", "low"):
+                _, native_effort = run_tui(
+                    ["agy", "--effort", effort], cwd=project, env=env_native, srv=srv,
+                    type_prompt="EFFORT_PROBE", expect_bytes=(b"TUI_LOOPBACK_OK",), exit_mode="exit",
+                )
+                if thinking(native_effort) != default_thinking:
+                    break
+            else:
+                raise AssertionError("Neither native effort changed the model request")
             out_effort, reqs_effort = run_tui(
-                [*cli, "--effort", "high"],
+                [*cli, "--effort", effort],
                 cwd=project,
                 env=env_wrapped,
                 srv=srv,
                 type_prompt="EFFORT_PROBE",
-                expect_bytes=(b"high", b"TUI_LOOPBACK_OK"),
+                expect_bytes=(effort.encode(), b"TUI_LOOPBACK_OK"),
                 exit_mode="sigkill",
             )
-            main_reqs = [b for p, b in reqs_effort if "flash-lite" not in p and isinstance(b, dict)]
-            assert main_reqs and main_reqs[-1]["generationConfig"]["thinkingConfig"]["thinkingBudget"] == -1, main_reqs
-            assert "· high" in out_effort
+            assert thinking(reqs_effort) == thinking(native_effort)
+            assert f"· {effort}" in out_effort
             _, reqs_after_effort = run_tui(
                 setup_cli,
                 cwd=project,
@@ -141,8 +160,7 @@ def main() -> None:
                 expect_bytes=(b"TUI_LOOPBACK_OK",),
                 exit_mode="sigterm",
             )
-            after_main = [b for p, b in reqs_after_effort if "flash-lite" not in p and isinstance(b, dict)]
-            assert after_main and after_main[-1]["generationConfig"]["thinkingConfig"]["thinkingBudget"] == 1024, after_main
+            assert thinking(reqs_after_effort) == default_thinking
 
             # 5. launch.sandbox alone (observed in native CLI log + settings.json unmutated) + fresh non-leak check.
             settings_before = (home_wrapped / ".gemini" / "antigravity-cli" / "settings.json").read_bytes()

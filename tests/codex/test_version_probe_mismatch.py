@@ -197,7 +197,7 @@ class CodexVersionProbeMismatchTests(unittest.TestCase):
             root = Path(work).resolve()
             bin_dir = root / "bin"
             log_file = root / "calls.jsonl"
-            write_mismatch_codex(bin_dir, log_file, "codex-cli 0.178.0\n")
+            write_mismatch_codex(bin_dir, log_file, "codex-cli 0.0.0\n")
 
             for layout in LAYOUTS:
                 with self.subTest(layout=layout):
@@ -237,7 +237,7 @@ class CodexVersionProbeMismatchTests(unittest.TestCase):
                         run_mismatch_checked(
                             ["rollout", "session", "identity", "--file", str(rollout_file)],
                             env=env, cwd=project, watch_root=base, before=before,
-                            layout=layout, expected_version="0.178.0", trace=trace_file,
+                            layout=layout, expected_version="0.0.0", trace=trace_file,
                         )
                         self.assertEqual(trace_file.read_text(encoding="utf-8"), "")
 
@@ -249,39 +249,39 @@ class CodexVersionProbeMismatchTests(unittest.TestCase):
                             run_mismatch_checked(
                                 proc_args,
                                 env=env, cwd=project, watch_root=base, before=before,
-                                layout=layout, expected_version="0.178.0",
+                                layout=layout, expected_version="0.0.0",
                             )
 
                         # 4. Stdio app-server fails closed before launching app-server subprocess.
                         run_mismatch_checked(
                             ["app-server", "model", "list", "--project", str(project)],
                             env=env, cwd=project, watch_root=base, before=before,
-                            layout=layout, expected_version="0.178.0",
+                            layout=layout, expected_version="0.0.0",
                         )
 
                         # 5. Live Unix sockets (--socket and --codex-home) are never connected to on mismatch.
                         run_mismatch_checked(
                             ["app-server", "turn", "status", "--socket", str(explicit_sock), "--thread", tid],
                             env=env, cwd=project, watch_root=base, before=before,
-                            layout=layout, expected_version="0.178.0", trace=trace_file,
+                            layout=layout, expected_version="0.0.0", trace=trace_file,
                         )
                         self.assertEqual(trace_file.read_text(encoding="utf-8"), "")
                         run_mismatch_checked(
                             ["app-server", "session", "loaded", "--codex-home", str(codex_home)],
                             env=env, cwd=project, watch_root=base, before=before,
-                            layout=layout, expected_version="0.178.0",
+                            layout=layout, expected_version="0.0.0",
                         )
 
                         # 6. Repeated mismatch probes leave zero residue and keep pre-existing files intact.
                         run_mismatch_checked(
                             ["rollout", "session", "identity", "--file", str(rollout_file)],
                             env=env, cwd=project, watch_root=base, before=before,
-                            layout=layout, expected_version="0.178.0",
+                            layout=layout, expected_version="0.0.0",
                         )
                         run_mismatch_checked(
                             ["app-server", "model", "list", "--project", str(project)],
                             env=env, cwd=project, watch_root=base, before=before,
-                            layout=layout, expected_version="0.178.0",
+                            layout=layout, expected_version="0.0.0",
                         )
 
                         self.assertEqual(explicit_srv["accepted"], 0)

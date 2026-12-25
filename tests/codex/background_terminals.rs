@@ -454,7 +454,7 @@ fn rejects_invalid_args_missing_socket_and_version_mismatch() {
 
     // Revision mismatch on installed Codex CLI rejects before connecting.
     let old_dir = TempDir::new("old");
-    write_fake_codex(old_dir.path(), "0.178.0");
+    write_fake_codex(old_dir.path(), "0.0.0");
     let out_old = run_harnctl(
         old_dir.path(),
         &[

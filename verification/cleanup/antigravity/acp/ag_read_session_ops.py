@@ -63,10 +63,14 @@ with tempfile.TemporaryDirectory() as work, ThreadedServer(("127.0.0.1", 0), Dum
         marker, other_marker = f"M_{secrets.token_hex(6)}", f"O_{secrets.token_hex(6)}"
 
         # Setup persisted sessions without trace credit.
-        sid = json.loads(subprocess.check_output(
+        initial = json.loads(subprocess.check_output(
             [*setup_cli, "acp", "turn", "start", "--project", project, "--text", marker],
             env=env, cwd=root, stdin=subprocess.DEVNULL, timeout=30,
-        ))["result"]["session_id"]
+        ))["result"]
+        sid = initial["session_id"]
+        state = initial["session_state"]
+        default_model = next(o["currentValue"] for o in state["config_options"] if o["id"] == "model")
+        assert default_model and default_model != "gemini-4-hydrogen"
         other_sid = json.loads(subprocess.check_output(
             [*setup_cli, "acp", "turn", "start", "--project", other, "--text", other_marker],
             env=env, cwd=root, stdin=subprocess.DEVNULL, timeout=30,
@@ -80,7 +84,7 @@ with tempfile.TemporaryDirectory() as work, ThreadedServer(("127.0.0.1", 0), Dum
             ["acp", "session", "mode", "--project", project, "--session", sid, "--expect", "default", "--mode", "bogus"],
             ["acp", "session", "mode", "--project", other, "--session", sid, "--expect", "default", "--mode", "plan"],
             ["acp", "session", "model", "--project", project, "--session", sid, "--expect", "wrong", "--model", "gemini-4-hydrogen"],
-            ["acp", "session", "model", "--project", project, "--session", sid, "--expect", "gemini-3.1-pro", "--model", "bogus"],
+            ["acp", "session", "model", "--project", project, "--session", sid, "--expect", default_model, "--model", "bogus"],
             ["acp", "session", "model", "--project", other, "--session", sid, "--model", "gemini-4-hydrogen"],
         ):
             bad = subprocess.run([*cli, *bad_args], env=env, cwd=root, stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
@@ -89,7 +93,7 @@ with tempfile.TemporaryDirectory() as work, ThreadedServer(("127.0.0.1", 0), Dum
         for subcmd in (
             ["acp", "session", "load", "--session", sid],
             ["acp", "session", "mode", "--session", sid, "--expect", "default", "--mode", "plan"],
-            ["acp", "session", "model", "--session", sid, "--expect", "gemini-3.1-pro", "--model", "gemini-4-hydrogen"],
+            ["acp", "session", "model", "--session", sid, "--expect", default_model, "--model", "gemini-4-hydrogen"],
         ):
             for sig in (signal.SIGTERM, signal.SIGKILL, None):
                 pid = None
