@@ -4,7 +4,7 @@
 
 Harnium is a Rust library for controlling coding agents. Its CLI, `harnctl`, can start the original client or resume a saved conversation in a new process.
 
-[Specification](SPEC.md) · [Roadmap](ROADMAP.md) · [Architecture](#architecture)
+[Specification](SPEC.md) · [Roadmap](ROADMAP.md) · [Architecture](#architecture) · [Host](host/README.md) · [MIT licence](LICENSE)
 
 ## Find a Claude Code session
 

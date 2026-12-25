@@ -1,2 +1,4 @@
 /target/
+/host/target/
+/.local/
 /.toolchain/

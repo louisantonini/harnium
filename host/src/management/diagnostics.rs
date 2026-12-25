@@ -1,0 +1,141 @@
+use super::*;
+use std::{
+    ffi::CStr,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpStream},
+    os::unix::fs::PermissionsExt,
+};
+
+pub fn status(folder: &Path) -> Result<bool> {
+    let Some((pid, state)) = snapshot(folder)? else {
+        println!("Host          stopped");
+        return Ok(false);
+    };
+    println!(
+        "Host          running (PID {pid})\nSessions      {} active\nSupervisor    {}",
+        active(&state).count(),
+        if supervisor(&state).is_some() {
+            "active"
+        } else {
+            "inactive"
+        }
+    );
+    Ok(true)
+}
+
+fn addresses() -> Result<Vec<IpAddr>> {
+    let mut list = std::ptr::null_mut();
+    let mut result = vec![];
+    // getifaddrs owns the linked list until freeifaddrs. Inspect only matching socket families.
+    unsafe {
+        if libc::getifaddrs(&mut list) != 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let mut current = list;
+        while let Some(item) = current.as_ref() {
+            current = item.ifa_next;
+            if item.ifa_flags & libc::IFF_UP as u32 == 0 || item.ifa_addr.is_null() {
+                continue;
+            }
+            let ip = match (*item.ifa_addr).sa_family as i32 {
+                libc::AF_INET => IpAddr::V4(Ipv4Addr::from(
+                    (*item.ifa_addr.cast::<libc::sockaddr_in>())
+                        .sin_addr
+                        .s_addr
+                        .to_ne_bytes(),
+                )),
+                libc::AF_INET6 => IpAddr::V6(Ipv6Addr::from(
+                    (*item.ifa_addr.cast::<libc::sockaddr_in6>())
+                        .sin6_addr
+                        .s6_addr,
+                )),
+                _ => continue,
+            };
+            if !ip.is_loopback()
+                && !ip.is_unspecified()
+                && !matches!(ip,IpAddr::V6(v) if v.is_unicast_link_local())
+            {
+                result.push(ip)
+            }
+        }
+        libc::freeifaddrs(list);
+    }
+    result.sort();
+    result.dedup();
+    Ok(result)
+}
+pub fn access() -> Result<()> {
+    let username = unsafe {
+        let pw = libc::getpwuid(libc::getuid());
+        ensure!(!pw.is_null(), "no account");
+        CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned()
+    };
+    println!(
+        "Account       {username}\nHost name     {}",
+        hostname::get()?.to_string_lossy()
+    );
+    let open = ["127.0.0.1:22", "[::1]:22"].iter().any(|a| {
+        TcpStream::connect_timeout(&a.parse().unwrap(), Duration::from_millis(300)).is_ok()
+    });
+    println!(
+        "Local port 22 {}",
+        if open {
+            "accepting connections"
+        } else {
+            "not reachable"
+        }
+    );
+    for ip in addresses()? {
+        println!("Address       {ip}")
+    }
+    match tailscale::status(&AtomicBool::new(false)) {
+        Ok(s) if s["BackendState"] == "Running" => println!(
+            "Tailscale     {}",
+            text(&s["Self"], "DNSName").trim_end_matches('.')
+        ),
+        Ok(s) => println!("Tailscale     {}", text(&s, "BackendState")),
+        Err(_) => println!("Tailscale     unavailable"),
+    }
+    Ok(())
+}
+pub fn doctor(folder: &Path) -> Result<()> {
+    let running = status(folder)?;
+    let ctl = launch::ctl()?;
+    let ok = ctl
+        .metadata()
+        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+    println!(
+        "harnctl       {} ({})",
+        ctl.display(),
+        if ok {
+            "executable"
+        } else {
+            "missing or not executable"
+        }
+    );
+    access()?;
+    println!("Optional clients in this environment");
+    for h in harnium::harnesses::HARNESSES {
+        let mut probe = std::process::Command::new(env::current_exe()?);
+        probe.args(["--probe-client", h.name]);
+        if h.name == "claude"
+            && let Some(path) = launch::claude_path()?
+        {
+            probe.env("PATH", path);
+        }
+        let output = history::read_json(
+            &mut probe,
+            None,
+            &AtomicBool::new(false),
+            Duration::from_secs(5),
+            16384,
+        );
+        let message = output
+            .as_ref()
+            .ok()
+            .and_then(Value::as_str)
+            .unwrap_or("version check failed or timed out");
+        println!("{:<14}{}", h.name, message.escape_default());
+    }
+    ensure!(running && ok, "host or harnctl unavailable");
+    Ok(())
+}
