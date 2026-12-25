@@ -229,13 +229,15 @@ pub const BINDINGS: &[Binding] = &[
     }),
     Binding::new(
         "session.list",
-        "List one page of stored sessions matching the exact project directory",
+        "List one page of stored sessions for one or all project directories",
         &Target::Call(list),
     )
     .bind(Contract {
         path: "acp session list",
         args: || {
             let mut a = project_args();
+            a[0] = a[0].clone().required(false).required_unless_present("all-projects");
+            a.push(flag("all-projects").conflicts_with("project").help("List sessions across all project directories"));
             a.push(
                 option("cursor", "CURSOR")
                     .help("Pagination cursor from `next_cursor` in a prior `acp session list` response"),
@@ -244,7 +246,7 @@ pub const BINDINGS: &[Binding] = &[
         },
         effect: Effect::Read,
         response: Response::Json(Shape::Object(&[
-            ("project", Shape::String),
+            ("project", Shape::Nullable(&Shape::String)),
             (
                 "sessions",
                 Shape::Array(&Shape::Object(&[
@@ -687,10 +689,20 @@ pub(super) fn verify_root_session_in_project(
     Ok(canonical_project)
 }
 fn list(m: &Inputs) -> Result<Output> {
-    let mut c = Connection::open(m)?;
-    let page = c
-        .runtime
-        .session_list_for_workspace(&c.ws, m.text("cursor").cloned())?;
+    let cursor = m.text("cursor").cloned();
+    let (project, excluded, page) = if m.enabled("all-projects") {
+        let (_, cmd) = workspace_command("/")?;
+        let mut runtime = AcpSessionRuntime::connect(cmd, Config::default())?;
+        let mut request = super::acp_session::SessionListRequest::all();
+        request.cursor = cursor;
+        (None, 0, runtime.session_list(&request)?)
+    } else {
+        let mut c = Connection::open(m)?;
+        let p = c.runtime.session_list_for_workspace(&c.ws, cursor)?;
+        (Some(p.workspace), p.excluded_count, super::acp_session::SessionListResponse {
+            sessions: p.sessions, next_cursor: p.next_cursor, meta: p.meta,
+        })
+    };
     let sessions = page
         .sessions
         .iter()
@@ -705,9 +717,9 @@ fn list(m: &Inputs) -> Result<Output> {
         })
         .collect::<Vec<_>>();
     Ok(Output::Json(json!({
-        "project": page.workspace,
+        "project": project,
         "sessions": sessions,
-        "excluded_count": page.excluded_count,
+        "excluded_count": excluded,
         "next_cursor": page.next_cursor,
         "meta": page.meta,
     })))

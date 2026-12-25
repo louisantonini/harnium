@@ -50,7 +50,8 @@ const APP_SERVER_READ: &Target = &Target::Call(read);
 
 fn list_args() -> Vec<Arg> {
     vec![
-        super::project_arg(),
+        super::project_arg().required(false).required_unless_present("all-projects"),
+        flag("all-projects").conflicts_with("project").help("List sessions across all project directories"),
         super::frame_limit_arg(),
         super::limit_arg("COUNT"),
         super::cursor_arg(),
@@ -88,7 +89,7 @@ fn read_args() -> Vec<Arg> {
 pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "session.thread.list",
-        "List persisted threads for an explicit project with optional filtering, sorting, and cursor pagination",
+        "List persisted threads for one or all projects with optional filtering, sorting, and cursor pagination",
         APP_SERVER_LIST,
     )
     .bind(Contract::read("app-server session list", list_args, THREAD_LIST_RESPONSE)),
@@ -101,15 +102,15 @@ pub const BINDINGS: &[Binding] = &[
 ];
 
 pub fn list(args: &Inputs) -> Result<Output> {
-    let project = parse_project(args)?;
-    let params = build_list_params(&project, args)?;
+    let project = if args.enabled("all-projects") { None } else { Some(parse_project(args)?) };
+    let params = list_params(project.as_deref(), args)?;
     let workdir = NeutralWorkdir::new()?;
     let mut cmd = codex_stdio_command(super::super::NAME);
     cmd.current_dir(workdir.path());
     let response = list_with_command(
         cmd,
         super::with_frame_limit(args, Config::default())?,
-        &project,
+        project.as_deref(),
         params,
     )?;
     Ok(Output::Json(response))
@@ -135,7 +136,7 @@ pub fn read(args: &Inputs) -> Result<Output> {
 fn list_with_command(
     command: Command,
     config: Config,
-    project: &Path,
+    project: Option<&Path>,
     params: Value,
 ) -> Result<Value> {
     with_app_server(command, config, |client| {
@@ -217,14 +218,16 @@ fn parse_thread_id(args: &Inputs) -> Result<&str> {
     Ok(id.as_str())
 }
 
+#[cfg(test)]
 fn build_list_params(project: &Path, args: &Inputs) -> Result<Value> {
-    let project_str = project
-        .to_str()
-        .ok_or("expected UTF-8 --project path")?
-        .to_owned();
-    let mut map = Map::new();
-    map.insert("cwd".into(), Value::String(project_str));
+    list_params(Some(project), args)
+}
 
+fn list_params(project: Option<&Path>, args: &Inputs) -> Result<Value> {
+    let mut map = Map::new();
+    if let Some(dir) = project {
+        map.insert("cwd".into(), json!(dir.to_str().ok_or("expected UTF-8 project path")?));
+    }
     if let Some(raw_limit) = args.text("limit") {
         let limit: u32 = raw_limit
             .parse()
@@ -282,7 +285,7 @@ fn build_list_params(project: &Path, args: &Inputs) -> Result<Value> {
     Ok(Value::Object(map))
 }
 
-fn validate_list_response(expected_project: &Path, response: Value) -> Result<Value> {
+fn validate_list_response(expected_project: Option<&Path>, response: Value) -> Result<Value> {
     let data = response
         .get("data")
         .and_then(Value::as_array)
@@ -292,7 +295,7 @@ fn validate_list_response(expected_project: &Path, response: Value) -> Result<Va
             .get("cwd")
             .and_then(Value::as_str)
             .ok_or("app-server thread/list entry missing `cwd`")?;
-        if !super::same_project(expected_project, cwd) {
+        if expected_project.is_some_and(|p| !super::same_project(p, cwd)) {
             return Err("app-server returned a thread outside the requested project".into());
         }
     }
@@ -625,7 +628,7 @@ mod tests {
 
         // List response containing a cross-project thread is rejected.
         let err = validate_list_response(
-            proj_a.path(),
+            Some(proj_a.path()),
             json!({
                 "data": [
                     sample_thread(tid_a, proj_a.path()),
@@ -702,7 +705,7 @@ for line in sys.stdin:
         let listed = list_with_command(
             mock_server(&script),
             fast_config(),
-            proj_a.path(),
+            Some(proj_a.path()),
             json!({ "cwd": proj_a.path().to_str().unwrap() }),
         )
         .unwrap();

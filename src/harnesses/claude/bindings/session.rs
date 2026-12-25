@@ -207,13 +207,15 @@ fn sdk_offset(help: &'static str) -> clap::Arg {
 pub const BINDINGS: &[Binding] = &[
     Binding::new(
         "sessions.list",
-        "List persisted sessions for one project with optional pagination and SDK filters",
+        "List persisted sessions for one or all projects with optional pagination and SDK filters",
         SDK_LIST,
     )
     .bind(Contract::read(
         "sdk listSessions",
         || {
             let mut args = sdk_inputs();
+            args[1] = args[1].clone().required(false).required_unless_present("all-projects");
+            args.push(flag("all-projects").conflicts_with("project").help("List sessions across all project directories"));
             args.extend([
                 sdk_limit("Maximum positive number of sessions to return"),
                 sdk_offset("Non-negative number of sessions to skip for pagination"),

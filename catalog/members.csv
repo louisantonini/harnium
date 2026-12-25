@@ -10,7 +10,7 @@ antigravity.acp.session.config-option-updates,agy acp · session/update.config_o
 antigravity.acp.session.fork,agy acp · initialize.agentCapabilities.sessionCapabilities.fork,Fork a session by ID
 antigravity.acp.session.fork-at-message,agy acp · session/fork · _meta.jetbrains.air.fork.messageId,Fork an ACP session from a specific messageId step rather than the latest turn
 antigravity.acp.session.info-update,agy acp · session/update.session_info_update,Observe session title and metadata updates via session/update (session_info_update)
-antigravity.acp.session.list,agy acp · session/list,List one page of stored sessions matching the exact project directory
+antigravity.acp.session.list,agy acp · session/list,List one page of stored sessions for one or all project directories
 antigravity.acp.session.load,agy acp · session/load · session/update,Load a session by ID and replay conversation updates
 antigravity.acp.session.mcp,agy acp · initialize.agentCapabilities.mcpCapabilities.http · mcpServers,Attach per-session stdio or Streamable HTTP MCP servers on session/new or session/fork
 antigravity.acp.session.mode,agy acp · session/set_mode · session/update.current_mode_update,Select the mode for the active ACP session
@@ -513,7 +513,7 @@ claude.sdk.session.subagent-messages,@anthropic-ai/claude-agent-sdk@0.3.332/sdk.
 claude.sdk.session.subagents,@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#listSubagents,List subagent IDs recorded under a persisted session
 claude.sdk.session.tag,@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#tagSession,Set or clear a tag on a persisted session
 claude.sdk.session.unarchive,@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#unarchiveSession,Clear the archived mark on a local session
-claude.sdk.sessions.list,@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#listSessions,List persisted sessions for one project with optional pagination and SDK filters
+claude.sdk.sessions.list,@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#listSessions,List persisted sessions for one or all projects with optional pagination and SDK filters
 claude.sdk.settings.apply,@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.applyFlagSettings,Merge runtime settings into the session flag layer
 claude.sdk.settings.resolve,@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#resolveSettings,Resolve effective Claude Code settings and provenance without spawning the CLI (alpha)
 claude.sdk.settings.update,@anthropic-ai/claude-agent-sdk@0.3.332/sdk.d.ts#Query.updateSettings,Persist allowed settings to the selected settings file
@@ -979,7 +979,7 @@ codex.app-server.session.thread.images.read,app-server client->server thread/ima
 codex.app-server.session.thread.inject_items,app-server client->server thread/inject_items · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadInjectItems,Append raw Responses API items to a thread's history without starting a user turn
 codex.app-server.session.thread.items.list,app-server client->server thread/items/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadItemsList,List persisted items by thread and optional turn with cursor pagination. Deferred images and output require experimentalApi.
 codex.app-server.session.thread.items.read,app-server client->server thread/items/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadItemsRead,Read full persisted items by item ID for a turn [experimental]
-codex.app-server.session.thread.list,app-server client->server thread/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadList,"List persisted threads for an explicit project with optional filtering, sorting, and cursor pagination"
+codex.app-server.session.thread.list,app-server client->server thread/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadList,"List persisted threads for one or all projects with optional filtering, sorting, and cursor pagination"
 codex.app-server.session.thread.loaded.list,app-server client->server thread/loaded/list · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadLoadedList · app-server-transport/src/transport/unix_socket.rs#start_control_socket_acceptor,List currently loaded thread IDs
 codex.app-server.session.thread.memory.mode.set,app-server client->server thread/memoryMode/set · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadMemoryModeSet · tui/src/slash_command.rs#SlashCommand::Memories,Set per-thread memory usage and generation mode [experimental]
 codex.app-server.session.thread.memory.read,app-server client->server thread/memory/read · app-server-protocol/src/protocol/common.rs#ClientRequest::ThreadMemoryRead,Read the selected memory summary for a loaded thread [experimental]

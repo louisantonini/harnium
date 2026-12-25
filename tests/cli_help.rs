@@ -421,3 +421,19 @@ fn acp_turn_start_contextual_help() {
     let stdout = String::from_utf8_lossy(&help.stdout);
     assert!(stdout.contains("Resume an existing session by ID without replaying history"));
 }
+
+#[test]
+fn saved_conversation_lists_require_one_explicit_scope() {
+    for command in [
+        &["codex", "app-server", "session", "list"][..],
+        &["claude", "sdk", "listSessions", "--sdk", "/sdk"],
+        &["antigravity", "acp", "session", "list"],
+    ] {
+        let help = run_isolated(&[command, &["--help"]].concat());
+        assert!(help.status.success() && stdout(&help).contains("--all-projects"));
+        let missing = run_isolated(command);
+        assert!(!missing.status.success() && stderr(&missing).contains("--project"));
+        let both = run_isolated(&[command, &["--project", "/", "--all-projects"]].concat());
+        assert!(!both.status.success() && stderr(&both).contains("cannot be used with"));
+    }
+}

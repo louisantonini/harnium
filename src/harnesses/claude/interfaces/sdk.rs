@@ -165,10 +165,10 @@ fn parse_pagination(args: &crate::core::Inputs) -> Result<(Option<usize>, Option
     Ok((limit, offset))
 }
 
-fn list_request(dir: String, args: &crate::core::Inputs) -> Result<Value> {
+fn list_request(dir: Option<String>, args: &crate::core::Inputs) -> Result<Value> {
     let (limit, offset) = parse_pagination(args)?;
     let mut request = Map::new();
-    request.insert("dir".into(), Value::String(dir));
+    if let Some(dir) = dir { request.insert("dir".into(), Value::String(dir)); }
     if let Some(limit) = limit {
         request.insert("limit".into(), json!(limit));
     }
@@ -185,8 +185,13 @@ fn list_request(dir: String, args: &crate::core::Inputs) -> Result<Value> {
 }
 
 pub fn list(args: &crate::core::Inputs) -> Result<Output> {
-    let (root, dir) = parse_sdk_project(args)?;
-    let request = list_request(dir, args)?;
+    let (root, request) = if args.enabled("all-projects") {
+        let request = list_request(None, args)?;
+        (args.text("sdk").ok_or("missing SDK package directory")?.as_str(), request)
+    } else {
+        let (root, dir) = parse_sdk_project(args)?;
+        (root, list_request(Some(dir), args)?)
+    };
     let value = invoke(root, "list", &request)?;
     Ok(Output::Json(value))
 }
@@ -347,7 +352,7 @@ mod tests {
             .try_get_matches_from(["sdk listSessions", "--sdk", "/sdk", "--project", "/proj"]).map(crate::core::Inputs::from)
             .unwrap();
         assert_eq!(
-            list_request("/proj".into(), &default_matches).unwrap(),
+            list_request(Some("/proj".into()), &default_matches).unwrap(),
             json!({ "dir": "/proj" })
         );
 
@@ -368,7 +373,7 @@ mod tests {
             ]).map(crate::core::Inputs::from)
             .unwrap();
         assert_eq!(
-            list_request("/proj".into(), &full_matches).unwrap(),
+            list_request(Some("/proj".into()), &full_matches).unwrap(),
             json!({
                 "dir": "/proj",
                 "limit": 5,
@@ -388,7 +393,7 @@ mod tests {
             let mut argv = vec!["sdk listSessions", "--sdk", "/sdk", "--project", "/proj"];
             argv.extend(bad);
             let matches = parser.clone().try_get_matches_from(argv).map(crate::core::Inputs::from).unwrap();
-            assert!(list_request("/proj".into(), &matches).is_err());
+            assert!(list_request(Some("/proj".into()), &matches).is_err());
         }
     }
 }
