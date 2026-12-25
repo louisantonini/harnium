@@ -12,6 +12,12 @@ if len(sys.argv) > 2:
 requests = []
 
 
+def is_title_request(body):
+    """Claude can send a separate structured title request containing the prompt."""
+    schema = body.get("output_config", {}).get("format", {}).get("schema", {})
+    return set(schema.get("properties", {})) == {"title"} and not body.get("tools")
+
+
 class Messages(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass

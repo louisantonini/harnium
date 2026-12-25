@@ -29,8 +29,8 @@ class TestVersions(unittest.TestCase):
 
     def test_parses_supported_version_outputs(self):
         cases = [
-            ("claude", "2.1.332\n", "2.1.332"),
-            ("claude", "2.1.332 (Claude Code)\n", "2.1.332"),
+            ("claude", "2.1.358\n", "2.1.358"),
+            ("claude", "2.1.358 (Claude Code)\n", "2.1.358"),
             ("codex", "codex-cli 0.179.0\n", "0.179.0"),
             ("codex", "codex 0.179.0\n", "0.179.0"),
             ("codex", "0.179.0\n", "0.179.0"),
@@ -74,13 +74,13 @@ class TestVersions(unittest.TestCase):
 
         def fake_check_output(cmd, **kwargs):
             captured["cmd"] = cmd
-            return "2.1.332\n"
+            return "2.1.358\n"
 
         with (
             patch.object(versions.shutil, "which", return_value="bin/claude"),
             patch.object(versions.subprocess, "check_output", side_effect=fake_check_output),
         ):
-            self.assertEqual(versions.installed_version("claude"), "2.1.332")
+            self.assertEqual(versions.installed_version("claude"), "2.1.358")
 
         self.assertEqual(captured["cmd"], [os.path.abspath("bin/claude"), "--version"])
 
@@ -136,21 +136,21 @@ class TestVersions(unittest.TestCase):
         self.assertEqual(result, {"interfaces": {}, "commands": {}})
 
     def test_verify_installed_version_handles_exit_codes(self):
-        cmd = ["cargo", "run", "--locked", "--quiet", "--example", "compatible", "--", "claude", "2.1.332"]
+        cmd = ["cargo", "run", "--locked", "--quiet", "--example", "compatible", "--", "claude", "2.1.358"]
         with patch.object(
             checks,
             "run_cargo_example",
             return_value=subprocess.CompletedProcess(cmd, 0),
         ) as mock_run:
-            self.assertTrue(checks.verify_installed_version("claude", "2.1.332"))
-            mock_run.assert_called_once_with("compatible", ["claude", "2.1.332"], check=False)
+            self.assertTrue(checks.verify_installed_version("claude", "2.1.358"))
+            mock_run.assert_called_once_with("compatible", ["claude", "2.1.358"], check=False)
 
         with patch.object(
             checks,
             "run_cargo_example",
             return_value=subprocess.CompletedProcess(cmd, 1),
         ):
-            self.assertFalse(checks.verify_installed_version("claude", "2.1.332"))
+            self.assertFalse(checks.verify_installed_version("claude", "2.1.358"))
 
         for code in (2, 101):
             with self.subTest(returncode=code):
@@ -165,11 +165,11 @@ class TestVersions(unittest.TestCase):
 
     def test_run_cargo_example_invokes_locked_example(self):
         with patch.object(contracts.subprocess, "run") as mock_run:
-            contracts.run_cargo_example("compatible", ["claude", "2.1.332"], check=False)
+            contracts.run_cargo_example("compatible", ["claude", "2.1.358"], check=False)
         args, kwargs = mock_run.call_args
         self.assertEqual(
             args[0],
-            ["cargo", "run", "--locked", "--quiet", "--example", "compatible", "--", "claude", "2.1.332"],
+            ["cargo", "run", "--locked", "--quiet", "--example", "compatible", "--", "claude", "2.1.358"],
         )
         self.assertEqual(kwargs["cwd"], contracts.ROOT)
         self.assertFalse(kwargs["check"])

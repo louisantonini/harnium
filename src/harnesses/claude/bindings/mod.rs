@@ -1,8 +1,6 @@
-use super::{NAME, inspector, native};
+use super::{NAME, native};
 pub mod administration;
 pub mod agents;
-pub mod approval;
-pub mod conversation;
 pub mod discover;
 pub mod launch;
 pub mod mcp;
@@ -11,22 +9,8 @@ pub mod print;
 pub mod query;
 pub mod session;
 pub mod settings;
-pub mod steer;
+pub mod quota;
 pub mod transcript;
-
-pub(super) fn inspector_socket_arg() -> clap::Arg {
-    crate::core::contract::option("socket", "PATH")
-        .required(true)
-        .help("Private Bun inspector Unix socket path (from `cli launch --inspect-socket` or `registry session discover --discover-inspector`)")
-}
-
-pub(super) fn inspector_target() -> Vec<clap::Arg> {
-    vec![
-        inspector_socket_arg(),
-        crate::core::contract::option("instance", "ID")
-            .help("Optional live instance ID (from `registry session discover`) to verify socket PID ownership"),
-    ]
-}
 
 pub(super) fn valid_tool_name(name: &str, allow_pattern_chars: bool) -> bool {
     name.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)

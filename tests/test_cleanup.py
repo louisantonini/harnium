@@ -20,6 +20,21 @@ class Cleanup(unittest.TestCase):
                       Case(Path("cli/killed.py"), ("launch",), ()),
                       Case(Path("sdk/normal.py"), ("launch",), ("sdk",))]
 
+    def test_claude_native_usage_cache_is_narrowly_scoped(self):
+        from verification.fixtures.claude.native_write_fixture import without_usage_cache
+
+        store = Path("cfg/plugins/store")
+        cache = store / "cc-plugin-agents-md_builtin-b049b47b3618.json"
+        tmp = cache.with_suffix(".json.tmp.abcdef12")
+        row = {"usage-rows-queued": "12345678-1234-1234-abcd-0123456789ab claude-md-or-agents-md ok"}
+        data = (1, 0o600, 0, json.dumps(row).encode())
+        other = store / "unrelated.json"
+        self.assertEqual(without_usage_cache({cache: data, other: data}, "cfg"), {other: data})
+        self.assertEqual(without_usage_cache({tmp: data}, "cfg"), {})
+        for invalid in ({**row, "extra": True}, {"usage-rows-queued": "unexpected"}):
+            with self.assertRaises(AssertionError):
+                without_usage_cache({cache: (1, 0o600, 0, json.dumps(invalid).encode())}, "cfg")
+
     def test_require_every_check_and_keep_namespaces_independent(self):
         rows, gaps, counts = property_report(self.scope, self.bindings, self.cases, {
             "cli/normal": "passed", "cli/killed": "failed", "sdk/normal": "passed"})

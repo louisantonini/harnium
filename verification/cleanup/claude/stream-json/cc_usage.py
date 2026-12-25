@@ -23,7 +23,7 @@ import time
 sys.dont_write_bytecode = True
 
 from verification.fixtures.filesystem_fixture import snapshot
-from verification.fixtures.claude.native_write_fixture import install_deadline, run_bounded
+from verification.fixtures.claude.native_write_fixture import install_deadline, run_bounded, without_usage_cache
 
 BINARY = Path(sys.argv[1]).resolve(strict=True)
 TRACE_FILE = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
@@ -289,6 +289,8 @@ def make_tls(tls_dir: Path) -> tuple[Path, Path]:
 
 
 def normalize_delta(before: dict, after: dict) -> dict:
+    before = without_usage_cache(before, "cfg")
+    after = without_usage_cache(after, "cfg")
     added = sorted(str(p) for p in set(after) - set(before) if not str(p).startswith("tls"))
     removed = sorted(str(p) for p in set(before) - set(after))
     assert not removed, f"unexpectedly removed paths: {removed}"
@@ -307,8 +309,6 @@ def normalize_delta(before: dict, after: dict) -> dict:
             files["cfg/backups/.claude.json.backup.<ts>"] = sorted(json.loads(data.decode("utf-8")).keys())
         elif TELEMETRY_RE.match(rel_str):
             files["cfg/telemetry/1p_failed_events.<id>.json"] = True
-        elif rel_str.startswith("cfg/plugins/store/"):
-            files["cfg/plugins/store/<entry>"] = True
         else:
             files[rel_str] = data
     return {"dirs": sorted(dirs), "files": files}
@@ -498,8 +498,8 @@ def verify_fresh_and_repeat(crt: Path, proxy: FakeAnthropicTlsProxy, trace_file:
 
                 after2 = snapshot(root)
                 if mode == "noplan":
-                    non_store_1 = {p for p in after1 if not str(p).startswith("cfg/plugins/store/")}
-                    non_store_2 = {p for p in after2 if not str(p).startswith("cfg/plugins/store/")}
+                    non_store_1 = set(without_usage_cache(after1, "cfg"))
+                    non_store_2 = set(without_usage_cache(after2, "cfg"))
                     assert non_store_2 == non_store_1, (
                         f"{mode} {kind} repeat run added/removed paths: {non_store_2 ^ non_store_1}"
                     )

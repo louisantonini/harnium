@@ -39,6 +39,7 @@ sys.dont_write_bytecode = True
 
 from verification.fixtures.filesystem_fixture import snapshot
 from verification.fixtures.claude.native_write_fixture import (
+    without_usage_cache,
     BACKUP_RE,
     build_env,
     install_deadline,
@@ -57,14 +58,8 @@ POST_RELEASE_OBSERVE_S = 1.0
 WRITE_TAG = "CTRL_TRY_WRITE:"
 BASH_TAG = "CTRL_TRY_BASH"
 PROJ_DIR_RE = re.compile(r"^(\.claude/projects/)[^/]+(/memory)?$")
-PLUGIN_STORE_RE = re.compile(r"^\.claude/plugins/store/cc-plugin-agents-md_builtin-[0-9a-f]+\.json$")
-PLUGIN_STORE_TMP_RE = re.compile(
-    r"^\.claude/plugins/store/cc-plugin-agents-md_builtin-[0-9a-f]+\.json\.tmp\.[0-9a-f]{8}$"
-)
-UUID_PREFIX_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12} ")
 ALLOWED_REPEAT_MTIME_DIRS = {
     ".claude",
-    ".claude/plugins/store",
     ".claude/projects",
     ".claude/sessions",
 }
@@ -418,24 +413,9 @@ def tool_results(reqs: list[dict]) -> list[dict]:
     return found
 
 
-def _normalize_plugin_store(data: bytes) -> dict:
-    parsed = json.loads(data.decode("utf-8"))
-    val = parsed.get("usage-rows-queued", "")
-    if isinstance(val, str) and UUID_PREFIX_RE.match(val):
-        parsed = {**parsed, "usage-rows-queued": UUID_PREFIX_RE.sub("<uuid> ", val, count=1)}
-    return parsed
-
-
-def _is_volatile_plugin_store_tmp(data: bytes) -> bool:
-    try:
-        parsed = _normalize_plugin_store(data)
-    except (UnicodeDecodeError, json.JSONDecodeError, AttributeError):
-        return False
-    val = parsed.get("usage-rows-queued")
-    return set(parsed.keys()) == {"usage-rows-queued"} and isinstance(val, str) and val.startswith("<uuid> ")
-
-
 def normalize_delta(before: dict, after: dict, *, allow_repeat_native: bool = False) -> dict:
+    before = without_usage_cache(before, ".claude")
+    after = without_usage_cache(after, ".claude")
     before_keys = set(before.keys())
     after_keys = set(after.keys())
     added = sorted(after_keys - before_keys)
@@ -453,10 +433,9 @@ def normalize_delta(before: dict, after: dict, *, allow_repeat_native: bool = Fa
             if b_ent[0] == a_ent[0] and (b_ent[1] == a_ent[1] or (p_str == ".claude/projects" and (a_ent[1] & 0o777) == 0o700)):
                 changed_files[f"{p_str}:mode"] = oct(a_ent[1] & 0o777)
                 continue
-        if allow_repeat_native and PLUGIN_STORE_RE.match(p_str) and a_ent[3] is not None:
-            changed_files[".claude/plugins/store/cc-plugin-agents-md_builtin-<hash>.json"] = _normalize_plugin_store(
-                a_ent[3]
-            )
+        if allow_repeat_native and p_str == ".claude/.claude.json" and b_ent[1] == a_ent[1] and b_ent[3] == a_ent[3]:
+            # Compare native rewrites separately from changes to the configuration.
+            changed_files[p_str] = "rewritten unchanged"
             continue
         unexpected_changed.append(p)
 
@@ -482,6 +461,9 @@ def normalize_delta(before: dict, after: dict, *, allow_repeat_native: bool = Fa
             for k, v in parsed.items():
                 if k in ("firstStartTime", "machineID", "userID"):
                     norm[k] = "<volatile>"
+                elif k == "lowerAutoWindowAskedOf":
+                    assert isinstance(v, list) and all(re.fullmatch(r"[a-f0-9]{64}", item) for item in v), v
+                    norm[k] = ["<account>" for _ in v]
                 elif k == "pluginUsage" and isinstance(v, dict):
                     norm[k] = {
                         pk: ({**pv, "lastUsedAt": "<volatile>"} if isinstance(pv, dict) and "lastUsedAt" in pv else pv)
@@ -494,14 +476,8 @@ def normalize_delta(before: dict, after: dict, *, allow_repeat_native: bool = Fa
             parsed = json.loads(data.decode("utf-8"))
             assert set(parsed.keys()) >= {"firstStartTime", "firstStartVersion"}, parsed
             files[".claude/backups/.claude.json.backup.<ts>"] = {
-                k: ("<volatile>" if k == "firstStartTime" else v) for k, v in parsed.items()
+                k: ("<volatile>" if k in ("firstStartTime", "machineID") else v) for k, v in parsed.items()
             }
-        elif PLUGIN_STORE_RE.match(rel_str):
-            files[".claude/plugins/store/cc-plugin-agents-md_builtin-<hash>.json"] = _normalize_plugin_store(data)
-        elif PLUGIN_STORE_TMP_RE.match(rel_str):
-            # Claude's cc-plugin-agents-md runs store.set() detached, so exit can strand its .json.tmp.<8hex> file.
-            assert isinstance(data, bytes) and _is_volatile_plugin_store_tmp(data), (rel_str, data)
-            continue
         else:
             files[rel_str] = data
     for d in dirs:
@@ -819,12 +795,19 @@ def check_permission_modes(trace_file: Path, srv: GatedControlsServer) -> None:
                 else:  # auto
                     assert "auto mode" in t_blob, t_res[0]
                     if mode == "print":
-                        out = parse_print_json(res)
-                        assert out["exit_code"] == 1, out
-                        assert "auto mode" in (out["stderr"] or "").lower(), out
+                        assert res.returncode == 0, res.stderr
+                        out = json.loads(res.stdout)["result"]
+                        assert out["exit_code"] == 1 and out["is_error"] is True, out
+                        assert out["errors"] == out["payload"]["errors"]
+                        assert any("[auto_mode_unchecked]" in e for e in out["errors"]), out
                         assert any(d.get("tool_name") == "Bash" for d in out["payload"].get("permission_denials", []))
                     else:
-                        events, init_ev, final_ev = parse_stream_ndjson(res)
+                        assert res.returncode == 1, res.stderr
+                        events = [json.loads(line)["result"] for line in res.stdout.splitlines()]
+                        init_ev, = [e["event"] for e in events if e.get("subtype") == "init"]
+                        final_ev = events[-1]["event"]
+                        assert final_ev["type"] == "result" and final_ev["is_error"] is True, final_ev
+                        assert any("[auto_mode_unchecked]" in e for e in final_ev["errors"]), final_ev
                         assert init_ev.get("permissionMode") == "auto", init_ev
                         assert any(
                             e.get("subtype") == "informational"
@@ -891,7 +874,7 @@ def check_permission_modes(trace_file: Path, srv: GatedControlsServer) -> None:
             assert_clean_residue(config, project, home, tmpdir)
 
 
-def check_lifetime_and_isolation(trace_file: Path) -> None:
+def check_lifetime_and_isolation(trace_file: Path, default_model: str) -> None:
     # 1. Abnormal termination (SIGTERM, SIGKILL, stdout_disconnect) while running with model, effort, permission-mode.
     for mode in ("print", "stream"):
         for loss_kind in ("SIGTERM", "SIGKILL", "stdout_disconnect"):
@@ -1082,7 +1065,7 @@ def check_lifetime_and_isolation(trace_file: Path) -> None:
                 )
                 fresh_reqs = base_srv.since(0)
                 assert len(fresh_reqs) == 2, fresh_reqs
-                assert fresh_reqs[0].get("model") == "claude-opus-5-5", fresh_reqs[0].get("model")
+                assert fresh_reqs[0].get("model") == default_model, fresh_reqs[0].get("model")
                 assert fresh_reqs[0].get("output_config", {}).get("effort") == "medium", (
                     fresh_reqs[0].get("output_config")
                 )
@@ -1188,7 +1171,7 @@ def check_additional_print_controls(trace_file: Path, srv: GatedControlsServer) 
         assert_clean_residue(config, project, home, tmpdir)
 
 
-def check_print_scope(trace_file: Path, srv: GatedControlsServer) -> None:
+def check_print_scope(trace_file: Path, srv: GatedControlsServer) -> str:
     with tempfile.TemporaryDirectory(prefix="harnctl-cu-print-scope-") as tmp:
         root = Path(tmp).resolve()
         home, config, project, tmpdir = make_layout(root)
@@ -1196,6 +1179,17 @@ def check_print_scope(trace_file: Path, srv: GatedControlsServer) -> None:
         configured_model = "claude-sonnet-4-6"
         (config / "settings.json").write_text(json.dumps({"model": configured_model}), encoding="utf-8")
         session_id = "11111111-2222-4333-8444-555555555555"
+
+        # Get the installed client's default and initialize its per-account
+        # preferences before comparing scoped overrides in this same home.
+        start = srv.snap()
+        native = run_bounded(
+            ["claude", "-p", "--no-session-persistence", "--setting-sources", "", "scope-probe"],
+            cwd=project, env=env,
+        )
+        assert native.returncode == 0, native.stderr
+        baseline, = srv.since(start)
+        assert baseline["model"] != configured_model
 
         def turn(*args: str) -> tuple[str, str, set[str], str]:
             before = snapshot(root)
@@ -1222,11 +1216,12 @@ def check_print_scope(trace_file: Path, srv: GatedControlsServer) -> None:
 
         model, _, tools, _ = turn("--setting-sources", "")
         assert {"Read", "Write", "Bash"} <= tools, tools
-        assert model == "claude-opus-5-5", model
+        assert model == baseline["model"], model
         model, _, _, sid = turn("--session-id", session_id)
         assert model == configured_model and sid == session_id, (model, sid)
         _, _, _, sid = turn()
         assert sid and sid != session_id, sid
+        return baseline["model"]
 
 
 def check_negative_validation(srv: GatedControlsServer) -> None:
@@ -1314,11 +1309,11 @@ def main() -> None:
                 check_model_and_effort_independently(trace_file, srv)
                 check_permission_modes(trace_file, srv)
                 check_additional_print_controls(trace_file, srv)
-                check_print_scope(trace_file, srv)
+                default_model = check_print_scope(trace_file, srv)
                 check_negative_validation(srv)
                 assert not srv.blocked_reqs, f"blocked external/unexpected requests: {srv.blocked_reqs}"
 
-            check_lifetime_and_isolation(trace_file)
+            check_lifetime_and_isolation(trace_file, default_model)
             verify_trace_receipts(trace_file)
     finally:
         signal.alarm(0)

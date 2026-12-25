@@ -567,6 +567,9 @@ def test_session_reinitialize(project: Path, env: dict, server: LoopbackMessages
 
 def test_context(project: Path, env: dict, server: LoopbackMessages, home: Path, sibling: Client, sib_tracked: list[dict]) -> None:
     markers = []
+    # A new query can contain unattributed tokens before the first turn.
+    with launch_query(project, env, server, trace=False) as (empty, _):
+        baseline = empty.control("get_context_usage", detail="summary")["messageBreakdown"]
     for detail, sig in (
         ("summary", None),
         ("summary", signal.SIGTERM),
@@ -613,7 +616,8 @@ def test_context(project: Path, env: dict, server: LoopbackMessages, home: Path,
 
     def check_fresh(fresh: Client) -> None:
         fresh_ctx = fresh.control("get_context_usage", detail="summary")
-        assert msg_tokens(fresh_ctx) == 0, fresh_ctx
+        assert fresh_ctx["messageBreakdown"] == baseline, fresh_ctx
+        assert msg_tokens(fresh_ctx) == baseline["unattributedTokens"], fresh_ctx
 
     run_fresh(project, env, server, home, markers, extra_check=check_fresh)
 

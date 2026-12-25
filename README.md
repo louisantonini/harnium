@@ -6,25 +6,19 @@ Harnium is a Rust library for controlling coding agents. Its CLI, `harnctl`, can
 
 [Specification](SPEC.md) · [Roadmap](ROADMAP.md) · [Architecture](#architecture)
 
-## Inspect a running Claude Code turn
+## Find a Claude Code session
 
-Once the previous writer exits, resume the saved conversation identified by `SESSION_ID`.
-
-The inspector socket grants full debugger access. Use a private directory and remove any leftover socket and directory after exit.
+List interactive clients registered in the current directory.
 
 ```sh
-dir=$(mktemp -d /private/tmp/harnctl.XXXXXXXX) &&
-  harnctl claude cli launch --resume "$SESSION_ID" --inspect-socket "$dir/inspect.sock"
+harnctl claude registry session discover --project "$PWD"
 ```
 
-In a second terminal in the same project, set `SOCKET` to the matching session’s `attachment.socket` from the discovery result.
+Several clients can share a conversation. Use the process ID to distinguish them. Once the previous writer exits, resume the conversation using its `session_id`.
 
 ```sh
-harnctl claude registry session discover --project "$PWD" --discover-inspector
-harnctl claude runtime inspect turn.active --socket "$SOCKET"
+harnctl claude cli launch --resume "$SESSION_ID"
 ```
-
-Omit `--resume "$SESSION_ID"` for a fresh session.
 
 ## Installation
 

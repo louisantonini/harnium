@@ -17,6 +17,29 @@ from verification.fixtures.filesystem_fixture import snapshot
 BACKUP_RE = re.compile(r"^\.claude/backups/\.claude\.json\.backup\.\d+$")
 
 
+def without_usage_cache(tree: dict, config: str) -> dict:
+    """Claude can exit before, during or after the built-in plugin's async write."""
+    stable = {}
+    seen = set()
+    for path, entry in tree.items():
+        name = str(path)
+        if name in (f"{config}/plugins", f"{config}/plugins/store") and entry[3] is None:
+            continue
+        if re.fullmatch(re.escape(config) + r"/plugins/store/cc-plugin-agents-md_builtin-[0-9a-f]+\.json(?:\.tmp\.[0-9a-f]{8})?", name):
+            temporary = ".json.tmp." in name
+            assert temporary not in seen, name
+            seen.add(temporary)
+            if temporary and entry[3] == b"":
+                continue
+            row = json.loads(entry[3])
+            assert set(row) == {"usage-rows-queued"}, (name, row)
+            assert re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12} claude-md-or-agents-md ok",
+                                row["usage-rows-queued"]), name
+            continue
+        stable[path] = entry
+    return stable
+
+
 class _ReusableThreadingHTTPServer(ThreadingHTTPServer):
     allow_reuse_address = True
     daemon_threads = True
@@ -249,7 +272,7 @@ def _normalize_delta(root: Path, before: dict, after: dict) -> dict:
         elif BACKUP_RE.match(rel_str):
             parsed = json.loads(data.decode("utf-8"))
             assert set(parsed.keys()) >= {"firstStartTime", "firstStartVersion"}, parsed
-            norm_json = {k: ("<volatile>" if k == "firstStartTime" else v) for k, v in parsed.items()}
+            norm_json = {k: ("<volatile>" if k in ("firstStartTime", "machineID") else v) for k, v in parsed.items()}
             files[".claude/backups/.claude.json.backup.<ts>"] = norm_json
         else:
             files[rel_str] = data

@@ -18,7 +18,7 @@ Observe lifecycle events, inject temporary context and steer live turns together
 | Harness | Open questions |
 |---|---|
 | Codex | Can a dedicated App Server preserve native tools, authentication, settings and history during external steering? Can a peer trigger temporary hooks after the launching client exits? |
-| Claude Code | After interactive resume, does the first model request include `SessionStart` context? Can the inspector steer an active turn without disrupting child processes? |
+| Claude Code | After interactive resume, does the first model request include `SessionStart` context? Which live controls can the original terminal expose without the Bun inspector? |
 | Antigravity | Can temporary hooks run on launch and resume without project writes? Can an external caller steer a turn in the running terminal client? |
 
 - Resolve live targets by project or process and distinguish accessible endpoints from saved conversation IDs.

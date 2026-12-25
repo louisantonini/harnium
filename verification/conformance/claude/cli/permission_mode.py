@@ -1,4 +1,4 @@
-"""Disposable Claude macOS PTY integration test for read-only permission mode inspection."""
+"""Disposable Claude macOS PTY integration test for launch permission modes."""
 from verification.contracts import contracts
 
 MEMBERS = ['permissions']
@@ -12,7 +12,8 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from verification.fixtures.claude.fixture import harnctl
-from verification.fixtures.claude.permission_mode_fixture import assert_meta, launch_and_inspect
+from verification.fixtures.claude.launch_fixture import prepare_workspace, run_session
+from verification.fixtures.claude.pty_fixture import LoopbackMessagesServer
 
 
 def check_bindings_and_rejections():
@@ -73,32 +74,17 @@ def check_bindings_and_rejections():
 def main():
     check_bindings_and_rejections()
 
-    plan_doc = launch_and_inspect(["--permission-mode", "plan"])
-    assert_meta(plan_doc)
-    plan = plan_doc["result"]
-    assert plan["mode"] == "plan", plan
-    assert plan["mode_known"] is True, plan
-    assert plan["mode_status"] == "known", plan
-    assert plan["pre_plan_mode"] == "default", plan
-    assert plan["bypass_available"] is False, plan
-
-    edits_doc = launch_and_inspect(["--permission-mode", "acceptEdits"])
-    assert_meta(edits_doc)
-    edits = edits_doc["result"]
-    assert edits["mode"] == "acceptEdits", edits
-    assert edits["mode_known"] is True, edits
-    assert edits["mode_status"] == "known", edits
-    assert edits["bypass_available"] is False, edits
-
-    dont_ask_doc = launch_and_inspect(["--permission-mode", "dontAsk"])
-    assert_meta(dont_ask_doc)
-    dont_ask = dont_ask_doc["result"]
-    assert dont_ask["mode"] == "dontAsk", dont_ask
-    assert dont_ask["mode_known"] is True, dont_ask
-    assert dont_ask["mode_status"] == "known", dont_ask
-    assert dont_ask["bypass_available"] is False, dont_ask
-
-    print("ok: claude_permission_mode")
+    for mode in ("plan", "acceptEdits", "dontAsk"):
+        with tempfile.TemporaryDirectory(dir="/tmp") as tmp, LoopbackMessagesServer() as server:
+            # Read Claude's effective mode from a native hook on the first turn.
+            settings = {"hooks": {"UserPromptSubmit": [{"hooks": [
+                {"type": "command", "command": "cat >mode.json"}
+            ]}]}}
+            ws = prepare_workspace(Path(tmp).resolve(), server, "project-rule", settings)
+            cmd = [*harnctl, "cli", "launch", "--permission-mode", mode]
+            run_session(cmd, ws=ws, srv=server, prompt="lifetime-hold-turn", marker="project-rule")
+            event = json.loads((ws["project"] / "mode.json").read_text())
+            assert event["permission_mode"] == mode, event
 
 
 if __name__ == "__main__":

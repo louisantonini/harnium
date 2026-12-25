@@ -114,7 +114,7 @@ fn run_get_usage(
     };
     let (status, _stderr) = crate::core::supervisor::drive_supervised_with(
         supervisor,
-        &super::super::super::PRINT_SUPERVISOR,
+        &super::super::PRINT_SUPERVISOR,
         &native_args,
         opts,
         |chunk| {

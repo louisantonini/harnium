@@ -4,4 +4,4 @@ MEMBERS = ["launch"]
 
 
 if __name__ == "__main__":
-    compare_launch(inspect=False)
+    compare_launch()

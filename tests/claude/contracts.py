@@ -27,12 +27,9 @@ esac
         return subprocess.run([binary, "claude", "--trace", *args], cwd=work, timeout=5,
                               env=dict(PATH=work, HOME=work), capture_output=True, text=True)
 
-    assert invoke("runtime", "inspect", "draft", "--socket", str(home / "test")).returncode != 0
-    assert invoke("cli", "launch", "--inspect-socket", str(home / "test")).returncode != 0
     assert invoke("launch").returncode != 0
-    assert invoke("inspect", "draft", "--socket", str(home / "test")).returncode != 0
     assert invoke("stop", "abc").returncode != 0
-    write_fake("2.1.332 (Claude Code)")
+    write_fake("2.1.358 (Claude Code)")
     for extra in ("--fork-session=true", "-cp", "--from-pr=123", "-rfoo"):
         invalid = invoke("cli", "launch", "--resume", "11111111-2222-4333-8444-555555555555", "--", extra)
         assert invalid.returncode == 1 and "conflicting session" in invalid.stderr

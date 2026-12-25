@@ -29,7 +29,7 @@ class Surface(unittest.TestCase):
         with _connect() as db:
             self.assertEqual(db.execute(
                 "SELECT sum(known), sum(implemented), sum(derived), sum(excluded) FROM coverage"
-            ).fetchone(), (964, 235, 59, 399))
+            ).fetchone(), (964, 213, 46, 399))
             self.assertEqual(db.execute(
                 "SELECT known, implemented, coverage_pct FROM interface_coverage "
                 "WHERE harness = 'codex' AND interface = 'cli'"
@@ -51,7 +51,6 @@ class Surface(unittest.TestCase):
                 facts.setdefault(binding, {})[prop] = value
 
         instance_constraints = {
-            ("claude", "runtime"): ("claude.inspector", "enabled"),
             ("claude", "cli"): ("claude.registration", "background"),
             ("codex", "app-server"): ("codex.app-server", "accessible"),
         }
@@ -77,9 +76,6 @@ class Surface(unittest.TestCase):
                     "SELECT property, value FROM prerequisites WHERE binding = ?", [key]
                 ).fetchall())
 
-            self.assertEqual(constraints("claude.runtime.subagent.send-message"), {"claude.inspector": "enabled"})
-            self.assertEqual(constraints("claude.runtime.model.set"),
-                             {"claude.inspector": "enabled", "claude.client": "interactive"})
             self.assertEqual(constraints("claude.cli.launch"), {})
             self.assertEqual(constraints("claude.sdk.session.messages"), {})
             self.assertEqual(constraints("claude.sdk.skills.reload")["claude.input"], "stream-json")
@@ -110,26 +106,22 @@ class Surface(unittest.TestCase):
             steer = "codex.app-server.protocol.turn.steer"
             self.assertEqual(conflicts(steer, "codex.cli.launch.control.on"),
                              [("codex.app-server", "accessible", "inaccessible")])
-            self.assertEqual(conflicts("claude.runtime.draft", "claude.stream-json.reload_skills"),
+            self.assertEqual(conflicts("claude.cli.prompt", "claude.stream-json.reload_skills"),
                              [("claude.client", "interactive", "print")])
             self.assertEqual(conflicts("claude.cli.print.stream", "claude.stream-json.reload_skills"),
                              [("claude.input", "prompt", "stream-json")])
             self.assertEqual(conflicts("antigravity.acp.turn.steer", "antigravity.cli.launch.interactive"),
                              [("antigravity.client", "acp", "interactive")])
-            self.assertEqual(conflicts("claude.runtime.draft", "claude.runtime.turn.steer"), [])
             self.assertEqual(conflicts(steer, "codex.app-server.session.thread.start.on"), [])
             self.assertEqual(conflicts(steer, "codex.cli.launch.interactive"), [])
-            self.assertEqual(db.execute(
-                "SELECT property, value FROM prerequisites WHERE binding = 'claude.cli.launch.inspect-socket'"
-            ).fetchall(), [("claude.inspector", "enabled")])
 
     def test_structural_constraints_reject_invalid_catalog_rows(self):
         for table, row in [
             ("properties", "claude.client,interactive,Duplicate"),
             ("properties", "absent.client,interactive,Unknown harness"),
             ("properties", "claude,interactive,Missing property name"),
-            ("prerequisites", "claude.runtime.draft,claude.client,print"),
-            ("prerequisites", "claude.runtime.absent,claude.client,print"),
+            ("prerequisites", "claude.cli.prompt,claude.client,print"),
+            ("prerequisites", "claude.cli.absent,claude.client,print"),
             ("prerequisites", "claude.cli.launch.on,claude.client,absent"),
             ("prerequisites", "claude.cli.launch.on,codex.app-server,accessible"),
         ]:

@@ -42,7 +42,7 @@ fn run_with_version(version: &str, args: &[&str]) -> std::process::Output {
 #[test]
 fn stream_json_stop_task_encodes_control_request_and_gates_inputs_and_revision() {
     let out = run_with_version(
-        "2.1.332",
+        "2.1.358",
         &["stream-json", "stop-task", "req-1", "a1703062d229b42c4"],
     );
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -68,7 +68,7 @@ fn stream_json_stop_task_encodes_control_request_and_gates_inputs_and_revision()
         &["stream-json", "stop-task", "req-1", "-flag"][..],
         &["stream-json", "stop-task", "req-1", "bad id"][..],
     ] {
-        let failed = run_with_version("2.1.332", bad);
+        let failed = run_with_version("2.1.358", bad);
         assert!(!failed.status.success(), "expected failure for {bad:?}");
         assert!(failed.stdout.is_empty(), "expected no stdout on failure for {bad:?}");
     }
@@ -92,7 +92,7 @@ fn stream_json_usage_preserves_session_precision_zeroes_unknowns_and_behaviors_t
     fs::create_dir_all(&home).unwrap();
 
     let cli = bin.join("claude");
-    let rev = "2.1.332";
+    let rev = "2.1.358";
     let model_scoped_rows: Vec<Value> = (0..66)
         .map(|i| {
             serde_json::json!({

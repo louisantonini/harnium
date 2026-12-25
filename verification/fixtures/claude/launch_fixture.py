@@ -8,8 +8,8 @@ import signal
 import tempfile
 import time
 
-from verification.fixtures.claude.inspector_fixture import (
-    HARNCTL_RAW, LoopbackMessagesServer, REVISION, TRACE_ARG, harnctl_with_trace, invoke_json, managed_tui,
+from verification.fixtures.claude.pty_fixture import (
+    HARNCTL_RAW, LoopbackMessagesServer, REVISION, TRACE_ARG, harnctl_with_trace, managed_tui,
 )
 
 SCRIPT_DEADLINE_S = 90
@@ -86,31 +86,15 @@ def _normalize_requests(reqs: list[dict], *, prompt: str, marker: str) -> list[d
     return out
 
 
-def run_session(cmd: list[str], *, ws: dict, srv: LoopbackMessagesServer, prompt: str, marker: str, sock: Path | None = None) -> dict:
+def run_session(cmd: list[str], *, ws: dict, srv: LoopbackMessagesServer, prompt: str, marker: str) -> dict:
     project, config, env = ws["project"], ws["config"], ws["env"]
     req_start = srv.snapshot_len()
     srv.turn_entered.clear()
     srv.turn_release.clear()
-    with managed_tui(project, env, sock=sock, cmd=cmd) as (proc, master, _, _):
-        if sock is not None:
-            idle = invoke_json(project, env, "runtime", "inspect", "turn.active", "--socket", str(sock))
-            assert idle["active"] is False and idle["submit_count"] == 0 and idle["generation"] == 0, idle
+    with managed_tui(project, env, cmd=cmd) as (proc, master, _, _):
         os.write(master, f"{prompt}\r".encode("utf-8"))
         assert srv.turn_entered.wait(timeout=TURN_TIMEOUT_S), "typed turn did not reach loopback /v1/messages"
-        try:
-            if sock is not None:
-                active, status = _wait_until(5.0, lambda: (
-                    lambda a, s: (a, s) if a["active"] and s["query_active"] and s["loading"] else None
-                )(invoke_json(project, env, "runtime", "inspect", "turn.active", "--socket", str(sock)),
-                  invoke_json(project, env, "runtime", "inspect", "turn.status", "--socket", str(sock))),
-                    "inspector did not observe active turn")
-                assert active["submit_count"] >= 1 and status["submit_count"] >= 1, (active, status)
-        finally:
-            srv.turn_release.set()
-        if sock is not None:
-            settled = _wait_until(8.0, lambda: (lambda a: a if not a["active"] else None)(
-                invoke_json(project, env, "runtime", "inspect", "turn.active", "--socket", str(sock))), "turn did not settle")
-            assert settled["submit_count"] >= 1, settled
+        srv.turn_release.set()
         session_file = config / "sessions" / f"{proc.pid}.json"
         session_raw = _wait_until(8.0, lambda: (
             lambda r: r if (_extract_transcript(config, r["sessionId"]) or {}).get("assistant_entries") else None
@@ -140,7 +124,7 @@ def compare_observations(native: dict, wrapped: dict) -> None:
         assert wrapped[key] == native[key], f"transparency mismatch on {key}: {wrapped[key]!r} != {native[key]!r}"
 
 
-def compare_launch(*, inspect: bool) -> None:
+def compare_launch() -> None:
     signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(TimeoutError("interactive launch comparison timed out")))
     signal.alarm(SCRIPT_DEADLINE_S)
     try:
@@ -154,12 +138,10 @@ def compare_launch(*, inspect: bool) -> None:
             root = Path(tmp).resolve()
             ws_native = prepare_workspace(root / "native", srv, marker, settings)
             ws_wrapped = prepare_workspace(root / "wrapped", srv, marker, settings)
-            sock = root / "wrapped" / "inspect.sock" if inspect else None
-            options = ["--inspect-socket", str(sock)] if sock else []
             native_obs = run_session(["claude", "--permission-mode", "acceptEdits"], ws=ws_native, srv=srv, prompt=prompt, marker=marker)
             prefix = harnctl_with_trace(TRACE_ARG) if TRACE_ARG is not None else HARNCTL_RAW
-            wrapped_obs = run_session([*prefix, "cli", "launch", *options, "--", "--permission-mode", "acceptEdits"],
-                                       ws=ws_wrapped, srv=srv, prompt=prompt, marker=marker, sock=sock)
+            wrapped_obs = run_session([*prefix, "cli", "launch", "--", "--permission-mode", "acceptEdits"],
+                                       ws=ws_wrapped, srv=srv, prompt=prompt, marker=marker)
             compare_observations(native_obs, wrapped_obs)
             for label, ws in (("native", ws_native), ("wrapped", ws_wrapped)):
                 project = ws["project"]

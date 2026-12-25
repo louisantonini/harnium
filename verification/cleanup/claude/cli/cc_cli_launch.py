@@ -39,6 +39,7 @@ import time
 import uuid
 
 from verification.fixtures.filesystem_fixture import snapshot
+from verification.fixtures.claude.fixture import is_title_request
 from verification.fixtures.claude.process_fixture import ps_info
 
 sys.dont_write_bytecode = True
@@ -217,8 +218,10 @@ class LocalMessagesServer:
                     return
 
                 body = json.loads(raw)
+                title = is_title_request(body)
                 with outer.lock:
-                    outer.messages_reqs.append(body)
+                    if not title:
+                        outer.messages_reqs.append(body)
 
                 try:
                     self.send_response(200)
@@ -244,7 +247,7 @@ class LocalMessagesServer:
                         },
                     )
                     emit("content_block_start", index=0, content_block={"type": "text", "text": ""})
-                    emit("content_block_delta", index=0, delta={"type": "text_delta", "text": "local-ok"})
+                    emit("content_block_delta", index=0, delta={"type": "text_delta", "text": '{"title":"Test"}' if title else "local-ok"})
                     emit("content_block_stop", index=0)
                     emit(
                         "message_delta",

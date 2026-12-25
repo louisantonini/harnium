@@ -15,7 +15,7 @@ import time
 
 sys.dont_write_bytecode = True
 
-from verification.fixtures.claude.inspector_fixture import (
+from verification.fixtures.claude.pty_fixture import (
     HARNCTL_RAW,
     LoopbackMessagesServer,
     REVISION,
@@ -234,7 +234,7 @@ def _run_one(
         req_start = srv.snapshot_len()
         srv.turn_entered.clear()
         srv.turn_release.clear()
-        with managed_tui(ws["project"], ws["env"], sock=None, cmd=cmd) as (proc, master, _, _):
+        with managed_tui(ws["project"], ws["env"], cmd=cmd) as (proc, master, _, _):
             try:
                 os.write(master, f"{prompt}\r".encode("utf-8"))
                 assert srv.turn_entered.wait(timeout=TURN_TIMEOUT_S), (

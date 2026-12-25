@@ -111,16 +111,6 @@ fn claude_and_codex_bindings_emit_symmetric_conflicts_and_input_descriptions() {
         assert_eq!(conflicts.len(), 3, "{name} conflicts: {conflicts:?}");
     }
 
-    let discover = &claude["interfaces"]["registry"]["session.discover"];
-    assert_eq!(
-        input(discover, "discover-inspector")["conflicts"],
-        json!(["socket"])
-    );
-    assert_eq!(
-        input(discover, "socket")["conflicts"],
-        json!(["discover-inspector"])
-    );
-
     let codex = declarations("codex");
     let loaded = &codex["interfaces"]["app-server"]["session.thread.loaded.list"];
     assert_eq!(input(loaded, "socket")["conflicts"], json!(["codex-home"]));

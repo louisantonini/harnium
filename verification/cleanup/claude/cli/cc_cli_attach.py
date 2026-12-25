@@ -289,12 +289,12 @@ def main() -> None:
                     assert ps_identity(int(cedar["pid"])) == cedar_ident
 
                     # 2d. Abnormal termination (SIGTERM to attach PTY) leaves attach dead and both sessions intact.
-                    proc3, master3, _ = _attach_and_wait_ready(
+                    proc3, master3, buf3 = _attach_and_wait_ready(
                         trace_file, orchid_id, project, env, b"bg-attached-turn-ok"
                     )
                     try:
                         proc3.terminate()
-                        proc3.wait(timeout=5.0)
+                        wait_pty_exit(proc3, master3, buf3, timeout=5.0)
                     finally:
                         terminate_owned_proc(proc3)
                         os.close(master3)

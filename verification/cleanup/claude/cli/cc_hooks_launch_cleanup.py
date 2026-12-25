@@ -31,6 +31,7 @@ import time
 import uuid
 
 from verification.fixtures.filesystem_fixture import snapshot
+from verification.fixtures.claude.fixture import is_title_request
 from verification.fixtures.claude.process_fixture import descendants_of, ps_info
 
 sys.dont_write_bytecode = True
@@ -123,17 +124,19 @@ class HookMessagesServer:
                     return
 
                 body = json.loads(raw)
+                title = is_title_request(body)
                 with outer.lock:
-                    outer.requests.append(body)
+                    if not title:
+                        outer.requests.append(body)
                     idx = len(outer.requests)
                 msg_blob = json.dumps(body.get("messages", []))
 
-                if outer.gate_prompt and outer.gate_prompt in msg_blob:
+                if not title and outer.gate_prompt and outer.gate_prompt in msg_blob:
                     outer.gate_arrived.set()
                     outer.gate_release.wait(timeout=20.0)
 
                 use_read = (
-                    outer.read_target is not None
+                    not title and outer.read_target is not None
                     and "tool-probe" in msg_blob
                     and "tool_result" not in msg_blob
                 )
@@ -187,7 +190,7 @@ class HookMessagesServer:
                         )
                     else:
                         emit("content_block_start", index=0, content_block={"type": "text", "text": ""})
-                        emit("content_block_delta", index=0, delta={"type": "text_delta", "text": f"local-ok-{idx}"})
+                        emit("content_block_delta", index=0, delta={"type": "text_delta", "text": '{"title":"Test"}' if title else f"local-ok-{idx}"})
                         emit("content_block_stop", index=0)
                         emit(
                             "message_delta",

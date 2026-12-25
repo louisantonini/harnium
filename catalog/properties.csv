@@ -6,7 +6,6 @@ claude.client,interactive,Claude Code runs its interactive terminal client
 claude.client,print,Claude Code runs in print mode
 claude.input,prompt,The client accepts a prompt without a writable Stream JSON control channel
 claude.input,stream-json,The caller can write control requests to the client's Stream JSON input
-claude.inspector,enabled,The target process exposes a Bun inspector socket
 claude.registration,background,Claude registers the target as a background session
 claude.registration,interactive,Claude registers the target as an interactive terminal session
 codex.app-server,accessible,External clients can reach the target App Server over a Unix socket

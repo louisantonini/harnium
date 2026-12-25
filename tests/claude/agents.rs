@@ -76,7 +76,7 @@ fn agents_lists_json_and_forwards_canonical_cwd_and_all() {
             r#"#!/bin/sh
 printf '%s\n' "$*" >> "{}"
 case "$1" in
---version) echo '2.1.332 (Claude Code)' ;;
+--version) echo '2.1.358 (Claude Code)' ;;
 agents)
   echo '[{{"pid":123,"kind":"interactive","cwd":"{}","sessionId":"11111111-2222-4333-8444-555555555555"}}]'
   ;;
@@ -200,7 +200,7 @@ fn agents_fails_closed_on_malformed_json_wrong_shape_and_provider_error() {
         let script = script.replacen(
             "#!/bin/sh",
             r#"#!/bin/sh
-if [ "$1" = "--version" ]; then echo '2.1.332 (Claude Code)'; exit 0; fi"#,
+if [ "$1" = "--version" ]; then echo '2.1.358 (Claude Code)'; exit 0; fi"#,
             1,
         );
         install_fake_claude(&bin_dir, &script);
@@ -239,7 +239,7 @@ case "$1" in
 esac
 "#,
             log_file.display(),
-            "2.1.332"
+            "2.1.358"
         ),
     );
     let out = run_harnctl(
@@ -271,7 +271,7 @@ logs) echo "native-log:$2" ;;
 esac
 "#,
             log_file.display(),
-            "2.1.332"
+            "2.1.358"
         ),
     );
     let partial = run_harnctl(&bin_dir, &home, &["claude", "cli", "logs", "abcd"]);

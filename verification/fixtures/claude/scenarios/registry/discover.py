@@ -40,7 +40,6 @@ def run_test(home: Path, port: int) -> None:
     proj_b = home / "proj-b"
     proj_a_sub.mkdir(parents=True)
     proj_b.mkdir()
-    sock = home / "live.sock"
 
     env = dict(
         PATH=os.environ["PATH"],
@@ -99,10 +98,10 @@ def run_test(home: Path, port: int) -> None:
 
     plain_proc = None
     plain_master = -1
-    inspected_proc = None
-    inspected_master = -1
+    resumed_proc = None
+    resumed_master = -1
     try:
-        # 1. Start a live interactive Claude session WITHOUT --inspect-socket in proj_a.
+        # 1. Start a live interactive Claude session in proj_a.
         plain_proc, plain_master = start_pty(
             ["claude", "--permission-mode", "plan", "--effort", "low",
              "--append-system-prompt", "discovery-marker", "discovery-seed"],
@@ -127,12 +126,6 @@ def run_test(home: Path, port: int) -> None:
         assert found_plain["version"] == installed, found_plain
         assert found_plain["live"] is True, found_plain
         assert found_plain["id"] == f"interactive:{plain_proc.pid}:{found_plain['session_id']}"
-        assert found_plain["attachment"] == {
-            "available": False,
-            "kind": "inspector",
-            "reason": "inspector_not_activated_or_unspecified",
-            "socket": None,
-        }, found_plain
 
         # Verify output sanitization: no internal messaging socket or peer secrets.
         raw_json = json.dumps(found_plain)
@@ -159,8 +152,9 @@ def run_test(home: Path, port: int) -> None:
                 break
         else:
             raise AssertionError("initial assistant turn was not persisted")
-        assert assistant["message"]["model"] == requests[-1]["model"]
-        assert assistant["effort"] == requests[-1]["output_config"]["effort"] == "low"
+        turn, = [r for r in requests if r.get("tools")]
+        assert assistant["message"]["model"] == turn["model"]
+        assert assistant["effort"] == turn["output_config"]["effort"] == "low", (assistant.get("effort"), turn.get("output_config"))
         assert any(row["type"] == "permission-mode" and row["permissionMode"] == "plan" for row in records)
         assert any("discovery-marker" in str(row.get("attachment", {}).get("systemPrompt")) for row in records)
         assert not {"permissionMode", "effort", "model"}.intersection(found_plain)
@@ -203,43 +197,30 @@ def run_test(home: Path, port: int) -> None:
             "omitted_feature_indices": [],
         }
 
-        # 2. Open the same session through another live client with a private inspector.
-        inspected_proc, inspected_master = start_pty(
-            [*harnctl, "cli", "launch", "--resume", sid, "--inspect-socket", str(sock), "--", "--permission-mode", "acceptEdits"],
+        # 2. Open the same session through another live client.
+        resumed_proc, resumed_master = start_pty(
+            [*harnctl, "cli", "launch", "--resume", sid, "--", "--permission-mode", "acceptEdits"],
             proj_a,
             env,
         )
 
-        # Wait until both sessions are registered and the inspector socket is ready.
+        # Wait until both sessions are registered.
         both = None
         deadline = time.monotonic() + 15.0
         while time.monotonic() < deadline:
             drain(plain_master, 0.05)
-            drain(inspected_master, 0.05)
-            assert inspected_proc.poll() is None, "inspected interactive Claude exited early"
-            res = invoke("registry", "session", "discover", "--project", str(proj_a), "--socket", str(sock))
+            drain(resumed_master, 0.05)
+            assert resumed_proc.poll() is None, "resumed interactive Claude exited early"
+            res = invoke("registry", "session", "discover", "--project", str(proj_a))
             if res.returncode == 0:
                 sessions = json.loads(res.stdout)["result"]["sessions"]
-                if (len(sessions) == 2 and all(s["session_id"] == sid and s["status"] == "idle" for s in sessions)
-                        and any(s["attachment"]["available"] for s in sessions)):
+                if (len(sessions) == 2 and all(s["session_id"] == sid and s["status"] == "idle" for s in sessions)):
                     both = sessions
                     break
-        assert both is not None, "Inspected interactive session not discovered with matching socket"
+        assert both is not None, "Second interactive session not discovered"
 
         by_pid = {s["pid"]: s for s in both}
-        assert plain_proc.pid in by_pid and inspected_proc.pid in by_pid, by_pid
-        assert by_pid[inspected_proc.pid]["attachment"] == {
-            "available": True,
-            "kind": "inspector",
-            "reason": None,
-            "socket": str(sock),
-        }, by_pid[inspected_proc.pid]
-        assert by_pid[plain_proc.pid]["attachment"] == {
-            "available": False,
-            "kind": "inspector",
-            "reason": "socket_belongs_to_other_instance",
-            "socket": None,
-        }, by_pid[plain_proc.pid]
+        assert plain_proc.pid in by_pid and resumed_proc.pid in by_pid, by_pid
 
         assert {s["session_id"] for s in both} == {sid}
         assert len({s["id"] for s in both}) == 2
@@ -256,7 +237,7 @@ def run_test(home: Path, port: int) -> None:
                 rows = json.loads(overlapping.stdout)["result"]["sessions"]
                 assert {r["session_id"] for r in rows} == {sid}
                 assert {r["pid"]: r["status"] for r in rows} == {
-                    plain_proc.pid: "idle", inspected_proc.pid: "idle", writer.pid: "busy",
+                    plain_proc.pid: "idle", resumed_proc.pid: "idle", writer.pid: "busy",
                 }, rows
             finally:
                 SessionMessages.release_writer.set()
@@ -268,9 +249,7 @@ def run_test(home: Path, port: int) -> None:
             assert writer.returncode == 0, err
             assert json.loads(output)["session_id"] == sid
 
-        # Negative cases: invalid socket and invalid project fail closed.
-        missing_sock = home / "missing.sock"
-        assert invoke("registry", "session", "discover", "--socket", str(missing_sock)).returncode != 0
+        # Negative cases: invalid project fail closed.
         assert invoke("registry", "session", "discover", "--project", str(home / "no-such-dir")).returncode != 0
         assert invoke("registry", "session", "discover", "--bogus").returncode != 0
 
@@ -362,13 +341,12 @@ def run_test(home: Path, port: int) -> None:
                 if pipe is not None:
                     pipe.close()
     finally:
-        if inspected_master != -1:
-            stop_pty(inspected_proc, inspected_master)
+        if resumed_master != -1:
+            stop_pty(resumed_proc, resumed_master)
         if plain_master != -1:
             stop_pty(plain_proc, plain_master)
 
     # After exit, stale <pid>.json files remain in sessions/ and must be filtered out as stale,
-    # and the dead inspector socket must fail closed.
     stale = invoke("registry", "session", "peer-features", "--instance", found_plain["id"])
     assert stale.returncode != 0 and not stale.stdout
     after = invoke("registry", "session", "discover", "--project", str(proj_a))
@@ -377,10 +355,8 @@ def run_test(home: Path, port: int) -> None:
     assert after_res["sessions"] == [], after_res
     assert after_res["skipped"]["stale"] >= 2, after_res
 
-    dead_sock = invoke("registry", "session", "discover", "--project", str(proj_a), "--socket", str(sock))
-    assert dead_sock.returncode != 0 and not dead_sock.stdout, (dead_sock.returncode, dead_sock.stdout, dead_sock.stderr)
 
-    print("Claude interactive session discovery (registry, exact project filter, live identity, attachment, sanitization, stale cleanup) verified.")
+    print("Claude interactive session discovery (registry, exact project filter, live identity, sanitization, stale cleanup) verified.")
 
 
 if __name__ == "__main__":

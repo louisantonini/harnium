@@ -71,8 +71,6 @@ fn arguments() -> Vec<Arg> {
             .help("Comma-separated setting sources to load (user, project, local; empty for none)"),
         option("settings", "FILE")
             .help("Load additional session settings from a JSON object file (cannot combine with --on)"),
-        option("inspect-socket", "PATH")
-            .help("Expose the Bun inspector on an unused private Unix socket (full debugger access). Child processes inherit BUN_INSPECT and can fail to start. The socket file may remain after exit"),
         option("on", "EVENT")
             .help("Register an executable hook for a Claude hook event (receives hook JSON on stdin; cannot combine with --settings)")
             .num_args(2)
@@ -90,7 +88,7 @@ fn arguments() -> Vec<Arg> {
 pub const LAUNCH: Binding = Binding::new(
     "launch",
     "Launch Claude with composable session controls",
-    &Target::Call(|matches| Ok(Output::Exec(launch_with_version(matches, None)?))),
+    &Target::Call(|matches| Ok(Output::Exec(launch_command(matches)?))),
 )
 .bind(Contract {
     path: "cli launch",
@@ -154,10 +152,9 @@ pub const CONTROLS: &[Binding] = &[
         "settings",
         "settings",
         "Supply session settings from a JSON file"),
-    LAUNCH.input("launch.inspect-socket", "inspect-socket", "Expose the Bun inspector on a private Unix socket"),
     LAUNCH.input("launch.on", "on", "Register a temporary Claude hook"),
 ];
-pub const HELP: &str = "--on handlers receive native hook JSON on stdin. --inspect-socket grants full debugger access. Use an unused path in a private directory.";
+pub const HELP: &str = "--on handlers receive native hook JSON on stdin.";
 
 pub(crate) fn uuid(s: &str) -> bool {
     s.len() == 36
@@ -383,12 +380,11 @@ fn annotate_args(receipt: &mut Value, args: &[String]) -> Result<()> {
 
 #[cfg(test)]
 fn launch(args: &[String]) -> Result<Command> {
-    launch_with_version(&parse(args)?, None)
+    launch_command(&parse(args)?)
 }
 
-pub fn launch_with_version(
+fn launch_command(
     matches: &crate::core::Inputs,
-    observed_version: Option<&str>,
 ) -> Result<Command> {
     let mut cmd = Command::new(super::NAME);
     let forwarded: Vec<_> = matches
@@ -548,14 +544,6 @@ pub fn launch_with_version(
         }
         cmd.args(["--setting-sources", sources]);
     }
-    if let Some(path) = matches.text("inspect-socket") {
-        let version = match observed_version {
-            Some(v) => v.to_owned(),
-            None => super::super::installed()?,
-        };
-        cmd.env("BUN_INSPECT", super::inspector::endpoint(path)?)
-            .env("HARNCTL_CLAUDE_REVISION", version);
-    }
     let mut hooks = std::collections::BTreeMap::<String, Vec<Value>>::new();
     let mut on_iter = matches.many("on").into_iter().flatten();
     while let (Some(event), Some(raw_path)) = (on_iter.next(), on_iter.next()) {
@@ -653,12 +641,12 @@ mod tests {
         let mut receipt = json!({});
         annotate_args(
             &mut receipt,
-            &args("--on Stop /bin/echo --inspect-socket /tmp/inspect.sock --on SessionStart /bin/echo"),
+            &args("--on Stop /bin/echo --on SessionStart /bin/echo"),
         )
         .unwrap();
         assert_eq!(
             receipt["controls"],
-            json!(["launch.inspect-socket", "launch.on"])
+            json!(["launch.on"])
         );
         assert_eq!(receipt["hooks"], json!(["Stop", "SessionStart"]));
     }

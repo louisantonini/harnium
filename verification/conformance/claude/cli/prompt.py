@@ -23,7 +23,7 @@ sys.dont_write_bytecode = True
 from verification.fixtures.claude.fixture import Messages, requests, harnctl
 
 
-def run_pty_launch(home: Path, env: dict, args: list[str], expected_prompt: str, sock: Path | None = None):
+def run_pty_launch(home: Path, env: dict, args: list[str], expected_prompt: str):
     master, slave = pty.openpty()
     output = bytearray()
     proc = None
@@ -69,33 +69,7 @@ def run_pty_launch(home: Path, env: dict, args: list[str], expected_prompt: str,
         ), (expected_prompt, requests)
         assert b"local-ok" in output, output[-400:]
 
-        if sock is not None:
-            # Verify via the private inspector that the interactive session is live and observed the reply.
-            reply_deadline = time.monotonic() + 10.0
-            last_reply = None
-            while time.monotonic() < reply_deadline:
-                if select.select([master], [], [], 0.05)[0]:
-                    try:
-                        output.extend(os.read(master, 8192))
-                    except OSError:
-                        pass
-                res = subprocess.run(
-                    [*harnctl, "runtime", "inspect", "reply", "--socket", str(sock)],
-                    cwd=home,
-                    env=env,
-                    stdin=subprocess.DEVNULL,
-                    capture_output=True,
-                    timeout=10,
-                    text=True,
-                )
-                if res.returncode == 0:
-                    payload = json.loads(res.stdout)
-                    last_reply = payload["result"]
-                    if "local-ok" in (last_reply.get("text") or ""):
-                        break
-                time.sleep(0.15)
-            assert last_reply and "local-ok" in (last_reply.get("text") or ""), last_reply
-            assert proc.poll() is None, "Session should remain interactive after initial prompt"
+        assert proc.poll() is None, "Session should remain interactive after initial prompt"
     finally:
         if slave >= 0:
             os.close(slave)
@@ -112,7 +86,6 @@ def run_pty_launch(home: Path, env: dict, args: list[str], expected_prompt: str,
 def check(home: Path, port: int) -> None:
     config = home / ".claude"
     config.mkdir()
-    sock = home / "prompt.sock"
     env = dict(
         PATH=os.environ["PATH"],
         HOME=str(home),
@@ -160,21 +133,18 @@ def check(home: Path, port: int) -> None:
         )
     )
 
-    # Positive: typed --prompt composes with --model and --inspect-socket in an interactive PTY.
+    # Positive: typed --prompt composes with --model in an interactive PTY.
     requests.clear()
     run_pty_launch(
         home,
         env,
         [
-            "--inspect-socket",
-            str(sock),
             "--model",
             "claude-haiku-4-5-20251001",
             "--prompt",
             "initial-prompt-marker-alpha",
         ],
         expected_prompt="initial-prompt-marker-alpha",
-        sock=sock,
     )
     assert any(req.get("model") == "claude-haiku-4-5-20251001" for req in requests), requests
 
@@ -216,7 +186,7 @@ def check(home: Path, port: int) -> None:
             requests,
         )
 
-    print("cli.prompt interactive PTY, composable, inspector, and negative checks passed.")
+    print("cli.prompt interactive PTY, composable, and negative checks passed.")
 
 
 if __name__ == "__main__":

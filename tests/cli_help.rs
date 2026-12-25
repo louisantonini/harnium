@@ -118,8 +118,6 @@ fn harness_and_intermediate_help_show_immediate_children_only_with_no_trace_side
                 "Launch sessions, run prompts, manage plugins and settings",
                 "stream-json",
                 "Emit stream-json control requests and read quota usage",
-                "runtime",
-                "Inspect and steer live sessions, approvals and turns",
                 "registry",
                 "Discover registered sessions and advertised peer features",
                 "process",
@@ -131,8 +129,8 @@ fn harness_and_intermediate_help_show_immediate_children_only_with_no_trace_side
                 "transcript",
                 "Read persisted message lineage, transcripts and turn settings",
             ][..],
-            &["cli launch", "runtime turn cancel", "sdk query", "commands,", "groups:", "..."][..],
-            "--inspect-socket grants full debugger access",
+            &["cli launch", "sdk query", "commands,", "groups:", "..."][..],
+            "--on handlers receive native hook JSON",
         ),
         (
             "codex",
@@ -297,7 +295,7 @@ fn passthrough_preserves_help_flag_after_separator() {
     let log_file = dir.0.join("claude.args");
     let fake_claude = dir.0.join("claude");
     let script = format!(
-        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then\n  printf '2.1.332 (Claude Code)\\n'\n  exit 0\nfi\nprintf '%s\\n' \"$@\" > \"{}\"\nexit 0\n",
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then\n  printf '2.1.358 (Claude Code)\\n'\n  exit 0\nfi\nprintf '%s\\n' \"$@\" > \"{}\"\nexit 0\n",
         log_file.display()
     );
     fs::write(&fake_claude, script).expect("write fake claude");
