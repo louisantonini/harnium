@@ -24,6 +24,7 @@ antigravity.acp.turn.tool-calls,antigravity.client,acp
 antigravity.acp.usage,antigravity.client,acp
 antigravity.cli.launch.acp,antigravity.client,acp
 antigravity.cli.launch.effort,antigravity.client,interactive
+antigravity.cli.launch.inline,antigravity.client,interactive
 antigravity.cli.launch.interactive,antigravity.client,interactive
 antigravity.cli.launch.log-file,antigravity.client,interactive
 antigravity.cli.launch.mode,antigravity.client,interactive
@@ -33,6 +34,7 @@ antigravity.cli.launch.print.output-format,antigravity.client,print
 antigravity.cli.launch.print.timeout,antigravity.client,print
 antigravity.cli.launch.prompt-interactive,antigravity.client,interactive
 antigravity.cli.launch.sandbox,antigravity.client,interactive
+antigravity.cli.launch.status-socket,antigravity.client,interactive
 antigravity.cli.session.continue,antigravity.client,interactive
 antigravity.cli.session.project.select,antigravity.client,interactive
 antigravity.cli.session.resume,antigravity.client,interactive
@@ -260,10 +262,16 @@ codex.cli.launch.control.approval_policy,codex.client,interactive
 codex.cli.launch.control.effort,codex.client,interactive
 codex.cli.launch.control.fork,codex.client,interactive
 codex.cli.launch.control.model,codex.client,interactive
+codex.cli.launch.control.no_alt_screen,codex.client,interactive
 codex.cli.launch.control.on,codex.app-server,inaccessible
 codex.cli.launch.control.on,codex.client,interactive
 codex.cli.launch.control.resume,codex.client,interactive
 codex.cli.launch.control.sandbox,codex.client,interactive
+codex.cli.launch.control.session_context,codex.client,interactive
+codex.cli.launch.control.session_context,codex.app-server,inaccessible
+codex.cli.launch.control.session_socket,codex.client,interactive
+codex.cli.launch.control.session_socket,codex.app-server,inaccessible
+codex.cli.launch.control.status_fields,codex.client,interactive
 codex.cli.launch.control.trust_hooks,codex.app-server,inaccessible
 codex.cli.launch.control.trust_hooks,codex.client,interactive
 codex.cli.launch.exec,codex.app-server,inaccessible

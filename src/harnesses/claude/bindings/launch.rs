@@ -16,6 +16,9 @@ pub(super) const PERMISSION_MODES: [&str; 6] = [
 
 fn arguments() -> Vec<Arg> {
     vec![
+        flag("inline").help("Disable the alternate screen for this process"),
+        flag("no-auto-update").help("Disable automatic updates for this process"),
+        crate::harnesses::terminal::status_arg(),
         option("prompt", "TEXT").help("Start the interactive session with an initial prompt"),
         option("model", "MODEL").help("Initial model alias (e.g. sonnet, opus) or full model ID"),
         option("effort", "LEVEL")
@@ -97,6 +100,9 @@ pub const LAUNCH: Binding = Binding::new(
 });
 
 pub const CONTROLS: &[Binding] = &[
+    LAUNCH.input("launch.inline", "inline", "Disable the alternate screen for this process"),
+    LAUNCH.input("launch.no-auto-update", "no-auto-update", "Disable automatic updates for this process"),
+    LAUNCH.input("launch.status-socket", "status-socket", "Report session status"),
     LAUNCH.input("session-id", "session-id", "Set the session ID"),
     LAUNCH.input(
         "prompt",
@@ -605,6 +611,15 @@ pub fn launch_with_version(
             .collect();
         cmd.arg("--settings")
             .arg(json!({"hooks":hooks}).to_string());
+    }
+    if matches.enabled("inline") {
+        cmd.env("CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "1");
+    }
+    if matches.enabled("no-auto-update") {
+        cmd.env("DISABLE_AUTOUPDATER", "1");
+    }
+    if let Some(settings) = crate::harnesses::terminal::settings("claude", matches)? {
+        cmd.args(["--settings", &settings]);
     }
     cmd.args(forwarded);
     if let Some(prompt) = prompt {

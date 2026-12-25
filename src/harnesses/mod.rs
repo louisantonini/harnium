@@ -1,3 +1,5 @@
+pub mod terminal;
+mod history;
 pub mod antigravity;
 pub mod claude;
 pub mod codex;

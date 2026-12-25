@@ -7,7 +7,7 @@ mod resume;
 
 use super::temp_hooks::{
     build_cli_hook_flags, build_cli_trust_state_flag, on_argument, parse_temp_hooks,
-    resolve_session_flags_trust, trust_hooks_argument,
+    resolve_session_flags_trust,
 };
 use crate::core::{Binding, Output, Result, Target, contract::*};
 use clap::Arg;
@@ -59,13 +59,23 @@ const INTERNAL_ARG1_FLAGS: &[&str] = &[
 
 fn arguments() -> Vec<Arg> {
     let mut args = vec![
+        flag("inline").help("Use inline scrollback via --no-alt-screen"),
+        option("status-fields", "FIELDS")
+            .help("Comma-separated Codex footer keys (letters, digits, hyphens and underscores). Preserve configured layouts."),
+        option("session-context", "HARNCTL")
+            .help("Add a SessionStart hook to inject HARNCTL_SESSION_CONTEXT via an absolute harnctl path. Trust is separate."),
+        Arg::new("session-socket")
+            .long("session-socket")
+            .num_args(2)
+            .value_names(["SOCKET", "HARNCTL"])
+            .help("Add a SessionStart hook to report the session ID via absolute socket and harnctl paths. Trust is separate."),
         option("model", "MODEL").help("Select the model for the interactive session via `-m`/`--model`"),
         effort::argument(),
     ];
     args.extend(resume::arguments());
     args.extend(policy::arguments());
     args.push(on_argument());
-    args.push(trust_hooks_argument());
+    args.push(flag("trust-hooks").help("Trust all supplied temporary hooks for this launch only. Requires --on, --session-context or --session-socket."));
     args.push(
         Arg::new("native")
             .last(true)
@@ -90,6 +100,10 @@ pub const LAUNCH: Binding = Binding::new(
 });
 
 pub const CONTROLS: &[Binding] = &[
+    LAUNCH.input("launch.control.no_alt_screen", "inline", "Use inline scrollback via --no-alt-screen"),
+    LAUNCH.input("launch.control.status_fields", "status-fields", "Choose fields for the default status line"),
+    LAUNCH.input("launch.control.session_context", "session-context", "Inject instructions on SessionStart"),
+    LAUNCH.input("launch.control.session_socket", "session-socket", "Report the SessionStart conversation ID"),
     LAUNCH.input(
         "launch.control.model", "model",
         "Select the model for the session or turn via `-m`/`--model`",
@@ -208,7 +222,7 @@ fn launch(matches: &crate::core::Inputs) -> Result<Command> {
     let effort = effort::parse(matches);
     let session = resume::parse_target(matches)?;
     let policy = policy::parse(matches);
-    let temp_hooks = parse_temp_hooks(matches)?;
+    let temp_hooks = parse_temp_hooks(&crate::harnesses::terminal::session_hooks(matches)?)?;
 
     let mut i = 0;
     let mut saw_positional = false;
@@ -241,6 +255,11 @@ fn launch(matches: &crate::core::Inputs) -> Result<Command> {
                 inline_val,
                 forwarded.get(i + 1).copied(),
             )?;
+            if matches!(flag, "-C" | "--cd") {
+                dry_cwd = inline_val.or_else(|| forwarded.get(i + 1).copied());
+            } else if arg.starts_with("-C") && !arg.starts_with("--") {
+                dry_cwd = Some(arg[2..].strip_prefix('=').unwrap_or(&arg[2..]));
+            }
             if !temp_hooks.hooks.is_empty() {
                 if matches!(
                     flag,
@@ -278,11 +297,6 @@ fn launch(matches: &crate::core::Inputs) -> Result<Command> {
                 }
                 if flag == "--strict-config" {
                     extra_cli_flags.push("--strict-config".to_owned());
-                }
-                if matches!(flag, "-C" | "--cd") {
-                    dry_cwd = inline_val.or_else(|| forwarded.get(i + 1).copied());
-                } else if arg.starts_with("-C") && !arg.starts_with("--") {
-                    dry_cwd = Some(arg[2..].strip_prefix('=').unwrap_or(&arg[2..]));
                 }
             }
             if model.is_some() {
@@ -347,6 +361,24 @@ fn launch(matches: &crate::core::Inputs) -> Result<Command> {
         effort::apply(&mut cmd, level);
     }
     policy::apply(&mut cmd, policy);
+    if matches.enabled("inline") {
+        cmd.arg("--no-alt-screen");
+    }
+    if let Some(fields) = matches.text("status-fields") {
+        let keys: Vec<_> = fields.split(',').collect();
+        if keys.iter().any(|k| k.is_empty() || !k.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))) {
+            return Err("invalid --status-fields key".into());
+        }
+        let cwd = match dry_cwd {
+            Some(dir) => Path::new(dir).canonicalize()?,
+            None => std::env::current_dir()?,
+        };
+        if crate::harnesses::terminal::default_footer(&cwd)
+            && !forwarded.iter().any(|arg| arg.contains("status_line"))
+        {
+            cmd.arg("-c").arg(format!("tui.status_line={}", serde_json::to_string(&keys)?));
+        }
+    }
     if !temp_hooks.hooks.is_empty() {
         let hook_flags = build_cli_hook_flags(&temp_hooks.hooks);
         cmd.args(&hook_flags);

@@ -4,6 +4,7 @@ use super::super::acp::acp_child::{
 };
 use super::super::acp::verify_root_session_in_project;
 use super::{LIMIT, directory, id, parse_u64_arg, reader, validate_opt_str};
+use crate::harnesses::history as projection;
 use crate::core::{Binding, Output, Target, Result, contract::*};
 use clap::Arg;
 use crate::core::Inputs;
@@ -68,6 +69,12 @@ fn scoped_root_args() -> Vec<Arg> {
         option("limit", "COUNT").help("Maximum records per page, 1 to 1024 (default 256)"),
     ]
 }
+
+pub(in super::super) const ROOT_TEXT: Binding = projection::text(
+        "conversation session text",
+        || projection::text_args(projection::Source::Antigravity),
+        &Target::Call(|m| projection::messages(projection::Source::Antigravity, m, root_transcript)),
+    );
 
 pub(in super::super) const ROOT_TRANSCRIPT: Binding = Binding::new(
     "session.transcript",

@@ -91,6 +91,7 @@ pub const BINDINGS: &[Binding] = &[
         ]),
     )),
     super::subagents::ROOT_TRANSCRIPT,
+    super::subagents::ROOT_TEXT,
 ];
 
 fn activity(m: &Inputs) -> Result<Output> {

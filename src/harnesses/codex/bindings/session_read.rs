@@ -1,3 +1,4 @@
+use crate::harnesses::history as projection;
 use crate::core::contract::*;
 use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
@@ -99,6 +100,11 @@ pub const BINDINGS: &[Binding] = &[
         APP_SERVER_READ,
     )
     .bind(Contract::read("app-server session read", read_args, THREAD_READ_RESPONSE)),
+    projection::index(
+        "app-server session index",
+        || projection::scope(projection::Source::Codex),
+        &Target::Call(|m| projection::page(projection::Source::Codex, m, list)),
+    ),
 ];
 
 pub fn list(args: &Inputs) -> Result<Output> {

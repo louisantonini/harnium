@@ -1,6 +1,6 @@
 """Scoped Codex harness verification: trace and PTY launch handoff."""
 
-MEMBERS = ['launch.control.model', 'launch.interactive']
+MEMBERS = ['launch.control.no_alt_screen', 'launch.control.model', 'launch.interactive']
 
 import fcntl
 import json
@@ -146,9 +146,9 @@ trust_level = "trusted"
             "launch",
             "--model",
             "gpt-local-probe",
+            "--inline",
             "--",
             "--no-daemon",
-            "--no-alt-screen",
         ],
         env=env,
         cwd=proj,
@@ -173,7 +173,7 @@ trust_level = "trusted"
             harness="codex", namespace="cli", binding="launch.interactive",
 
             outcome="handoff_requested",
-            controls=["launch.control.model"],
+            controls=["launch.control.no_alt_screen", "launch.control.model"],
         )
         in lines
     )

@@ -9,6 +9,8 @@ pub(super) const LAUNCH: Binding = Binding::new(
     path: "cli launch",
     args: || {
         vec![
+        flag("inline").help("Disable the alternate screen for this process"),
+        crate::harnesses::terminal::status_arg(),
             option("model", "MODEL")
                 .help("Select the model ID or alias for the current CLI session (see `cli model list`)"),
             option("resume", "ID").help(
@@ -88,6 +90,8 @@ pub const BINDINGS: &[Binding] = &[
         Vec::new,
         Shape::Object(&[("daemon_status", Shape::String), ("output", Shape::String)]),
     )),
+    LAUNCH.input("launch.inline", "inline", "Disable the alternate screen for this process"),
+    LAUNCH.input("launch.status-socket", "status-socket", "Report session status"),
     LAUNCH.input(
         "launch.model",
         "model",
@@ -161,6 +165,9 @@ fn launch(m: &crate::core::Inputs) -> Result<Output> {
     }
     if m.enabled("sandbox") {
         cmd.arg("--sandbox");
+    }
+    if let Some(settings) = crate::harnesses::terminal::settings("antigravity", m)? {
+        cmd.arg(format!("--settings={settings}"));
     }
     for value in m.many("native").into_iter().flatten() {
         let key = value

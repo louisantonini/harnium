@@ -4,6 +4,7 @@ antigravity.acp.permission.prompt,unknown,verified
 antigravity.acp.session.available-commands,unknown,verified
 antigravity.acp.session.close,unknown,verified
 antigravity.acp.session.fork,unknown,verified
+antigravity.acp.session.index,unknown,unknown
 antigravity.acp.session.list,unknown,verified
 antigravity.acp.session.load,unknown,verified
 antigravity.acp.session.mode,unknown,verified
@@ -29,6 +30,7 @@ antigravity.cli.extensions.plugin.list,unknown,verified
 antigravity.cli.extensions.plugin.validate,unknown,verified
 antigravity.cli.launch.acp,unknown,verified
 antigravity.cli.launch.effort,unknown,verified
+antigravity.cli.launch.inline,unknown,unknown
 antigravity.cli.launch.interactive,verified,verified
 antigravity.cli.launch.log-file,unknown,verified
 antigravity.cli.launch.mode,unknown,verified
@@ -38,6 +40,7 @@ antigravity.cli.launch.print.output-format,unknown,verified
 antigravity.cli.launch.print.timeout,unknown,verified
 antigravity.cli.launch.prompt-interactive,unknown,verified
 antigravity.cli.launch.sandbox,unknown,verified
+antigravity.cli.launch.status-socket,unknown,unknown
 antigravity.cli.models.list,unknown,verified
 antigravity.cli.session.continue,unknown,verified
 antigravity.cli.session.conversations.list,unknown,verified
@@ -47,6 +50,7 @@ antigravity.cli.session.resume,unknown,verified
 antigravity.conversation.session.activity,unknown,verified
 antigravity.conversation.session.metadata,unknown,verified
 antigravity.conversation.session.resolve,unknown,verified
+antigravity.conversation.session.text,unknown,unknown
 antigravity.conversation.session.transcript,unknown,verified
 antigravity.conversation.subagents.activity,unknown,verified
 antigravity.conversation.subagents.list,unknown,verified
@@ -73,8 +77,11 @@ claude.cli.auto-mode.defaults,unknown,verified
 claude.cli.effort,unknown,verified
 claude.cli.fork,unknown,verified
 claude.cli.launch,verified,verified
+claude.cli.launch.inline,unknown,unknown
 claude.cli.launch.inspect-socket,failing,verified
+claude.cli.launch.no-auto-update,unknown,unknown
 claude.cli.launch.on,verified,verified
+claude.cli.launch.status-socket,unknown,unknown
 claude.cli.logs,unknown,verified
 claude.cli.model,unknown,verified
 claude.cli.permission-prompts,unknown,verified
@@ -174,6 +181,7 @@ claude.runtime.turn.steer,unknown,verified
 claude.runtime.turn.stream,unknown,verified
 claude.sdk.context,unknown,verified
 claude.sdk.plugins.reload,unknown,verified
+claude.sdk.session.index,unknown,unknown
 claude.sdk.session.info,unknown,verified
 claude.sdk.session.messages,unknown,verified
 claude.sdk.session.query,unknown,verified
@@ -181,6 +189,7 @@ claude.sdk.session.reinitialize,unknown,verified
 claude.sdk.session.startup,unknown,verified
 claude.sdk.session.subagent-messages,unknown,verified
 claude.sdk.session.subagents,unknown,verified
+claude.sdk.session.text,unknown,unknown
 claude.sdk.sessions.list,unknown,verified
 claude.sdk.settings.apply,unknown,verified
 claude.sdk.skills.list,unknown,verified
@@ -227,6 +236,8 @@ codex.app-server.protocol.turn.start.skill,unknown,verified
 codex.app-server.protocol.turn.status,unknown,verified
 codex.app-server.protocol.turn.steer,unknown,verified
 codex.app-server.session.event.thread.token_usage.updated,unknown,verified
+codex.app-server.session.index,unknown,unknown
+codex.app-server.session.text,unknown,unknown
 codex.app-server.session.thread.background_terminals.list,unknown,verified
 codex.app-server.session.thread.compact.start,unknown,verified
 codex.app-server.session.thread.fork,unknown,verified
@@ -251,9 +262,13 @@ codex.cli.launch.control.approval_policy,unknown,verified
 codex.cli.launch.control.effort,unknown,verified
 codex.cli.launch.control.fork,unknown,verified
 codex.cli.launch.control.model,unknown,verified
+codex.cli.launch.control.no_alt_screen,unknown,unknown
 codex.cli.launch.control.on,failing,verified
 codex.cli.launch.control.resume,unknown,verified
 codex.cli.launch.control.sandbox,unknown,verified
+codex.cli.launch.control.session_context,unknown,unknown
+codex.cli.launch.control.session_socket,unknown,unknown
+codex.cli.launch.control.status_fields,unknown,unknown
 codex.cli.launch.control.trust_hooks,failing,verified
 codex.cli.launch.exec,unknown,verified
 codex.cli.launch.exec.cd,unknown,verified

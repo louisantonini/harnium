@@ -6,6 +6,7 @@ mod questions;
 pub(super) mod redact;
 mod steer;
 use super::acp_options::ModelSelectionMethod;
+use crate::harnesses::history as projection;
 use crate::core::Binding;
 
 
@@ -430,6 +431,11 @@ pub const BINDINGS: &[Binding] = &[
         effect: Effect::Intercept,
         response: Response::Stream(STREAM_SHAPE),
     }),
+    projection::index(
+        "acp session index",
+        || projection::scope(projection::Source::Antigravity),
+        &Target::Call(|m| projection::page(projection::Source::Antigravity, m, list)),
+    ),
 ];
 
 use super::super::{

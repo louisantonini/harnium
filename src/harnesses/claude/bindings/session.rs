@@ -1,4 +1,5 @@
 use super::native;
+use crate::harnesses::history as projection;
 use crate::core::contract::*;
 use crate::core::{Binding, Output, Result, Target};
 use serde_json::Value;
@@ -293,6 +294,16 @@ pub const BINDINGS: &[Binding] = &[
         },
         Shape::Array(&SESSION_MESSAGE),
     )),
+    projection::index(
+        "sdk session index",
+        || projection::scope(projection::Source::Claude),
+        &Target::Call(|m| projection::page(projection::Source::Claude, m, crate::harnesses::claude::interfaces::sdk::list)),
+    ),
+    projection::text(
+        "sdk session text",
+        || projection::text_args(projection::Source::Claude),
+        &Target::Call(|m| projection::messages(projection::Source::Claude, m, crate::harnesses::claude::interfaces::sdk::messages)),
+    ),
 ];
 
 #[cfg(test)]

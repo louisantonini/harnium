@@ -6,6 +6,7 @@
 //! experimental API gating (`--experimental`), and labels every result as a persisted point-in-time
 //! snapshot (`recovery.kind = "snapshot"`, `recovery.event_replay = false`) rather than event replay.
 
+use crate::harnesses::history as projection;
 use crate::core::contract::*;
 use crate::core::{Binding, Output, Result, Target};
 use crate::harnesses::codex::interfaces::app_server::{
@@ -189,6 +190,11 @@ pub const BINDINGS: &[Binding] = &[
         items_read_args,
         ITEMS_READ_RESPONSE,
     )),
+    projection::text(
+        "app-server session text",
+        || projection::text_args(projection::Source::Codex),
+        &Target::Call(|m| projection::messages(projection::Source::Codex, m, list_turns)),
+    ),
 ];
 
 #[derive(Debug, Clone, PartialEq)]
