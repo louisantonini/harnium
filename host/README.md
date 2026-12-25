@@ -29,6 +29,8 @@ Service commands run outside Harnium. Stopping the host interrupts active turns 
 
 | Command | Purpose |
 | --- | --- |
+| `harnium whoami` | Host and current Harnium session as JSON |
+| `harnium list` | Live sessions, names, directories and reported activity as JSON |
 | `harnium status` | Host process, active session count and Supervisor |
 | `harnium doctor` | Local checks and native client compatibility |
 | `harnium access` | Account, addresses, local port 22 and Tailscale name |
@@ -36,6 +38,14 @@ Service commands run outside Harnium. Stopping the host interrupts active turns 
 | `harnium install` | Install the current build with its adjacent `harnctl` |
 | `harnium update DIRECTORY` | Replace installed binaries from a trusted local directory containing `harnium-host` and `harnctl` |
 | `harnium uninstall` | Remove the user service and host binaries, keeping workspace data |
+
+## Session discovery
+
+Host-launched processes inherit `HARNIUM_CLI`, `HARNIUM_SESSION_ID` and `HARNIUM_WORKSPACE`. Both discovery commands require a live session.
+Codex and Claude Code receive discovery instructions through temporary session-start hooks. Shells receive the environment only.
+Ordinary Antigravity sessions load a temporary workspace skill on resume. New sessions first create an empty ACP conversation in the selected directory.
+If ACP creation fails, Antigravity opens without the skill. The Antigravity Supervisor receives its own opening prompt.
+Session names and directories are workspace data. Harness conversation IDs and Harnium session IDs are independent.
 
 ## Configuration
 

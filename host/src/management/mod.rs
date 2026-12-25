@@ -7,6 +7,8 @@ use service::Service;
 
 const HELP: &str = "harnium COMMAND
 
+  whoami                Identify this Harnium session
+  list                  List live sessions from inside Harnium
   status                Show the local host and active sessions
   access                Show connection addresses and check local SSH port 22
   doctor                Check host, harnctl and optional harness versions

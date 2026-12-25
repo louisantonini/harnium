@@ -63,7 +63,11 @@ fn shell_executable_and_resume_validation() {
             Path::new("/"),
             path,
             None,
-            None,
+            launch::Session {
+                socket: Path::new("/tmp/test"),
+                id: "shell",
+                supervisor: false,
+            },
         )
     };
     for bad in ["sh", "/bin", "/bin/sh -c true", ""] {
@@ -106,7 +110,11 @@ fn launch_flags_and_supervisor_isolation() {
             Path::new("/"),
             "/bin/sh",
             Some(&status),
-            role.then_some((Path::new("/tmp/test"), "current-launch")),
+            launch::Session {
+                socket: Path::new("/tmp/test"),
+                id: "current-launch",
+                supervisor: role,
+            },
         )
     };
     for kind in ["codex", "claude", "antigravity"] {
@@ -119,7 +127,24 @@ fn launch_flags_and_supervisor_isolation() {
                         .map(|s| s.to_str().unwrap())
                         .collect::<Vec<_>>();
                     let flag = |name: &str| args.windows(2).find(|a| a[0] == name).map(|a| a[1]);
-                    assert_eq!(args[..3], [kind, "cli", "launch"]);
+                    let fresh = kind == "antigravity" && !role && resume.is_empty();
+                    assert_eq!(args[0] == "--new-agy", fresh);
+                    let offset = if fresh { 3 } else { 0 };
+                    assert_eq!(args[offset..offset + 3], [kind, "cli", "launch"]);
+                    if kind == "antigravity" && !role {
+                        let dir = status.directory().join("awareness");
+                        let skill = fs::read_to_string(
+                            dir.join(".agents/skills/harnium-workspace/SKILL.md"),
+                        )
+                        .unwrap();
+                        assert!(skill.contains("whoami") && skill.contains("HARNIUM_CLI"));
+                        if !fresh {
+                            assert_eq!(
+                                args.last().unwrap().to_string(),
+                                format!("--add-dir={}", dir.display())
+                            );
+                        }
+                    }
                     assert_eq!(args.contains(&"--inline"), kind == "codex" || !native);
                     assert_eq!(
                         flag("--resume"),
@@ -133,6 +158,21 @@ fn launch_flags_and_supervisor_isolation() {
                         role
                     );
                     assert_eq!(format!("{cmd:?}").contains("Harnium Supervisor"), role);
+                    assert!(
+                        cmd.get_envs()
+                            .any(|(k, v)| k == "HARNIUM_SESSION_ID"
+                                && v.unwrap() == "current-launch")
+                    );
+                    assert_eq!(
+                        args.contains(&"--prompt-interactive"),
+                        role && kind == "antigravity"
+                    );
+                    assert_eq!(args.contains(&"--session-context"), kind != "antigravity");
+                    assert!(!args.contains(&"--append-system-prompt"));
+                    assert_eq!(
+                        format!("{cmd:?}").contains("whoami"),
+                        role || kind != "antigravity"
+                    );
                     assert!(!args.iter().any(|a| {
                         ["--sandbox", "--approval", "--ephemeral", "--dangerously"]
                             .iter()

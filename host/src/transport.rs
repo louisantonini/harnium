@@ -203,6 +203,57 @@ pub fn handshake(mut socket: UnixStream) -> Result<(BufReader<UnixStream>, Value
     Ok((reader, initial))
 }
 
+pub fn discover(action: &str) -> Result<()> {
+    let id = env::var("HARNIUM_SESSION_ID").context("Run this command inside a Harnium session")?;
+    let socket =
+        UnixStream::connect(env::var_os("HARNIUM_WORKSPACE").context("Missing Harnium workspace")?)
+            .context("Harnium workspace is no longer available")?;
+    socket.set_read_timeout(Some(Duration::from_secs(4)))?;
+    let (_, state) = handshake(socket)?;
+    let result = discovery(&state, &id, action)?;
+    println!("{result}");
+    Ok(())
+}
+
+fn discovery(state: &Value, id: &str, action: &str) -> Result<Value> {
+    let layout = state["layout"]
+        .as_array()
+        .context("Missing workspace layout")?;
+    let mut sessions = Vec::new();
+    for tab in state["tabs"]
+        .as_array()
+        .context("Missing sessions")?
+        .iter()
+        .chain(state["role"].get("live"))
+        .filter(|t| t["id"].is_string() && t["exit"].is_null() && t["unavailable"].is_null())
+    {
+        let supervisor = tab["number"] == 0;
+        let name = if supervisor {
+            Some("Supervisor")
+        } else {
+            layout
+                .iter()
+                .find(|item| item["id"] == tab["id"])
+                .and_then(|item| item["name"].as_str())
+        };
+        let activity = &tab["activity"];
+        sessions.push(json!({
+            "id": tab["id"], "name": name, "number": tab["number"], "kind": tab["kind"],
+            "supervisor": supervisor, "launchDirectory": tab["cwd"], "directory": activity["directory"],
+            "working": activity["working"], "waiting": activity["waiting"]
+        }));
+    }
+    let current = sessions
+        .iter()
+        .find(|s| s["id"] == id)
+        .context("This Harnium session is no longer active")?;
+    Ok(if action == "whoami" {
+        json!({"host":state["host"], "session":current})
+    } else {
+        json!({"host":state["host"], "current":id, "sessions":sessions})
+    })
+}
+
 pub fn operator(args: &[String]) -> Result<()> {
     let (supervisor, args) = if args.first().is_some_and(|s| s == "--supervisor") {
         let id = args.get(1).context("missing supervisor launch ID")?;

@@ -442,3 +442,101 @@ echo '${JSON.stringify(output)}'
   assert.deepEqual(result.peers,[])
   assert.match(result.error,/not connected/)
 })
+
+test('session commands follow live identity across launch, rename, resume and restart', {timeout:14000}, async t=>{
+  const {send, read, start, home, folder} = await workspace(t, `
+const {execFileSync}=require('node:child_process')
+const query=verb=>JSON.parse(execFileSync(process.env.HARNIUM_CLI,[verb],{encoding:'utf8'}))
+const report=()=>require('node:fs').writeFileSync(process.env.HOME+'/'+process.env.HARNIUM_SESSION_ID,
+  JSON.stringify({identity:query('whoami'),workspace:query('list'),operator:!!process.env.HARNIUM_SOCKET}))
+report()
+process.stdin.setRawMode(true)
+process.stdin.on('data',report)
+`)
+  async function report(id, check) {
+    for(let i=0;i<100;i++){
+      let row
+      try { row=JSON.parse(readFileSync(home+'/'+id,'utf8')) } catch {}
+      if(row && check(row)) return row
+      await new Promise(resolve=>setTimeout(resolve,25))
+    }
+    assert.fail('Missing live session report for '+id)
+  }
+  const ids=[]
+  for(const kind of ['codex','claude','antigravity']){
+    send({op:'new',kind,cwd:home,resume:randomUUID()})
+    const id=(await read(m=>m.selected)).selected
+    ids.push(id)
+    const {identity,workspace,operator}=await report(id,()=>true)
+    assert.equal(identity.session.id,id)
+    assert.equal(identity.session.kind,kind)
+    assert.equal(identity.session.supervisor,false)
+    assert.ok(identity.host)
+    assert.equal(workspace.current,id)
+    assert.deepEqual(workspace.sessions.map(s=>s.id),ids)
+    assert.equal(operator,false)
+  }
+  const [id]=ids
+  send({op:'layout',action:'rename',id,name:'Fresh name'})
+  await read(m=>m.layout?.some(v=>v.name==='Fresh name'))
+  send({op:'attach',id})
+  await read(m=>m.selected===id)
+  send({op:'input',id,data:'x'})
+  await report(id,r=>r.identity.session.name==='Fresh name')
+  send({op:'supervisor',action:'start',kind:'codex',cwd:home})
+  const supervisor=(await read(m=>m.role?.live)).role.live.id
+  const role=await report(supervisor,()=>true)
+  assert.equal(role.identity.session.supervisor,true)
+  assert.equal(role.operator,true)
+  assert.equal(role.workspace.sessions.length,4)
+  rmSync(home+'/'+id)
+  await start()
+  await report(id,r=>r.identity.session.name==='Fresh name')
+  const stale=spawnSync('host/target/debug/harnium-host',['whoami'],{
+    env:{HARNIUM_SESSION_ID:supervisor,HARNIUM_WORKSPACE:readFileSync(folder+'/desktop','utf8').trim()},
+    encoding:'utf8',timeout:2000
+  })
+  assert.notEqual(stale.status,0)
+  assert.match(stale.stderr,/no longer active/)
+})
+
+test('AGY adds a temporary skill only to a resumed conversation', {timeout:10000}, async t=>{
+  const sid=randomUUID()
+  const {send,read,home}=await workspace(t,`
+const fs=require('node:fs')
+const args=process.argv.slice(2)
+if(args[1]==='acp'){
+  require('node:assert/strict').deepEqual(args,['antigravity','acp','session','new','--project',process.cwd()])
+  if(fs.existsSync('created'))process.exit(1)
+  fs.writeFileSync('created','')
+  console.log(JSON.stringify({result:{session_id:'${sid}'}}))
+}else{
+  fs.writeFileSync(process.env.HARNIUM_SESSION_ID,JSON.stringify(args))
+  console.log('native-ready')
+  process.stdin.resume()
+}
+`)
+  async function open(options) {
+    send({op:'new',kind:'antigravity',cwd:home,...options})
+    const id=(await read(m=>m.selected)).selected
+    await read(m=>m.id===id && m.data?.includes('native-ready'))
+    const args=JSON.parse(readFileSync(home+'/'+id,'utf8'))
+    assert.ok(!args.includes('--prompt-interactive'))
+    return {id,args}
+  }
+  for(const options of [{},{resume:randomUUID()}]){
+    const {id,args}=await open(options)
+    assert.equal(args[args.indexOf('--resume')+1],options.resume??sid)
+    assert.equal(args.at(-2),'--')
+    assert.match(args.at(-1),/^--add-dir=/)
+    const dir=args.at(-1).slice('--add-dir='.length)
+    const skill=readFileSync(dir+'/.agents/skills/harnium-workspace/SKILL.md','utf8')
+    assert.match(skill,/description: .*whoami.*list/)
+    send({op:'close',id})
+    await read(m=>m.tabs?.length===0)
+    assert.throws(()=>statSync(dir),{code:'ENOENT'})
+  }
+  const {args}=await open({})
+  assert.ok(!args.includes('--resume') && !args.some(a=>a.startsWith('--add-dir=')))
+  assert.throws(()=>statSync(home+'/.agents'),{code:'ENOENT'})
+})

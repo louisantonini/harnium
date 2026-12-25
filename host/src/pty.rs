@@ -198,6 +198,9 @@ pub struct Status {
     done: Arc<AtomicBool>,
 }
 impl Status {
+    pub fn directory(&self) -> &Path {
+        self.dir.path()
+    }
     pub fn path(&self) -> PathBuf {
         self.dir.path().join("s")
     }

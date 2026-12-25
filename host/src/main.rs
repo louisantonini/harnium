@@ -216,7 +216,11 @@ impl Host {
             &cwd,
             shell,
             status.as_ref(),
-            role.then_some((self.socket.as_path(), key.as_str())),
+            launch::Session {
+                socket: &self.socket,
+                id: &key,
+                supervisor: role,
+            },
         )?;
         let proc = pty::Pty::start(command, &key, status, self.tx.clone())?;
         let messages = (!role && kind != "zsh").then(|| {
@@ -465,6 +469,16 @@ impl Host {
 }
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
+    if let [op, ctl, dir, launch @ ..] = args.as_slice()
+        && op == "--new-agy"
+    {
+        return launch::new_agy(ctl, dir, launch);
+    }
+    if let [action] = args.as_slice()
+        && matches!(action.as_str(), "whoami" | "list")
+    {
+        return transport::discover(action);
+    }
     if args.first().is_some_and(|s| s == "operator") {
         return transport::operator(&args[1..]);
     }
