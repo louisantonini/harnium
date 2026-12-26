@@ -130,6 +130,23 @@ process.stdin.resume()
   assert.equal((await start(24135)).role.saved,null)
 })
 
+test('saved sessions distinguish missing directories on the host for every harness', async t=>{
+  const {send,read,home}=await workspace(t,`
+const home=process.env.HOME
+const rows=[home,home+'/gone',home+'/harnctl',home+'/gone'].map(path=>({
+  id:require('node:crypto').randomUUID(),path,title:'saved work'
+}))
+console.log(JSON.stringify({result:{rows}}))
+`)
+  for (const kind of ['codex','claude','antigravity']) {
+    send({op:'discover',kind})
+    const {rows}=(await read(m=>m.discovery)).discovery
+    assert.deepEqual(rows.map(row=>row.directoryAvailable),[true,false,false,false])
+    assert.equal(rows[1].path,home+'/gone')
+  }
+  assert.throws(()=>statSync(home+'/gone'),{code:'ENOENT'})
+})
+
 test('history scopes, titles, pagination, excerpts and model cycles', {timeout:10000},async t=>{
   const id=randomUUID()
   const {send,read,home}=await workspace(t,`

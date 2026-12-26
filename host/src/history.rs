@@ -196,7 +196,9 @@ fn index(m: &Value, cancel: &AtomicBool) -> Result<Value> {
     }
     let page = call(kind, "session.index", params, &cwd, cancel)?;
     let mut rows = vec![];
+    let mut directories = HashMap::new();
     for r in array(&page["rows"])? {
+        ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
         let id = text(r, "id");
         if !valid_id(id) {
             continue;
@@ -232,7 +234,13 @@ fn index(m: &Value, cancel: &AtomicBool) -> Result<Value> {
             .unwrap_or(0);
         let sample = cut(&first(r, &["preview", "first_prompt"]), 480);
         let title = cut(&title, 160);
-        rows.push(json!({"id":id,"title":title,"kind":kind,"sample":if sample==title{""}else{&sample},"time":time,"path":path}))
+        let available = *directories
+            .entry(path)
+            .or_insert_with(|| Path::new(path).is_dir());
+        rows.push(json!({
+            "id":id,"title":title,"kind":kind,"sample":if sample==title{""}else{&sample},
+            "time":time,"path":path,"directoryAvailable":available
+        }))
     }
     Ok(json!({"rows":rows,"next":page["next"]}))
 }
