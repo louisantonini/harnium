@@ -39,6 +39,24 @@ fn nested_moves_are_atomic() {
     assert!(tree.0.iter().all(|v| v["parent"] == ""));
 }
 #[test]
+fn keyboard_modes_survive_reattachment() {
+    let size = Size(80, 24);
+    let mut source = Screen::new(size);
+    source.feed(b"\x1b[>");
+    source.feed(b"7u");
+    assert!(source.snapshot().contains("\x1b[>7u"));
+    source.feed(b"\x1b[?1049h\x1b[>31u");
+    let mut restored = Screen::new(size);
+    restored.feed(source.snapshot().as_bytes());
+    assert_eq!(restored.feed(b"\x1b[?u").1, b"\x1b[?31u");
+    restored.feed(b"\x1b[?1049l");
+    assert_eq!(restored.feed(b"\x1b[?u").1, b"\x1b[?7u");
+    restored.feed(b"\x1b[<u");
+    assert_eq!(restored.feed(b"\x1b[?u").1, b"\x1b[?0u");
+    assert_eq!(restored.snapshot(), Screen::new(size).snapshot());
+}
+
+#[test]
 fn split_mouse_modes_survive_reattachment() {
     let mut s = Screen::new(Size(80, 24));
     s.feed(b"\x1b[?1003h\x1b[?10");

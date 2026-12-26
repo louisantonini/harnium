@@ -7,7 +7,7 @@ use alacritty_terminal::{
         Config, TermMode as Mode,
         cell::{Cell, Flags},
     },
-    vte::ansi::{Color, NamedColor, Processor, Rgb},
+    vte::ansi::{Color, KeyboardModes, NamedColor, Processor, Rgb},
 };
 use std::{
     fmt::Write,
@@ -332,6 +332,13 @@ impl Screen {
             if modes.contains(mode) {
                 let _ = write!(out, "\x1b[?{code}h");
             }
+        }
+        if modes.intersects(Mode::KITTY_KEYBOARD_PROTOCOL) {
+            let flags = KeyboardModes::all()
+                .iter()
+                .filter(|flag| modes.contains(Mode::from(*flag)))
+                .fold(0, |bits, flag| bits | flag.bits());
+            let _ = write!(out, "\x1b[>{flags}u");
         }
         if self.mouse != 0 {
             let _ = write!(out, "\x1b[?{}h", self.mouse);
