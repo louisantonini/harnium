@@ -117,11 +117,12 @@ fn launch_flags_and_operator_isolation() {
             },
         )
     };
+    let example = "# example\nClient summary";
     for kind in ["codex", "claude", "antigravity"] {
         for resume in ["".into(), uuid()] {
             for native in [true, false] {
                 for role in [true, false] {
-                    let cmd=command(&json!({"kind":kind,"resume":resume,"nativeScreen":native,"model":"example","effort":"low"}),role).unwrap();
+                    let cmd=command(&json!({"kind":kind,"resume":resume,"nativeScreen":native,"model":"example","effort":"low","clientGuide":example}),role).unwrap();
                     let args = cmd
                         .get_args()
                         .map(|s| s.to_str().unwrap())
@@ -138,9 +139,13 @@ fn launch_flags_and_operator_isolation() {
                         )
                         .unwrap();
                         assert!(skill.contains("whoami") && skill.contains("HARNIUM_CLI"));
-                        assert_eq!(skill.contains("Harnium Operator"), role);
+                        assert_eq!(skill.contains("Client summary"), role);
                         assert_eq!(skill.contains("operator --session"), role);
-                        assert_eq!(skill.contains("guide command"), role);
+                        let (header, body) = skill.split_once("\n---\n").unwrap();
+                        assert!(header.len() < 1024);
+                        assert_eq!(header.contains("workspace controls"), role);
+                        assert_eq!(body.contains(&guide::instructions(example)), role);
+                        assert_eq!(body.contains("Client summary"), role);
                         if !fresh {
                             assert_eq!(
                                 args.last().unwrap().to_string(),
@@ -161,7 +166,7 @@ fn launch_flags_and_operator_isolation() {
                         role
                     );
                     assert_eq!(
-                        format!("{cmd:?}").contains("Harnium Operator"),
+                        format!("{cmd:?}").contains("Client summary"),
                         role && kind != "antigravity"
                     );
                     assert!(
@@ -169,10 +174,18 @@ fn launch_flags_and_operator_isolation() {
                             .any(|(k, v)| k == "HARNIUM_SESSION_ID"
                                 && v.unwrap() == "current-launch")
                     );
-                    assert_eq!(
-                        format!("{cmd:?}").contains("guide command"),
-                        role && kind != "antigravity"
-                    );
+                    if kind != "antigravity" {
+                        let context = cmd
+                            .get_envs()
+                            .find(|(k, _)| *k == "HARNCTL_SESSION_CONTEXT")
+                            .unwrap()
+                            .1
+                            .unwrap()
+                            .to_str()
+                            .unwrap();
+                        assert_eq!(context.contains(&guide::instructions(example)), role);
+                        assert_eq!(context.contains("Client summary"), role);
+                    }
                     assert!(!args.contains(&"--prompt-interactive"));
                     assert_eq!(args.contains(&"--session-context"), kind != "antigravity");
                     assert!(!args.contains(&"--append-system-prompt"));

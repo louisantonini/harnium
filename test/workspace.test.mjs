@@ -388,7 +388,7 @@ process.stdin.resume()
 
 test('Operator CLI edits the shared layout and preserves it across restarts', {timeout:12000}, async t=>{
   const {send,read,start,folder,home}=await workspace(t,'process.stdin.resume()')
-  send({op:'supervisor',action:'start',kind:'codex',cwd:home})
+  send({op:'supervisor',action:'start',kind:'codex',cwd:home,clientGuide:'# example\nClient summary\n\nClient details'})
   const operatorId=(await read(m=>m.role?.live)).role.live.id
   function command(...args) {
     return spawnSync('host/target/debug/harnium-host',['operator','--session',operatorId,...args],{
@@ -407,7 +407,15 @@ test('Operator CLI edits the shared layout and preserves it across restarts', {t
   assert.equal(guide.status,0,guide.stderr)
   assert.match(guide.stdout,/Harnium Host .+ · protocol 1/)
   for (const kind of ['codex','claude','antigravity']) assert.match(guide.stdout,new RegExp(kind+'  [>=]'))
-  assert.match(guide.stdout,/Settings → Updates/)
+  assert.match(guide.stdout,/Client details/)
+  assert.match(command('guide','example').stdout,/Client details/)
+  const ssh=command('guide','ssh')
+  assert.equal(ssh.status,0,ssh.stderr)
+  assert.equal(ssh.stdout,command('guide','connections').stdout)
+  assert.match(ssh.stdout,/authorized_keys/)
+  assert.doesNotMatch(ssh.stdout,/Client details/)
+  assert.match(command('guide','recovery').stdout,/fresh processes/)
+  assert.notEqual(command('guide','ssh','extra').status,0)
   assert.notEqual(command('guide','extra').status,0)
   for (const verb of ['rename','group','move','ungroup']) assert.ok(help.includes(verb+' '))
   send({op:'new',kind:'zsh',shell:'/bin/sh',cwd:home})
@@ -438,13 +446,23 @@ test('Operator CLI edits the shared layout and preserves it across restarts', {t
 test('Tailscale discovery is explicit and returns only online peer names and addresses', {timeout:8000}, async t=>{
   const {send,read,home}=await workspace(t)
   const cli=home+'/tailscale'
-  const output={BackendState:'Running',Peer:{
+  const output={BackendState:'Running',Self:{DNSName:'fixture.test.'},Peer:{
     a:{HostName:'work',Online:true,TailscaleIPs:['100.91.0.2'],UserID:'private',OS:'linux'},
     b:{HostName:'other',Online:false,TailscaleIPs:['100.91.0.3']}}}
   writeFileSync(cli, `#!/bin/sh
 [ "$*" = "status --json" ] || exit 1
 echo '${JSON.stringify(output)}'
 `, {mode:0o700})
+  const access=spawnSync('host/target/debug/harnium-host',['access','--json'],{
+    env:{...process.env,HOME:home,PATH:home+':'+process.env.PATH},encoding:'utf8',timeout:7000
+  })
+  assert.equal(access.status,0,access.stderr)
+  const report=JSON.parse(access.stdout)
+  assert.deepEqual(report.tailscale,{state:'Running',dnsName:'fixture.test'})
+  assert.equal(report.sshBridgeExecutable,false)
+  assert.equal(typeof report.loopbackPort22,'boolean')
+  assert.ok(Array.isArray(report.addresses))
+  assert.doesNotMatch(access.stdout,/100\.91\.0\.2|UserID/)
   send({op:'tailscale'})
   assert.deepEqual((await read(m=>m.tailscale)).tailscale,{peers:[{name:'work',address:'100.91.0.2'}]})
   writeFileSync(cli, `#!/bin/sh\necho '{"BackendState":"Stopped"}'\n`)
@@ -562,17 +580,18 @@ test('Operator model changes wait for exit and guard the exact live conversation
 const fs=require('fs')
 const args=process.argv.slice(2)
 const lock=process.env.HOME+'/active'
+fs.writeFileSync(process.env.HOME+'/guide',process.env.HARNCTL_SESSION_CONTEXT)
 fs.writeFileSync(lock,'',{flag:'wx'})
 fs.appendFileSync(process.env.HOME+'/launches', JSON.stringify(args)+'\\n')
 process.on('SIGHUP',()=>setTimeout(()=>{fs.unlinkSync(lock);process.exit(0)},250))
 require('net').connect(args[args.indexOf('--session-socket')+1]).end(JSON.stringify({session_id:'${conversation}'}))
 process.stdin.resume()
 `)
-  send({op:'supervisor',action:'start',kind:'codex',cwd:home,model:'first',effort:'low'})
+  send({op:'supervisor',action:'start',kind:'codex',cwd:home,model:'first',effort:'low',clientGuide:'# demo\nFirst guide'})
   const {role}=await read(m=>m.role?.live?.conversation===conversation)
   assert.equal(role.canReplace,true)
   const change={op:'supervisor',action:'replace',kind:'codex',model:'second',effort:'high',id:role.live.id,resume:conversation}
-  for(const invalid of [{id:randomUUID()},{kind:'claude'},{resume:randomUUID()},{model:'--bad'}]){
+  for(const invalid of [{id:randomUUID()},{kind:'claude'},{resume:randomUUID()},{model:'--bad'},{clientGuide:'invalid'},{clientGuide:42}]){
     send({...change,...invalid})
     await read(m=>m.roleError)
   }
@@ -585,9 +604,11 @@ process.stdin.resume()
   assert.equal(live.launchModel,'second')
   assert.equal(live.launchEffort,'high')
   assert.notEqual(live.id,change.id)
-  send({...change,id:live.id,fresh:true})
+  assert.match(readFileSync(home+'/guide','utf8'),/First guide/)
+  send({...change,id:live.id,fresh:true,clientGuide:'# demo\nNext guide'})
   const fresh=(await read(m=>m.role?.live?.conversation===conversation && m.role.live.id!==live.id)).role.live
   assert.equal(fresh.resume,null)
+  assert.match(readFileSync(home+'/guide','utf8'),/Next guide/)
   const launches=readFileSync(home+'/launches','utf8').trim().split('\n').map(line=>JSON.parse(line))
   assert.equal(launches.length,3)
   assert.equal(launches[1][launches[1].indexOf('--resume')+1],conversation)

@@ -417,6 +417,18 @@ impl Host {
         let key = text(m, "id");
         let args = &m["args"];
         let value = match action {
+            "guide" => {
+                let role = self.operator_tab().context("Missing Operator")?;
+                ensure!(
+                    role.info["id"] == m["supervisor"],
+                    "Missing Operator session ID"
+                );
+                let topic = m["id"].as_str().map(str::to_owned);
+                json!(guide::show(
+                    text(&role.launch, "clientGuide"),
+                    topic.as_slice()
+                )?)
+            }
             "rename" | "group" | "move" | "ungroup" => {
                 let result = self.layout.operator_edit(action, key, args)?;
                 self.list(None);

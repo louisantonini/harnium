@@ -69,37 +69,49 @@ fn addresses() -> Result<Vec<IpAddr>> {
     result.dedup();
     Ok(result)
 }
-pub fn access() -> Result<()> {
+pub fn access(as_json: bool) -> Result<()> {
     let username = unsafe {
         let pw = libc::getpwuid(libc::getuid());
         ensure!(!pw.is_null(), "no account");
         CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned()
     };
-    println!(
-        "Account       {username}\nHost name     {}",
-        hostname::get()?.to_string_lossy()
-    );
+    let hostname = hostname::get()?.to_string_lossy().into_owned();
     let open = ["127.0.0.1:22", "[::1]:22"].iter().any(|a| {
         TcpStream::connect_timeout(&a.parse().unwrap(), Duration::from_millis(300)).is_ok()
     });
-    println!(
-        "Local port 22 {}",
-        if open {
-            "accepting connections"
-        } else {
-            "not reachable"
+    let addresses: Vec<_> = addresses()?.iter().map(ToString::to_string).collect();
+    let status = tailscale::status(&AtomicBool::new(false)).unwrap_or(Value::Null);
+    let state = status["BackendState"].as_str().unwrap_or("unavailable");
+    let dns = (state == "Running")
+        .then(|| text(&status["Self"], "DNSName").trim_end_matches('.'))
+        .filter(|name| !name.is_empty());
+    if as_json {
+        let bridge = home()?.join(".local/bin/harnium-host");
+        let executable = bridge
+            .metadata()
+            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+        println!(
+            "{}",
+            json!({
+                "account":username, "hostname":hostname, "addresses":addresses,
+                "loopbackPort22":open, "sshBridgeExecutable":executable,
+                "tailscale":{"state":state,"dnsName":dns}
+            })
+        );
+    } else {
+        println!("Account       {username}\nHost name     {hostname}");
+        println!(
+            "Local port 22 {}",
+            if open {
+                "accepting connections"
+            } else {
+                "not reachable"
+            }
+        );
+        for ip in addresses {
+            println!("Address       {ip}");
         }
-    );
-    for ip in addresses()? {
-        println!("Address       {ip}")
-    }
-    match tailscale::status(&AtomicBool::new(false)) {
-        Ok(s) if s["BackendState"] == "Running" => println!(
-            "Tailscale     {}",
-            text(&s["Self"], "DNSName").trim_end_matches('.')
-        ),
-        Ok(s) => println!("Tailscale     {}", text(&s, "BackendState")),
-        Err(_) => println!("Tailscale     unavailable"),
+        println!("Tailscale     {}", dns.unwrap_or(state));
     }
     Ok(())
 }
@@ -131,7 +143,7 @@ pub fn doctor(folder: &Path) -> Result<()> {
             "missing or not executable".to_string()
         }
     );
-    access()?;
+    access(false)?;
     println!("Optional clients in this environment");
     for h in harnium::harnesses::HARNESSES {
         let mut probe = std::process::Command::new(env::current_exe()?);

@@ -38,6 +38,7 @@ fn isolated_restart() -> Result<()> {
 [ "$1" = --version ] && { echo 'harnctl @VERSION@'; exit 0; }
 while [ $# -gt 0 ]; do
   if [ "$1" = --session-socket ]; then
+    case "$HARNCTL_SESSION_CONTEXT" in *"Client restart fixture"*) ;; *) exit 1 ;; esac
     /usr/bin/nc -U -w 1 "$2" <<END
 {"session_id":"00000000-0000-0000-0000-000000000123"}
 END
@@ -56,7 +57,7 @@ exec cat
     for msg in [
         json!({"op":"new","kind":"zsh","shell":"/bin/sh","cwd":root}),
         json!({"op":"new","kind":"codex","cwd":root,"resume":uuid()}),
-        json!({"op":"supervisor","action":"start","kind":"codex","cwd":root}),
+        json!({"op":"supervisor","action":"start","kind":"codex","cwd":root,"clientGuide":"# demo\nClient restart fixture"}),
     ] {
         writeln!(reader.get_mut(), "{msg}")?
     }
@@ -96,7 +97,8 @@ exec cat
 case "$1" in
 --version) echo 'harnium {}';;
 --protocol-version) echo '{}';;
-*) echo broken > "$HOME/Library/Application Support/Harnium/workspace-4787.json"; exit 1;;
+*) echo broken > "$HOME/Library/Application Support/Harnium/workspace-4787.json"
+   echo broken > "$HOME/Library/Application Support/Harnium/operator-4787.guide.json"; exit 1;;
 esac
 "#,
             host_build(),

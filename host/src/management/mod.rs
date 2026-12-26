@@ -12,7 +12,7 @@ const HELP: &str = "harnium COMMAND
   list                  List live sessions from inside Harnium
   operator help         List workspace controls for the Operator
   status [--json]       Show builds, host status and active session counts
-  access                Show connection addresses and check local SSH port 22
+  access [--json]       Show SSH connection details and local port 22 status
   doctor                Check host, harnctl and optional harness versions
   install [--no-service] Install this build and its sibling harnctl for this account
   update DIRECTORY      Stage harnium-host and harnctl from a local release directory
@@ -187,7 +187,7 @@ pub fn run(folder: &Path, args: &[String]) -> Result<()> {
         ["status"] => {
             diagnostics::status(folder)?;
         }
-        ["access"] => diagnostics::access()?,
+        ["access"] | ["access", "--json"] => diagnostics::access(args.len() == 2)?,
         ["doctor"] => diagnostics::doctor(folder)?,
         ["install"]
         | ["install", "--no-service"]

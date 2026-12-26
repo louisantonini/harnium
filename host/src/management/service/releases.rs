@@ -3,9 +3,10 @@ use super::*;
 const STORE: &str = ".harnium-releases";
 const FILES: [&str; 2] = ["harnium-host", "harnctl"];
 const SLOTS: [&str; 3] = ["current", "staged", "previous"];
-const STATE: [&str; 3] = [
+const STATE: [&str; 4] = [
     "workspace-4787.json",
     "operator-4787.json",
+    "operator-4787.guide.json",
     "supervisor-4787.json",
 ];
 

@@ -1,4 +1,5 @@
 mod activity;
+mod guide;
 mod history;
 mod launch;
 mod layout;
@@ -265,7 +266,7 @@ impl Host {
             launch["shell"] = json!(shell);
         }
         if role {
-            for field in ["model", "effort"] {
+            for field in ["model", "effort", "clientGuide"] {
                 if !text(m, field).is_empty() {
                     launch[field] = m[field].clone();
                 }
@@ -300,6 +301,10 @@ impl Host {
             .context("Operator changed. Reopen its details.")?;
         let mut next = json!({"kind":request["kind"],"model":request["model"],"effort":request["effort"],
             "cwd":tab.launch["cwd"], "nativeScreen":tab.launch["nativeScreen"]});
+        next["clientGuide"] = request
+            .get("clientGuide")
+            .unwrap_or(&tab.launch["clientGuide"])
+            .clone();
         launch::validate_operator(&next)?;
         launch::project(text(&next, "cwd"))?;
         if request["fresh"] != true {
@@ -348,7 +353,9 @@ impl Host {
             "supervisor" => match text(m, "action") {
                 "start" => {
                     if self.operator_tab().is_none() {
-                        self.create(m, true)?;
+                        let mut launch = m.clone();
+                        guide::restore(&self.store, &mut launch);
+                        self.create(&launch, true)?;
                     }
                     self.list(None)
                 }

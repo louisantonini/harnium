@@ -143,6 +143,10 @@ impl Host {
             if t.role() {
                 self.saved = t.launch.clone();
                 self.saved["resume"] = json!(id);
+                self.saved.as_object_mut().unwrap().remove("clientGuide");
+                if let Err(e) = guide::save(&self.store, &self.saved, &t.launch["clientGuide"]) {
+                    eprintln!("Could not save Operator guide: {e}")
+                }
                 if let Err(e) = transport::save(&self.store, &self.saved.to_string()) {
                     eprintln!("Could not save Operator reference: {e}")
                 }

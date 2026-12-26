@@ -34,7 +34,7 @@ Service commands run outside Harnium. Stopping the host interrupts active turns 
 | `harnium --version`, `harnctl --version` | Executable version and source revision |
 | `harnium status` | Running host build, protocol, active session count and Operator |
 | `harnium doctor` | Running and installed host builds, local checks and native client compatibility |
-| `harnium access` | Account, addresses, local port 22 and Tailscale name |
+| `harnium access [--json]` | Account, addresses, loopback TCP port 22 and Tailscale status. JSON includes the SSH bridge executable check. |
 | `harnium start`, `stop`, `restart` | User service lifecycle and conversation recovery |
 | `harnium install` | Install the pair on first use or stage it for an existing installation |
 | `harnium update DIRECTORY` | Stage a matching `harnium-host` and `harnctl` from a trusted local directory |
@@ -58,9 +58,19 @@ Host-launched processes inherit `HARNIUM_CLI`, `HARNIUM_SESSION_ID` and `HARNIUM
 Codex and Claude Code receive discovery instructions through temporary session-start hooks. Shells receive the environment only.
 Antigravity sessions load a temporary workspace skill on resume. New sessions first create an empty ACP conversation in the selected directory.
 If ACP creation fails, ordinary Antigravity sessions open without the skill. The Operator requires its role instructions.
-The Harnium Operator is a dedicated session for user-directed workspace actions. `harnium operator help` lists the local controls.
-`harnium operator guide` reports the build, protocol, harness requirements and feature guide.
 Session names and directories are workspace data. Harness conversation IDs and Harnium session IDs are independent.
+
+## Operator
+
+One shared harness session per workspace accepts user-directed actions. `harnium operator help` lists the controls.
+`harnium operator guide [TOPIC]` returns the [host guide](src/operator-guide.txt), build, protocol and harness requirements. The alias `ssh` selects `connections`.
+`harnium operator --session "$HARNIUM_SESSION_ID" guide [TOPIC]` includes the live session’s client guide.
+
+Local and SSH clients can supply `clientGuide` on `supervisor` requests with action `start` or `replace`. The client acts with the host account’s authority.
+The optional UTF-8 string contains up to 24 KiB of LF-delimited text. Each section starts with `# topic` followed by a newline and a nonempty body.
+Topic names contain 1–48 lowercase ASCII letters, digits or hyphens. The name `ssh` is reserved. Matching host and client topics appear together.
+The first paragraph of each section enters the harness instructions. The host retains the guide for the saved conversation. Replacement without a guide retains the current one.
+The guide is visible to the harness and stored under the host account. It must contain no secrets.
 
 ## Configuration
 
@@ -77,6 +87,7 @@ Session names and directories are workspace data. Harness conversation IDs and H
 
 The host listens on a private Unix socket. SSH clients run `~/.local/bin/harnium-host connect` without a PTY under the target account.
 The [protocol](src/transport.rs) uses newline-delimited JSON. Clients open with `{"op":"hello","protocolVersion":1}`.
-The host returns its `protocolVersion` with the workspace on a match or with an error before closing the connection on a mismatch. Operator requests require local access.
+The host returns its `protocolVersion` with the workspace on a match or with an error before closing the connection on a mismatch.
+Operator lifecycle requests (`supervisor`) accept both connections. Workspace commands (`operator`) require local access.
 
 [Workspace requests](src/main.rs) · [SSH and restart tests](../test/native.test.mjs) · [Terminal sessions](../test/terminals.test.mjs)

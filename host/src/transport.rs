@@ -267,7 +267,7 @@ pub fn operator(args: &[String]) -> Result<()> {
         println!(
             "harnium operator [--session SESSION_ID] COMMAND
 
-  guide                             Show this build’s features, harness requirements and limits
+  guide [TOPIC]                     Show the full local guide or a topic such as connections
   list                              Show sessions and ordered layout
   rename ITEM NAME                  Rename a session or group
   group PARENT NAME [ITEM]          Create a group and optionally move ITEM into it
@@ -285,19 +285,17 @@ Quote names containing spaces. UUID is a saved conversation ID."
         );
         return Ok(());
     }
-    if action == "guide" {
-        ensure!(args.len() == 1, "usage: harnium operator guide");
-        println!("Harnium Host {} · protocol {PROTOCOL_VERSION}", host_build());
-        for client in harnium::harnesses::HARNESSES {
-            println!("{}  {}", client.name, client.version_requirement);
-        }
-        print!("{}", include_str!("operator-guide.txt"));
+    if action == "guide" && session.is_none() {
+        print!("{}", guide::show("", &args[1..])?);
         return Ok(());
     }
     let socket = UnixStream::connect(env::var("HARNIUM_SOCKET")?)?;
     socket.set_read_timeout(Some(Duration::from_secs(40)))?;
     let (mut reader, _) = handshake(socket)?;
     let mut rest = args.get(2..).unwrap_or_default().to_vec();
+    if action == "guide" {
+        ensure!(rest.is_empty(), "usage: harnium operator guide [TOPIC]");
+    }
     if action == "input" {
         ensure!(rest.is_empty(), "supply input on stdin");
         rest.push(io::read_to_string(io::stdin())?)
@@ -313,7 +311,11 @@ Quote names containing spaces. UUID is a saved conversation ID."
             bail!("{e}")
         }
         if let Some(r) = v.get("result") {
-            println!("{r}");
+            if action == "guide" {
+                print!("{}", r.as_str().context("Invalid guide response")?);
+            } else {
+                println!("{r}");
+            }
             return Ok(());
         }
     }
