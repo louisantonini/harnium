@@ -44,7 +44,8 @@ Service commands run outside Harnium. Stopping the host interrupts active turns 
 
 ## Updates
 
-Staging executes version probes on both local binaries and checks the candidate host protocol. The first update from a flat installation prints the activation command for the new host executable.
+Staging, activation and rollback require the target host and the managing executable to use the same protocol.
+A protocol change requires a stopped service and the target release’s executable for staging and activation.
 Run activation and rollback outside Harnium sessions. A foreground host must be stopped first. A stopped service stays stopped.
 A running service verifies saved conversations before switching. Failed startup restores the previous pair and workspace. Incomplete session recovery is reported separately after startup.
 `harnium status` includes the selected, staged and previous builds when present.
@@ -66,7 +67,7 @@ One shared harness session per workspace accepts user-directed actions. `harnium
 `harnium operator guide [TOPIC]` returns the [host guide](src/operator-guide.txt), build, protocol and harness requirements. The alias `ssh` selects `connections`.
 `harnium operator --session "$HARNIUM_SESSION_ID" guide [TOPIC]` includes the live session’s client guide.
 
-Local and SSH clients can supply `clientGuide` on `supervisor` requests with action `start` or `replace`. The client acts with the host account’s authority.
+Local and SSH clients can supply `clientGuide` on `operator` requests with action `start` or `replace`. The client acts with the host account’s authority.
 The optional UTF-8 string contains up to 24 KiB of LF-delimited text. Each section starts with `# topic` followed by a newline and a nonempty body.
 Topic names contain 1–48 lowercase ASCII letters, digits or hyphens. The name `ssh` is reserved. Matching host and client topics appear together.
 The first paragraph of each section enters the harness instructions. The host retains the guide for the saved conversation. Replacement without a guide retains the current one.
@@ -86,8 +87,8 @@ The guide is visible to the harness and stored under the host account. It must c
 ## Connections
 
 The host listens on a private Unix socket. SSH clients run `~/.local/bin/harnium-host connect` without a PTY under the target account.
-The [protocol](src/transport.rs) uses newline-delimited JSON. Clients open with `{"op":"hello","protocolVersion":1}`.
+The [protocol](src/transport.rs) uses newline-delimited JSON. Clients open with `{"op":"hello","protocolVersion":2}`.
 The host returns its `protocolVersion` with the workspace on a match or with an error before closing the connection on a mismatch.
-Operator lifecycle requests (`supervisor`) accept both connections. Workspace commands (`operator`) require local access.
+Operator lifecycle requests (`operator`) accept both connections. Workspace commands (`operatorCommand`) require local access.
 
 [Workspace requests](src/main.rs) · [SSH and restart tests](../test/native.test.mjs) · [Terminal sessions](../test/terminals.test.mjs)

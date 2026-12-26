@@ -3,11 +3,10 @@ use super::*;
 const STORE: &str = ".harnium-releases";
 const FILES: [&str; 2] = ["harnium-host", "harnctl"];
 const SLOTS: [&str; 3] = ["current", "staged", "previous"];
-const STATE: [&str; 4] = [
+const STATE: [&str; 3] = [
     "workspace-4787.json",
     "operator-4787.json",
     "operator-4787.guide.json",
-    "supervisor-4787.json",
 ];
 
 fn pair(dir: &Path) -> Result<String> {
@@ -158,8 +157,12 @@ impl Service {
         self.managed()?;
         let version = self.publish(source, "staged", false)?;
         println!("Staged {version}. Activation interrupts running sessions and loses drafts.");
-        if self.slot("current")?.is_none() {
-            println!("For the first activation, run this outside Harnium:");
+        let protocol_change = compatible(&self.bin).is_err();
+        if self.slot("current")?.is_none() || protocol_change {
+            if protocol_change {
+                println!("Stop the installed service with harnium stop before changing protocols.");
+            }
+            println!("Run this outside Harnium:");
             println!(
                 "'{}' update --activate",
                 self.store()
@@ -249,9 +252,7 @@ impl Service {
             version == fs::read_to_string(next.join("version"))?,
             "release changed since staging"
         );
-        if !rollback {
-            compatible(&next)?;
-        }
+        compatible(&next)?;
         let before = snapshot(&self.folder)?;
         if let Some((_, state)) = &before {
             preflight(&self.folder, state)?;
@@ -290,12 +291,6 @@ impl Service {
             self.stop(Some(*pid))?;
         }
         let result = (|| -> Result<()> {
-            // A saved Operator may be inactive and absent from the live session list.
-            workspace::operator_reference(
-                &self.folder,
-                4787,
-                version.split_whitespace().next() == Some("0.1.0"),
-            )?;
             self.select("current", &next)?;
             if before.is_some() {
                 self.start()?;

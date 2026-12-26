@@ -354,7 +354,7 @@ impl Host {
             };
             match text(&m, "op") {
                 "tailscale" => send(json!({"tailscale":tailscale::discover(&cancel)})),
-                "supervisorModels" => send(
+                "operatorModels" => send(
                     json!({"catalog":catalog(&cancel).unwrap_or_else(|_|json!({"models":[],"version":""}))}),
                 ),
                 "scan" => {
@@ -402,7 +402,7 @@ impl Host {
         Ok(())
     }
     pub fn operator(&mut self, id: Uuid, m: &Value) -> Result<()> {
-        if let Some(launch) = m["supervisor"].as_str() {
+        if let Some(launch) = m["operatorSession"].as_str() {
             let role = self
                 .tabs
                 .get_mut(launch)
@@ -420,7 +420,7 @@ impl Host {
             "guide" => {
                 let role = self.operator_tab().context("Missing Operator")?;
                 ensure!(
-                    role.info["id"] == m["supervisor"],
+                    role.info["id"] == m["operatorSession"],
                     "Missing Operator session ID"
                 );
                 let topic = m["id"].as_str().map(str::to_owned);

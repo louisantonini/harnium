@@ -57,7 +57,7 @@ exec cat
     for msg in [
         json!({"op":"new","kind":"zsh","shell":"/bin/sh","cwd":root}),
         json!({"op":"new","kind":"codex","cwd":root,"resume":uuid()}),
-        json!({"op":"supervisor","action":"start","kind":"codex","cwd":root,"clientGuide":"# demo\nClient restart fixture"}),
+        json!({"op":"operator","action":"start","kind":"codex","cwd":root,"clientGuide":"# demo\nClient restart fixture"}),
     ] {
         writeln!(reader.get_mut(), "{msg}")?
     }

@@ -346,11 +346,11 @@ impl Host {
                 self.list(Some((id, &key)));
                 self.attach(id, &key)?
             }
-            "operator" => {
+            "operatorCommand" => {
                 ensure!(peer.access == Access::Local, "Local access required");
                 return self.operator(id, m);
             }
-            "supervisor" => match text(m, "action") {
+            "operator" => match text(m, "action") {
                 "start" => {
                     if self.operator_tab().is_none() {
                         let mut launch = m.clone();
@@ -386,7 +386,7 @@ impl Host {
                 }
                 _ => bail!("Unknown Operator action"),
             },
-            "tailscale" | "discover" | "preview" | "scan" | "supervisorModels" | "stopScan"
+            "tailscale" | "discover" | "preview" | "scan" | "operatorModels" | "stopScan"
             | "cancelDiscovery" => self.read(id, m.clone())?,
             _ => {
                 let Some(tab) = self.tabs.get_mut(key) else {
@@ -462,7 +462,7 @@ impl Host {
                 if self.clients.contains_key(&id)
                     && let Err(e) = self.request(id, &m)
                 {
-                    self.clients[&id].send(&json!({"error":e.to_string().chars().take(240).collect::<String>(),"request":m["request"],"roleError":m["op"]=="supervisor"}))
+                    self.clients[&id].send(&json!({"error":e.to_string().chars().take(240).collect::<String>(),"request":m["request"],"roleError":m["op"]=="operator"}))
                 }
             }
             Event::AssistantMessage(key, session) => {
@@ -628,7 +628,7 @@ fn main() -> Result<()> {
         lock
     };
     let socket = folder.join(format!("s-{}", std::process::id()));
-    let store = workspace::operator_reference(&folder, workspace, false)?;
+    let store = folder.join(format!("operator-{workspace}.json"));
     let saved = fs::read(&store)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
@@ -682,7 +682,7 @@ fn main() -> Result<()> {
                 let save = match &e {
                     Event::Request(_, m) => matches!(
                         text(m, "op"),
-                        "new" | "layout" | "close" | "seen" | "operator"
+                        "new" | "layout" | "close" | "seen" | "operatorCommand"
                     ),
                     Event::Exit(..) | Event::AssistantMessage(..) | Event::Status(..) => true,
                     _ => false,

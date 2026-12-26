@@ -22,13 +22,13 @@ test('SSH command joins the private desktop workspace after restart', { timeout:
     assert.match(String(ready), /desktop ready/)
     const path = readFileSync(join(folder, 'desktop'), 'utf8').trim()
     assert.equal(statSync(path).mode & 0o777, 0o600)
-    for (const request of [{op:'observe'}, {op:'hello',protocolVersion:2}, {op:'layout',action:'group',name:'Rejected',parent:''}]) {
+    for (const request of [{op:'observe'}, {op:'hello',protocolVersion:1}, {op:'layout',action:'group',name:'Rejected',parent:''}]) {
       const bad = connect(path)
       const replies = createInterface({ input: bad })[Symbol.asyncIterator]()
       bad.write(JSON.stringify(request) + '\n')
       const rejection = JSON.parse((await replies.next()).value)
       assert.match(rejection.error, /Incompatible/)
-      assert.equal(rejection.protocolVersion, 1)
+      assert.equal(rejection.protocolVersion, 2)
       assert.equal(rejection.tabs, undefined)
       assert.equal((await replies.next()).done, true)
     }
@@ -41,7 +41,7 @@ test('SSH command joins the private desktop workspace after restart', { timeout:
     phone.stdin.write(hello)
     const lines = createInterface({input: phone.stdout})[Symbol.asyncIterator]()
     assert.deepEqual(JSON.parse((await lines.next()).value).layout, layout)
-    phone.stdin.write('{"op":"operator","action":"list"}\n')
+    phone.stdin.write('{"op":"operatorCommand","action":"list"}\n')
     assert.match(JSON.parse((await lines.next()).value).error, /Local access required/)
     phone.stdin.write('{"op":"layout","action":"group","name":"Shared","parent":""}\n')
     assert.deepEqual(JSON.parse((await messages.next()).value).layout, layout)

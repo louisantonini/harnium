@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import { connect } from 'node:net'
-import { mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 
 async function workspace(t, fixture = '') {
   const home = mkdtempSync('/tmp/hn-workspace-')
@@ -117,13 +117,12 @@ const path=process.argv[process.argv.indexOf('--session-socket')+1]
 require('net').connect(path).end(JSON.stringify({session_id:'${id}',transcript:'private'}))
 process.stdin.resume()
 `)
-  send({op:'supervisor',action:'start',kind:'codex',cwd:'/tmp',model:'test-model',effort:'low'})
+  send({op:'operator',action:'start',kind:'codex',cwd:'/tmp',model:'test-model',effort:'low'})
   await read(m=>m.role?.saved?.resume===id)
   const saved={kind:'codex',cwd:realpathSync('/tmp'),resume:id,model:'test-model',effort:'low'}
   const file=folder+'/operator-24134.json'
   assert.equal(statSync(file).mode&0o777,0o600)
   assert.deepEqual(JSON.parse(readFileSync(file)),saved)
-  renameSync(file,folder+'/supervisor-24134.json')
   const restored=await start()
   assert.deepEqual(restored.role.saved,saved)
   assert.deepEqual(restored.role.startsTurn,[])
@@ -172,7 +171,7 @@ console.log(JSON.stringify({result}))
   const recent=(await read(m=>m.discovery)).discovery
   assert.equal(recent.lines[0].text,'last reply')
   assert.equal(recent.lines.length,8)
-  send({op:'operator',action:'history',id:'claude',args:[id,'/']})
+  send({op:'operatorCommand',action:'history',id:'claude',args:[id,'/']})
   const history=(await read(m=>m.result)).result
   assert.deepEqual(history.lines,recent.lines.toReversed())
   assert.equal(result.lines[0].text.length,1802)
@@ -182,12 +181,12 @@ console.log(JSON.stringify({result}))
   }
   send({op:'discover',kind:'shell'})
   await read(m=>m.error)
-  send({op:'supervisorModels'})
+  send({op:'operatorModels'})
   const {catalog}=await read(m=>m.catalog)
   assert.deepEqual(catalog.models.map(m=>m.id),['a','b'])
   assert.deepEqual(catalog.models[0].efforts,['high'])
   writeFileSync(home+'/cycle','')
-  send({op:'supervisorModels'})
+  send({op:'operatorModels'})
   assert.deepEqual((await read(m=>m.catalog)).catalog.models,[])
 })
 
@@ -198,7 +197,7 @@ require('net').connect(socket).end(JSON.stringify({context_emitted:false}))
 process.stdin.resume()
 `)
   async function start(){
-    send({op:'supervisor',action:'start',kind:'codex',cwd:home})
+    send({op:'operator',action:'start',kind:'codex',cwd:home})
     const initial=(await read(m=>m.role?.live)).role.live
     assert.equal(initial.contextEmitted,null)
     assert.equal(initial.operatorUsed,false)
@@ -207,17 +206,17 @@ process.stdin.resume()
     return initial.id
   }
   const id=await start()
-  send({op:'operator',action:'list'})
+  send({op:'operatorCommand',action:'list'})
   await read(m=>m.result)
-  send({op:'operator',action:'list',supervisor:id})
+  send({op:'operatorCommand',action:'list',operatorSession:id})
   const observed=(await read(m=>m.role?.live?.operatorUsed)).role.live
   assert.equal(observed.contextEmitted,false)
   await read(m=>m.result)
-  send({op:'supervisor',action:'end',id})
+  send({op:'operator',action:'end',id})
   await read(m=>m.role && !m.role.live)
   const next=await start()
   assert.notEqual(next,id)
-  send({op:'operator',action:'list',supervisor:id})
+  send({op:'operatorCommand',action:'list',operatorSession:id})
   assert.match((await read(m=>m.error)).error,/launch has ended/)
 })
 
@@ -388,7 +387,7 @@ process.stdin.resume()
 
 test('Operator CLI edits the shared layout and preserves it across restarts', {timeout:12000}, async t=>{
   const {send,read,start,folder,home}=await workspace(t,'process.stdin.resume()')
-  send({op:'supervisor',action:'start',kind:'codex',cwd:home,clientGuide:'# example\nClient summary\n\nClient details'})
+  send({op:'operator',action:'start',kind:'codex',cwd:home,clientGuide:'# example\nClient summary\n\nClient details'})
   const operatorId=(await read(m=>m.role?.live)).role.live.id
   function command(...args) {
     return spawnSync('host/target/debug/harnium-host',['operator','--session',operatorId,...args],{
@@ -405,7 +404,7 @@ test('Operator CLI edits the shared layout and preserves it across restarts', {t
   assert.match(help, /guide /)
   const guide=command('guide')
   assert.equal(guide.status,0,guide.stderr)
-  assert.match(guide.stdout,/Harnium Host .+ · protocol 1/)
+  assert.match(guide.stdout,/Harnium Host .+ · protocol 2/)
   for (const kind of ['codex','claude','antigravity']) assert.match(guide.stdout,new RegExp(kind+'  [>=]'))
   assert.match(guide.stdout,/Client details/)
   assert.match(command('guide','example').stdout,/Client details/)
@@ -501,7 +500,7 @@ process.stdin.on('data',report)
     assert.equal(identity.session.kind,kind)
     assert.equal(identity.session.operator,false)
     assert.ok(identity.host)
-    assert.equal(identity.protocolVersion,1)
+    assert.equal(identity.protocolVersion,2)
     assert.equal(identity.build.harnctl,'0.1.0 (fixture)')
     assert.deepEqual(identity.build,workspace.build)
     assert.match(identity.build.host,/^\d+\.\d+\.\d+ \(.+\)$/)
@@ -516,7 +515,7 @@ process.stdin.on('data',report)
   await read(m=>m.selected===id)
   send({op:'input',id,data:'x'})
   await report(id,r=>r.identity.session.name==='Fresh name')
-  send({op:'supervisor',action:'start',kind:'codex',cwd:home})
+  send({op:'operator',action:'start',kind:'codex',cwd:home})
   const operatorId=(await read(m=>m.role?.live)).role.live.id
   const role=await report(operatorId,()=>true)
   assert.equal(role.identity.session.operator,true)
@@ -587,10 +586,10 @@ process.on('SIGHUP',()=>setTimeout(()=>{fs.unlinkSync(lock);process.exit(0)},250
 require('net').connect(args[args.indexOf('--session-socket')+1]).end(JSON.stringify({session_id:'${conversation}'}))
 process.stdin.resume()
 `)
-  send({op:'supervisor',action:'start',kind:'codex',cwd:home,model:'first',effort:'low',clientGuide:'# demo\nFirst guide'})
+  send({op:'operator',action:'start',kind:'codex',cwd:home,model:'first',effort:'low',clientGuide:'# demo\nFirst guide'})
   const {role}=await read(m=>m.role?.live?.conversation===conversation)
   assert.equal(role.canReplace,true)
-  const change={op:'supervisor',action:'replace',kind:'codex',model:'second',effort:'high',id:role.live.id,resume:conversation}
+  const change={op:'operator',action:'replace',kind:'codex',model:'second',effort:'high',id:role.live.id,resume:conversation}
   for(const invalid of [{id:randomUUID()},{kind:'claude'},{resume:randomUUID()},{model:'--bad'},{clientGuide:'invalid'},{clientGuide:42}]){
     send({...change,...invalid})
     await read(m=>m.roleError)

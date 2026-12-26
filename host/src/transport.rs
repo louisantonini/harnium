@@ -12,7 +12,7 @@ use std::{
     },
 };
 
-pub const PROTOCOL_VERSION: u64 = 1;
+pub const PROTOCOL_VERSION: u64 = 2;
 
 pub fn private(dir: &Path) -> Result<()> {
     use std::os::unix::fs::DirBuilderExt;
@@ -303,7 +303,7 @@ Quote names containing spaces. UUID is a saved conversation ID."
     writeln!(
         reader.get_mut(),
         "{}",
-        json!({"op":"operator","supervisor":session,"action":action,"id":args.get(1),"args":rest})
+        json!({"op":"operatorCommand","operatorSession":session,"action":action,"id":args.get(1),"args":rest})
     )?;
     loop {
         let v: Value = serde_json::from_str(&line(&mut reader, 8_000_000)?)?;

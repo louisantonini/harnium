@@ -100,12 +100,7 @@ fn preflight(folder: &Path, state: &Value) -> Result<()> {
         );
     }
     if let Some(live) = operator_session(state) {
-        let current = folder.join("operator-4787.json");
-        let saved: Value = serde_json::from_slice(&fs::read(if current.try_exists()? {
-            current
-        } else {
-            folder.join("supervisor-4787.json")
-        })?)?;
+        let saved: Value = serde_json::from_slice(&fs::read(folder.join("operator-4787.json"))?)?;
         ensure!(
             valid_id(conversation(live))
                 && saved == state["role"]["saved"]
@@ -119,7 +114,7 @@ fn preflight(folder: &Path, state: &Value) -> Result<()> {
 fn verify(folder: &Path, before: &Value) -> Result<()> {
     if operator_session(before).is_some() {
         let mut req = before["role"]["saved"].clone();
-        req["op"] = json!("supervisor");
+        req["op"] = json!("operator");
         req["action"] = json!("start");
         let socket = UnixStream::connect(fs::read_to_string(folder.join("desktop"))?.trim())?;
         socket.set_read_timeout(Some(Duration::from_secs(8)))?;

@@ -59,7 +59,7 @@ test(
       return (await read((m) => m.tabs)).tabs
     }
     assert.deepEqual(await connect(), [])
-    send({op:'operator', action:'list'})
+    send({op:'operatorCommand', action:'list'})
     assert.match((await read(m=>m.error)).error,/Local access required/)
     send({ op: 'new', kind: 'bad', cwd, request: 7 })
     assert.equal((await read((m) => m.error)).request, 7)
