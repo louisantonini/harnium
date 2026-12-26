@@ -1,29 +1,101 @@
-# Harnium
+![Harnium — Rust library, CLI and host](harnium.svg)
 
-[Harnium](https://harnium.dev) is a persistent workspace for terminals and coding agents. Its open-source components work with Claude Code, Codex and Antigravity through their native interfaces.
+[**Rust API**](#rust-api) · [**CLI**](#cli) · [**Session host**](#session-host) · [Downloads](https://github.com/louisantonini/harnium/releases/latest) · [Roadmap](ROADMAP.md) · [MIT](LICENSE)
 
-[Downloads](https://github.com/louisantonini/harnium/releases/latest) · [Specification](SPEC.md) · [Roadmap](ROADMAP.md) · [MIT licence](LICENSE)
+**Harnium is a Rust library and CLI for building tools around coding agents.** Launch native sessions, read saved conversations and handle live events through each agent’s own interfaces.
 
-| Component | Purpose | Entry point |
-| --- | --- | --- |
-| [Harnium Core](src/lib.rs) | Rust library for harness discovery and execution | `harnium = { git = "https://github.com/louisantonini/harnium" }` |
-| [Harnium CLI](src/cli) | Scripts and interactive sessions | `harnctl --help` · `cargo install --path . --locked` |
-| [Harnium Host](host/README.md) | Shared terminal sessions and conversation recovery | [Installation](host/README.md#installation) · [Service commands](host/README.md#cli) |
+| Agent | Native operations |
+| --- | --- |
+| [Claude Code](src/harnesses/claude) | Follow transcript branches, inspect turn settings and run Agent SDK queries. |
+| [Codex](src/harnesses/codex) | Stream App Server events, handle approvals and recover thread IDs from rollout files. |
+| [Antigravity](src/harnesses/antigravity) | Steer ACP turns and follow messages between parent and child agents. |
 
-Core and CLI work independently of the host. Source builds require Cargo and Rust with edition 2024 support.
-The [dependency catalogue](catalog/dependencies.csv) defines supported versions and platforms.
-Claude SDK commands require the local SDK and a compatible Node.js runtime. Live queries also require `claude` on `PATH`.
+## Rust API
+
+```toml
+[dependencies]
+harnium = { git = "https://github.com/louisantonini/harnium" }
+```
+
+[Harnium Core](src/lib.rs) exposes the available interfaces without starting a client or signing in.
+
+```rust
+use harnium::harnesses::HARNESSES;
+
+fn main() {
+    for harness in HARNESSES {
+        let interfaces: Vec<_> = harness.interfaces.iter().map(|i| i.name).collect();
+        println!("{}  {}", harness.name, interfaces.join(" · "));
+    }
+}
+```
+
+Each interface exposes [bindings](src/core/binding.rs) for native operations. [`Harness::execute`](src/harnesses/mod.rs) accepts a binding, inputs and streams.
+
+The [Rust integration test](tests/library.rs) exercises JSON results, streamed events and native commands. The library and CLI work independently of the session host.
+
+## CLI
+
+[Release archives](https://github.com/louisantonini/harnium/releases/latest) include `harnctl` for macOS on Apple silicon and Linux on ARM64 or x86-64. Source builds use Cargo and Rust 2024.
+
+```sh
+cargo install --git https://github.com/louisantonini/harnium --locked harnium
+```
+
+### Interactive sessions
+
+```sh
+harnctl claude cli launch
+harnctl codex cli launch --inline
+harnctl antigravity cli launch
+```
+
+[Interactive handoff](handoff.svg) runs the installed agent in the same terminal with its native sign-in and approval controls.
+
+### Structured results
+
+With a [compatible Codex installation](catalog/dependencies.csv), this query reads a thread ID from the [sample rollout](examples/rollout-demo.jsonl) without starting a turn.
+
+```sh
+harnctl codex rollout session identity --file examples/rollout-demo.jsonl
+```
+
+```json
+{
+  "meta": {
+    "binding": "session.rollout.identity",
+    "harness": "codex",
+    "namespace": "rollout",
+    "outcome": "observed"
+  },
+  "result": {
+    "file": "examples/rollout-demo.jsonl",
+    "thread_id": "019d0000-0000-7000-8000-000000000001"
+  }
+}
+```
+
+`harnctl <harness> --help` lists interfaces. `--trace` writes execution receipts to stderr or a file.
+
+## Session host
+
+[Harnium Host](host/README.md) keeps shells and coding agents running on your Mac or Linux machine between connections. The host owns the terminal. The agent owns the saved conversation.
+Clients can supply their own [Operator guide](host/README.md#operator) for the shared workspace assistant.
+
+[Installation](host/README.md#installation) · [Service commands](host/README.md#cli) · [SSH](host/README.md#connections) · [Desktop and Mobile beta](https://harnium.dev/#start)
 
 ## Architecture
 
-![Callers, bindings and harness interfaces](architecture.svg)
+![How a Rust caller or harnctl reaches the native agent](architecture.svg)
 
-[`HARNESSES`](src/harnesses/mod.rs) exposes interfaces and bindings without launching a client. [Interactive handoff](handoff.svg) runs the native client in the same terminal.
+[Specification](SPEC.md) · [Interface catalogue](catalog) · [Binding verification](catalog/bindings.csv)
 
 ## Maintainers
 
 The [release workflow](.github/workflows/release.yml) publishes matching host and CLI archives with SHA-256 checksums for version tags.
 Release tests cover each harness’s latest version and record the versions tested. Older versions receive best-effort support within the [declared ranges](SPEC.md#compatibility).
+The [dependency catalogue](catalog/dependencies.csv) defines harness versions and platforms. Linux host builds have separate coverage from native agents.
+Claude SDK commands require the local SDK and a compatible Node.js runtime. Live queries also require `claude` on `PATH`.
 
 | Scope | Verification |
 | --- | --- |

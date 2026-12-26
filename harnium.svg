@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 244" width="1080" height="244" role="img" aria-labelledby="title desc">
+  <title id="title">Harnium</title>
+  <desc id="desc">The copper H beside three interwoven streams representing Claude Code, Codex and Antigravity.</desc>
+  <defs>
+    <linearGradient id="copper" x2=".65" y2="1">
+      <stop stop-color="#ffdfb4"/>
+      <stop offset=".58" stop-color="#ff9159"/>
+      <stop offset="1" stop-color="#f55739"/>
+    </linearGradient>
+    <radialGradient id="bg" cx=".72" cy=".52" r=".63">
+      <stop stop-color="#392031"/>
+      <stop offset=".52" stop-color="#171522"/>
+      <stop offset="1" stop-color="#0d0e15"/>
+    </radialGradient>
+    <pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".8" fill="#eedfff" opacity=".23"/>
+    </pattern>
+    <linearGradient id="fade" x1="0" x2="1">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".3" stop-color="white"/>
+    </linearGradient>
+    <mask id="right" maskUnits="userSpaceOnUse" x="540" y="0" width="540" height="244"><rect x="540" width="540" height="244" fill="url(#fade)"/></mask>
+    <clipPath id="frame"><rect width="1080" height="244" rx="20"/></clipPath>
+    <path id="line" d="M470 0 C650 0 695 178 810 178 S969 0 1120 0"/>
+    <g id="band" fill="none" stroke-width="1.45">
+      <use href="#line" opacity=".35"/>
+      <use href="#line" transform="translate(0 5) scale(1 .98)" opacity=".45"/>
+      <use href="#line" transform="translate(0 10) scale(1 .96)" opacity=".55"/>
+      <use href="#line" transform="translate(0 15) scale(1 .94)" opacity=".65"/>
+      <use href="#line" transform="translate(0 20) scale(1 .92)" opacity=".75"/>
+      <use href="#line" transform="translate(0 25) scale(1 .9)" opacity=".85"/>
+      <use href="#line" transform="translate(0 30) scale(1 .88)"/>
+    </g>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1080" height="244" fill="url(#bg)"/>
+    <g mask="url(#right)">
+      <rect x="456" width="624" height="244" fill="url(#grid)"/>
+      <use href="#band" transform="translate(0 219) scale(1 -1)" stroke="#77e0cf"/>
+      <use href="#band" transform="translate(0 14)" stroke="#ff9764"/>
+      <use href="#band" transform="translate(-225 73) scale(1.24 .42)" stroke="#ada2ff"/>
+    </g>
+    <g transform="translate(39 37) scale(1.35)">
+      <path fill="url(#copper)" d="M20 20H36V43L64 28V20H80V40L36 63V72L20 80Z"/>
+      <path fill="#f55739" d="M44 66 80 47V80H64V69L44 80Z"/>
+    </g>
+    <text x="170" y="134" font-family="Helvetica Neue,Arial,sans-serif" font-size="90" font-weight="700" letter-spacing="-5" fill="#fff9f5">Harnium</text>
+    <text x="66" y="192" font-family="Menlo,Consolas,monospace" font-size="19" letter-spacing="2" fill="#ffbf99">RUST LIBRARY  /  CLI  /  HOST</text>
+  </g>
+</svg>
