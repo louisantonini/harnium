@@ -2,3 +2,4 @@
 /host/target/
 /.local/
 /.toolchain/
+/release/__pycache__/

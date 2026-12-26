@@ -7,6 +7,7 @@ Harnium Host runs shells and coding agents under a macOS or Linux user account. 
 ## Installation
 
 [Release archives](https://github.com/louisantonini/harnium/releases/latest) contain `harnium-host`, `harnctl`, the MIT licence and third-party notices. `SHA256SUMS` covers the compressed archives.
+Starting with v0.1.8, both Apple silicon executables are Developer ID signed and notarized by Apple. The first launch needs internet access to verify the notarization ticket.
 The host installer requires both executables in the same directory. The CLI `harnctl` also runs independently.
 
 | Platform | Archive suffix |

@@ -37,13 +37,16 @@ def notices(target, destination):
                 print(f"\n--- {path.name} ---\n{path.read_text(encoding='utf-8')}\n", file=out)
 
 
-def smoke(archive, directory, version):
+def smoke(archive, directory, version, team=None):
     revision = output("sh", "release/revision.sh")
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         home = Path(tmp)
         env = {"HOME": tmp, "PATH": "/usr/bin:/bin"}
         subprocess.run(["tar", "-xzf", archive, "-C", home], check=True)
         package = home / directory
+        if team:
+            from macos import verify
+            verify(package, team)
         for binary, name in [("harnium-host", "harnium"), ("harnctl", "harnctl")]:
             if output(package / binary, "--version") != f"{name} {version} ({revision})":
                 raise RuntimeError(f"Unexpected version of {binary}")
@@ -68,7 +71,11 @@ def main():
     target = next(line.split()[1] for line in output("rustc", "-vV").splitlines() if line.startswith("host:"))
     arch = {"aarch64": "arm64", "arm64": "arm64", "x86_64": "x86_64"}[platform.machine()]
     system = platform.system().lower()
-    if sys.argv[1:] != [f"{system}-{arch}"]:
+    notarize = sys.argv[1:] == ["darwin-arm64", "--notarize"] and (system, arch) == ("darwin", "arm64")
+    team = os.environ.get("TEAM") if notarize else None
+    if notarize and (not team or not os.environ.get("NOTARY_PROFILE") or output("git", "status", "--porcelain")):
+        raise SystemExit("A clean checkout, TEAM and NOTARY_PROFILE are required")
+    if not notarize and sys.argv[1:] != [f"{system}-{arch}"]:
         raise SystemExit(f"Expected native platform argument {system}-{arch}")
 
     build = Path(os.environ.get("CARGO_TARGET_DIR", "target")).resolve()
@@ -80,21 +87,29 @@ def main():
         raise SystemExit("Tag does not match the binary version")
 
     name = f"harnium-{version}-{system}-{arch}"
-    archive = build / f"{name}.tar.gz"
+    destination = build / "notarized" if notarize else build
+    destination.mkdir(exist_ok=True)
+    archive = destination / f"{name}.tar.gz"
     with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp)
+        folder = Path(tmp) / name
+        folder.mkdir()
         for binary in ("harnium-host", "harnctl"):
             shutil.copy2(build / "release" / binary, folder / binary)
         shutil.copyfile("LICENSE", folder / "LICENSE")
         notices(target, folder / "THIRD-PARTY-NOTICES.txt")
-        with tarfile.open(archive, "w:gz") as tar:
+        if notarize:
+            from macos import sign
+            sign(folder, team, os.environ["NOTARY_PROFILE"])
+        candidate = Path(tmp) / archive.name
+        with tarfile.open(candidate, "w:gz") as tar:
             for path in sorted(folder.iterdir()):
                 info = tar.gettarinfo(str(path), arcname=f"{name}/{path.name}")
                 info.uid = info.gid = 0
                 info.uname = info.gname = ""
                 with path.open("rb") as source:
                     tar.addfile(info, source)
-    smoke(archive, name, version)
+        smoke(candidate, name, version, team)
+        shutil.move(candidate, archive)
     print(archive)
 
 

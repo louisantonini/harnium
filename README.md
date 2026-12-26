@@ -92,7 +92,9 @@ Clients can supply their own [Operator guide](host/README.md#operator) for the s
 
 ## Maintainers
 
-The [release workflow](.github/workflows/release.yml) publishes matching host and CLI archives with SHA-256 checksums for version tags.
+The [release workflow](.github/workflows/release.yml) tests version tags on macOS and Linux and retains the Linux archives.
+[Publication](release/publish.py) requires a clean tagged checkout on Apple silicon, the successful workflow run ID, `TEAM`, a Developer ID Application identity and `NOTARY_PROFILE`.
+`python3 release/package.py darwin-arm64 --notarize` builds and verifies the macOS archive locally. `python3 release/publish.py RUN_ID` publishes all three archives and their SHA-256 checksums.
 Release tests cover each harness’s latest version and record the versions tested. Older versions receive best-effort support within the [declared ranges](SPEC.md#compatibility).
 The [dependency catalogue](catalog/dependencies.csv) defines harness versions and platforms. Linux host builds have separate coverage from native agents.
 Claude SDK commands require the local SDK and a compatible Node.js runtime. Live queries also require `claude` on `PATH`.
