@@ -415,7 +415,9 @@ impl AcpSessionRuntime {
                 Ok(())
             }
             Err(RpcError::UnexpectedEof { .. }) => {
-                aggregator.mark_eof()?;
+                if aggregator.outcome().is_none() {
+                    aggregator.mark_eof()?;
+                }
                 Ok(())
             }
             Err(other) => Err(AcpRuntimeError::Transport(other)),

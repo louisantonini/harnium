@@ -39,7 +39,7 @@ pub const BINDINGS: &[Binding] = &[
     super::launch::LAUNCH.input(
         "session.resume",
         "resume",
-        "Resume by ID in a new client. Concurrent clients can overwrite intervening turns.",
+        "Resume by ID in a new client after the previous writer exits to avoid losing turns.",
     ),
 ];
 

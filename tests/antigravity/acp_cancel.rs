@@ -12,7 +12,7 @@ use bindings::acp_cancel::{
     SigintGuard, VERIFICATION_SCOPE, prompt_with_manual_cancel, prompt_with_sigint_cancel,
 };
 use bindings::acp_session::SessionNewRequest;
-use bindings::acp_turn::{PromptRequest, StopReason, TurnOutcome};
+use bindings::acp_turn::{AggregatorLimits, PromptRequest, StopReason, TurnOutcome};
 use interfaces::acp::{Config, Error as RpcError};
 use std::fs;
 use std::path::PathBuf;
@@ -526,8 +526,8 @@ fn fails_closed_when_server_ignores_cancel_and_poisons_transport() {
 }
 
 #[test]
-fn fails_closed_when_server_eof_or_internal_error_after_cancel() {
-    for mode in ["eof_on_cancel", "internal_error_on_cancel"] {
+fn fails_closed_on_eof_internal_error_or_update_overflow_after_cancel() {
+    for mode in ["eof_on_cancel", "internal_error_on_cancel", "update_overflow"] {
         let marker = TempFile::new(mode);
         let log = TempFile::new(&format!("{mode}-log"));
         let script = mock_acp_server_script(mode, &marker.path_str(), &log.path_str());
@@ -550,13 +550,16 @@ fn fails_closed_when_server_eof_or_internal_error_after_cancel() {
             trigger.trigger();
         });
 
-        let err = prompt_with_manual_cancel(
-            &mut runtime,
-            &prompt,
-            &guard,
-            CancelConfig::from_grace_ms(1000).expect("config"),
-        )
-        .expect_err("must fail closed");
+        let mut config = CancelConfig::from_grace_ms(1000).expect("config");
+        if mode == "update_overflow" {
+            // The server sends a second chunk after the cancellation request.
+            config = config.with_turn_limits(AggregatorLimits {
+                max_updates_per_phase: 1,
+                ..AggregatorLimits::default()
+            });
+        }
+        let err = prompt_with_manual_cancel(&mut runtime, &prompt, &guard, config)
+            .expect_err("must fail closed");
         sender.join().expect("sender");
         assert!(
             matches!(err, AcpCancelError::CancelUnconfirmed { .. }),

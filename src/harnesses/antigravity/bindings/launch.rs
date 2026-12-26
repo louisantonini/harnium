@@ -14,9 +14,9 @@ pub(super) const LAUNCH: Binding = Binding::new(
             option("model", "MODEL")
                 .help("Select the model ID or alias for the current CLI session (see `cli model list`)"),
             option("resume", "ID").help(
-                "Resume a saved conversation UUID in a new client (conflicts with --continue; see `cli conversations list`). Concurrent clients can overwrite intervening turns.",
+                "Resume by UUID in a new client (see `cli conversations list`, conflicts with --continue). Wait for the previous writer to exit or turns can be lost.",
             ),
-            flag("continue").help("Continue the most recent conversation (conflicts with --resume)"),
+            flag("continue").help("Continue the most recent conversation after the previous writer exits (conflicts with --resume)"),
             option("prompt-interactive", "PROMPT")
                 .allow_hyphen_values(true)
                 .help("Run an initial prompt interactively and continue the session"),

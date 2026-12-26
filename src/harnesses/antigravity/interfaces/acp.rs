@@ -414,19 +414,22 @@ pub struct SessionUpdate {
     pub raw: Value,
 }
 
+/// AGY can mark a message as reasoning on the update or on its content.
+pub(crate) fn has_thought_flag(update: &Value) -> bool {
+    update.get("thought") == Some(&Value::Bool(true))
+        || update.pointer("/content/thought") == Some(&Value::Bool(true))
+}
+
 impl SessionUpdate {
     /// Extract assistant text when this update is a non-thought `agent_message_chunk` with text content.
     pub fn text_chunk(&self) -> Option<&str> {
         if self.kind.as_deref() != Some("agent_message_chunk") {
             return None;
         }
-        if self.update.get("thought") == Some(&Value::Bool(true)) {
+        if has_thought_flag(&self.update) {
             return None;
         }
         let content = self.update.get("content")?;
-        if content.get("thought") == Some(&Value::Bool(true)) {
-            return None;
-        }
         if content.get("type").and_then(Value::as_str) != Some("text") {
             return None;
         }

@@ -1225,9 +1225,12 @@ impl SessionUpdateKind {
                 let content = obj.get("content").ok_or_else(|| {
                     AcpSessionError::InvalidMessage("agent_message_chunk missing `content`".into())
                 })?;
-                Ok(Self::AgentMessageChunk {
-                    content: ContentBlock::from_json(content)?,
-                })
+                let parsed = ContentBlock::from_json(content)?;
+                if super::super::interfaces::acp::has_thought_flag(value) {
+                    Ok(Self::AgentThoughtChunk { content: parsed })
+                } else {
+                    Ok(Self::AgentMessageChunk { content: parsed })
+                }
             }
             "user_message_chunk" => {
                 let content = obj.get("content").ok_or_else(|| {
@@ -1448,7 +1451,7 @@ impl SessionReplayAccumulator {
         self.push_update(parsed)
     }
 
-    /// Concatenated text from all replayed `agent_message_chunk` text blocks in arrival order.
+    /// Concatenated visible assistant text in replay order.
     pub fn agent_text(&self) -> String {
         let mut out = String::new();
         for item in &self.updates {
@@ -1474,7 +1477,7 @@ impl SessionReplayAccumulator {
         out
     }
 
-    /// Concatenated text from all replayed `agent_thought_chunk` text blocks in arrival order.
+    /// Replayed reasoning text, including flagged assistant messages.
     pub fn agent_thought_text(&self) -> String {
         let mut out = String::new();
         for item in &self.updates {
@@ -1487,7 +1490,7 @@ impl SessionReplayAccumulator {
         out
     }
 
-    /// Number of replayed `agent_message_chunk` notifications observed.
+    /// Number of visible assistant chunks in replay.
     pub fn agent_message_chunk_count(&self) -> usize {
         self.updates
             .iter()

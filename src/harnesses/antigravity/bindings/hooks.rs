@@ -126,20 +126,29 @@ fn create(m: &crate::core::Inputs) -> Result<Output> {
         result => result?,
     }
     let dest = dir.join("hooks.json");
-    let tmp = dir.join(format!(".harnctl-hooks-{}", std::process::id()));
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&tmp)?;
+    // A previous process may have crashed with this PID. Never reuse or remove its file.
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true).mode(0o600);
+    let mut attempt = 0;
+    let (tmp, mut file) = loop {
+        let path = dir.join(format!(".harnctl-hooks-{}-{attempt}", std::process::id()));
+        match options.open(&path) {
+            Ok(file) => break (path, file),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && attempt < 63 => attempt += 1,
+            Err(e) => return Err(e.into()),
+        }
+    };
     let publish = (|| -> Result<()> {
         writeln!(file, "{}", json!({"harnctl":handlers}))?;
         file.sync_all()?;
+        drop(file);
         fs::hard_link(&tmp, &dest)?;
         Ok(())
     })();
-    let cleanup = fs::remove_file(tmp);
+    let cleanup = fs::remove_file(&tmp);
     publish?;
-    cleanup?;
+    cleanup.map_err(|e| {
+        format!("created {} but could not remove {}: {e}", dest.display(), tmp.display())
+    })?;
     Ok(Output::Json(json!({"path":dest,"events":names})))
 }

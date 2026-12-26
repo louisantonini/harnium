@@ -229,6 +229,8 @@ for raw in sys.stdin:
             {{"sessionUpdate": "agent_message_chunk", "messageId": "m-hist", "content": {{"type": "text", "text": "HIST_REPLY"}}}},
             {{"sessionUpdate": "tool_call", "toolCallId": "tc-hist", "name": "read_file", "kind": "read", "status": "completed", "title": "/secret/hist.txt", "rawOutput": "HIST_TOOL_SECRET"}},
             {{"sessionUpdate": "usage_update", "used": 99, "size": 1000}},
+            {{"sessionUpdate": "agent_message_chunk", "messageId": "flag-1", "thought": True, "content": {{"type": "text", "text": "HIST_SECRET_THOUGHT_TOP"}}}},
+            {{"sessionUpdate": "agent_message_chunk", "messageId": "flag-2", "content": {{"type": "text", "text": "HIST_SECRET_THOUGHT_NESTED", "thought": True}}}},
         ]:
             send({{"jsonrpc": "2.0", "method": "session/update", "params": {{"sessionId": sid, "update": u, "_meta": {{"trace": "replay", "systemPrompt": "HIST_META_SYS_SECRET"}}}}}})
         payload = full_session_payload(sid, "load")
@@ -617,7 +619,15 @@ fn turn_start_append_system_prompt_works_across_new_resume_and_load_with_strict_
     assert!(load_obj["root_id"].is_null());
     assert_eq!(load_obj["user_text"], "HIST_USER");
     assert_eq!(load_obj["agent_text"], "HIST_REPLY");
-    assert_eq!(load_obj["updates"], 5);
+    assert_eq!(load_obj["updates"], 7);
+    for (index, mid) in [(5, "flag-1"), (6, "flag-2")] {
+        let replay = &load_obj["replayed_updates"][index];
+        assert_eq!(replay["session_update"], "agent_message_chunk");
+        assert_eq!(replay["update"]["sessionUpdate"], "agent_message_chunk");
+        assert_eq!(replay["update"]["messageId"], mid);
+        assert_eq!(replay["redacted_reason"], "hidden_reasoning");
+        assert_eq!(replay["update"]["content"]["redacted"], true);
+    }
     assert_eq!(load_obj["ignored_other_notifications"], 1);
     assert_eq!(load_obj["tools"].as_array().unwrap().len(), 1);
     assert_eq!(load_obj["tools"][0]["tool_call_id"], "tc-hist");

@@ -938,6 +938,9 @@ for line in sys.stdin:
     elif m == "session/prompt":
         sid = p["sessionId"]
         prompt_text = p["prompt"][0]["text"]
+        if mode == "malformed":
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk"}}})
+            continue
         if mode == "truncate":
             if prompt_text == "first":
                 big = "A" * (1024 * 1024)
@@ -947,7 +950,8 @@ for line in sys.stdin:
                 send({"jsonrpc": "2.0", "id": req_id, "result": {"sessionId": sid, "stopReason": "end_turn", "usage": {"totalTokens": 11}}})
             else:
                 big = "B" * (1024 * 1024)
-                for _ in range(4):
+                # A split UTF-8 code point leaves one byte of capacity. Later text must not fill it.
+                for big in [big, big, big[:-1] + "é", "x"]:
                     send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": big}}}})
                 send({"jsonrpc": "2.0", "id": req_id, "result": {"sessionId": sid, "stopReason": "end_turn", "usage": {"totalTokens": 22}}})
             continue
@@ -1029,31 +1033,28 @@ for line in sys.stdin:
     assert_eq!(res["tool_calls"].as_array().unwrap().len(), 1);
     assert_eq!(res["omitted"]["agent_thought_chunk"]["count"], 1);
 
-    // Explicit truncation at 4 MiB instead of StreamControl::Stop abort.
-    let mut trunc_extra = extra.to_vec();
-    trunc_extra.push(("TEST_MODE", "truncate"));
-    let trunc_out = env.run(
-        &[
-            "antigravity",
-            "acp",
-            "turn",
-            "steer",
-            "--project",
-            proj,
-            "--text",
-            "first",
-            "--steer",
-            "second",
-        ],
-        &trunc_extra,
-    );
+    let run_case = |mode: &str| {
+        let mut vars = extra.to_vec();
+        vars.push(("TEST_MODE", mode));
+        env.run(
+            &["antigravity", "acp", "turn", "steer", "--project", proj, "--text", "first", "--steer", "second"],
+            &vars,
+        )
+    };
+    let malformed = run_case("malformed");
+    assert!(!malformed.status.success() && malformed.stdout.is_empty());
+    let error = String::from_utf8_lossy(&malformed.stderr);
+    assert!(error.contains("agent_message_chunk missing `content`"), "{error}");
+
+    // Truncation retains the longest valid UTF-8 prefix while both prompts finish.
+    let trunc_out = run_case("truncate");
     assert!(trunc_out.status.success(), "{}", String::from_utf8_lossy(&trunc_out.stderr));
     let trunc_res: Value = serde_json::from_slice::<Value>(&trunc_out.stdout).unwrap()["result"].clone();
     assert_eq!(trunc_res["truncated"], true);
     assert_eq!(trunc_res["truncation_reason"], "max_text_bytes");
-    assert_eq!(trunc_res["text"].as_str().unwrap().len(), 4 * 1024 * 1024);
+    assert_eq!(trunc_res["text"].as_str().unwrap().len(), 4 * 1024 * 1024 - 1);
     assert_eq!(trunc_res["pre_steer_text"].as_str().unwrap().len(), 1024 * 1024);
-    assert_eq!(trunc_res["post_steer_text"].as_str().unwrap().len(), 3 * 1024 * 1024);
+    assert_eq!(trunc_res["post_steer_text"].as_str().unwrap().len(), 3 * 1024 * 1024 - 1);
     assert_eq!(trunc_res["stop_reason"], "end_turn");
     assert_eq!(trunc_res["steer_stop_reason"], "end_turn");
     assert_eq!(trunc_res["usage"]["totalTokens"], 11);

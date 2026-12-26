@@ -476,6 +476,26 @@ fn session_list_enforces_exact_local_workspace_filtering() {
 }
 
 #[test]
+fn replay_separates_flagged_messages_from_visible_replies() {
+    let req = SessionLoadRequest::new("one", "/workspace");
+    let mut replay = SessionReplayAccumulator::for_load(&req).unwrap();
+    for (outer, inner, text) in [(true, false, "A"), (false, true, "B"), (false, false, "OK")] {
+        let params = json!({
+            "sessionId": "one",
+            "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "thought": outer,
+                "content": {"type": "text", "thought": inner, "text": text}
+            }
+        });
+        replay.push_notification(METHOD_SESSION_UPDATE, Some(&params)).unwrap();
+    }
+    assert_eq!(replay.agent_text(), "OK");
+    assert_eq!(replay.agent_thought_text(), "AB");
+    assert_eq!(replay.agent_message_chunk_count(), 1);
+}
+
+#[test]
 fn session_load_replays_updates_in_order_and_finalizes_loaded_session() {
     let req = SessionLoadRequest::new("sess-alpha-001", "/workspaces/alpha");
     let id = JsonRpcId::Integer(3);

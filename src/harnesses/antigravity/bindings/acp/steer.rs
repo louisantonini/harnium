@@ -94,9 +94,6 @@ fn push_bounded_text(
     chunk: &str,
 ) -> bool {
     let remaining = MAX_STEER_TEXT_BYTES.saturating_sub(output.len());
-    if remaining == 0 {
-        return true;
-    }
     let slice = truncate_utf8(chunk, remaining);
     output.push_str(slice);
     phase_buf.push_str(slice);
@@ -148,9 +145,10 @@ fn run(m: &Inputs) -> Result<Output> {
     let mut post_steer_start_index: Option<usize> = None;
     let mut post_initial_reply_start_index: Option<usize> = None;
     let mut truncation_reason: Option<&'static str> = None;
+    let mut text_truncated = false;
     let mut parse_error: Option<String> = None;
 
-    let (first, second) = c.runtime.client_mut().steered_prompt_with_phase(
+    let outcome = c.runtime.client_mut().steered_prompt_with_phase(
         PromptRequest::text(&id, text)?.to_params_json(),
         PromptRequest::text(&id, steer)?.to_params_json(),
         |note, phase| {
@@ -180,10 +178,12 @@ fn run(m: &Inputs) -> Result<Output> {
                         if let SessionUpdate::UsageUpdate(usage) = &parsed {
                             usage_updates.push(redact::sanitize_json(&usage.raw).0);
                         }
-                        if let SessionUpdate::AgentMessageChunk(block) = &parsed
+                        // Once a character no longer fits, later chunks cannot extend the prefix.
+                        if !text_truncated
+                            && let SessionUpdate::AgentMessageChunk(block) = &parsed
                             && let Some(chunk) = block.as_text()
                         {
-                            let hit_cap = match phase {
+                            text_truncated = match phase {
                                 SteerPhase::PreSteer => {
                                     push_bounded_text(&mut output, &mut pre_steer_text, None, chunk)
                                 }
@@ -206,7 +206,7 @@ fn run(m: &Inputs) -> Result<Output> {
                                     chunk,
                                 ),
                             };
-                            if hit_cap && truncation_reason.is_none() {
+                            if text_truncated && truncation_reason.is_none() {
                                 truncation_reason = Some("max_text_bytes");
                             }
                         }
@@ -225,10 +225,11 @@ fn run(m: &Inputs) -> Result<Output> {
             }
             StreamControl::Continue
         },
-    )?;
+    );
     if let Some(err) = parse_error {
         return Err(err.into());
     }
+    let (first, second) = outcome?;
     for reply in [&first, &second] {
         if reply.get("sessionId").is_some_and(|sid| sid != &id) {
             return Err("unexpected ACP session".into());

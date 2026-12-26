@@ -112,7 +112,7 @@ const LOAD_STATE_SHAPE: Shape = Shape::Object(&[
 
 const TURN_START: Binding = Binding::new(
         "turn.prompt",
-        "Submit a prompt and receive the turn stop reason (cancels own in-flight prompt via session/cancel on local SIGINT)",
+        "Submit a prompt and receive the stop reason. SIGINT cancels this prompt. Wait for the previous writer to exit before loading or resuming a session to avoid losing turns.",
         &Target::Call(prompt),
     )
     .bind(Contract {
@@ -122,10 +122,10 @@ const TURN_START: Binding = Binding::new(
             a.extend([
                 option("session", "ID")
                     .conflicts_with("load-session")
-                    .help("Resume an existing session by ID without replaying history (see `acp session list`; creates new if neither --session nor --load-session is set)"),
+                    .help("Resume an existing session by ID without replaying history (see `acp session list`). Omit both session options to start a new session."),
                 option("load-session", "ID")
                     .conflicts_with("session")
-                    .help("Load an existing session by ID with history replay before prompting (conflicts with --session)"),
+                    .help("Load an existing session by ID with history replay before prompting (conflicts with --session). Replay may omit turns from other clients."),
                 prompt_text_arg(),
             ]);
             a.extend(turn_option_args());
@@ -265,7 +265,7 @@ pub const BINDINGS: &[Binding] = &[
     }),
     Binding::new(
         "session.load",
-        "Replay stored updates by ID in native order with explicit redaction markers and response metadata (supports persisted partial snapshots of verified running children with --parent). Fails closed if replay limits are exceeded. Use session list for discovery.",
+        "Replay ACP updates in native order with redaction markers and response metadata. Fails if replay exceeds limits. After overlapping writers, `conversation session text` can show turns missing from replay.",
         &Target::Call(load),
     )
     .bind(Contract {
@@ -277,7 +277,7 @@ pub const BINDINGS: &[Binding] = &[
     TURN_START.input(
         "session.resume",
         "session",
-        "Resume saved state on a new connection without replay. Other clients can overwrite intervening turns.",
+        "Resume saved state without replay. Open a new connection after the previous writer exits or intervening turns can be lost.",
     ),
     Binding::new(
         "session.fork",
@@ -443,7 +443,7 @@ use super::super::{
         AcpOptionsRuntime, ModelReadbackVerification, ReadbackRequest, SetModeGuard, SetModelGuard,
     },
     acp_runtime::AcpSessionRuntime,
-    interfaces::acp::{Config, DEFAULT_MAX_INTERLEAVED_MESSAGES, agy_acp_command},
+    interfaces::acp::{Config, DEFAULT_MAX_INTERLEAVED_MESSAGES, agy_acp_command, has_thought_flag},
 };
 use super::{
     acp_cancel::{CancelConfig, prompt_with_sigint_cancel},
@@ -472,7 +472,7 @@ pub(super) fn project_args() -> Vec<Arg> {
 }
 pub(super) fn optional_session_arg() -> Arg {
     option("session", "ID").help(
-        "Resume an existing ACP session by ID without replaying history (creates a new session if omitted; see `acp session list`)",
+        "Resume by ID without replay (see `acp session list`) or omit to start a new session. Wait for the previous writer to exit first.",
     )
 }
 pub(super) fn prompt_text_arg() -> Arg {
@@ -495,7 +495,7 @@ fn session_args() -> Vec<Arg> {
     a.push(
         option("session", "ID")
             .required(true)
-            .help("Existing ACP session ID in this project (see `acp session list`)"),
+            .help("Existing session ID in this project (see `acp session list`). Wait for the previous writer to exit first."),
     );
     a
 }
@@ -911,7 +911,8 @@ fn replayed_update_json(
                 super::acp_session::ContentBlock::Other { block_type, .. } => block_type.as_str(),
             };
             let mut safe = serde_json::Map::new();
-            safe.insert("sessionUpdate".into(), json!("agent_thought_chunk"));
+            let kind = &item.raw_update["sessionUpdate"];
+            safe.insert("sessionUpdate".into(), kind.clone());
             if let Some(mid) = &item.message_id {
                 safe.insert("messageId".into(), json!(mid));
             }
@@ -934,7 +935,7 @@ fn replayed_update_json(
             json!({
                 "seq": seq,
                 "session_id": item.session_id,
-                "session_update": "agent_thought_chunk",
+                "session_update": kind,
                 "message_id": item.message_id,
                 "meta": safe_meta,
                 "redacted": true,
@@ -1006,10 +1007,7 @@ fn loaded_session_json(
         .iter()
         .enumerate()
         .filter_map(|(seq, item)| {
-            if item.raw_update.get("thought") == Some(&serde_json::Value::Bool(true))
-                || item.raw_update.pointer("/content/thought")
-                    == Some(&serde_json::Value::Bool(true))
-            {
+            if has_thought_flag(&item.raw_update) {
                 return None;
             }
             let (role, content) = match &item.update {

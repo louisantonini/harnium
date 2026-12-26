@@ -530,14 +530,15 @@ where
         .into());
     }
 
+    // Buffered updates may finish the turn on an aggregation limit.
+    if interruptible.cancel_sent {
+        let _ = aggregator.request_cancel()?;
+    }
+
     let notifications = client.drain_notifications();
     for notification in &notifications {
         let frame = notification_to_jsonrpc_frame(notification);
         aggregator.ingest_frame(&frame)?;
-    }
-
-    if interruptible.cancel_sent {
-        let _ = aggregator.request_cancel()?;
     }
 
     match interruptible.result {
@@ -571,7 +572,9 @@ where
                         .into(),
                 });
             }
-            aggregator.mark_eof()?;
+            if aggregator.outcome().is_none() {
+                aggregator.mark_eof()?;
+            }
         }
         Err(other) => {
             if interruptible.cancel_sent {

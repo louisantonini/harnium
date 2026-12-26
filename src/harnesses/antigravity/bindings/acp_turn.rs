@@ -742,9 +742,7 @@ impl SessionUpdate {
                     TurnError::MalformedFrame("agent_message_chunk missing `content`".into())
                 })?;
                 let block = ContentBlock::from_json(content)?;
-                if obj.get("thought") == Some(&Value::Bool(true))
-                    || content.get("thought") == Some(&Value::Bool(true))
-                {
+                if super::super::interfaces::acp::has_thought_flag(value) {
                     Ok(Self::AgentThoughtChunk(block))
                 } else {
                     Ok(Self::AgentMessageChunk(block))
@@ -795,28 +793,6 @@ impl SessionUpdate {
                 raw: value.clone(),
             }),
         }
-    }
-}
-
-/// Parsed `session/update` notification envelope.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SessionUpdateNotification {
-    pub session_id: String,
-    pub update: SessionUpdate,
-}
-
-impl SessionUpdateNotification {
-    pub fn from_params(params: &Value) -> Result<Self, TurnError> {
-        let obj = params.as_object().ok_or_else(|| {
-            TurnError::MalformedFrame("session/update `params` must be an object".into())
-        })?;
-        let session_id =
-            required_non_empty_str(obj, "sessionId", "session/update params")?.to_owned();
-        let update_val = obj.get("update").ok_or_else(|| {
-            TurnError::MalformedFrame("session/update params missing `update`".into())
-        })?;
-        let update = SessionUpdate::from_json(update_val)?;
-        Ok(Self { session_id, update })
     }
 }
 
@@ -1208,40 +1184,41 @@ impl TurnAggregator {
                         method: method.to_owned(),
                     });
                 }
-                let params = obj.get("params").ok_or_else(|| {
-                    TurnError::MalformedFrame("session/update notification missing `params`".into())
+                let params = obj.get("params").and_then(Value::as_object).ok_or_else(|| {
+                    TurnError::MalformedFrame("session/update `params` must be an object".into())
                 })?;
-                let notif = SessionUpdateNotification::from_params(params)?;
-                if notif.session_id != self.session_id {
+                let session_id =
+                    required_non_empty_str(params, "sessionId", "session/update params")?;
+                let raw = params.get("update").filter(|v| v.is_object()).ok_or_else(|| {
+                    TurnError::MalformedFrame("session/update requires an `update` object".into())
+                })?;
+                if session_id != self.session_id {
                     self.ignored.session_mismatch += 1;
                     return Ok(IngestDisposition::IgnoredSessionMismatch {
-                        received_session_id: notif.session_id,
+                        received_session_id: session_id.to_owned(),
                     });
                 }
+                let update = SessionUpdate::from_json(raw)?;
 
                 match &self.state {
                     AggregatorState::Replaying { .. } => {
-                        if let Err(reason) =
-                            self.replay.push_checked(notif.update.clone(), self.limits)
-                        {
+                        if let Err(reason) = self.replay.push_checked(update.clone(), self.limits) {
                             self.replay_failure =
                                 Some(TerminalFailure::ProtocolViolation(reason.clone()));
                             self.state = AggregatorState::Finished;
                             return Err(TurnError::MalformedFrame(reason));
                         }
-                        Ok(IngestDisposition::ReplayUpdate(notif.update))
+                        Ok(IngestDisposition::ReplayUpdate(update))
                     }
                     AggregatorState::Prompting { .. } => {
-                        if let Err(reason) =
-                            self.live.push_checked(notif.update.clone(), self.limits)
-                        {
+                        if let Err(reason) = self.live.push_checked(update.clone(), self.limits) {
                             let outcome =
                                 TurnOutcome::Failed(TerminalFailure::ProtocolViolation(reason));
                             self.outcome = Some(outcome.clone());
                             self.state = AggregatorState::Finished;
                             return Ok(IngestDisposition::TurnFinished(outcome));
                         }
-                        Ok(IngestDisposition::LiveUpdate(notif.update))
+                        Ok(IngestDisposition::LiveUpdate(update))
                     }
                     AggregatorState::Idle => {
                         self.ignored.out_of_turn_updates += 1;

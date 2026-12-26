@@ -22,6 +22,32 @@ class AntigravityGuards(unittest.TestCase):
         subprocess.run([sys.executable, "-B", Path(__file__).with_name("stream.py"), binary],
                        check=True, timeout=60)
 
+    def test_create_hooks_preserves_stale_temporary_file(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work) / ".agents"
+            folder.mkdir()
+            hook = Path(work) / "handler"
+            hook.write_text("#!/bin/sh\nexit 0\n")
+            hook.chmod(0o700)
+            # Simulate a crashed publisher whose PID has since been reused.
+            setup = """
+printf %s "$$" > pid
+printf keep > .agents/.harnctl-hooks-$$
+printf keep > .agents/.harnctl-hooks-$$-0
+exec "$@"
+"""
+            proc = subprocess.run(
+                ["/bin/sh", "-ec", setup, "setup", binary, "antigravity", "hook-config", "create",
+                 "--project", work, "--stop", hook],
+                cwd=work, env=dict(PATH=os.environ["PATH"], HOME=work),
+                capture_output=True, timeout=10,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            pid = (Path(work) / "pid").read_text()
+            stale = {folder / f".harnctl-hooks-{pid}{suffix}" for suffix in ("", "-0")}
+            self.assertEqual({p.read_text() for p in stale}, {"keep"})
+            self.assertEqual(set(folder.iterdir()), stale | {folder / "hooks.json"})
+
     def test_command_snapshots(self):
         revision = REVISION
         with tempfile.TemporaryDirectory() as work:

@@ -426,6 +426,30 @@ fn replay_never_leaks_into_live_reply_when_prompt_fails_with_zero_chunks() {
 }
 
 #[test]
+fn rejects_malformed_updates_only_for_the_active_session() {
+    let mut agg = TurnAggregator::for_prompt("target", 42).unwrap();
+    let malformed = json!({"sessionUpdate": "agent_message_chunk"});
+    assert_eq!(
+        agg.ingest_frame(&update_frame("other", malformed.clone())).unwrap(),
+        IngestDisposition::IgnoredSessionMismatch {
+            received_session_id: "other".into(),
+        }
+    );
+    for id in ["target", ""] {
+        assert!(matches!(
+            agg.ingest_frame(&update_frame(id, malformed.clone())),
+            Err(TurnError::MalformedFrame(_))
+        ));
+    }
+    assert!(matches!(
+        agg.ingest_frame(&update_frame("other", Value::Null)),
+        Err(TurnError::MalformedFrame(_))
+    ));
+    assert_eq!(agg.ignored().session_mismatch, 1);
+    assert!(agg.live().updates.is_empty());
+}
+
+#[test]
 fn scopes_strictly_to_matching_session_and_request_and_ignores_post_terminal() {
     let mut agg = TurnAggregator::for_prompt("sess-target", 42).unwrap();
 
