@@ -40,7 +40,7 @@ def verify(folder, team):
         raise ValueError("Invalid Developer ID team")
     for tool in ("harnium-host", "harnctl"):
         path = folder / tool
-        requirement = ('anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists '
+        requirement = ('notarized and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists '
                        f'and certificate leaf[subject.OU] = "{team}" '
                        f'and identifier "com.louisantonini.harnium.{tool}"')
         run("codesign", "--verify", "--strict", "--check-notarization", "-R=" + requirement, path)
