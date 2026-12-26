@@ -292,7 +292,7 @@ dependencies = [
 
 [[package]]
 name = "harnium"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "clap",
  "csv",
@@ -304,7 +304,7 @@ dependencies = [
 
 [[package]]
 name = "harnium-host"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
