@@ -1,3 +1,4 @@
+pub use bindings::transcript::history;
 pub(super) use bindings::transcript::message_file;
 mod bindings;
 mod interfaces;

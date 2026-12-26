@@ -1,3 +1,4 @@
+pub mod history;
 use crate::core::contract::*;
 use crate::core::{Binding, Output, Result, Target};
 use serde_json::{Value, json};

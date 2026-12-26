@@ -59,6 +59,7 @@ Codex and Claude Code receive discovery instructions through temporary session-s
 Antigravity sessions load a temporary workspace skill on resume. New sessions first create an empty ACP conversation in the selected directory.
 If ACP creation fails, ordinary Antigravity sessions open without the skill. The Operator requires its role instructions.
 The Harnium Operator is a dedicated session for user-directed workspace actions. `harnium operator help` lists the local controls.
+`harnium operator guide` reports the build, protocol, harness requirements and feature guide.
 Session names and directories are workspace data. Harness conversation IDs and Harnium session IDs are independent.
 
 ## Configuration
@@ -70,7 +71,7 @@ Session names and directories are workspace data. Harness conversation IDs and H
 | `PATH` | Harness executable search path |
 | `HARNCTL` | Absolute CLI path. Defaults to the adjacent executable. Debug hosts also search the local debug build. |
 | `CLAUDE_BIN_DIR` | Claude Code executable directory. Default is `~/.local/bin`. |
-| `CLAUDE_SDK` | Claude Agent SDK directory for history access with Node.js. Default is `~/.local/node_modules/@anthropic-ai/claude-agent-sdk`. |
+| `CLAUDE_SDK` | Optional Claude Agent SDK directory for history access with Node.js. The built-in reader uses local Claude Code transcripts by default. |
 
 ## Connections
 

@@ -16,6 +16,7 @@ type Execute = fn(&Binding, &Inputs, &mut Streams<'_>) -> Result<Execution>;
 
 pub struct Harness {
     pub name: &'static str,
+    pub version_requirement: &'static str,
     pub summary: &'static str,
     pub help: &'static str,
     pub interfaces: &'static [Interface],
@@ -25,6 +26,7 @@ pub struct Harness {
 pub const HARNESSES: &[Harness] = &[
     Harness {
         name: claude::NAME,
+        version_requirement: claude::REQUIREMENT,
         summary: "Claude Code harness",
         help: claude::HELP,
         interfaces: claude::INTERFACES,
@@ -32,6 +34,7 @@ pub const HARNESSES: &[Harness] = &[
     },
     Harness {
         name: codex::NAME,
+        version_requirement: codex::TARGET,
         summary: "Codex CLI harness",
         help: codex::HELP,
         interfaces: codex::INTERFACES,
@@ -39,6 +42,7 @@ pub const HARNESSES: &[Harness] = &[
     },
     Harness {
         name: antigravity::NAME,
+        version_requirement: antigravity::TARGET,
         summary: "Antigravity CLI harness",
         help: antigravity::HELP,
         interfaces: antigravity::INTERFACES,
@@ -49,13 +53,13 @@ pub const HARNESSES: &[Harness] = &[
 impl Harness {
     /// Check the installed native client against its launch requirement.
     pub fn compatible_version(&self) -> Result<String> {
-        let (version, requirement) = match self.name {
-            claude::NAME => (claude::installed()?, claude::REQUIREMENT),
-            codex::NAME => (codex::installed()?, codex::TARGET),
-            antigravity::NAME => (antigravity::installed()?, antigravity::TARGET),
+        let version = match self.name {
+            claude::NAME => claude::installed()?,
+            codex::NAME => codex::installed()?,
+            antigravity::NAME => antigravity::installed()?,
             _ => return Err("unknown harness".into()),
         };
-        crate::compatibility::check(requirement, &version, "unsupported version")?;
+        crate::compatibility::check(self.version_requirement, &version, "unsupported version")?;
         Ok(version)
     }
 

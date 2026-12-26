@@ -402,6 +402,13 @@ test('Operator CLI edits the shared layout and preserves it across restarts', {t
     return JSON.parse(r.stdout)
   }
   const help=command('help').stdout
+  assert.match(help, /guide /)
+  const guide=command('guide')
+  assert.equal(guide.status,0,guide.stderr)
+  assert.match(guide.stdout,/Harnium Host .+ · protocol 1/)
+  for (const kind of ['codex','claude','antigravity']) assert.match(guide.stdout,new RegExp(kind+'  [>=]'))
+  assert.match(guide.stdout,/Settings → Updates/)
+  assert.notEqual(command('guide','extra').status,0)
   for (const verb of ['rename','group','move','ungroup']) assert.ok(help.includes(verb+' '))
   send({op:'new',kind:'zsh',shell:'/bin/sh',cwd:home})
   const id=(await read(m=>m.selected)).selected

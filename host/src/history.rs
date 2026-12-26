@@ -20,6 +20,19 @@ pub fn worker() -> Result<()> {
         ),
         "invalid read"
     );
+    if kind == "claude" && req["inputs"]["sdk"].is_null() {
+        use harnium::harnesses::claude::history;
+        let inputs = &req["inputs"];
+        let page = match key {
+            "session.index" => history::index(inputs["cursor"].as_str()),
+            "session.text" => {
+                history::messages(Path::new(text(inputs, "project")), text(inputs, "session"))
+            }
+            _ => bail!("unsupported Claude read"),
+        }
+        .map_err(|e| anyhow!("{e}"))?;
+        return Ok(serde_json::to_writer(io::stdout(), &page)?);
+    }
     let h = HARNESSES
         .iter()
         .find(|h| h.name == kind)
@@ -83,7 +96,8 @@ fn call(
         "Unknown harness"
     );
     ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
-    if kind == "claude" {
+    if kind == "claude" && (env::var_os("CLAUDE_SDK").is_some() || env::var_os("HARNCTL").is_some())
+    {
         inputs["sdk"] =
             json!(env::var_os("CLAUDE_SDK").map(PathBuf::from).unwrap_or(
                 local_root()?.join(".local/node_modules/@anthropic-ai/claude-agent-sdk")
@@ -149,7 +163,10 @@ pub fn read_bytes(
                 libc::kill(-(proc.id() as i32), libc::SIGKILL);
             }
             let _ = proc.wait();
-            bail!("read cancelled or timed out")
+            if start.elapsed() > timeout {
+                return Err(io::Error::from(io::ErrorKind::TimedOut).into());
+            }
+            bail!("read cancelled")
         }
         thread::sleep(Duration::from_millis(15))
     }
@@ -365,6 +382,17 @@ impl Host {
                         Ok(v) => reply(v),
                         Err(e) if m["operator"] == true => {
                             send(json!({"error":e.to_string(),"request":m["request"]}))
+                        }
+                        Err(e) if m["kind"] == "claude" => {
+                            let retryable = e.downcast_ref::<io::Error>().is_some_and(|err| {
+                                matches!(
+                                    err.kind(),
+                                    io::ErrorKind::TimedOut
+                                        | io::ErrorKind::Interrupted
+                                        | io::ErrorKind::WouldBlock
+                                )
+                            });
+                            reply(json!({"failed":true,"retryable":retryable}))
                         }
                         Err(_) => reply(json!({"failed":true})),
                     }

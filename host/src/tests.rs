@@ -140,6 +140,7 @@ fn launch_flags_and_operator_isolation() {
                         assert!(skill.contains("whoami") && skill.contains("HARNIUM_CLI"));
                         assert_eq!(skill.contains("Harnium Operator"), role);
                         assert_eq!(skill.contains("operator --session"), role);
+                        assert_eq!(skill.contains("guide command"), role);
                         if !fresh {
                             assert_eq!(
                                 args.last().unwrap().to_string(),
@@ -167,6 +168,10 @@ fn launch_flags_and_operator_isolation() {
                         cmd.get_envs()
                             .any(|(k, v)| k == "HARNIUM_SESSION_ID"
                                 && v.unwrap() == "current-launch")
+                    );
+                    assert_eq!(
+                        format!("{cmd:?}").contains("guide command"),
+                        role && kind != "antigravity"
                     );
                     assert!(!args.contains(&"--prompt-interactive"));
                     assert_eq!(args.contains(&"--session-context"), kind != "antigravity");

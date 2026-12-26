@@ -267,6 +267,7 @@ pub fn operator(args: &[String]) -> Result<()> {
         println!(
             "harnium operator [--session SESSION_ID] COMMAND
 
+  guide                             Show this build’s features, harness requirements and limits
   list                              Show sessions and ordered layout
   rename ITEM NAME                  Rename a session or group
   group PARENT NAME [ITEM]          Create a group and optionally move ITEM into it
@@ -282,6 +283,15 @@ pub fn operator(args: &[String]) -> Result<()> {
 Use IDs from list.layout for ITEM, GROUP and BEFORE. PARENT is a group ID or root.
 Quote names containing spaces. UUID is a saved conversation ID."
         );
+        return Ok(());
+    }
+    if action == "guide" {
+        ensure!(args.len() == 1, "usage: harnium operator guide");
+        println!("Harnium Host {} · protocol {PROTOCOL_VERSION}", host_build());
+        for client in harnium::harnesses::HARNESSES {
+            println!("{}  {}", client.name, client.version_requirement);
+        }
+        print!("{}", include_str!("operator-guide.txt"));
         return Ok(());
     }
     let socket = UnixStream::connect(env::var("HARNIUM_SOCKET")?)?;
