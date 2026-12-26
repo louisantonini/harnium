@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, utimesSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { hostFolder } from './paths.mjs'
 
 function setup(t) {
@@ -70,4 +70,41 @@ test('legacy update keeps both executables in place until explicit activation', 
   ok('rollback')
   assert.equal(realpathSync(join(bin, 'harnium-host')), active)
   assert.match(ok('status'), /stopped/)
+})
+
+test('inactive Operator follows rollback to 0.1.0 and subsequent upgrade', t => {
+  const { home, bin, ok, release } = setup(t)
+  const links = join(home, '.local/bin')
+  mkdirSync(links, { recursive: true })
+  release('0.1.0', 1, '0.1.0', bin)
+  for (const name of ['harnium-host', 'harnium']) symlinkSync(join(bin, 'harnium-host'), join(links, name))
+  const old = join(hostFolder(home), 'supervisor-4787.json')
+  const current = join(hostFolder(home), 'operator-4787.json')
+  const save = (path, n) => {
+    const data = JSON.stringify({ kind: 'codex', cwd: home, model: 'model-' + n, effort: 'medium',
+      resume: '00000000-0000-4000-8000-00000000000' + n })
+    writeFileSync(path, data, { mode: 0o600 })
+    return data
+  }
+  const check = (path, data) => {
+    assert.equal(readFileSync(path, 'utf8'), data)
+    assert.equal(statSync(path).mode & 0o777, 0o600)
+    assert.equal(existsSync(path === old ? current : old), false)
+  }
+  const initial = save(old, 1)
+  ok('update', release('0.1.1 (fixture)'))
+  check(old, initial)
+  ok('update', '--activate')
+  check(current, initial)
+  const changed = save(current, 2)
+  ok('rollback')
+  check(old, changed)
+  const latest = save(old, 3)
+  // Reproduce a file left behind by an earlier rollback with the unfixed updater.
+  save(current, 2)
+  utimesSync(current, 1, 1)
+  ok('rollback')
+  check(current, latest)
+  ok('rollback')
+  check(old, latest)
 })

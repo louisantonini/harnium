@@ -558,11 +558,7 @@ fn main() -> Result<()> {
         lock
     };
     let socket = folder.join(format!("s-{}", std::process::id()));
-    let store = folder.join(format!("operator-{workspace}.json"));
-    let legacy = folder.join(format!("supervisor-{workspace}.json"));
-    if !store.try_exists()? && legacy.try_exists()? {
-        fs::rename(legacy, &store)?;
-    }
+    let store = workspace::operator_reference(&folder, workspace, false)?;
     let saved = fs::read(&store)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())

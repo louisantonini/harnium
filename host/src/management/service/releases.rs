@@ -289,6 +289,12 @@ impl Service {
             self.stop(Some(*pid))?;
         }
         let result = (|| -> Result<()> {
+            // A saved Operator may be inactive and absent from the live session list.
+            workspace::operator_reference(
+                &self.folder,
+                4787,
+                version.split_whitespace().next() == Some("0.1.0"),
+            )?;
             self.select("current", &next)?;
             if before.is_some() {
                 self.start()?;

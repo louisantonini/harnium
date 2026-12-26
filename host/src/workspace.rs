@@ -1,6 +1,48 @@
 use crate::*;
 use std::collections::HashSet;
 
+// A rollback through an older updater may have left both files. Each host
+// replaces its own reference atomically, so a newer write supersedes the other.
+pub fn operator_reference(folder: &Path, workspace: u16, legacy: bool) -> Result<PathBuf> {
+    let current = folder.join(format!("operator-{workspace}.json"));
+    let old = folder.join(format!("supervisor-{workspace}.json"));
+    let (target, alternate) = if legacy {
+        (old, current)
+    } else {
+        (current, old)
+    };
+    if alternate.try_exists()? {
+        ensure!(
+            alternate.symlink_metadata()?.is_file(),
+            "unexpected Operator reference"
+        );
+        if !target.try_exists()? {
+            fs::rename(alternate, &target)?;
+        } else {
+            let metadata = target.symlink_metadata()?;
+            ensure!(metadata.is_file(), "unexpected Operator reference");
+            let valid = |path: &Path| -> Result<bool> {
+                Ok(serde_json::from_slice::<Value>(&fs::read(path)?)
+                    .is_ok_and(|v| valid_id(text(&v, "resume"))))
+            };
+            let target_valid = valid(&target)?;
+            let other_valid = valid(&alternate)?;
+            ensure!(
+                target_valid || other_valid,
+                "no valid saved Operator reference"
+            );
+            if other_valid
+                && (!target_valid || alternate.metadata()?.modified()? > metadata.modified()?)
+            {
+                fs::rename(alternate, &target)?;
+            } else {
+                fs::remove_file(alternate)?;
+            }
+        }
+    }
+    Ok(target)
+}
+
 pub struct Store {
     path: PathBuf,
     last: String,
