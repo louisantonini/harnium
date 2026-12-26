@@ -3,6 +3,7 @@
 MEMBERS = [
     "launch",
     "launch.on",
+    "launch.session-context",
     "settings",
     "settings.sources",
     "resume",
@@ -318,7 +319,7 @@ class PtySession:
         while time.monotonic() < deadline and self.proc.poll() is None:
             drain_ready(self.master, self.output)
             reqs = srv.since(start_idx)
-            if reqs and b"local-ok-" in self.output[before_len:]:
+            if reqs and f"local-ok-{start_idx + 1}".encode() in self.output[before_len:]:
                 return reqs
         raise AssertionError(f"sibling turn {prompt!r} timed out; tail={self.output[-300:]!r}")
 
@@ -737,6 +738,40 @@ def main() -> None:
             tmap2 = {p.stem: p for p in (config / "projects").glob("*/*.jsonl")}
             assert fork_sid in tmap2, tmap2
 
+            # A fresh SessionStart registration must reach the first interactive request on resume or fork.
+            resume_marker = f"RESUME_{secrets.token_hex(6)}"
+            context_marker = f"CONTEXT_{secrets.token_hex(6)}"
+            fork_marker = f"FORK_{secrets.token_hex(6)}"
+            resume_hook = make_hook_script(root / "resume.py", hook_log, "resume", context_prefix=resume_marker)
+            interactive_fork = str(uuid.uuid4())
+            for sid, target, controls, marker in (
+                (seed_sid, seed_sid, ["--on", "SessionStart", str(resume_hook)], f"{resume_marker}_SessionStart"),
+                (fork_sid, interactive_fork, ["--session-context", str(BINARY)], fork_marker),
+                (fork_sid, fork_sid, ["--session-context", str(BINARY)], context_marker),
+            ):
+                assert marker not in tmap2[sid].read_text()
+                fork = ["--fork-session", "--session-id", target] if target != sid else []
+                prompt = f"interactive-resume-{target}"
+                req_idx = srv.snap()
+                with PtySession(
+                    [*cli, "cli", "launch", "--setting-sources", "", "--resume", sid, *fork, *controls],
+                    cwd=project, env=dict(env, HARNCTL_SESSION_CONTEXT=fork_marker if fork else context_marker),
+                ) as resumed:
+                    resumed.send_turn(prompt, srv)
+                    assert resumed.close("exit") == 0
+                request, = srv.since(req_idx)
+                messages = json.dumps(request["messages"])
+                assert "seed-persist-turn" in messages and prompt in messages
+                assert ("forked-unhooked-turn" in messages) == (sid == fork_sid)
+                assert messages.count(marker) == 1, f"expected one {marker} in first request for {target}"
+                assert (fork_marker in messages) == (target == interactive_fork)
+                assert (context_marker in messages) == (target == fork_sid)
+                transcript, = (config / "projects").glob(f"*/{target}.jsonl")
+                assert prompt in transcript.read_text()
+                assert_config_and_project_untouched()
+            added = read_jsonl(hook_log)[count_before_resume:]
+            assert [(r["tag"], r["event"], r["sid"]) for r in added] == [("resume", "SessionStart", seed_sid)]
+
             # 5. Abnormal exit while hook subprocess (with descendant) is actively executing:
             #    SIGTERM and PTY disconnect cleanly terminate both the active hook and its child.
             for mode in ("sigterm", "pty_disconnect"):
@@ -904,7 +939,8 @@ time.sleep(20)
             )
             assert res_fresh.returncode == 0, res_fresh.stderr
             fresh_blob = json.dumps(srv.since(req_idx)[-1]["messages"])
-            for leaked in (on_marker, settings_marker, user_marker, proj_marker, persist_marker):
+            temporary_markers = (on_marker, settings_marker, persist_marker, resume_marker, context_marker, fork_marker)
+            for leaked in (*temporary_markers, user_marker, proj_marker):
                 assert leaked not in fresh_blob, f"leaked marker {leaked} in fresh session"
             assert len(read_jsonl(hook_log)) == hook_count_pre_fresh
             assert_config_and_project_untouched()
@@ -981,14 +1017,14 @@ time.sleep(20)
             with PtySession(
                 [*cli_notrace, "cli", "launch", "--", "--permission-mode", "acceptEdits"],
                 cwd=project,
-                env=env,
+                env=dict(env, HARNCTL_SESSION_CONTEXT=context_marker),
             ) as fresh_sess:
                 fresh_reqs = fresh_sess.send_turn("interactive-fresh-default-sources", srv)
                 assert len(fresh_reqs) == 1, len(fresh_reqs)
                 fresh_i_blob = json.dumps(fresh_reqs[0]["messages"])
                 assert fresh_i_blob.count(f"{user_marker}_UserPromptSubmit") == 1, fresh_i_blob
                 assert fresh_i_blob.count(f"{proj_marker}_UserPromptSubmit") == 1, fresh_i_blob
-                for leaked in (on_marker, settings_marker, persist_marker):
+                for leaked in temporary_markers:
                     assert leaked not in fresh_i_blob, f"leaked marker {leaked} in fresh interactive session"
                 assert fresh_sess.close("exit") == 0
             added_fresh = [r["tag"] for r in read_jsonl(hook_log)[hook_count_pre_fresh_i:]]

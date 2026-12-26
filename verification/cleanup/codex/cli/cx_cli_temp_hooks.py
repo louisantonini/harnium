@@ -5,7 +5,10 @@ MEMBERS = [
     "launch.exec.on",
     "launch.exec.trust_hooks",
     "launch.interactive",
+    "launch.control.fork",
     "launch.control.on",
+    "launch.control.resume",
+    "launch.control.session_context",
     "launch.control.trust_hooks",
 ]
 
@@ -318,35 +321,57 @@ with th_mod.TempHooksFixture(responder=responder) as fx:
         absent=(f"{p_ss_tok}_CALL_2", f"{p_ups_tok}_CALL_2", base_u_marker),
     )
 
-    # Resuming without --on via cli launch --resume must NOT re-run temporary hooks either.
-    fx.server.clear_requests()
-    clean_res_launch, alive_res_launch, _ = fx.run_pty_launch(
-        binary,
-        [
-            "codex",
-            "cli",
-            "launch",
-            "--resume",
-            persist_tid,
-            "--",
-            "--no-daemon",
-            "--no-alt-screen",
-            "cleanup-persist-resume-launch",
-        ],
-        expect_bytes=(b"Hooks need review", b"cleanup-temp-hooks-ok"),
-        send_when_seen=(b"enter confirm", (b"3", b"\r")),
-        wait_for_requests=1,
-    )
-    assert alive_res_launch, clean_res_launch[-400:]
-    resume_launch_reqs = [r for r in fx.server.requests if "cleanup-persist-resume-launch" in r.input_texts(role="user")]
-    assert len(resume_launch_reqs) == 1, fx.server.requests
-    th_mod.assert_markers_in_request(
-        resume_launch_reqs[0],
-        present=(base_t_marker,),
-        absent=(f"{p_ss_tok}_CALL_2", f"{p_ups_tok}_CALL_2", base_u_marker),
-    )
-    assert len(th_mod.read_jsonl(p_ss_log)) == 1
-    assert len(th_mod.read_jsonl(p_ups_log)) == 1
+    def launch_saved(action, prompt, context, *controls):
+        fx.pty_env["HARNCTL_SESSION_CONTEXT"] = context
+        fx.server.clear_requests()
+        reply = f"answer-{secrets.token_hex(4)}"
+        responder.default_text = reply
+        clean, alive, _ = fx.run_pty_launch(
+            binary,
+            [
+                "codex", f"--trace={trace_file}", "cli", "launch", action, persist_tid,
+                *controls, "--", "--no-daemon", "--no-alt-screen", prompt,
+            ],
+            expect_bytes=(b"Hooks need review", reply.encode()),
+            send_when_seen=(b"enter confirm", (b"3", b"\r")),
+            wait_for_requests=1,
+        )
+        assert alive and reply in clean, clean[-400:]
+        # A fork can trigger a separate title-generation request.
+        first, = (r for r in fx.server.requests if prompt in r.input_texts(role="user"))
+        assert "cleanup-persist-turn-1" in first.input_texts(role="user")
+        th_mod.assert_markers_in_request(first, present=(base_t_marker,), absent=(base_u_marker,))
+        fx.assert_invariants(allow_tui=True)
+        return first
+
+    # Fork first so the parent's next resume can detect any context leaking back from the fork.
+    fork_markers = ()
+    hook_logs = [p_ss_log, p_ups_log]
+    for action in ("fork", "resume"):
+        _, start_cmd, start_log, start_marker = fx.make_hook(f"{action}_start", "SessionStart", "START")
+        _, submit_cmd, submit_log, submit_marker = fx.make_hook(f"{action}_submit", "UserPromptSubmit", "SUBMIT")
+        context = f"CONTEXT_{secrets.token_hex(6)}"
+        request = launch_saved(
+            f"--{action}", f"cleanup-{action}-with-hooks", context,
+            "--on", "SessionStart", start_cmd, "--on", "UserPromptSubmit", submit_cmd,
+            "--session-context", str(binary), "--trust-hooks",
+        )
+        markers = (start_marker, submit_marker, context)
+        th_mod.assert_markers_in_request(request, present=markers, absent=fork_markers)
+        start, = th_mod.read_jsonl(start_log)
+        submit, = th_mod.read_jsonl(submit_log)
+        assert start["session_id"] and start["session_id"] == submit["session_id"]
+        assert (start["session_id"] == persist_tid) == (action == "resume")
+        hook_logs.extend((start_log, submit_log))
+        if action == "fork":
+            fork_markers = markers
+
+    # History may retain context. A plain resume must not run any temporary hooks again.
+    unused_context = f"UNREQUESTED_{secrets.token_hex(6)}"
+    plain = launch_saved("--resume", "cleanup-persist-resume-launch", unused_context)
+    th_mod.assert_markers_in_request(plain, absent=(unused_context, *fork_markers))
+    for log in hook_logs:
+        assert len(th_mod.read_jsonl(log)) == 1, log
 
     # 5. Rejected cli exec / cli launch inputs fail closed without residue.
     for bad in (
@@ -380,14 +405,14 @@ with th_mod.TempHooksFixture(responder=responder) as fx:
             ],
         ),
     )
-    th_mod.assert_trace_has(
-        trace_file,
-        dict(
-            harness="codex",
-            namespace="cli",
-            binding="launch.interactive",
-
-            outcome="handoff_requested",
-            controls=["launch.control.on", "launch.control.trust_hooks"],
-        ),
-    )
+    for controls in ([], ["session_context", "fork"], ["session_context", "resume"]):
+        th_mod.assert_trace_has(
+            trace_file,
+            dict(
+                harness="codex",
+                namespace="cli",
+                binding="launch.interactive",
+                outcome="handoff_requested",
+                controls=[f"launch.control.{key}" for key in (*controls, "on", "trust_hooks")],
+            ),
+        )

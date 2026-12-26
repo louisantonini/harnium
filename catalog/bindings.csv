@@ -80,7 +80,7 @@ claude.cli.launch,verified,verified
 claude.cli.launch.inline,unknown,unknown
 claude.cli.launch.no-auto-update,unknown,unknown
 claude.cli.launch.on,verified,verified
-claude.cli.launch.session-context,unknown,unknown
+claude.cli.launch.session-context,unknown,verified
 claude.cli.launch.status-socket,unknown,unknown
 claude.cli.logs,unknown,verified
 claude.cli.model,unknown,verified
@@ -232,7 +232,7 @@ codex.cli.launch.control.no_alt_screen,unknown,unknown
 codex.cli.launch.control.on,failing,verified
 codex.cli.launch.control.resume,unknown,verified
 codex.cli.launch.control.sandbox,unknown,verified
-codex.cli.launch.control.session_context,unknown,unknown
+codex.cli.launch.control.session_context,unknown,verified
 codex.cli.launch.control.session_socket,unknown,unknown
 codex.cli.launch.control.status_fields,unknown,unknown
 codex.cli.launch.control.trust_hooks,failing,verified
