@@ -134,21 +134,24 @@ impl Host {
             .iter()
             .find_map(|k| v[*k].as_str())
             .filter(|s| valid_id(s))
-            && t.info["conversation"] != id
+            && (t.info["conversation"] != id || (t.role() && self.saved["resume"] != id))
         {
             if let Some(sender) = &t.messages {
                 let _ = sender.try_send(id.into());
             }
             t.info["conversation"] = json!(id);
             if t.role() {
-                self.saved = t.launch.clone();
-                self.saved["resume"] = json!(id);
-                self.saved.as_object_mut().unwrap().remove("clientGuide");
-                if let Err(e) = guide::save(&self.store, &self.saved, &t.launch["clientGuide"]) {
-                    eprintln!("Could not save Operator guide: {e}")
-                }
-                if let Err(e) = transport::save(&self.store, &self.saved.to_string()) {
+                let mut reference = t.launch.clone();
+                reference["resume"] = json!(id);
+                reference.as_object_mut().unwrap().remove("clientGuide");
+                if let Err(e) = transport::save(&self.store, &reference.to_string()) {
                     eprintln!("Could not save Operator reference: {e}")
+                } else {
+                    self.saved = reference;
+                    if let Err(e) = guide::save(&self.store, &self.saved, &t.launch["clientGuide"])
+                    {
+                        eprintln!("Could not save Operator guide: {e}")
+                    }
                 }
             }
             self.list(None)

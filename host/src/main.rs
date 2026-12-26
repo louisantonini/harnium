@@ -660,6 +660,7 @@ fn main() -> Result<()> {
         }
     });
     host.restore_workspace()?;
+    host.checkpoint();
     transport::save(&pointer, socket.to_str().context("invalid socket")?)?;
     println!("Harnium desktop ready");
     let mut last = Instant::now();

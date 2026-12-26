@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import { connect } from 'node:net'
-import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 
 async function workspace(t, fixture = '') {
   const home = mkdtempSync('/tmp/hn-workspace-')
@@ -128,6 +128,36 @@ process.stdin.resume()
   assert.deepEqual(restored.role.startsTurn,[])
   assert.deepEqual(JSON.parse(readFileSync(file)),saved)
   assert.equal((await start(24135)).role.saved,null)
+})
+
+test('a failed Operator reference write preserves the previous saved identity and guide', {timeout:6000},async t=>{
+  const first=randomUUID(), next=randomUUID()
+  const {send,read,folder}=await workspace(t,`
+const socket=process.argv[process.argv.indexOf('--session-socket')+1]
+function report(session_id) { require('net').connect(socket).end(JSON.stringify({session_id})) }
+process.stdin.setRawMode(true)
+process.stdin.on('data',()=>report('${next}'))
+report('${first}')
+`)
+  send({op:'operator',action:'start',kind:'codex',cwd:'/tmp',clientGuide:'# demo\nTest client'})
+  const {role}=await read(m=>m.role?.saved?.resume===first)
+  const file=folder+'/operator-24134.json'
+  const guide=folder+'/operator-24134.guide.json'
+  const before=readFileSync(guide,'utf8')
+  renameSync(file,file+'.bak')
+  mkdirSync(file)
+  send({op:'operator',action:'show'})
+  await read(m=>m.selected===role.live.id)
+  send({op:'input',id:role.live.id,data:'change'})
+  const changed=await read(m=>m.role?.live?.conversation===next)
+  assert.deepEqual(changed.role.saved,role.saved)
+  assert.equal(readFileSync(guide,'utf8'),before)
+  rmSync(file,{recursive:true})
+  renameSync(file+'.bak',file)
+  send({op:'input',id:role.live.id,data:'retry'})
+  await read(m=>m.role?.saved?.resume===next)
+  assert.equal(JSON.parse(readFileSync(file)).resume,next)
+  assert.equal(JSON.parse(readFileSync(guide)).resume,next)
 })
 
 test('saved sessions distinguish missing directories on the host for every harness', async t=>{
@@ -363,13 +393,28 @@ process.stdin.resume()
   assert.deepEqual((await start(24135)).tabs,[])
 })
 
+test('empty host has a saved workspace before the first command', async t=>{
+  const {folder}=await workspace(t)
+  assert.deepEqual(JSON.parse(readFileSync(folder+'/workspace-24134.json')), {layout:[],sessions:[]})
+})
+
 test('missing conversation stays visible without starting a replacement', {timeout:6000},async t=>{
-  const {send,read,start,home}=await workspace(t,'process.stdin.resume()')
+  const {send,read,start,home,folder}=await workspace(t,'process.stdin.resume()')
   send({op:'new',kind:'claude',cwd:home})
   const id=(await read(m=>m.selected)).selected
+  const resume=randomUUID()
+  send({op:'new',kind:'codex',cwd:home,resume})
+  const active=(await read(m=>m.selected)).selected
   const state=await start()
   assert.equal(state.tabs[0].id,id)
   assert.match(state.tabs[0].unavailable,/No saved conversation/)
+  const {sessions}=JSON.parse(readFileSync(folder+'/workspace-24134.json'))
+  const saved=sessions.find(row=>row.id===id)
+  assert.equal(saved.exit,-1)
+  assert.equal(saved.unavailable,state.tabs[0].unavailable)
+  const reopened=sessions.find(row=>row.id===active)
+  assert.equal(reopened.exit,null)
+  assert.equal(reopened.launch.resume,resume)
   send({op:'attach',id})
   assert.match((await read(m=>m.selected)).snapshot,/No saved conversation/)
 })

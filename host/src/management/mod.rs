@@ -100,11 +100,21 @@ fn preflight(folder: &Path, state: &Value) -> Result<()> {
         );
     }
     if let Some(live) = operator_session(state) {
+        ensure!(
+            live["replacing"] != true,
+            "Operator change already in progress"
+        );
         let saved: Value = serde_json::from_slice(&fs::read(folder.join("operator-4787.json"))?)?;
         ensure!(
             valid_id(conversation(live))
                 && saved == state["role"]["saved"]
-                && saved["resume"] == conversation(live),
+                && saved["resume"] == conversation(live)
+                && saved["kind"] == live["kind"]
+                && saved["cwd"] == live["cwd"]
+                && [("launchModel", "model"), ("launchEffort", "effort")]
+                    .iter()
+                    .all(|&(key, field)| live.get(key).is_none()
+                        || text(live, key) == text(&saved, field)),
             "Operator has no matching saved conversation"
         );
     }
@@ -145,7 +155,9 @@ fn verify(folder: &Path, before: &Value) -> Result<()> {
     }
     if let Some(old) = operator_session(before) {
         ensure!(
-            operator_session(&after).is_some_and(|new| conversation(new) == conversation(old)),
+            operator_session(&after).is_some_and(
+                |new| new["kind"] == old["kind"] && conversation(new) == conversation(old)
+            ),
             "Operator did not resume"
         );
     }
@@ -240,6 +252,32 @@ pub fn run(folder: &Path, args: &[String]) -> Result<()> {
             }
         }
         _ => bail!("invalid arguments. Run harnium --help"),
+    }
+    Ok(())
+}
+
+#[test]
+fn operator_preflight_rejects_stale_launch_or_replacement() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let folder = dir.path();
+    fs::write(folder.join("workspace-4787.json"), r#"{"sessions":[]}"#)?;
+    let saved = json!({"kind":"codex","cwd":"/tmp","resume":uuid(),"model":"m","effort":"high"});
+    fs::write(folder.join("operator-4787.json"), saved.to_string())?;
+    let mut state = json!({"tabs":[], "role":{"live":saved, "saved":saved}});
+    preflight(folder, &state)?;
+    state["role"]["live"]["launchModel"] = json!("m");
+    state["role"]["live"]["launchEffort"] = json!("high");
+    preflight(folder, &state)?;
+    for (field, value) in [
+        ("kind", json!("claude")),
+        ("cwd", json!("/")),
+        ("launchModel", json!("other")),
+        ("launchEffort", json!("low")),
+        ("replacing", json!(true)),
+    ] {
+        let mut changed = state.clone();
+        changed["role"]["live"][field] = value;
+        assert!(preflight(folder, &changed).is_err(), "{field}");
     }
     Ok(())
 }
