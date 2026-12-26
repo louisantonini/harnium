@@ -99,6 +99,7 @@ struct Host {
     socket: PathBuf,
     store: PathBuf,
     saved: Value,
+    replacement: Option<(Uuid, Value)>,
     shells: Vec<String>,
     hostname: String,
     build: Value,
@@ -119,8 +120,7 @@ impl Host {
     }
     fn list(&self, show: Option<(Uuid, &str)>) {
         let mut m = json!({"protocolVersion":transport::PROTOCOL_VERSION,"tabs":self.visible(),"layout":self.layout.0,"shells":self.shells,"host":self.hostname,"build":self.build});
-        let role =
-            json!({"live":self.operator_tab().map(|t|&t.info),"saved":self.saved,"startsTurn":[]});
+        let role = json!({"canReplace":true,"live":self.operator_tab().map(|t|&t.info),"saved":self.saved,"startsTurn":[]});
         for (id, peer) in &self.clients {
             m["role"] = role.clone();
             m["reveal"] = json!(
@@ -251,6 +251,8 @@ impl Host {
         let mut info = json!({"id":key,"kind":kind,"number":number,"cwd":if role{&cwd}else{&short},"shell":(kind=="zsh").then_some(shell),"resume":m["resume"],"activity":{"revision":0,"unseen":false}});
         if role {
             info["operatorUsed"] = json!(false);
+            info["launchModel"] = m["model"].clone();
+            info["launchEffort"] = m["effort"].clone();
             if kind == "codex" {
                 info["contextEmitted"] = Value::Null;
             }
@@ -285,6 +287,45 @@ impl Host {
         );
         Ok(key)
     }
+    fn replace_operator(&mut self, client: Uuid, request: &Value) -> Result<()> {
+        let key = text(request, "id");
+        ensure!(
+            self.replacement.is_none(),
+            "Operator change already in progress"
+        );
+        let tab = self
+            .tabs
+            .get_mut(key)
+            .filter(|t| t.role() && t.active())
+            .context("Operator changed. Reopen its details.")?;
+        let mut next = json!({"kind":request["kind"],"model":request["model"],"effort":request["effort"],
+            "cwd":tab.launch["cwd"], "nativeScreen":tab.launch["nativeScreen"]});
+        launch::validate_operator(&next)?;
+        launch::project(text(&next, "cwd"))?;
+        if request["fresh"] != true {
+            ensure!(
+                next["kind"] == tab.launch["kind"],
+                "Changing harness requires a new conversation"
+            );
+            let conversation = tab.info["conversation"]
+                .as_str()
+                .or(tab.info["resume"].as_str())
+                .filter(|id| valid_id(id))
+                .context("No conversation ID yet. Send a message first.")?;
+            ensure!(
+                request["resume"] == conversation,
+                "Operator conversation changed. Reopen its details."
+            );
+            next["resume"] = json!(conversation);
+        }
+        // Wait for this exact child to exit before attempting to reopen its conversation.
+        self.replacement = Some((client, next));
+        tab.info["replacing"] = json!(true);
+        tab.pty.take();
+        self.list(None);
+        Ok(())
+    }
+
     fn request(&mut self, id: Uuid, m: &Value) -> Result<()> {
         let op = text(m, "op");
         let key = text(m, "id");
@@ -318,7 +359,12 @@ impl Host {
                     }
                     p.panel.clear()
                 }
+                "replace" => self.replace_operator(id, m)?,
                 "end" => {
+                    ensure!(
+                        self.replacement.is_none(),
+                        "Operator change already in progress"
+                    );
                     if self.tabs.get(key).is_some_and(Tab::role) {
                         self.close(key)
                     }
@@ -448,6 +494,23 @@ impl Host {
                 }
             }
             Event::Exit(key, code) => {
+                if self
+                    .tabs
+                    .get(&key)
+                    .is_some_and(|t| t.info["replacing"] == true)
+                    && let Some((client, next)) = self.replacement.take()
+                {
+                    self.close(&key);
+                    match self.create(&next, true) {
+                        Ok(_) => self.list(None),
+                        Err(error) => {
+                            if let Some(peer) = self.clients.get(&client) {
+                                peer.send(&json!({"roleError":true,"error":format!("Could not restart Operator: {error}")}));
+                            }
+                        }
+                    }
+                    return;
+                }
                 if let Some(tab) = self.tabs.get_mut(&key) {
                     tab.pty.take();
                     tab.messages.take();
@@ -576,6 +639,7 @@ fn main() -> Result<()> {
         layout: Default::default(),
         store,
         saved,
+        replacement: None,
         shells: launch::shells(),
         build: json!({"host":host_build(), "harnctl":launch::ctl().ok().and_then(|path| binary_build(&path,"harnctl"))}),
         hostname: hostname::get()?.to_string_lossy().to_string(),

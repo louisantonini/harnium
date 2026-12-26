@@ -548,3 +548,41 @@ if(args[1]==='acp'){
   assert.ok(!args.includes('--resume') && !args.some(a=>a.startsWith('--add-dir=')))
   assert.throws(()=>statSync(home+'/.agents'),{code:'ENOENT'})
 })
+
+test('Operator model changes wait for exit and guard the exact live conversation', {timeout:14000}, async t=>{
+  const conversation=randomUUID()
+  const {send,read,home}=await workspace(t,`
+const fs=require('fs')
+const args=process.argv.slice(2)
+const lock=process.env.HOME+'/active'
+fs.writeFileSync(lock,'',{flag:'wx'})
+fs.appendFileSync(process.env.HOME+'/launches', JSON.stringify(args)+'\\n')
+process.on('SIGHUP',()=>setTimeout(()=>{fs.unlinkSync(lock);process.exit(0)},250))
+require('net').connect(args[args.indexOf('--session-socket')+1]).end(JSON.stringify({session_id:'${conversation}'}))
+process.stdin.resume()
+`)
+  send({op:'supervisor',action:'start',kind:'codex',cwd:home,model:'first',effort:'low'})
+  const {role}=await read(m=>m.role?.live?.conversation===conversation)
+  assert.equal(role.canReplace,true)
+  const change={op:'supervisor',action:'replace',kind:'codex',model:'second',effort:'high',id:role.live.id,resume:conversation}
+  for(const invalid of [{id:randomUUID()},{kind:'claude'},{resume:randomUUID()},{model:'--bad'}]){
+    send({...change,...invalid})
+    await read(m=>m.roleError)
+  }
+  send(change)
+  await read(m=>m.role?.live?.replacing)
+  send(change)
+  await read(m=>m.roleError)
+  const live=(await read(m=>m.role?.saved?.model==='second')).role.live
+  assert.equal(live.resume,conversation)
+  assert.equal(live.launchModel,'second')
+  assert.equal(live.launchEffort,'high')
+  assert.notEqual(live.id,change.id)
+  send({...change,id:live.id,fresh:true})
+  const fresh=(await read(m=>m.role?.live?.conversation===conversation && m.role.live.id!==live.id)).role.live
+  assert.equal(fresh.resume,null)
+  const launches=readFileSync(home+'/launches','utf8').trim().split('\n').map(line=>JSON.parse(line))
+  assert.equal(launches.length,3)
+  assert.equal(launches[1][launches[1].indexOf('--resume')+1],conversation)
+  assert.equal(launches[2].includes('--resume'),false)
+})
