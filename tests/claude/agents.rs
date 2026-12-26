@@ -134,6 +134,30 @@ esac
 }
 
 #[test]
+fn rejects_malformed_version_before_dispatch() {
+    let tmp = TempDir::new("claude-agents-version");
+    let bin = tmp.path();
+    for suffix in [
+        " arbitrary text",
+        " (Other)",
+        "\n (Claude Code)",
+        " (Claude Code)\nextra",
+    ] {
+        install_fake_claude(
+            bin,
+            &format!(
+                "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '{}{suffix}'; else touch dispatched; echo '[]'; fi\n",
+                crate::CLAUDE_TEST_VERSION
+            ),
+        );
+        let out = run_harnctl(bin, bin, &["claude", "cli", "agents"]);
+        assert!(!out.status.success(), "accepted suffix {suffix:?}");
+        assert!(String::from_utf8_lossy(&out.stderr).contains("Claude returned an unrecognized version"));
+        assert!(!bin.join("dispatched").exists());
+    }
+}
+
+#[test]
 fn agents_fails_closed_before_provider_on_invalid_and_dispatch_args() {
     let tmp = TempDir::new("claude-agents-int-bad-args");
     let bin_dir = tmp.path().join("bin");

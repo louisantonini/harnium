@@ -64,11 +64,16 @@ pub const INTERFACES: &[Interface] = &[
 ];
 
 pub fn installed() -> Result<String> {
-    Ok(native(&["--version"])?
-        .split_whitespace()
-        .next()
-        .ok_or("Claude returned no version")?
-        .to_owned())
+    let raw = native(&["--version"])?;
+    let line = raw.trim();
+    if line.is_empty() {
+        return Err("Claude returned no version".into());
+    }
+    let version = line.strip_suffix(" (Claude Code)").unwrap_or(line).trim_end();
+    if line.contains(['\n', '\r']) || version.contains(char::is_whitespace) {
+        return Err("Claude returned an unrecognized version".into());
+    }
+    Ok(version.to_owned())
 }
 
 pub use bindings::launch::annotate;

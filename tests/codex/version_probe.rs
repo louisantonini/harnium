@@ -492,7 +492,7 @@ fn version_probe_preserves_missing_malformed_mismatch_and_unwritable_tmpdir_fail
     }
 
     // 3. Malformed version outputs fail closed.
-    for bad_out in ["", "garbage\n", "codex-cli 0.179.0 extra\n"] {
+    for bad_out in ["", "garbage\n", "codex-cli 0.179.0 extra\n", "codex-cli\n0.179.0\n"] {
         let work = TempDir::new("badver");
         let bin_dir = work.path().join("bin");
         let tmp_dir = work.path().join("tmp");

@@ -19,6 +19,8 @@ def _parse_version(harness: str, raw: str) -> str:
     text = raw.strip()
     if not text:
         raise ValueError(f"empty version output for {harness}")
+    if "\n" in text or "\r" in text:
+        raise ValueError(f"malformed {harness} version output: {text!r}")
 
     if harness == "claude":
         if text.endswith(" (Claude Code)"):

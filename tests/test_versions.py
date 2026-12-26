@@ -90,9 +90,11 @@ class TestVersions(unittest.TestCase):
             ("claude", "   \n"),
             ("claude", "Claude Code"),
             ("claude", "1.2.3 arbitrary garbage\n"),
+            ("claude", "2.1.358\n (Claude Code)"),
             ("codex", ""),
             ("codex", "codex-cli"),
             ("codex", "other 0.179.0"),
+            ("codex", "codex-cli\n0.179.0"),
             ("antigravity", ""),
             ("antigravity", "agy 1.5.31"),
         ]

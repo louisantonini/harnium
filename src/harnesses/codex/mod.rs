@@ -75,7 +75,11 @@ pub const INTERFACES: &[Interface] = &[
 ];
 
 pub fn parse_version(raw: &str) -> Result<String> {
-    let mut parts = raw.split_whitespace();
+    let line = raw.trim();
+    if line.contains(['\n', '\r']) {
+        return Err("Codex returned an unrecognized version".into());
+    }
+    let mut parts = line.split_whitespace();
     let version = match (parts.next(), parts.next(), parts.next()) {
         (Some("codex-cli" | "codex"), Some(version), None) | (Some(version), None, None)
             if version.as_bytes()[0].is_ascii_digit() =>
