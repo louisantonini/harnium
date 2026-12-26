@@ -1,13 +1,14 @@
 # Harnium
 
-Harnium is a Rust library for controlling Claude Code, Codex and Antigravity through their native interfaces.
+[Harnium](https://harnium.dev) is a persistent workspace for terminals and coding agents. This repository contains its open-source components.
+Harnium Core is a Rust library for controlling Claude Code, Codex and Antigravity through their native interfaces. The library and CLI also work independently of the workspace.
 
 [Downloads](https://github.com/louisantonini/harnium/releases/latest) · [Specification](SPEC.md) · [Roadmap](ROADMAP.md) · [Architecture](#architecture) · [MIT licence](LICENSE)
 
 | Component | Purpose | Source installation |
 | --- | --- | --- |
-| [`harnium`](src/lib.rs) | Rust API for harness discovery and execution | Cargo dependency on this repository |
-| [`harnctl`](src/cli) | CLI for scripts and interactive sessions | `cargo install --path . --locked` |
+| [Harnium Core](src/lib.rs) (`harnium`) | Rust API for harness discovery and execution | Cargo dependency on this repository |
+| [Harnium CLI](src/cli) (`harnctl`) | Run commands from scripts or interactive sessions | `cargo install --path . --locked` |
 | [Harnium Host](host/README.md) | Shared terminal sessions and conversation recovery | [Host installer](host/README.md#installation) |
 
 Source builds require Cargo and Rust with edition 2024 support.

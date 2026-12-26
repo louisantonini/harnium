@@ -1,6 +1,6 @@
 # Harnium Host
 
-Harnium Host runs shells and coding agents under a macOS or Linux user account.
+Harnium Host runs shells and coding agents under a macOS or Linux user account. Sessions stay on the host when you disconnect or switch devices.
 
 [Cargo manifest](Cargo.toml) · [Rust tests](src/tests.rs) · [Node.js 22+ integration tests](../test) · [MIT licence](../LICENSE)
 
