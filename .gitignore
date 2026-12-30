@@ -1,0 +1,8 @@
+/target/
+/.local/
+/release/__pycache__/
+/.cargo-ok
+/.ruff_cache/
+__pycache__/
+*.pyc
+.DS_Store

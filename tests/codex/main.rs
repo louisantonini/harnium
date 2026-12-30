@@ -1,0 +1,23 @@
+#[path = "../../src/compatibility.rs"]
+mod compatibility;
+mod app_server;
+mod background_terminals;
+mod compact;
+mod daemon;
+mod decisions;
+mod decisions_daemon;
+mod events;
+mod events_stream;
+mod permissions_daemon;
+mod status;
+mod subagents_activity;
+mod temp_hooks;
+mod token_usage;
+mod turn;
+mod turn_daemon;
+mod turn_start;
+mod user_input;
+mod user_input_daemon;
+mod version_probe;
+mod support;
+use support::child;

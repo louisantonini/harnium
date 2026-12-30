@@ -1,0 +1,80 @@
+//! Codex ordinary command and file-change approval decisions via explicit local daemon socket (`0.179.0`).
+
+pub mod daemon;
+#[allow(dead_code)]
+pub mod rpc;
+
+pub use daemon::{execute, handles, validate_args};
+
+use crate::core::{Binding, Target, contract::*};
+
+pub const PENDING: Binding = Binding::new(
+    "protocol.approval.pending",
+    "Observe pending ordinary command or file-change approval requests on a persisted, already-loaded waitingOnApproval thread via an explicitly targeted local daemon socket (requires explicit --attach; excludes humanCommand and verification requests).",
+    &Target::Socket(daemon::PENDING_SELECTOR),
+)
+.bind(Contract::read(
+    "app-server approval pending",
+    daemon::pending_args,
+    daemon::PENDING_RESPONSE_SHAPE,
+));
+
+pub const COMMAND: Binding = Binding::new(
+    "protocol.approval.command",
+    "Submit a once-only accept or decline decision for an exact pending ordinary command execution approval request on a persisted, already-loaded waitingOnApproval thread (requires --attach and exact payload digest; excludes humanCommand and persistent grants).",
+    &Target::Socket(daemon::COMMAND_SELECTOR),
+)
+.bind(Contract {
+    path: "app-server approval command",
+    args: daemon::decide_args,
+    effect: Effect::Submit,
+    response: Response::Json(daemon::DECIDE_RESPONSE_SHAPE),
+});
+
+pub const FILE_CHANGE: Binding = Binding::new(
+    "protocol.approval.file_change",
+    "Submit a once-only accept or decline decision for an exact pending file-change approval request on a persisted, already-loaded waitingOnApproval thread (requires --attach and exact payload digest; excludes persistent grants).",
+    &Target::Socket(daemon::FILE_CHANGE_SELECTOR),
+)
+.bind(Contract {
+    path: "app-server approval file-change",
+    args: daemon::decide_args,
+    effect: Effect::Submit,
+    response: Response::Json(daemon::DECIDE_RESPONSE_SHAPE),
+});
+
+pub const BINDINGS: &[Binding] = &[PENDING, COMMAND, FILE_CHANGE];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decisions_catalog_binds_pending_command_and_file_change_to_daemon_contracts() {
+        let names: Vec<&str> = BINDINGS.iter().map(|op| op.name).collect();
+        assert_eq!(
+            names,
+            vec![
+                "protocol.approval.pending",
+                "protocol.approval.command",
+                "protocol.approval.file_change",
+            ]
+        );
+        assert_eq!(
+            PENDING.contract.unwrap().path,
+            "app-server approval pending"
+        );
+        assert_eq!(
+            COMMAND.contract.unwrap().path,
+            "app-server approval command"
+        );
+        assert_eq!(
+            FILE_CHANGE.contract.unwrap().path,
+            "app-server approval file-change"
+        );
+        for op in BINDINGS {
+            assert!(op.parameter.is_none());
+            assert!(matches!(op.target, Target::Socket(_)));
+        }
+    }
+}

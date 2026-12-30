@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+cargo build --locked --bin harnctl
+# Process signal tests can interrupt concurrent mock sockets on Linux.
+if [ "$(uname -s)" = Linux ]; then
+    export RUST_TEST_THREADS="${RUST_TEST_THREADS:-1}"
+fi
+cargo test --locked
+python3 -B -m unittest discover -s tests
