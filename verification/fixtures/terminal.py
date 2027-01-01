@@ -59,6 +59,8 @@ printf '%s\\n' "${CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN-unset}" "$DISABLE_AUTOUPD
         with channel.accept()[0] as peer:
             expected = json.loads(payload)
             del expected["email"], expected["model"]["private"]
+            if not claude:
+                expected.update(cycle_mode=None, sandbox={"enabled": None})
             assert json.loads(peer.recv(16384)) == expected
         channel.close()
         assert invoke() == "original:" + payload
@@ -68,7 +70,9 @@ printf '%s\\n' "${CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN-unset}" "$DISABLE_AUTOUPD
         if claude:
             (project / ".claude").mkdir()
             (project / ".claude/settings.json").write_text('{"statusLine":{"command":"exit 1"}}')
-            assert "--settings" not in launch()
+            settings = json.loads(launch()[-1])
+            assert "statusLine" not in settings
+            assert set(settings["hooks"]) == {"UserPromptSubmit"}
             env["HARNCTL_SESSION_CONTEXT"] = "launch instructions"
             args.extend(["--session-context", binary])
             for resume in (False, True):

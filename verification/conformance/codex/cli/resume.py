@@ -84,6 +84,9 @@ def run_pty_launch(args, *, env, cwd, expect_bytes, timeout=12.0, wait_for_exit=
         alive = rc is None
         if alive:
             proc.terminate()
+            # Waiting with unread PTY output can block exit on macOS.
+            os.close(master)
+            master = -1
             try:
                 proc.wait(2)
             except subprocess.TimeoutExpired:
@@ -94,7 +97,8 @@ def run_pty_launch(args, *, env, cwd, expect_bytes, timeout=12.0, wait_for_exit=
     finally:
         if slave >= 0:
             os.close(slave)
-        os.close(master)
+        if master >= 0:
+            os.close(master)
 
 
 # Real Codex isolated PTY handoff for --resume and --fork against a seeded local session.

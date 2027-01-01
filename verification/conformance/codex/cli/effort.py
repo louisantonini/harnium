@@ -86,6 +86,9 @@ def run_pty_until_request(args, *, env, cwd, server, prev_count, expect_bytes=()
         alive = proc.poll() is None
         if alive:
             proc.terminate()
+            # Waiting with unread PTY output can block exit on macOS.
+            os.close(master)
+            master = -1
             try:
                 proc.wait(2)
             except subprocess.TimeoutExpired:
@@ -96,7 +99,8 @@ def run_pty_until_request(args, *, env, cwd, server, prev_count, expect_bytes=()
     finally:
         if slave >= 0:
             os.close(slave)
-        os.close(master)
+        if master >= 0:
+            os.close(master)
 
 
 # Real Codex isolated PTY launch with --effort against local fake Responses endpoint.
@@ -161,7 +165,8 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
     req_high = high_reqs[0]
     assert req_high.body.get("model") == DEFAULT_MODEL, req_high.body
     assert req_high.body.get("reasoning", {}).get("effort") == "high", req_high.body
-    assert DEFAULT_MODEL in clean_high and "high ·" in clean_high, clean_high[-500:]
+    # Cursor movements can leave no literal space before the footer separator.
+    assert DEFAULT_MODEL in clean_high and re.search(r"(?<!x)high\s*·", clean_high), clean_high[-500:]
     assert "authorization" not in req_high.headers, req_high.headers
     assert not (fx.codex_home / "auth.json").exists()
 
@@ -196,7 +201,7 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
     req_low = low_reqs[0]
     assert req_low.body.get("model") == DEFAULT_MODEL, req_low.body
     assert req_low.body.get("reasoning", {}).get("effort") == "low", req_low.body
-    assert DEFAULT_MODEL in clean_low and "low ·" in clean_low, clean_low[-500:]
+    assert DEFAULT_MODEL in clean_low and re.search(r"low\s*·", clean_low), clean_low[-500:]
 
     # Verify xhigh also propagates cleanly over the wire.
     fx.server.clear_requests()
@@ -226,7 +231,7 @@ with CodexFixture(default_text="effort-reply-ok", model=DEFAULT_MODEL) as fx:
     req_xhigh = xhigh_reqs[0]
     assert req_xhigh.body.get("reasoning", {}).get("effort") == "xhigh", req_xhigh.body
     assert req_xhigh.body.get("model") == DEFAULT_MODEL, req_xhigh.body
-    assert DEFAULT_MODEL in clean_xhigh and "xhigh ·" in clean_xhigh, clean_xhigh[-500:]
+    assert DEFAULT_MODEL in clean_xhigh and re.search(r"xhigh\s*·", clean_xhigh), clean_xhigh[-500:]
     assert not fx.server.unexpected_requests, fx.server.unexpected_requests
 
     lines = [json.loads(line) for line in trace_file.read_text().splitlines() if line.strip()]

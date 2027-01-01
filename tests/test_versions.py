@@ -27,6 +27,30 @@ class TestVersions(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 versions.installed_version("claude")
 
+    def test_interactive_launch_and_verification_agree_on_supported_releases(self):
+        cases = [
+            ("antigravity", ["1.5.31", "1.6.4", "1.6.7"], ["1.5.30", "1.6.8"]),
+            ("claude", ["2.1.352", "2.1.358"], ["2.1.351", "2.1.359"]),
+            ("codex", ["0.178.0", "0.180.0"], ["0.177.0", "0.181.0-alpha.1"]),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            for harness, supported, rejected in cases:
+                exe = self._make_fake_exe(tmp, harness)
+                for version in supported + rejected:
+                    with self.subTest(harness=harness, version=version):
+                        exe.write_text(
+                            f'#!/bin/sh\nif [ "$1" = --version ]; then echo {version}; else echo launched; fi\n'
+                        )
+                        result = subprocess.run(
+                            [contracts.harnctl_binary(), harness, "cli", "launch"],
+                            cwd=tmp, env={"PATH": tmp, "HOME": tmp},
+                            capture_output=True, text=True, timeout=10,
+                        )
+                        allowed = version in supported
+                        self.assertEqual(checks.verify_installed_version(harness, version), allowed)
+                        self.assertEqual(result.returncode == 0, allowed, result.stderr)
+                        self.assertEqual(result.stdout, "launched\n" if allowed else "")
+
     def test_parses_supported_version_outputs(self):
         cases = [
             ("claude", "2.1.358\n", "2.1.358"),
